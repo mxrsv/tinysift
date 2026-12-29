@@ -29,11 +29,9 @@ extension CleanCatalog {
 
     /// What a scan selects in a category it had no earlier result for (SL6, HC13): the kinds that rebuild themselves (CS1), and Project
     /// Output, whose idle projects only `CleanState.preselected` lets through, so that card starts partial.
-    /// `FoundMoreSwitch` leaves `FoundMore.notTickedAhead` out.
-    static var startsSelected: Set<String> { FoundMoreSwitch.isOn ? startsWithFoundMore : releasedStart }
-
-    private static let releasedStart = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
-    private static let startsWithFoundMore = releasedStart.subtracting(FoundMore.notTickedAhead)
+    /// `FoundMore.notTickedAhead` stays out.
+    static let startsSelected: Set<String> = tickedAhead.union(["node-modules", "rust-targets", "build-folders", "python-caches"])
+        .subtracting(FoundMore.notTickedAhead)
 
     /// HC29: the build output of projects in use leaves Project Output for its own card, over the same categories. Its caption names no
     /// number: the window is the days of the scan (CA1), and nothing draws this caption today.
@@ -67,7 +65,7 @@ extension CleanCatalog {
                                     categoryIDs: card.categoryIDs.filter { !owned.contains($0) }, isGroup: card.isGroup)
                     return [(kept, screen, .idle)]
                 }
-                if card.id == appCachesID, FoundMoreSwitch.isOn {
+                if card.id == appCachesID {
                     return [(card, screen, .idle), (unknownCaches(beside: card), screen, .unclaimed)]
                 }
                 return [(card, screen, CleanBuildOutputPart.idle)]

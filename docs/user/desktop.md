@@ -216,20 +216,23 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
   deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
 - **CLEAN** holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
-  Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows its total over **Review and clean**, turns
+  Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows everything it found over how much of it is ticked, as in **2.8 GB ready to clean** (**Review and clean** with nothing ticked), turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
   what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
+  The groups come in two lists: **Ready to clean**, where the scan ticked something, and [**Also found, not selected**](../../macos/Sources/Tiny/FoundMore.swift),
+  which waits for you: every simulator system Xcode can download again, those your simulators use included, caches no app claims, packages `npx` downloaded, a pnpm
+  store, which joins the total only once ticked, and what open apps hold. Simulators that use a deleted system stop working until Xcode downloads it again.
   Each group says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) under its name; open one that needs a decision, such as your files or
   AI models, and its first line, **After cleaning:**, says [what follows](../../macos/Sources/Tiny/CleanReviewPanelCopy.swift).
-  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
+  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use, simulator systems, `npx` packages, a pnpm store and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
   it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again (a tool a build uses has no button); a folder's Smart Clean has no such line
   ([open apps](../../macos/Sources/Tiny/SmartCleanHeldCaches.swift)). An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
   confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
   Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
-  versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  versions, Android's SDK, macOS installers, simulators with no system left, a pnpm store, `npx` packages, caches no app claims, your files and the Trash wait for your tick.
   **Project Output** is what builds and installs left in your projects (`node_modules`, `target` and the like). A scan ticks the folders of
   projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
   get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to

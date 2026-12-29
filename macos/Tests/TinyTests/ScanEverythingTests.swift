@@ -401,10 +401,8 @@ import TinyEngine
         }
     }
 
-    /// `FoundMoreSwitch`: Smart Clean's figure is its tile's, open apps' caches included, so nothing says they were left out of it.
+    /// Smart Clean's figure is its tile's, open apps' caches included, so nothing says they were left out of it.
     private static func openAppsJoinTheFigureOfItsTile() async throws {
-        FoundMoreSwitch.override = true
-        defer { FoundMoreSwitch.override = nil }
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
         var caches = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
@@ -420,30 +418,24 @@ import TinyEngine
         try check(state.smartCleanTicks == .safe, "the scan's own ticks")
         state.clean.toggle(card: FoundMore.pnpmID)
         try check(state.smartCleanTicks == .chosen, "a store is ticked by the person alone")
-        FoundMoreSwitch.override = false
-        try check(state.everythingFound(.smartClean, items: false)?.skipsOpenApps == true, "off, they are skipped as before")
     }
 
     /// Browsers says what an open browser's caches hold with no path: Smart Clean counts the same folders, so the total takes them once.
     private static func anOpenBrowserCountsOnce() async throws {
-        defer { FoundMoreSwitch.override = nil }
         let megabyte: UInt64 = 1_000_000
-        for on in [true, false] {
-            FoundMoreSwitch.override = on
-            let rig = make(fullDisk: .observed("read"), browsers: BrowsersPageTests.report(chromeRunning: true)), state = rig.state
-            defer { rig.end() }
-            var browsers = CleanTests.category("browser-caches", status: .appRunning(app: "Google Chrome"))
-            browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 160 * megabyte)]
-            await rig.clean.useCategories([CleanTests.category("npm", candidates: [CleanTests.candidate("npm-1", size: megabyte, path: "/u/.npm")]), browsers])
-            await state.scanEverything()?.value
-            let parts = [ScanEverythingTool.smartClean, .browsers].compactMap { state.everythingFound($0, items: true) }
-            try check(parts.map(\.bytes) == [on ? 161 * megabyte : megabyte, 150 * megabyte], "switch \(on): \(parts)")
-            let totals = ScanEverythingTotals(parts)
-            try check(totals.total == (on ? 161 : 151) * megabyte && totals.sharedBytes == (on ? 150 * megabyte : 0), "switch \(on): \(totals)")
-        }
+        let rig = make(fullDisk: .observed("read"), browsers: BrowsersPageTests.report(chromeRunning: true)), state = rig.state
+        defer { rig.end() }
+        var browsers = CleanTests.category("browser-caches", status: .appRunning(app: "Google Chrome"))
+        browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 160 * megabyte)]
+        await rig.clean.useCategories([CleanTests.category("npm", candidates: [CleanTests.candidate("npm-1", size: megabyte, path: "/u/.npm")]), browsers])
+        await state.scanEverything()?.value
+        let parts = [ScanEverythingTool.smartClean, .browsers].compactMap { state.everythingFound($0, items: true) }
+        try check(parts.map(\.bytes) == [161 * megabyte, 150 * megabyte], "\(parts)")
+        let totals = ScanEverythingTotals(parts)
+        try check(totals.total == 161 * megabyte && totals.sharedBytes == 150 * megabyte, "\(totals)")
     }
 
-    /// Something open keeps its caches: the sheet says they were skipped, and no figure changes for it.
+    /// Something open whose caches no figure holds: the sheet says they were skipped. What an app holds of a group counts in the figure.
     private static func skippedOpenAppsAreSaid() async throws {
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
@@ -452,7 +444,7 @@ import TinyEngine
         partly.held = [FfiHeldCache(path: "/c/chrome", process: "Google Chrome", sizeBytes: 50)]
         var headless = read
         headless.locked = [FfiLockedCache(path: "/c/headless", reason: .headlessChromeRunning, sizeBytes: 50)]
-        for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, true),
+        for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, false),
                                         ("headless Chrome runs over its folder", headless, true),
                                         ("an app holds the group", CleanTests.category("user-caches", status: .appRunning(app: "Google Chrome")), true)] {
             await rig.clean.useCategories([category])

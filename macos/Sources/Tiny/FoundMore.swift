@@ -6,17 +6,8 @@ import TinyEngine
 // nothing ticks ahead. Logic only; `BoardReviewSheet` draws the two sections and `BoardClean` the tile's two figures.
 //
 // Public API
-//   FoundMoreSwitch     on in development and canary builds only
 //   FoundMore           the added groups, their words, and which groups a scan ticks something of
 //   FoundMoreSections   the sheet's two sections: `Ready to clean`, then `Also found, not selected`
-
-/// Whether Smart Clean shows everything it found beside what is ready to clean: on in development and canary builds, where the Develop
-/// menu turns it off and on; off in a release until the owner says it is on. Checks and scenes set `override`.
-enum FoundMoreSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.foundMore) }
-}
 
 enum FoundMore {
     static let simulatorsID = "simulators"
@@ -27,23 +18,23 @@ enum FoundMore {
     /// The categories whose caches no app claims move from App Caches to `unknownID`.
     static let claimedOrNot: Set<String> = ["user-caches", "electron-app-caches", "sandbox-caches"]
 
-    /// Ticked ahead only while the switch is off. pnpm alone decides what a prune takes. Deleting a system simulators use makes those
+    /// Never ticked ahead. pnpm alone decides what a prune takes. Deleting a system simulators use makes those
     /// simulators unavailable, so the next scan would tick them, and their apps' data, for deletion.
     static let notTickedAhead: Set<String> = ["pnpm", "simulator-devices"]
 
     /// Whether `category`'s unclaimed caches are a group of their own.
-    static func splits(_ categoryID: String) -> Bool { claimedOrNot.contains(categoryID) && FoundMoreSwitch.isOn }
+    static func splits(_ categoryID: String) -> Bool { claimedOrNot.contains(categoryID) }
 
     /// What is known of the group's size is a ceiling its tool decides under, so only its ticked part counts as found.
-    static func countsOnlyTicks(_ cardID: String) -> Bool { cardID == pnpmID && FoundMoreSwitch.isOn }
+    static func countsOnlyTicks(_ cardID: String) -> Bool { cardID == pnpmID }
 
     /// Select all leaves the added groups to a tick of their own.
     static func skipsSelectAll(_ cardID: String) -> Bool {
-        [simulatorsID, unknownID, npxID, pnpmID].contains(cardID) && FoundMoreSwitch.isOn
+        [simulatorsID, unknownID, npxID, pnpmID].contains(cardID)
     }
 
     /// Items only their own line ticks, never their group's box.
-    static func needsOwnTick(_ categoryID: String) -> Bool { categoryID == "simulator-devices" && FoundMoreSwitch.isOn }
+    static func needsOwnTick(_ categoryID: String) -> Bool { categoryID == "simulator-devices" }
 
     /// The sheet's header when all that was found is outside the total.
     static let nothingReady = "Nothing ready to clean"
@@ -55,7 +46,6 @@ enum FoundMore {
 
     /// The line under an added group's name; nil for any other group.
     static func about(_ card: CleanCatalog.Card, categories: [FfiCleanCategory]) -> String? {
-        guard FoundMoreSwitch.isOn else { return nil }
         switch card.id {
         case simulatorsID:
             let systems = categories.filter { card.categoryIDs.contains($0.id) }.flatMap(\.candidates)
@@ -102,24 +92,22 @@ enum FoundMore {
     /// What open apps held of the scan the tile stands on: this session's, or the kept one's before it.
     @MainActor static func heldBytes(in clean: CleanState, kept: CleanLastScan?) -> UInt64 {
         guard SmartCleanStatus.of(clean).mode == .idle else { return heldBytes(in: clean) }
-        return FoundMoreSwitch.isOn ? kept?.held ?? 0 : 0
+        return kept?.held ?? 0
     }
 
-    /// What open apps hold back that joins the found total: each folder once, and nothing while the sheet does not say so.
+    /// What open apps hold back that joins the found total: each folder once.
     @MainActor static func heldBytes(in clean: CleanState) -> UInt64 {
         SmartCleanHeldCaches.bytes(heldFolders(in: clean))
     }
 
     /// The folders `heldBytes` counts, a folder inside another included: all of them, or those in `categoryIDs`.
     @MainActor static func heldFolders(in clean: CleanState, of categoryIDs: Set<String>? = nil) -> [FfiHeldCache] {
-        guard FoundMoreSwitch.isOn else { return [] }
-        return SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards)
+        SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards)
             .filter { categoryIDs?.contains($0.id) ?? true }.flatMap(\.held)
     }
 
     /// Something a scan of this session never ticks is ticked: the person did it.
     @MainActor static func isTickedByHand(in clean: CleanState) -> Bool {
-        guard FoundMoreSwitch.isOn else { return false }
         let left = notTickedAhead.union([npxID])
         return clean.categories.contains { left.contains($0.id) && $0.candidates.contains { clean.selection.contains($0.id) } }
     }

@@ -40,13 +40,12 @@ import TinyEngine
 /// `board-review-app-caches` (spec 2026-12-25-sandbox-chromium-caches): App Caches open with one row per app, WhatsApp holding its part, and
 /// the two new groups unticked. `board-review-no-containers`: the same Mac without Full Disk Access. `board-review-offline-apps`: Offline
 /// App Data open with one of its two apps ticked.
-/// `board-review-locked` (spec 2026-12-25-pnpm-stores-headless-chrome): Package Caches open, one pnpm store offered and one no installed pnpm
+/// `board-review-locked` (spec 2026-12-25-pnpm-stores-headless-chrome): Unused pnpm packages open, one pnpm store offered and one no installed pnpm
 /// can clean; headless Chrome's leftovers locked while it runs.
-/// `board-review-found-more` (spec 2026-12-27-found-more-unticked): `FoundMoreSwitch` on, on the approved picture's Mac: 24.9 GB found and
+/// `board-review-found-more` (spec 2026-12-27-found-more-unticked): the approved picture's Mac: 24.9 GB found and
 /// 2.8 GB ready to clean, in two sections; the tile behind says both. `board-review-found-more-open`: Simulators open and ticked, so the second
 /// heading no longer says nothing there is.
 extension Main {
-    static let foundMoreScenes: Set<SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen]
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput,
                                                         .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean, .boardReviewNever, .boardReviewNothing,
@@ -69,7 +68,7 @@ extension Main {
         case .boardReviewItemsModels: "models"
         case .boardReviewAppCaches: "user-caches"
         case .boardReviewOfflineApps: "app-offline-data"
-        case .boardReviewLocked: "pkg"
+        case .boardReviewLocked: "pnpm"
         case .boardReviewFoundMoreOpen: FoundMore.simulatorsID
         case .boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean: CleanCatalog.projectOutputID
         default: nil

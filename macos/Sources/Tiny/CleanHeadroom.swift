@@ -84,7 +84,7 @@ struct HeadroomReading: Equatable, Sendable {
 /// projects in use (Project Output and every other card); `recent`: only that build output (Recent Projects). Build output is the core
 /// section and all of Project Output's categories (`SmartCleanBuildOutput`), `python-caches` among them. What a scan leaves to the person
 /// though nobody works on it stays in Project Output (`CleanState.isIdleUnticked`, D4).
-/// `unclaimed`: App Caches' caches no app claims, a group of their own while `FoundMoreSwitch` is on; `idle` leaves them out then.
+/// `unclaimed`: App Caches' caches no app claims, a group of their own; `idle` leaves them out.
 enum CleanBuildOutputPart: Hashable, Sendable {
     case idle, recent, unclaimed
 
@@ -210,7 +210,7 @@ struct CleanRemoval: Equatable {
         return click
     }
 
-    /// What no click on a whole card or on Select all takes: `ownTicks`, and unavailable simulators while `FoundMoreSwitch` is on.
+    /// What no click on a whole card or on Select all takes: `ownTicks`, and unavailable simulators.
     /// Deleting a system makes its simulators unavailable, and their apps' data goes with them.
     func ownTickOnly(in categoryIDs: Set<String>) -> Set<String> {
         let simulators = live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id)

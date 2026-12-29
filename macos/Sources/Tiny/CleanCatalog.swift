@@ -43,42 +43,15 @@ enum CleanCatalog {
         Card(id: id, title: title, pill: pill, tone: tone, caption: caption, categoryIDs: ids.isEmpty ? [id] : ids, isGroup: !ids.isEmpty)
     }
 
-    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size).
-    static var cards: [Screen: [Card]] { FoundMoreSwitch.isOn ? everything : releasedCards }
-
-    private static let everything = withFoundMore(releasedCards)
-
-    /// `cards` with what `FoundMoreSwitch` adds: the simulator systems and pnpm's stores leave the groups a scan ticks, and npx's packages
-    /// join. The cut-over moves these into `releasedCards`. Caches of unknown apps shares App Caches' categories, so `smartCards` adds it.
-    private static func withFoundMore(_ cards: [Screen: [Card]]) -> [Screen: [Card]] {
-        var cards = cards
-        cards[.developer] = (cards[.developer] ?? []).flatMap { old -> [Card] in
-            func without(_ id: String) -> Card {
-                Card(id: old.id, title: old.title, pill: old.pill, tone: old.tone, caption: old.caption, categoryIDs: old.categoryIDs.filter { $0 != id },
-                     isGroup: old.isGroup)
-            }
-            switch old.id {
-            case "pkg":
-                return [without(FoundMore.pnpmID),
-                        card(FoundMore.pnpmID, "Unused pnpm packages", "Downloads again", .ok, "pnpm decides what goes · not in the total"),
-                        card(FoundMore.npxID, "Packages npx downloaded", "Downloads again", .ok, "Tools that use them may be running")]
-            case "xc":
-                return [without("simulator-runtimes"),
-                        card(FoundMore.simulatorsID, "Simulators", "Downloads again", .warn, FoundMore.simulatorsRestore, ["simulator-runtimes"])]
-            default: return [old]
-            }
-        }
-        return cards
-    }
-
     /// The caches no app claims, over App Caches' categories.
     static func unknownCaches(beside apps: Card) -> Card {
         Card(id: FoundMore.unknownID, title: "Caches of unknown apps", pill: "Review first", tone: .warn,
              caption: "TinySift can’t tell which app they belong to", categoryIDs: apps.categoryIDs, isGroup: true)
     }
 
-    /// What a release offers; `scripts/export-site-metadata.mjs` reads this table.
-    static let releasedCards: [Screen: [Card]] = [
+    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size); `scripts/export-site-metadata.mjs` reads
+    /// this table. Caches of unknown apps shares App Caches' categories, so `smartCards` adds it.
+    static let cards: [Screen: [Card]] = [
         .cachesLogs: [
             // Wave A (CE-A6): Electron apps' caches in Application Support join App Caches.
             card("user-caches", "App Caches", "Rebuilds itself", .ok, "Apps recreate these when needed",
@@ -94,14 +67,17 @@ enum CleanCatalog {
             card("adv", "Gatekeeper History", "Review first", .warn, "macOS asks again before opening approved downloads", ["quarantine"]),
         ],
         .developer: [
-            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, uv, pip, Go, Maven and more",
-                 ["cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
+            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, uv, pip, Go, Maven and more",
+                 ["cargo", "npm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
+            card("pnpm", "Unused pnpm packages", "Downloads again", .ok, "pnpm decides what goes · not in the total"),
+            card("npx-packages", "Packages npx downloaded", "Downloads again", .ok, "Tools that use them may be running"),
             card("out", "Project build files", "Next build restores it", .ok, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
             card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support and more",
                  ["xcode-derived", "xcode-archives", "xcode-devicesupport", "xcode-caches", "ios-simulators", "simulator-devices", "system-simulator-caches",
-                  "simulator-runtimes", "simulator-runtime-images"]),
+                  "simulator-runtime-images"]),
+            card("simulators", "Simulators", "Downloads again", .warn, FoundMore.simulatorsRestore, ["simulator-runtimes"]),
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),
             card("homebrew", "Homebrew Cleanup", "Downloads again", .ok, "Old versions and downloads older than 30 days"),
             card("models", "AI models", "Large downloads", .warn, "Hugging Face, LM Studio and Ollama models", ["huggingface", "lmstudio-models", "ollama-models"]),

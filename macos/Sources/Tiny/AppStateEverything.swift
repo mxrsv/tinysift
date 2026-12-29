@@ -297,7 +297,7 @@ extension AppState {
         }
     }
 
-    /// An open browser's caches come with a size and no path from core. Smart Clean lists none of an open app, and with `FoundMoreSwitch` on
+    /// An open browser's caches come with a size and no path from core. Smart Clean lists none of an open app but
     /// counts them: the folders it counted then stand for that size, or the total would count it twice.
     private var everythingBrowserItems: [ScanEverythingFound.Item] {
         let ids = browsers.settledProfiles.reduce(into: Set<String>()) { ids, profile in
