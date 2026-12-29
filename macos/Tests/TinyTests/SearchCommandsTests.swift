@@ -242,6 +242,11 @@ import TinyEngine
         try check(!selection.actionsOpen && selection.chosen(in: left)?.id == left[0].id, "↓ goes to the first row")
         let answer = selection.answer(in: left)
         try check(answer?.item.id == left[0].id && answer?.action == left[0].opens, "Return does what the row is lit for")
+        // Nothing was found until the apps were read: the first of them is chosen, not an offered word that is gone.
+        selection.queryChanged()
+        selection.redrawn(SearchCommands.tries, shown: nil)
+        selection.redrawn(apps, shown: SearchCommands.tries[0].id)
+        try check(selection.chosen(in: apps)?.id == apps[0].id, "what arrives late is chosen")
     }
 
     private static func unwrap<T>(_ value: T?) throws -> T {

@@ -88,6 +88,11 @@ struct SearchSelection: Equatable, Sendable {
     /// The panel drew `rows` for the same words. The best match is held once it was shown, and the action stays under the keys wherever it
     /// moved; one that is gone leaves no action lit. `shown` is the first row of the last draw, nil for new words.
     mutating func redrawn(_ rows: [SearchItem], shown: String?) {
+        // The words an empty answer offered give way to what arrived for the same query: they are no choice to hold.
+        if let selected, SearchCommands.tries.contains(where: { $0.id == selected }), !rows.contains(where: { $0.id == selected }) {
+            queryChanged()
+            self.selected = rows.first?.id
+        }
         if selected == nil { selected = shown ?? rows.first?.id }
         guard actionsOpen, let action else { return }
         actionIndex = rows.first { $0.id == selected }?.sideActions.firstIndex(of: action) ?? -1
