@@ -11,13 +11,15 @@ It must claim the shared [ActionState](../../macos/Sources/Tiny/ProcessActions.s
 an in-flight marker before requesting a mutation. The FFI session gate supplements that guard;
 it does not replace the Swift guard across app Quit and cleanup.
 
-**A full disk.** A full APFS volume refuses a 100-byte file and a rename (a move to the Trash), still reports about 3 MB free, and
-still lets files be deleted (120 MB image filled on macOS 27.4, 2026-12-29). The marker would then refuse the very Clean that makes
-room. So [`InFlightMarker`](../../macos/Sources/Tiny/InFlightMarker.swift) keeps an 8 MB `.reserve` beside its markers, set aside
-at launch and after each run while the volume has room to spare, and gives it back before a run over files when less than 64 MB is free, or
-once a write fails with a full disk. A run that only moves to
-the Trash frees nothing, so on a disk that stays nearly full the reserve is spent once. With no reserve left the action is refused and the notice says that the disk is full. Not
-covered: a local Time Machine snapshot can hold on to the reserve's blocks after it is deleted.
+**A full disk.** A full APFS volume refuses a 100-byte file and a rename (a move to the Trash), and still lets files be deleted. It
+can report free space all the while: about 3 MB on a filled 120 MB image (macOS 27.4), and 105 MB on a virtual Mac's startup volume
+(27.3.1), which took a write again only after about 48 MB came back (both 2026-12-29). The marker would then refuse the very Clean
+that makes room. So [`InFlightMarker`](../../macos/Sources/Tiny/InFlightMarker.swift) keeps a 64 MB `.reserve` beside its markers,
+set aside at launch and after each run while at least 320 MB is free, and gives it back before a run over files when less than
+256 MB is free, or once a write fails with a full disk, whatever the volume reports. A run that only moves to the Trash frees nothing,
+so on a disk that stays nearly full the reserve is spent once. With no reserve left the action is refused and the notice says that the
+disk is full. Not covered: a disk that was full before TinySift first ran, and a local Time Machine snapshot, which can hold on to the
+reserve's blocks after it is deleted.
 
 **A run cut short.** Every run over files (Clean, Large Files, Duplicates, uninstall, leftovers, worktrees) passes its confirmed
 items to `ActionState.beginTracked`, which saves them beside the marker before the first one is touched. Saving that list is best

@@ -2,7 +2,7 @@ import SwiftUI
 
 // The blocks every board tool sheet shares (spec 2026-12-13-widget-board, track B: Large Files, Duplicates, Projects, Docker, Browsers,
 // Applications; D90 to D94, D104, D106, D108, D111; render "TinySift — Large Files Sheet"). They take the Review sheet's recipe: a header
-// with the scope and age, a summary card with one bar, one row of filter chips, one flat list of 28 pt rows whose details open inside
+// with the scope and age, a summary card with one bar, one row of filter chips, one flat list of 32 pt rows whose details open inside
 // the row, `Show N more` after ten, a footer over a 1 pt rim, and the result line. Each block is generic: it holds words and closures a
 // sheet hands it, never a tool's own type.
 //
@@ -11,7 +11,7 @@ import SwiftUI
 //   BoardToolSummary(figure:...)               the card: the figure, what the figure counts, the selection's words, and the one bar
 //   BoardToolChips(chips:select:...)           one row of chips, each with its count; a gray note after them, or a menu pinned at the end
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
-//   BoardToolRow(...)                          one 28 pt row; its details open inside it, one row at a time
+//   BoardToolRow(...)                          one 32 pt row; its details open inside it, one row at a time
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
 //   BoardToolResult(mark:title:detail:actions:)   the result line under the header (D92, D104): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
@@ -458,9 +458,9 @@ struct BoardToolRowAction: Identifiable {
     var id: String { title }
 }
 
-/// One row (D90, D91): 28 pt, its tick (or the empty room of one, so names line up), a picture (none at `pictureWidth` 0), the name and its
+/// One row (D90, D91, D352): 32 pt, its tick (or the empty room of one, so names line up), a picture (none at `pictureWidth` 0), the name and its
 /// reason on one line, what shows on hover or keyboard focus, a gray figure in a fixed column where the tool has one, the size, and the
-/// round button that opens its details inside the row. Opening is by the button, the name or Return; Space is Quick Look. The size reads
+/// round button that opens its details inside the row. Opening is by a click anywhere on the line, the button or Return on the name; Space is Quick Look. The size reads
 /// white when ticked and gray when not (`sizeQuiet`).
 struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let id: String
@@ -500,6 +500,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var open = false
     /// False for details that lay out their own columns under the row's (a Duplicates group's copies); they then get the row's full width.
     var insetsDetails = true
+    /// Above and below the open details; 0 where they are only 28 pt lines, which stand on each other as the rows do (D352).
+    var detailsPadding = Theme.Space.s2
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
     var columns = BoardToolRowColumns()
     /// Where the open details start; nil puts them under the name of a row with a tick and a picture.
@@ -547,7 +549,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     details()
                         .padding(.leading, detailsInset ?? columns.detailsLeading ?? (insetsDetails ? Self.textEdge : 0))
                         .padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
-                        .padding(.vertical, Theme.Space.s2)
+                        .padding(.vertical, detailsPadding)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
@@ -594,7 +596,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                 label
                     // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
                     .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
-                                      focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, action: disclose)
+                                      focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, onDoubleClick: {}, action: disclose)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(spoken)
                     .accessibilityValue(open ? "expanded" : "collapsed")
@@ -643,6 +645,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+        .boardRowOpens(heldDisclose)
     }
 
     @ViewBuilder private var lookActions: some View {
