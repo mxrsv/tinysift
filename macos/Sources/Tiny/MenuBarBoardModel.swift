@@ -214,9 +214,6 @@ extension ActiveWarnings {
     }
 }
 
-/// The board popover's grid (menu bar spec, inferred): 470 wide, the strip 10 pt in from each side so the tiles' edges sit at 20 and 450;
-/// the header, the Top apps list and the footer share those edges. Every block is a fixed height except the list, which adds whole rows,
-/// so the popover's height is known before it shows; the cap is today's (`PopoverFrameSize.cap`).
 /// The Top apps while the pointer or the keyboard is on the list (M34): its rows stay in their places as samples change, so a click on
 /// Quit never lands on the row that moved there. Figures stay live; a row that left the busiest five keeps its last ones.
 enum MenuBarBoardHold {
@@ -227,6 +224,9 @@ enum MenuBarBoardHold {
     }
 }
 
+/// The board popover's grid (menu bar spec, inferred): 470 wide, the strip 10 pt in from each side so the tiles' edges sit at 20 and 450;
+/// the header, the Top apps list and the footer share those edges. Every block is a fixed height except the list, which adds whole rows,
+/// so the popover's height is known before it shows; the cap is today's (`PopoverFrameSize.cap`).
 enum MenuBarBoardSize {
     static let width = BoardLayout.Width.four.points + 2 * BoardLayout.stripPadding + 2 * inset
     /// Around the strip; the header, list and footer add the strip's padding to reach the tiles' edges.

@@ -134,10 +134,14 @@ private struct MenuBarBoardApps: View {
             }
         }
         .frame(height: MenuBarBoardSize.list(rows: rows), alignment: .top)
+        // The gaps between rows belong to the list too.
+        .contentShape(Rectangle())
         .onHover { on in
             hovering = on
             hold()
         }
+        // The pointer can be waiting here before the first sample, with no later event to hold on.
+        .onChange(of: apps == nil) { hold() }
         // The popover can close under the pointer, with no exit: every open starts with the list as it is.
         .onChange(of: visit) {
             hovering = false
@@ -217,9 +221,9 @@ private struct MenuBarBoardAppRow: View {
             .statsActivatable(cornerRadius: MenuBarBoardSize.row / 2, focusShown: { quitFocused = $0 }, action: quit)
             .handCursor()
             .disabled(quitHeld != nil)
-            .help(quitHeld ?? AppQuitLabel.spoken(for: row.name))
             // Held, it still takes the click, so a press on it never opens the row under it.
             .overlay { if quitHeld != nil { Color.clear.contentShape(Capsule()).onTapGesture {} } }
+            .help(quitHeld ?? AppQuitLabel.spoken(for: row.name))
             .opacity(showsQuit ? (quitHeld == nil ? 1 : Theme.Look.Board.dimmedFigure) : 0)
             .accessibilityHidden(true)
             .padding(.trailing, MenuBarBoardSize.cpuColumn + MenuBarBoardSize.memoryColumn + 2 * Theme.Space.s2)
