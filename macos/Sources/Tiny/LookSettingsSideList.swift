@@ -61,6 +61,8 @@ private struct LookSettingsSideRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(section.title)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        // `children: .ignore` drops the control's own press.
+        .accessibilityAction(.default, action)
     }
 }
 
@@ -144,5 +146,7 @@ private struct LookSettingsMatch: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(result.title), \(result.section.title)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        // `children: .ignore` drops the control's own press.
+        .accessibilityAction(.default, action)
     }
 }

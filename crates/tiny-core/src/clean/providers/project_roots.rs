@@ -215,8 +215,9 @@ pub(super) fn is_named_like_a_cloud(name: &OsStr) -> bool {
     name.to_str().is_some_and(|name| {
         let name = name.to_lowercase();
         CLOUD_FOLDERS.iter().any(|cloud| {
-            name.strip_prefix(cloud)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+            name.strip_prefix(cloud).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(' ') || rest == ".localized"
+            })
         })
     })
 }
@@ -545,6 +546,8 @@ mod tests {
             "go/pkg/mod/x",
             "Dropbox/x",
             "Desktop/OneDrive - Contoso/x",
+            "Desktop/Yandex.Disk.localized/x",
+            "Desktop/dropbox-sdk/x",
             "Desktop/Tool.app/x",
             "Desktop/x/node_modules/dep",
             "Desktop/py/x",
@@ -565,6 +568,8 @@ mod tests {
             ("go/pkg/mod", Installed),
             ("Dropbox/x", Cloud),
             ("Desktop/OneDrive - Contoso/x", Cloud),
+            ("Desktop/Yandex.Disk.localized", Cloud),
+            ("Desktop/dropbox-sdk", Searched),
             ("Desktop/Tool.app/x", Installed),
             ("Desktop/x/node_modules", Installed),
             ("Desktop/py", Installed),

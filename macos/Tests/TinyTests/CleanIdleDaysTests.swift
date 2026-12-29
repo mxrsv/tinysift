@@ -108,11 +108,19 @@ import TinyEngine
         folders = ["/u/other"]
         clean.idleDaysChanged()
         try check(clean.selection.isEmpty && clean.error?.needsRescan == true && !clean.canReview && clean.requestPreview() == nil, "a removed one does")
+        folders = ["/u/Desktop/work", "/u/other"]
+        clean.idleDaysChanged()
+        try check(clean.error?.needsRescan == true && clean.selection.isEmpty, "adding it back does not undo that")
         await clean.scan(categoryIDs: ["user-caches"])?.value
         try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads everything again without it")
         try check(clean.selection == started, "and starts every group anew, none as if the person cleared it: \(clean.selection.sorted())")
-        clean.projectFolders = { [] }
-        clean.idleDaysSettingChanged()
+        folders = ["/u/Desktop/work", "/u/other", "/u/new"]
+        clean.idleDaysChanged()
+        folders.removeLast()
+        clean.projectFolderRemoved()
+        try check(clean.lastScan != nil && clean.error == nil, "a folder added and removed with no scan between changes nothing")
+        folders = []
+        clean.projectFolderRemoved()
         try check(clean.lastScan == nil, "the kept figure held it too")
     }
 

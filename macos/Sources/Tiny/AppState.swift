@@ -1216,7 +1216,7 @@ final class AppState {
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
         for state in [clean] + smartCleanFolderStates + pageCleanStates {
-            if idleDaysMoved || folderRemoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
+            if idleDaysMoved { state.idleDaysSettingChanged() } else if folderRemoved { state.projectFolderRemoved() } else { state.idleDaysChanged() }
         }
         applyCleanChoices()
     }

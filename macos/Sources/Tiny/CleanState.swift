@@ -267,6 +267,8 @@ final class CleanState {
     /// The added project folders each build-output category was scanned with. A result found in one the person removed since is discarded the
     /// same way.
     @ObservationIgnored private var scannedProjectFolders: [String: [String]] = [:]
+    /// The result was discarded for a removed folder; adding it back does not bring the ticks back, so this stands until a scan ends.
+    @ObservationIgnored private var discardedForFolder = false
     /// The number changed while a scan or run was under way: the last-scan figure it leaves is forgotten when it ends.
     @ObservationIgnored private var forgetsLastScanWhenDone = false
     /// CA2: what a hand scan would have ticked, held by a scheduled scan that ticked nothing, with the discovery it belongs to. The first
@@ -352,7 +354,12 @@ final class CleanState {
         trashesRebuiltChanged(on)
     }
 
-    /// CA1: the chosen number really changed, or a project folder was removed (`AppState` compares both), so a last-scan figure computed under the old one goes, held result
+    /// A project folder was removed. The figures go as `idleDaysSettingChanged` says, unless this session's result was found without it.
+    func projectFolderRemoved() {
+        if phase == .ready, discovery != nil, removedFolderIDs.isEmpty { idleDaysChanged() } else { idleDaysSettingChanged() }
+    }
+
+    /// CA1: the chosen number really changed (`AppState` compares it), so a last-scan figure computed under the old one goes, held result
     /// or not, here and in the saved defaults. A scan or run in progress forgets again when it ends, so a figure it writes under the old
     /// number does not survive it. Then the held result is checked as `idleDaysChanged` does.
     func idleDaysSettingChanged() {
@@ -409,6 +416,7 @@ final class CleanState {
         scopeLedger = CleanScopeLedger()
         scannedIdleDays = [:]
         scannedProjectFolders = [:]
+        discardedForFolder = false
         unlistedSinceScan = []
         protection.invalidate()
         runOutcomes = nil
@@ -426,7 +434,10 @@ final class CleanState {
     /// run in progress is answered when it ends (`finish`), since the row is off then and only `Reset…` can still move the number.
     func idleDaysChanged() {
         guard phase == .ready, discovery != nil else { return }
-        if !removedFolderIDs.isEmpty { return discardResult(ProjectFolders.changed) }
+        if !removedFolderIDs.isEmpty {
+            discardedForFolder = true
+            return discardResult(ProjectFolders.changed)
+        }
         guard scannedIdleDays.values.contains(where: { $0 != chosenIdleDays }) else { return }
         discardResult("The idle days changed. Nothing was changed; scan again.")
     }
@@ -464,6 +475,7 @@ final class CleanState {
     /// Categories whose results were scanned with another number than the one now chosen, or with a project folder removed since: their ticks were discarded, not chosen.
     var staleIdleDayIDs: Set<String> {
         let chosen = chosenIdleDays
+        if discardedForFolder { return Set(scannedIdleDays.keys) }
         return Set(scannedIdleDays.filter { $0.value != chosen }.keys).union(removedFolderIDs)
     }
 
@@ -658,6 +670,7 @@ final class CleanState {
                     scannedIdleDays[id] = Int(options.buildOutputSafeDays)
                     if CleanCatalog.recentProjects.categoryIDs.contains(id) { scannedProjectFolders[id] = options.projectFolders }
                 }
+                discardedForFolder = false
                 scopeLedger.finish(covering: (options.categories.isEmpty ? Self.fullScanIDs : replaced)
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
                 // Never ticked, so the start leaves alone a folder around one of them too.
