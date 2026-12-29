@@ -6,7 +6,7 @@ import TinyEngine
 @MainActor enum RAMGroupActions {
     /// The process a popover is bound to: the group's oldest, which started the others.
     static func main(of group: AppGroup) -> FfiProcessInfo? {
-        group.members.min { ($0.startTime, $0.pid) < ($1.startTime, $1.pid) }
+        group.mainProcess
     }
 
     private static func target(_ group: AppGroup) -> ResourceTarget? {

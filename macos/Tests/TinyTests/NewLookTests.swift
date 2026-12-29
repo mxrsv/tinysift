@@ -157,9 +157,4 @@ import TinyEngine
         try check(LookRowOrder.shown(["b", "a", "c"], held: ["a", "b", "c"]) == ["a", "b", "c"], "a re-sort under the pointer holds")
         try check(LookRowOrder.shown(["b", "d", "a"], held: ["a", "b", "c"]) == ["a", "b", "d"], "a row that left goes, a new one joins below")
     }
-
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
 }

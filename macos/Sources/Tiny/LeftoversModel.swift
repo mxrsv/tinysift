@@ -49,7 +49,7 @@ enum LeftoversCopy {
     // MARK: Only shown
 
     static let unsureTitle = "Check these yourself"
-    static let unsureCaption = "They may still be in use. TinySift only shows them."
+    static let unsureCaption = "They may still be in use or hold your documents. TinySift only shows them."
 
     /// Why a row is only shown: `com.acme.draw · other Acme apps are installed`, `Matches by name only · last changed 27/9/26`.
     static func reason(_ shown: FfiUnsureLeftovers) -> String {
@@ -58,6 +58,9 @@ enum LeftoversCopy {
             let others = "ther \(vendor.prefix(1).uppercased() + vendor.dropFirst()) apps are installed"
             guard let id = shown.bundleId, id != shown.name else { return "O" + others }
             return "\(id) · o\(others)"
+        case .holdsDocuments:
+            guard let id = shown.bundleId, id != shown.name else { return "May hold documents you made" }
+            return "\(id) · may hold documents you made"
         case .nameOnly: return "Matches by name only · \(changed(shown.lastChangedAt))"
         }
     }

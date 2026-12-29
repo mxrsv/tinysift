@@ -24,6 +24,7 @@ use crate::clean::providers::{project_manifest_dir, project_manifest_in, reposit
 use crate::clean::scan_context::ScanContext;
 use crate::error::Result;
 use crate::runner::CommandRunner;
+use crate::unix_time::now_secs;
 
 /// A project is sleeping when nothing touched it for this many days: no
 /// manifest edit, no commit and no uncommitted change. Independent of the idle
@@ -359,12 +360,6 @@ fn strip_derived_hash(folder: &str) -> &str {
         }
         _ => folder,
     }
-}
-
-fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 #[cfg(test)]

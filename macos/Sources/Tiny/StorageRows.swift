@@ -36,9 +36,6 @@ struct StorageCell: Identifiable, Equatable {
         case .group(let count, _): count == 1 ? "1 smaller item" : "\(count.formatted()) smaller items"
         }
     }
-    var isNeutral: Bool { rank == nil }
-    /// Only a folder that could be opened can be scanned on its own.
-    var canScanInside: Bool { node?.isDirectory == true && !opaque }
 }
 
 /// The strip over the startup disk: each row's segment, the used space outside the rows, then free space.

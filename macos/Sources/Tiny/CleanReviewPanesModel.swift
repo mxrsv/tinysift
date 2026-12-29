@@ -229,7 +229,7 @@ import TinyEngine
         if CleanState.isSensitive(candidate) { return "Looks private" }
         if let process = candidate.inUseBy { return CleanCopy.heldAtScan(by: process) }
         for case .simulatorsUse(let count) in candidate.evidence { return CleanCopy.simulatorsUse(count) }
-        if category.id == "pnpm", ToolLeftoversSwitch.isOn { return ToolLeftovers.pnpmFact(candidate.evidence) }
+        if category.id == "pnpm" { return ToolLeftovers.pnpmFact(candidate.evidence) }
         if SmartCleanBuildOutput.covers(category.id), let words = projectFact(candidate, now: now) { return words }
         let activity = lastActivity(candidate.evidence)
         let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path).map { _ in ToolLeftovers.headlessChromeOrigin }

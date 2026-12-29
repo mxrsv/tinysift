@@ -7,7 +7,7 @@ import TinyEngine
 // Nothing here moves anything: these rows have no pick circle, and core's preview refuses their IDs.
 //
 // Public API
-//   FfiLargeFile.isElsewhere / freesNothing / isAppItem   which kind of group 5 row a record is
+//   FfiLargeFile.isElsewhere / freesNothing               which kind of group 5 row a record is
 //   FfiLargeFile.quickLookPath                            what Quick Look shows (the app's picture when it keeps one)
 //   FfiLargeFile.listIcon                                 the row's icon: the item's own picture with the app as a small mark (RW1)
 //   LargeFilesElsewhereCopy                               kind line, "On disk", both paragraphs and the open action's title
@@ -15,11 +15,9 @@ import TinyEngine
 
 extension FfiLargeFile {
     /// Group 5: listed, never picked or moved from here.
-    var isElsewhere: Bool { group == LargeFilesGroup.elsewhere.rawValue }
+    var isElsewhere: Bool { groupKind == .elsewhere }
     /// FN1: a file whose blocks another file shares, so removing it frees 0.
     var freesNothing: Bool { isElsewhere && sharedBytes != nil }
-    /// OW1: one item of an app's library (a VM, a recording).
-    var isAppItem: Bool { isElsewhere && sharedBytes == nil }
     /// The app's picture of the item when it keeps one, else the item itself.
     var quickLookPath: String { previewPath ?? path }
     /// The row's sentence. A file that frees nothing names its partner and the size it shares, written here in the user's locale; core's

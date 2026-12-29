@@ -14,9 +14,9 @@ import TinyEngine
 
 extension FfiLargeFile {
     /// Group 1: core found the file that stays.
-    var isCopy: Bool { group == LargeFilesGroup.copies.rawValue && keeperPath != nil }
+    var isCopy: Bool { groupKind == .copies && keeperPath != nil }
     /// Group 1, an archive whose every file core found unpacked beside it at the same sizes (LV-L6).
-    var isUnpackedArchive: Bool { group == LargeFilesGroup.copies.rawValue && extractedPath != nil }
+    var isUnpackedArchive: Bool { groupKind == .copies && extractedPath != nil }
 
     /// The row's name as people say it: a recording's date and time when the file name carries them, else core's name.
     var title: String {

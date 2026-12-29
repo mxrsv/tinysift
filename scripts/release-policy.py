@@ -67,6 +67,9 @@ MAIN_CI_EVENTS = ('workflow_dispatch', 'push')
 
 def core_ci(commit):
     require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
+    # The maintainer skipped CI for this version: release.yml runs the Rust checks in a job of its own, and `publish` waits for it.
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('TINY_SKIP_CI') == '1':
+        return
     # When hosted CI has not run on the commit, release-app.sh runs the Rust gates locally on the clean
     # detached worktree and records the commit here.
     work = os.environ.get('TINY_RELEASE_WORK_ROOT')

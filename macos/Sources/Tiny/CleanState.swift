@@ -523,11 +523,10 @@ final class CleanState {
         options.buildOutputSafeDays = UInt64(chosenIdleDays)
         // Only Smart Clean shows the sizes; a page's own state (Browsers) names no held folder.
         options.measureHeld = recordsLastScan
-        options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
-        options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
-        let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
-        options.everyPnpmStore = showsLeftovers
-        options.headlessChrome = showsLeftovers
+        options.webAppProfiles = true
+        options.appContainers = readsContainers()
+        options.everyPnpmStore = recordsLastScan
+        options.headlessChrome = recordsLastScan
         let showsEverything = FoundMoreSwitch.isOn && recordsLastScan
         options.usedSimulatorRuntimes = showsEverything
         options.npxPackages = showsEverything
@@ -988,7 +987,8 @@ final class CleanState {
         }
         let summary = CleanCopy.runSummary(preview, uncertainty: selectionSplit.uncertainty)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = InterruptedRuns.planned(preview, categories: categories)
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             // Shown in the sheet too; the shared notice sits behind it.
             error = CleanError(message: actions.notice?.text ?? ActionCopy.busy.text, needsRescan: false)
             return nil

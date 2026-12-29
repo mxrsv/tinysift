@@ -157,28 +157,8 @@ fn pid_refusal_with_context(pid: u32, own_pid: u32, parent_pid: u32) -> Option<R
 /// when a non-zombie process with `pid` is live and has the exact `start_time`.
 #[cfg(target_os = "macos")]
 pub fn identity_alive(pid: u32, start_time: u64) -> bool {
-    let Ok(pid_i32) = libc::c_int::try_from(pid) else {
-        return false;
-    };
-    if pid_i32 <= 0 {
-        return false;
-    }
-    // SAFETY: zeroed `proc_bsdinfo` is valid POD.
-    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-    let expected = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-    let rc = unsafe {
-        libc::proc_pidinfo(
-            pid_i32,
-            libc::PROC_PIDTBSDINFO,
-            0,
-            (&mut info as *mut libc::proc_bsdinfo).cast(),
-            expected,
-        )
-    };
-    if rc != expected {
-        return false;
-    }
-    info.pbi_status != libc::SZOMB && info.pbi_start_tvsec == start_time
+    super::macos_proc::bsd_info(pid)
+        .is_some_and(|info| info.pbi_status != libc::SZOMB && info.pbi_start_tvsec == start_time)
 }
 
 #[cfg(not(target_os = "macos"))]

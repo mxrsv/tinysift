@@ -390,12 +390,70 @@ impl Run {
             roots: &roots,
             trash,
             open_files,
+            repos: None,
             cancel,
             progress: None,
             policy: &lease,
         };
         move_to_trash(plan, &ctx)
     }
+}
+
+/// LW1: `git add` leaves the fingerprint, so git is asked again at the move.
+#[test]
+fn a_file_git_tracks_by_now_stays() {
+    struct Tracks(PathBuf);
+    impl super::repos::RepoFiles for Tracks {
+        fn untracked(
+            &self,
+            repo: &Path,
+            paths: &[PathBuf],
+            _: bool,
+            _: Option<&AtomicBool>,
+        ) -> Option<Vec<PathBuf>> {
+            let answers = !repo.ends_with("broken");
+            answers.then(|| paths.iter().filter(|p| **p != self.0).cloned().collect())
+        }
+    }
+    let run = Run::new();
+    let file = |name: &str| {
+        let path = run.fixture.home.join("Downloads").join(name);
+        fs::create_dir_all(path.parent().unwrap().join(".git")).unwrap();
+        fs::write(&path, vec![7u8; MB]).unwrap();
+        path
+    };
+    let files = [
+        file("app/added.mov"),
+        file("app/free.mov"),
+        file("broken/a.mov"),
+        run.fixture.download("A.dmg", 1),
+    ];
+    let trash = FakeTrash::new(&run.fixture);
+    let lease = run.store.lease().unwrap();
+    let roots = run.fixture.roots().folders;
+    let repos = Tracks(files[0].clone());
+    let ctx = MoveContext {
+        home: &run.fixture.home,
+        roots: &roots,
+        trash: &trash,
+        open_files: &crate::clean::open_files::NoOpenFiles,
+        repos: Some(&repos),
+        cancel: None,
+        progress: None,
+        policy: &lease,
+    };
+    let report = move_to_trash(&run.plan(&files.iter().collect::<Vec<_>>()), &ctx);
+    let outcomes: Vec<_> = report.results.iter().map(|r| &r.outcome).collect();
+    assert_eq!(outcomes[0], &MoveOutcome::Skipped(SkipReason::Changed));
+    assert!(matches!(outcomes[1], MoveOutcome::Moved { .. }));
+    assert!(matches!(
+        outcomes[2],
+        MoveOutcome::Skipped(SkipReason::SafetyCheckFailed(_))
+    ));
+    assert!(
+        matches!(outcomes[3], MoveOutcome::Moved { .. }),
+        "in no project"
+    );
 }
 
 /// LW4: a package moves whole, and only while it holds what the scan saw,
@@ -677,6 +735,7 @@ fn cancelling_stops_the_run_and_the_rest_are_not_attempted() {
         roots: &roots,
         trash: &raising,
         open_files: &crate::clean::open_files::NoOpenFiles,
+        repos: None,
         cancel: Some(&flag),
         progress: None,
         policy: &lease,

@@ -150,11 +150,6 @@ import Foundation
         return url
     }
 
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     private static func object(_ data: Data?) throws -> [String: Any] {
         try require(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }, "valid JSON object")
     }

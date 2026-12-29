@@ -32,8 +32,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
     /// Beside the title, only where the rows do not say it themselves: each Copies, Installers and Only copy row gives its own reason.
     var detail: String {
         switch self {
-        case .copies, .installers, .onlyCopy: ""
-        case .otherLarge: "not changed for 90 days"
+        case .copies, .installers, .onlyCopy, .otherLarge: ""
         case .elsewhere: "from here they free nothing, or leave an app’s list pointing at nothing"
         }
     }
@@ -162,7 +161,7 @@ enum LargeFilesCopy {
 
     /// How many of the files are the only copy on this Mac, as the confirmation's own sentence (TR1); empty when none is.
     static func onlyCopies(_ items: [FfiLargeFile]) -> String {
-        let only = items.filter { $0.group == LargeFilesGroup.onlyCopy.rawValue }.count
+        let only = items.filter { $0.groupKind == .onlyCopy }.count
         if only == 0 { return "" }
         if items.count == 1 { return "It is the only copy on this Mac. " }
         if only == items.count { return "Each is the only copy on this Mac. " }
@@ -171,6 +170,7 @@ enum LargeFilesCopy {
 
     /// A scan that found nothing but could not read every folder (the sentence naming them comes first).
     static let unreadTitle = "Some folders couldn’t be read"
+    static let uncheckedTitle = "Some projects couldn’t be checked"
     static let unreadRest = "The other folders hold no large files to move."
     static let emptyTrashHelp = "Empties the whole Trash, in iCloud Drive and on your other disks too"
 
@@ -232,6 +232,7 @@ enum LargeFilesCopy {
         case .changedSinceScan: "It changed after the scan. Scan again."
         case .automationDenied: "macOS denied Automation access."
         case .alreadyGone: "It was already gone."
+        case .diskFull: "The disk is full. Empty the Trash, then try again."
         case .other, nil: "It could not be moved."
         }
     }
@@ -299,8 +300,6 @@ extension LargeFilesMoveSummary {
 /// normal, and only while the page is in the sidebar. It opens the page and starts nothing.
 enum LargeFilesEntry {
     static let title = "Find large files"
-    /// Look v2's toolbar button (mock `Find Large Files`, index.html:1530): title case, as every toolbar button is.
-    static let toolbarTitle = "Find Large Files"
 
     static func isOffered(disk severity: Severity, pageListed: Bool) -> Bool { severity != .normal && pageListed }
 }
