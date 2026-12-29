@@ -306,7 +306,8 @@ enum BoardLayout {
         static let margin: CGFloat = 40
         /// A sheet keeps its whole 760 pt and its inset on both sides; the strips, 562.5 pt, stand in the middle.
         static var width: CGFloat { sheetWidth + 2 * sheetInset }
-        static var height: CGFloat {
+        static var height: CGFloat { height(rows: rows) }
+        static func height(rows: Int) -> CGFloat {
             let scale = BoardTileSize.large.scale
             let row = labelLine(.large) + (labelGap + stripHeight) * scale
             return ceil(topBar + 2 * margin + CGFloat(rows) * row + CGFloat(rows - 1) * stripGap * scale)
