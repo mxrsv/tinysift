@@ -43,7 +43,7 @@ struct AppBundleFacts: Equatable, Sendable {
     let build: String
     let feed: URL?
     let fromAppStore: Bool
-    /// The person owns the bundle, is in its group and may replace it: Sparkle asks for a password otherwise.
+    /// The person owns the bundle, is in its group and may replace it: Sparkle asks for a password otherwise. Never a link to an app.
     let replaceable: Bool
 
     init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, fromAppStore: Bool = false,
@@ -66,12 +66,14 @@ struct AppBundleFacts: Equatable, Sendable {
         let files = FileManager.default
         let folder = (path as NSString).deletingLastPathComponent
         let attributes = try? files.attributesOfItem(atPath: path)
+        // A link to an app kept elsewhere: Sparkle would put the new app in the link's place and leave the old one, which may be Homebrew's.
+        let isLink = attributes?[.type] as? FileAttributeType == .typeSymbolicLink
         let owner = attributes?[.ownerAccountID] as? NSNumber, group = attributes?[.groupOwnerAccountID] as? NSNumber
         let build = info["CFBundleVersion"] as? String ?? ""
         return AppBundleFacts(path: path, name: name, identifier: identifier, version: info["CFBundleShortVersionString"] as? String ?? build,
                               build: build, feed: feed(info["SUFeedURL"] as? String),
                               fromAppStore: files.fileExists(atPath: contents.appendingPathComponent("_MASReceipt/receipt").path),
-                              replaceable: mayGive(owner: owner?.uint32Value, group: group?.uint32Value)
+                              replaceable: !isLink && mayGive(owner: owner?.uint32Value, group: group?.uint32Value)
                                   && files.isWritableFile(atPath: path) && files.isWritableFile(atPath: folder))
     }
 
