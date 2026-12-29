@@ -7,7 +7,7 @@ import TinyEngine
 // Public API
 //   SettingsFile.make(settings:keptPaths:home:)      what Export writes
 //   SettingsFile.read(_:)                            a file's content, or why it is refused
-//   SettingsFile.plan(_:settings:keptPaths:home:judge:)   what Import would change, and what it skips, before anything is written
+//   SettingsFile.plan(_:settings:keptPaths:home:judged:)   what Import would change, and what it skips, before anything is written
 //   SettingsFile.apply(_:to:)                        writes a plan's values
 //
 // A file can come from anywhere, so nothing in it is trusted: a value counts only when the setting reads it back as written, folders and kept
@@ -122,15 +122,21 @@ struct SettingsFile: Codable, Equatable, Sendable {
         }
 
         var changesNothing: Bool { changes.isEmpty && leftOutFolders.isEmpty && projectFolders.isEmpty && keptPaths.isEmpty }
-        /// The file turns an alert on, or a schedule that ends in a notice: macOS is asked for permission then, as the switch itself does.
-        var wantsNotifications: Bool {
-            changes.contains { ($0.key.hasPrefix(SettingsFileItem.notifyPrefix) && $0.value == .flag(true)) || ($0.key == "scanSchedule" && $0.value != .text(ScanSchedule.off.rawValue)) }
-        }
+        /// The file turns the schedule on.
+        var schedulesScans: Bool { changes.contains { $0.key == "scanSchedule" && $0.value != .text(ScanSchedule.off.rawValue) } }
+        /// The file turns an alert on: macOS is asked for permission then, as the switch itself does.
+        var turnsAlertsOn: Bool { changes.contains { $0.key.hasPrefix(SettingsFileItem.notifyPrefix) && $0.value == .flag(true) } }
     }
 
-    /// `judge` says what a scan does with each project folder (`CleanState.checkProjectFolders`).
+    /// The project folders of the file this Mac does not have. `plan` takes what a scan does with them, asked for with the ones it has before
+    /// them (`CleanState.checkProjectFolders`).
+    @MainActor static func newProjectFolders(_ file: SettingsFile, settings: AppSettings, home: String = NSHomeDirectory()) -> [String] {
+        var seen = Set(settings.projectFolders)
+        return paths(file.projectFolders, home).filter { seen.insert($0).inserted }
+    }
+
     @MainActor static func plan(_ file: SettingsFile, settings: AppSettings, keptPaths: [String], home: String = NSHomeDirectory(),
-                                judge: ([String]) -> [FfiProjectFolder]) -> Plan {
+                                judged: [FfiProjectFolder]) -> Plan {
         var plan = Plan()
         let items = SettingsFileItem.all()
         // Everything is tried on a copy first, so the rows show what will be stored, a warning pushed down by its alert's level included.
@@ -164,12 +170,12 @@ struct SettingsFile: Codable, Equatable, Sendable {
         } else if file.leftOutFolders?.isEmpty == false {
             plan.skipped.append(.init(title: LeftOutFolders.title, reason: "This version doesn’t import it."))
         }
-        for path in paths(file.projectFolders, home) where !settings.projectFolders.contains(path) && !plan.projectFolders.contains(path) {
-            switch judge(settings.projectFolders + plan.projectFolders + [path]).last {
+        for (path, found) in zip(newProjectFolders(file, settings: settings, home: home), judged) {
+            switch found {
             // A project not on this Mac yet is searched once it is.
             case .searched, .missing: plan.projectFolders.append(path)
-            case .alreadySearched, nil: break
-            case let found?: plan.skipped.append(.init(title: path, reason: ProjectFolders.refusal(found) ?? ""))
+            case .alreadySearched: break
+            case .outsideHome, .linked, .installed, .cloud: plan.skipped.append(.init(title: path, reason: ProjectFolders.refusal(found) ?? ""))
             }
         }
         for path in paths(file.keptPaths, home) where !keptPaths.contains(path) && !plan.keptPaths.contains(path) { plan.keptPaths.append(path) }
@@ -245,7 +251,8 @@ struct SettingsFile: Codable, Equatable, Sendable {
     }
 
     /// What Import says when it is done; `refused` are the folders and paths that did not go in, with why.
-    static func done(_ refused: [(path: String, reason: String)], home: String = NSHomeDirectory()) -> String {
+    static func done(_ refused: [(path: String, reason: String)]?, home: String = NSHomeDirectory()) -> String {
+        guard let refused else { return busy }
         guard !refused.isEmpty else { return imported }
         return imported + " Not added: " + refused.map { "\(CleanReviewPresentation.abbreviate($0.path, home: home)) (\($0.reason))" }.joined(separator: "; ")
     }
@@ -404,12 +411,12 @@ struct SettingsFileItem {
 
 extension AppState {
     /// Import, once confirmed. Folders go in the way Settings adds them, and each kept path through core, which can refuse it. Returns what did
-    /// not go in.
-    func importSettings(_ plan: SettingsFile.Plan) async -> [(path: String, reason: String)] {
-        guard clean.canChangeIdleDays else {
-            return [(SettingsFile.importTitle, SettingsFile.busy)]
-        }
+    /// not go in; nil when something runs and nothing was imported.
+    func importSettings(_ plan: SettingsFile.Plan) async -> [(path: String, reason: String)]? {
+        guard clean.canChangeIdleDays else { return nil }
         var refused: [(path: String, reason: String)] = []
+        // A schedule that was off may still hold an old yes to cleaning by itself, which no row of the question showed.
+        if plan.schedulesScans, settings.scanSchedule == .off { settings.scanAlsoCleans = false }
         SettingsFile.apply(plan, to: settings)
         applyCleanChoices()
         settings.projectFolders += plan.projectFolders.filter { !settings.projectFolders.contains($0) }
@@ -418,7 +425,7 @@ extension AppState {
             refused += folders.map { ($0, browsersUndoHold ?? LeftOutFolders.busy) }
         }
         refused += await clean.keep(paths: plan.keptPaths)
-        await alerts?.imported(asks: plan.wantsNotifications)
+        await alerts?.imported(asks: plan.turnsAlertsOn || (plan.schedulesScans && settings.alertsNotifying.contains(.scheduledScan)))
         await refreshLimits()
         return refused
     }

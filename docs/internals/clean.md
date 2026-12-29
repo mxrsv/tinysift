@@ -324,7 +324,8 @@ from that, and each part is a trap if it slips:
 [`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs) refuses a folder outside the home or on another volume, one
 reached through a link, a hidden one, one that holds what macOS, apps or tools installed, and a cloud app's; every scan judges the list again, so a
 folder that changed since is left out. A folder inside a root, or around one, never makes two roots overlap. The app asks
-`check_project_folders` ([`project_folders.rs`](../../crates/tiny-ffi/src/project_folders.rs)) for the reason it shows. What is found there passes
+`check_project_folders` ([`project_folders.rs`](../../crates/tiny-ffi/src/project_folders.rs)) for the reason it shows. The walk of an added folder steps over
+apps and other packages (`skipping_packages_below`), since the Desktop and Downloads hold apps. What is found there passes
 the same idle, app and Kept path checks as in any other root. `sift` passes no folder.
 
 ## Folders to leave alone

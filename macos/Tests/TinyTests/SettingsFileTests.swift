@@ -22,9 +22,10 @@ import TinyEngine
         try foldersAndPathsAreOnlyAdded()
         try await importAppliesWhatItShowed()
         try await aBusyAppImportsNothing()
-        print("PASS: 10 settings file checks (every stored key is in the file or left out on purpose, defaults and every choice come back the same, no consent "
+        try await anImportedScheduleNeverCleansByItself()
+        print("PASS: 11 settings file checks (every stored key is in the file or left out on purpose, defaults and every choice come back the same, no consent "
               + "switch in it, a newer or foreign file refused, a value no setting offers skipped and named, values that depend on each other settle, folders and "
-              + "kept paths only added, import writes what it showed and names what core refused, nothing imported while busy)")
+              + "kept paths only added, import writes what it showed and names what core refused, nothing imported while busy, an imported schedule never cleans by itself)")
     }
 
     private static let home = "/Users/you"
@@ -35,10 +36,9 @@ import TinyEngine
         return (AppSettings(defaults: defaults), defaults, { defaults.removePersistentDomain(forName: name) })
     }
 
-    private static func judge(_ folders: [String]) -> [FfiProjectFolder] { FakeCleanEngine().checkProjectFolders(folders) }
-
     private static func plan(_ file: SettingsFile, _ settings: AppSettings, kept: [String] = []) -> SettingsFile.Plan {
-        SettingsFile.plan(file, settings: settings, keptPaths: kept, home: home, judge: judge)
+        SettingsFile.plan(file, settings: settings, keptPaths: kept, home: home,
+                          judged: FakeCleanEngine().checkProjectFolders(SettingsFile.newProjectFolders(file, settings: settings, home: home)))
     }
 
     /// Values a person can choose, none of them a default.
@@ -111,7 +111,7 @@ import TinyEngine
         try check(second.warningLevels == WarningLevels(cpu: 79, disk: 72) && second.menuBarReadingsOn == [.network, .ram], "with the ones that depend on others")
         try check(found.changes.first { $0.key == "sizeUnit" }.map { "\($0.title) \($0.from) \($0.to)" } == "Sizes GB GiB", "each row names its old and new value")
         try check(found.changes.filter(\.warns).map(\.key) == ["startsDeletingForGood"], "deleting for good asks for a second look")
-        try check(found.wantsNotifications, "an alert turned on asks macOS")
+        try check(found.turnsAlertsOn && found.schedulesScans, "an alert turned on asks macOS")
     }
 
     private static func consentIsNeverInTheFile() throws {
@@ -205,12 +205,12 @@ import TinyEngine
         await app.clean.loadProtection()?.value
         settings.leftOutFolders = []
         var plan = SettingsFile.Plan()
-        let sizes = SettingsFile.plan(SettingsFile(settings: ["sizeUnit": .text("gib"), "smartCleanGroups.logs": .flag(false)]), settings: settings, keptPaths: [], judge: judge)
+        let sizes = SettingsFile.plan(SettingsFile(settings: ["sizeUnit": .text("gib"), "smartCleanGroups.logs": .flag(false)]), settings: settings, keptPaths: [], judged: [])
         plan.changes = sizes.changes
         plan.leftOutFolders = ["/u/left"]
         plan.projectFolders = ["/u/code"]
         plan.keptPaths = ["/u/one", "/u/gone", "/u/two"]
-        let refused = await app.importSettings(plan)
+        let refused = await app.importSettings(plan) ?? []
         try check(settings.sizeUnit == .gib && settings.smartCleanGroupsOff == ["logs"], "the values")
         try check(settings.leftOutFolders == ["/u/left"] && engine.leftOut.given == [["/u/left"]] && settings.projectFolders == ["/u/code"], "the folders, core told")
         let saved = await engine.savedRules.map(\.path)
@@ -230,7 +230,20 @@ import TinyEngine
         var plan = SettingsFile.Plan()
         plan.projectFolders = ["/u/code"]
         let refused = await app.importSettings(plan)
-        try check(refused.count == 1 && settings.projectFolders.isEmpty, "a running scan holds the import")
+        try check(refused == nil && settings.projectFolders.isEmpty, "a running scan holds the import")
+        try check(SettingsFile.done(nil) == SettingsFile.busy, "and the page says nothing was imported")
         await scan?.value
+    }
+
+    private static func anImportedScheduleNeverCleansByItself() async throws {
+        let (settings, defaults, cleanup) = store()
+        defer { cleanup() }
+        let app = AppState(cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+        settings.scanAlsoCleans = true
+        _ = await app.importSettings(plan(SettingsFile(settings: ["scanSchedule": .text("weekly")]), settings))
+        try check(settings.scanSchedule == .weekly && !settings.scanAlsoCleans, "an old yes under a schedule that was off does not come back")
+        settings.scanAlsoCleans = true
+        _ = await app.importSettings(plan(SettingsFile(settings: ["scanSchedule": .text("monthly")]), settings))
+        try check(settings.scanSchedule == .monthly && settings.scanAlsoCleans, "one that stands is kept")
     }
 }

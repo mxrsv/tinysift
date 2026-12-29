@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TinyEngine
 
 // The lists Settings › Clean opens over itself (`CleanProtectionPanel` draws the scrim and the card): Smart Clean's groups, the folders to
 // leave alone and the folders to search for projects. `CleanChoices` and `ProjectFolders` hold their rules.
@@ -111,32 +112,41 @@ struct ProjectFoldersPanel: View {
     let done: () -> Void
     @Environment(\.appSettings) private var settings
     @State private var refused: String?
+    /// What the next scan does with each folder, once core said so.
+    @State private var found: [String: FfiProjectFolder] = [:]
+    @State private var adding = false
 
     var body: some View {
         let folders = settings.projectFolders
-        let found = clean.checkProjectFolders(folders)
         CleanChoicesPanel(title: ProjectFolders.title, intro: ProjectFolders.intro, height: height, done: done) {
             if let refused { FolderRefusal(text: refused) }
             if folders.isEmpty { Text(ProjectFolders.none).foregroundStyle(Theme.textSecondary) }
-            ForEach(Array(zip(folders, found)), id: \.0) { path, state in
-                FolderLine(path: path, note: ProjectFolders.note(state), canRemove: clean.canChangeIdleDays, remove: "Stop searching \(path) for projects",
+            ForEach(folders, id: \.self) { path in
+                FolderLine(path: path, note: found[path].flatMap(ProjectFolders.note), canRemove: clean.canChangeIdleDays, remove: "Stop searching \(path) for projects",
                            hint: "Nothing in it is deleted.") {
                     refused = nil
                     settings.projectFolders = settings.projectFolders.filter { $0 != path }
                 }
             }
         } leading: {
-            Button("Add Folder…", action: add).buttonStyle(PillButtonStyle()).disabled(!clean.canChangeIdleDays)
+            Button("Add Folder…", action: add).buttonStyle(PillButtonStyle()).disabled(adding || !clean.canChangeIdleDays)
+        }
+        .task(id: folders) {
+            let states = await clean.checkProjectFolders(folders)
+            found = Dictionary(zip(folders, states), uniquingKeysWith: { first, _ in first })
         }
     }
 
     private func add() {
         refused = nil
         guard let path = pickFolder(prompt: "Search Here") else { return }
-        let folders = settings.projectFolders + [path]
-        guard let found = clean.checkProjectFolders(folders).last else { return }
-        refused = ProjectFolders.refusal(found)
-        if refused == nil { settings.projectFolders = folders }
+        adding = true
+        Task {
+            defer { adding = false }
+            guard let state = await clean.checkProjectFolders(settings.projectFolders + [path]).last else { return }
+            refused = ProjectFolders.refusal(state)
+            if refused == nil { settings.projectFolders += [path] }
+        }
     }
 }
 

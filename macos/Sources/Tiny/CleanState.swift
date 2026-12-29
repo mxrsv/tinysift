@@ -13,7 +13,7 @@ protocol CleanEngine: Sendable {
     func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview?
     /// The folders every later scan leaves alone (`Folders to leave alone`). Throws while core is busy, and changes nothing then.
     func setLeftOutFolders(_ folders: [String]) throws
-    /// What the next scan does with each folder added to where projects are looked for. Read-only, at once.
+    /// What the next scan does with each folder added to where projects are looked for. Read-only; it can list the home.
     func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder]
     /// Saves a rule for a path that a file of settings names; core refuses one that is gone, a link or the home.
     func cleanKeepPath(_ path: String, expectedRevision: UInt64) async throws -> FfiProtection
@@ -387,7 +387,11 @@ final class CleanState {
     /// Gives core the folders to leave alone. Every state of the app shares the one session, so this is asked of the whole home's alone.
     func useLeftOutFolders(_ folders: [String]) throws { try engine.setLeftOutFolders(folders) }
 
-    func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] { engine.checkProjectFolders(folders) }
+    /// Off the main actor: core lists the home to know the folders it looks in already.
+    func checkProjectFolders(_ folders: [String]) async -> [FfiProjectFolder] {
+        guard !folders.isEmpty else { return [] }
+        return await Task.detached { [engine] in engine.checkProjectFolders(folders) }.value
+    }
 
     /// The folders to leave alone changed: core dropped every result found under the old list, so this is as before a first scan. What the
     /// person had unticked stays known, by path. `AppState` changes the list only while nothing runs.
@@ -1244,14 +1248,15 @@ final class CleanState {
             }
             guard let task else { refused.append((path, CleanCopy.protectionWorking)); continue }
             await task.value
-            if let failure { refused.append((path, failure)) }
+            // A write core could not confirm may have been saved: the rules were read again since.
+            if let failure, !protection.rules.contains(where: { $0.path == path }) { refused.append((path, failure)) }
         }
         return refused
     }
 
     private static func keepRefusal(_ error: any Error) -> String {
         if case FfiError.InvalidInput(let detail) = error { return detail }
-        return error.localizedDescription
+        return ActionCopy.describe(error)
     }
 
     private func readProtection() async -> Result<FfiProtection, any Error> {

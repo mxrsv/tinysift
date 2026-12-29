@@ -123,6 +123,9 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
+    /// Roots whose walk steps over packages too, though the scan is of the
+    /// whole home (`CleanOptions::project_folders`).
+    closed_packages: Vec<PathBuf>,
     /// Whether held folders are measured (`CleanOptions::measure_held`).
     measures_held: bool,
     /// Folders nothing is listed in (`CleanOptions::left_out`).
@@ -155,6 +158,7 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
+            closed_packages: Vec::new(),
             measures_held: false,
             left_out: LeftOutFolders::default(),
             activities: RefCell::default(),
@@ -199,6 +203,16 @@ impl<'a> ScanContext<'a> {
         }
     }
 
+    /// Below the folders the person added to the project folders, step over
+    /// packages: a Desktop or Downloads folder holds apps, and what looks like
+    /// build output in one is the app's own.
+    pub fn skipping_packages_below(self, added: &[PathBuf]) -> Self {
+        Self {
+            closed_packages: added.to_vec(),
+            ..self
+        }
+    }
+
     /// Give held folders their size (`CleanOptions::measure_held`).
     pub fn measuring_held(self, measures: bool) -> Self {
         Self {
@@ -223,8 +237,9 @@ impl<'a> ScanContext<'a> {
         self.measures_held
     }
 
-    pub(crate) fn skips_packages(&self) -> bool {
-        self.skips_packages
+    /// Whether the walk of `root` steps over packages.
+    pub(crate) fn skips_packages(&self, root: &Path) -> bool {
+        self.skips_packages || self.closed_packages.iter().any(|added| added == root)
     }
 
     pub fn protected_home(&self) -> Option<&Path> {

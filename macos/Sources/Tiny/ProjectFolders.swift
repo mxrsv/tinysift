@@ -29,7 +29,7 @@ enum ProjectFolders {
         switch found {
         case .searched: nil
         case .alreadySearched: "Scans look here already."
-        case .missing: "This folder isn’t there now. Scans look in it again when it comes back."
+        case .missing: "This folder isn’t there, or can’t be read now. Scans look in it again once they can."
         case .outsideHome, .linked, .installed, .cloud: "Not searched. " + (refusal(found) ?? "")
         }
     }

@@ -58,12 +58,23 @@ struct SettingsFileRows: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do throws(SettingsFile.Refusal) {
             let file = try SettingsFile.read(Self.content(of: url))
-            let plan = SettingsFile.plan(file, settings: settings, keptPaths: app.clean.protection.rules.map(\.path), judge: app.clean.checkProjectFolders)
-            guard !plan.changesNothing || !plan.skipped.isEmpty else { said = SettingsFile.same; return }
-            confirm(plan, app)
+            importing = true
+            Task {
+                await ask(file, app)
+                importing = false
+            }
         } catch {
             said = error.text
         }
+    }
+
+    private func ask(_ file: SettingsFile, _ app: AppState) async {
+        let known = settings.projectFolders
+        let judged = await app.clean.checkProjectFolders(known + SettingsFile.newProjectFolders(file, settings: settings)).dropFirst(known.count)
+        guard ConfirmDialog.current == nil else { return }
+        let plan = SettingsFile.plan(file, settings: settings, keptPaths: app.clean.protection.rules.map(\.path), judged: Array(judged))
+        guard !plan.changesNothing || !plan.skipped.isEmpty else { said = SettingsFile.same; return }
+        confirm(plan, app)
     }
 
     private func confirm(_ plan: SettingsFile.Plan, _ app: AppState) {

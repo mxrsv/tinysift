@@ -32,7 +32,7 @@ enum ResourceFormat {
     static func fileBytes(_ value: UInt64) -> String {
         let step = SizeUnit.current.diskStep
         if value >= step * step { return diskSize(value) }
-        if SizeUnit.current == .gib, value >= step { return decimal(Double(value) / Double(step), digits: 0) + " " + kb }
+        if SizeUnit.current == .gib { return value >= step ? decimal(Double(value) / Double(step), digits: 0) + " " + kb : count(Int(value)) + " bytes" }
         return fileFormatter.string(fromByteCount: Int64(value))
     }
 

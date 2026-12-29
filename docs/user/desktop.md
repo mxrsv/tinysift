@@ -52,7 +52,8 @@ The **Settings** tab in the middle of the top bar, or **TinySift → Settings…
 window closes. **Board** goes back, with any sheet you had open still there.
 Its [list](../../macos/Sources/Tiny/SettingsSections.swift) holds nine sections in this order: **General**, **Menu Bar**,
 **Monitor**, **Alerts**, **Agents**, **Clean**, **Permissions**, **Updates** and **About & Support**. A button elsewhere in the app that needs a section (a permission guide or a
-failed login item) opens the tab on that section. Opening it does not scan, clean, request macOS authorization or check
+failed login item) opens the tab on that section. A search field above the list finds a setting by its name
+or by words about it and opens its section with the setting marked ([search](../../macos/Sources/Tiny/SettingsSearch.swift)). Opening it does not scan, clean, request macOS authorization or check
 for updates. A change applies at once, in the window, the popover and the menu bar, and is kept on this Mac
 ([settings store](../../macos/Sources/Tiny/AppSettings.swift)); an update never changes a value you set. Each page scrolls at
 smaller window sizes.
@@ -74,6 +75,7 @@ smaller window sizes.
   **Ask Anthropic for Claude Code limits**, cleaning on a schedule and the Trash switch are not in it. Import first lists every change, then
   applies them once you press **Import**: folders and kept paths are added, never removed, a value TinySift does not offer is skipped and named,
   and a file from a newer version is refused.
+  An import that turns scans on leaves cleaning on a schedule off.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
@@ -101,7 +103,7 @@ smaller window sizes.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). In development and canary builds only
   ([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), **Sort the list by** (**Highest use**, the default, or **Name**) is the
-  order the CPU and Memory process lists open in, and **Sizes** (**GB**, the default, or **GiB**) sets the unit of every size in the app:
+  order the CPU and Memory process lists open in, and **Sizes** (**GB**, the default, or **GiB**) sets the unit of the sizes in the app, all but the scan alert's level, which stays in GB:
   GB counts disk space in thousands, as Finder does, and memory in steps of 1,024; GiB counts both in steps of 1,024. The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in

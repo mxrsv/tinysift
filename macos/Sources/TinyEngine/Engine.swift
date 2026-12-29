@@ -359,7 +359,7 @@ public actor Engine {
         try session.setLeftOutFolders(folders: folders)
     }
 
-    /// What the next scan does with each folder added to where projects are looked for. A few file reads, at once.
+    /// What the next scan does with each folder added to where projects are looked for. Read-only; it can list the home, so not from the main actor.
     public nonisolated func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] {
         session.checkProjectFolders(folders: folders)
     }

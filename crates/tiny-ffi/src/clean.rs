@@ -702,6 +702,7 @@ impl TinySession {
         let ctx = ScanContext::new(Some(token.flag()), probe)
             .refusing_protected_paths(home)
             .skipping_packages(options.root.is_some())
+            .skipping_packages_below(&options.project_folders)
             .measuring_held(options.measure_held)
             .leaving_out(self.left_out_folders());
         // Nothing is stored until the scan completes: a cancelled scan leaves

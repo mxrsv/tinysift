@@ -193,7 +193,7 @@ impl ProjectWalk {
         if active != 0 {
             let rules = Rules {
                 cancel: ctx.cancel_flag(),
-                skips_packages: ctx.skips_packages(),
+                skips_packages: ctx.skips_packages(root),
                 left_out: ctx.left_out(),
             };
             if let Some(pool) = walk_pool() {
@@ -574,5 +574,26 @@ mod tests {
         let ctx = ScanContext::unchecked();
         let found = WALKERS.map(|walker| project_walk(&ctx, dir.path(), walker));
         assert_eq!(found.concat(), [app.join(".tox")]);
+    }
+
+    /// An added folder can be the Desktop or Downloads, which hold apps.
+    #[test]
+    fn an_added_folder_is_walked_around_its_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for at in ["Tool.app/Contents/Resources/app", "web"] {
+            fs::create_dir_all(root.join(at).join("node_modules")).unwrap();
+            fs::write(root.join(at).join("package.json"), "{}").unwrap();
+        }
+        let whole_home = ScanContext::unchecked();
+        assert_eq!(
+            project_walk(&whole_home, root, Walker::NodeModules).len(),
+            2
+        );
+        let ctx = ScanContext::unchecked().skipping_packages_below(&[root.to_path_buf()]);
+        assert_eq!(
+            project_walk(&ctx, root, Walker::NodeModules),
+            [root.join("web/node_modules")]
+        );
     }
 }

@@ -59,7 +59,7 @@ import TinyEngine
         try check(ResourceFormat.diskSize(5 << 30, locale: en) == "5.0 GiB" && ResourceFormat.diskSize(300 << 20, locale: en) == "300 MiB", "disk")
         try check(ResourceFormat.diskSize((1 << 30) - 1, locale: en) == "1.0 GiB" && ResourceFormat.diskSize((1 << 40) - 1, locale: en) == "1.0 TiB", "no 1024 of a unit")
         try check(ResourceFormat.bytes(2_147_483_648).hasSuffix(" GiB") && ResourceFormat.bytes(0) == "0 KiB", "memory: \(ResourceFormat.bytes(2_147_483_648))")
-        try check(ResourceFormat.fileBytes(8 << 10) == "8 KiB" && LookOverviewModel.decimalGB(256 << 30) == "256", "small files and whole disks")
+        try check(ResourceFormat.fileBytes(8 << 10) == "8 KiB" && ResourceFormat.fileBytes(1_010).hasSuffix(" bytes") && LookOverviewModel.decimalGB(256 << 30) == "256", "small files and whole disks")
         try check(MenuBarItemState.words("5 GiB") == "5 gibibytes", "VoiceOver says the unit")
         try check(ResourceFormat.gb == "GiB", "the name every page writes")
     }
@@ -98,7 +98,8 @@ import TinyEngine
         DeeperSettingsSwitch.override = true
         let given = await engine.requestedOptions.map(\.projectFolders)
         try check(given == [["/u/code", "/u/gone"], []], "as they are stored, none with the switch off: \(given)")
-        try check(ProjectFolders.refusal(.searched) == nil && app.clean.checkProjectFolders(["/u/gone"]).map(ProjectFolders.note) == [ProjectFolders.note(.missing)], "a folder that is gone says so")
+        let gone = await app.clean.checkProjectFolders(["/u/gone"])
+        try check(ProjectFolders.refusal(.searched) == nil && gone == [.missing], "a folder that is gone says so")
         for found in [FfiProjectFolder.alreadySearched, .missing, .outsideHome, .linked, .installed, .cloud] {
             try check(ProjectFolders.refusal(found) != nil && ProjectFolders.note(found) != nil, "every refusal has words")
         }
