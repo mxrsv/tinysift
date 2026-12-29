@@ -14,7 +14,7 @@ import TinyEngine
 /// `board-projects-worktrees-off` (D124): the same scan with `AgentWorktreesSwitch` off.
 /// `board-projects-move`: the move's confirmation, twelve worktrees that scroll. `board-projects-moved`: the line after a move, with Clean
 /// History and no Empty Trash. `board-projects-empty-trash`: the Empty Trash confirmation that names the worktrees in the Trash.
-/// `board-clean-history`: the last runs, a move open on its folders.
+/// `board-clean-history`: the last runs, a move open on its folders. `board-interrupted`: what a Clean cut short left, 24 items.
 /// `board-projects-never` (D94), `-scanning` (D153), `-empty`, `-failed`: the sheet with no list.
 /// `board-projects-kept`: the last list after a relaunch, no ticks and Scan Again blue; `-kept-scanning`: a scan over it, at the window's
 /// minimum size (spec 2026-12-24-kept-lists-and-group-reasons).
@@ -25,7 +25,7 @@ extension Main {
                                                           .boardProjectsSleeping, .boardProjectsWorktree, .boardProjectsWorktreesOff,
                                                           .boardProjectsNever, .boardProjectsKept, .boardProjectsKeptScanning, .boardProjectsScanning, .boardProjectsEmpty, .boardProjectsFailed,
                                                           .boardProjectsReasons, .boardProjectsMore, .boardProjectsMove, .boardProjectsMoved, .boardProjectsEmptyTrash,
-                                                          .boardCleanHistory]
+                                                          .boardCleanHistory, .boardInterrupted]
 
     @MainActor static func renderBoardProjects(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         AgentWorktreesSwitch.override = scene != .boardProjectsWorktreesOff
@@ -116,7 +116,9 @@ extension Main {
         var shown = AnyView(BoardView(content: BoardFixture.busy(), openSearch: {})
             .overlay {
                 BoardSheetFrame(close: {}) {
-                    if scene == .boardCleanHistory {
+                    if scene == .boardInterrupted {
+                        BoardInterruptedSheetView(sections: ProjectsFixture.interrupted())
+                    } else if scene == .boardCleanHistory {
                         BoardCleanHistorySheetView(content: .runs(history), trail: [BoardCrumbStep(name: BoardProjectsSheet.title, steps: 1)],
                                                    opened: history.first?.rows.first?.id)
                     } else {
