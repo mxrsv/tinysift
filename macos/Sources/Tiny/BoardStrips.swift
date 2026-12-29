@@ -503,10 +503,9 @@ struct BoardApps: Equatable {
 
     /// `updates` is nil until a source was read. `run` shows over all of it, so a run whose
     /// sheet is closed is still on the board (spec 2026-12-24-waiting-states).
-    /// `outdated` is the same count for the Updates tile, which only the Apps tab has; `leftovers` whether the Leftovers list is offered.
+    /// `outdated` is the same count for the Updates tile, which only the Apps tab has.
     /// `partly`: a source was not asked yet or did not answer, so a count is the least there is and says so (`8+`).
-    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, leftovers: Bool = false,
-         partly: Bool = false) {
+    init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, partly: Bool = false) {
         let tabs = BoardTabsSwitch.isOn
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: Self.applicationsID, label: apps.title, glyph: .symbol(apps.icon), width: .two,
@@ -560,7 +559,7 @@ struct BoardApps: Equatable {
             }
         }
         tiles = tabs ? [applications, Self.updatesTile(outdated, partly: partly), items] : [applications, items]
-        manage = tabs && leftovers ? [Self.leftoversTile] : []
+        manage = tabs ? [Self.leftoversTile] : []
     }
 
     /// The updates ready from any source, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.

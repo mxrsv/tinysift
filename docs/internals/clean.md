@@ -861,23 +861,28 @@ this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The s
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
 hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
-first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
+first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`), and no installed command-line tool has
+a name the identifier gives its app or its vendor (`paintcli` and `com.robots.paintcli`; a link to a program that is gone is no tool), which keeps its
+vendor's others off the list too;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
 `notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
 running program, tool or launch job's program is inside it
-([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, a gone app whose container has
+something visible in its `Data` beside `Library`, `SystemData`, `tmp`, links and empty folders, or a document never saved in `Library/Autosave Information`
+(`holds_documents`: a person may have made it, such as a drawing or a virtual machine; what an app keeps elsewhere below `Library`,
+in a container or not, cannot be told from its settings and is still offered), and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
-fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
-whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
+fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. With
+`with_containers`, an app Spotlight has no identifier for is read itself, and a folder only named like an app is passed over. An app on the Mac
+whose identifier, or a helper's, still cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
 on: without it macOS would ask, and an application Spotlight has inside another app's container without an identifier is not opened but
-counts by its file name; with access its own files give the identifier. The list exists only while
-[`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
+counts by its file name; with access its own files give the identifier. The category `app-orphans` stays as
 it was for the CLI.
 
 The list is also the preview of a move: it is stored, frozen by core, under a single-use listing ID that expires like an uninstall
