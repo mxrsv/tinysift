@@ -59,17 +59,6 @@ import TinyEngine
         controller?.checkForUpdates(nil)
     }
 
-    /// The rail's grey box: a check that opens no window; its answer lands in `mark` (UF3, UF4).
-    func checkQuietly() {
-        #if TINY_SNAPSHOTS
-        if fake { fakeCheck(); return }
-        #endif
-        guard let controller, canCheckForUpdates else { return }
-        change { $0.checkStarted() }
-        // A scheduled check already running answers through the same delegates; starting another would be refused.
-        if !controller.updater.sessionInProgress { controller.updater.checkForUpdateInformation() }
-    }
-
     /// Sparkle owns persistence and its first-run opt-in. Only an explicit Settings change writes this property.
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
         guard let controller, enabled != automaticallyChecksForUpdates else { return }

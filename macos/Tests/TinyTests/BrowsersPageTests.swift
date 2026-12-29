@@ -127,7 +127,7 @@ import TinyEngine
         try check(page.groups.map(\.browser.kind) == [.chrome, .safari], "browsers in core's order")
         try check(page.groups[0].profiles.map(\.key.profileID) == ["Default", "Profile 1", "Profile 9"],
                   "Chrome's two profiles, then the one only the evidence names: \(page.groups[0].profiles.map(\.key.profileID))")
-        let work = try unwrap(page.profile(chromeA))
+        let work = try require(page.profile(chromeA), "missing value")
         try check(work.name == "Work" && work.account == "me@example.com", "the profile's name and account come from the scan")
         try check(work.space.bytes?.ids == ["a-cache", "a-code", "a-gpu"] && work.space.bytes?.bytes == 150 * mb, "Space is its three folders")
         try check(work.space.bytes?.byKind == [.cache: 100 * mb, .codeCache: 40 * mb, .other: 10 * mb], "the legend splits by folder")
@@ -144,7 +144,7 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(found: categories() + [gpu])
         defer { cleanup() }
         let page = state.page
-        let work = try unwrap(page.profile(chromeA))
+        let work = try require(page.profile(chromeA), "missing value")
         try check(work.space.bytes?.ids == ["a-cache", "a-code", "a-gpu", "a-dawn", "root-shader"] && work.space.bytes?.bytes == 160 * mb,
                   "Space holds the profile's GPU caches and the browser root's: \(String(describing: work.space.bytes?.ids))")
         try check(page.groups[0].profiles.map(\.key.profileID) == ["Default", "Profile 1", "Profile 9"], "no profile is made for the data root")
@@ -172,7 +172,7 @@ import TinyEngine
     private static func smartCleansScanKeepsTheRowsFigure() async throws {
         let (state, engine, _, cleanup) = await make()
         defer { cleanup() }
-        let figure = try unwrap(state.foundTotal)
+        let figure = try require(state.foundTotal, "missing value")
         await engine.holdDiscovery()
         SmartCleanRefreshPageRules.scan(state.clean)
         try check(state.isScanning && !state.ownScanRunning, "Smart Clean's scan of the same categories holds the page, and is not its own")
@@ -191,7 +191,7 @@ import TinyEngine
     private static func onlySpaceIsTickedAhead() async throws {
         let (state, _, _, cleanup) = await make()
         defer { cleanup() }
-        let work = try unwrap(state.page.profile(chromeA))
+        let work = try require(state.page.profile(chromeA), "missing value")
         try check(state.isTicked(.space, of: work) && !state.isTicked(.offline, of: work) && !state.isTicked(.privacy, of: work),
                   "Space ahead; Offline site data and Privacy never (B33)")
         try check(!CleanCatalog.tickedAhead.contains("browser-offline-data") && CleanState.requestableIDs.contains("browser-offline-data"),
@@ -206,7 +206,7 @@ import TinyEngine
         await engine.useCategories([T.category("browser-caches", risk: .review, candidates: [item("s-cache", safari, "com.apple.Safari", 20)])])
         state.dismissNotice()
         await state.scan()?.value
-        let work = try unwrap(state.page.profile(chromeA))
+        let work = try require(state.page.profile(chromeA), "missing value")
         try check(work.browser.isRunning && work.space.bytes?.bytes == 150 * mb && work.space.bytes?.ids.isEmpty == true,
                   "the running browser shows core's measure, with no item to take")
         try check(work.canTick(.space) && work.canTick(.privacy) && !work.canTick(.offline), "D2: Space and Privacy can be ticked, offline data cannot")
@@ -257,11 +257,11 @@ import TinyEngine
         state.requestClean { _, decide in decide(true) }
         for _ in 0..<400 where !(await engine.streamPaused) { try await Task.sleep(for: .milliseconds(5)) }
         for _ in 0..<400 where state.runNotice?.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") != true { try await Task.sleep(for: .milliseconds(5)) }
-        let running = try unwrap(state.runNotice)
+        let running = try require(state.runNotice, "missing value")
         try check(running.title.hasPrefix("\(CleanCopy.cleaning) 0 of ") && running.canStop && running.stopTitle == PageCleanRunNotice.stop,
                   "the run's count with Stop: \(running)")
         state.stopClean()
-        let stopping = try unwrap(state.runNotice)
+        let stopping = try require(state.runNotice, "missing value")
         try check(!stopping.canStop && stopping.stopTitle == PageCleanRunNotice.stopping, "Stop reads Stopping… once pressed: \(stopping)")
         await engine.resumeStream()
         try await settle(state)
@@ -298,7 +298,7 @@ import TinyEngine
         state.toggle(.privacy, of: chromeA)
         state.requestClean { _, decide in decide(true) }
         try await settle(state)
-        let work = try unwrap(state.page.profile(chromeA))
+        let work = try require(state.page.profile(chromeA), "missing value")
         try check(work.browser.isRunning && state.notice?.mark == .warning && state.notice?.detail?.hasPrefix("Quit Chrome") == true,
                   "core's refusal shows the quit line and says why: \(state.notice?.detail ?? "")")
         try check(state.notice?.undo.isEmpty == true && state.scan() != nil, "nothing to undo, so a scan may start")
@@ -308,7 +308,7 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(report(safariIssue: .permissionDenied, emptyHistory: true))
         defer { cleanup() }
         try check(state.page.profile(chromeA)?.privacy.counts?.historyIsEmpty == true, "B32: the empty-history line shows")
-        let safariProfile = try unwrap(state.page.profile(safari))
+        let safariProfile = try require(state.page.profile(safari), "missing value")
         try check(safariProfile.locked && safariProfile.privacy == .locked && !safariProfile.canTick(.space),
                   "macOS refusing the read is the Full Disk Access line, and nothing of it is ticked")
     }
@@ -397,7 +397,7 @@ import TinyEngine
     private static func safarisProbeShowsTheAccessLine() async throws {
         let (state, _, _, cleanup) = await make(safariData: .blocked("~/Library/Containers/com.apple.Safari"))
         defer { cleanup() }
-        let safariProfile = try unwrap(state.page.profile(safari))
+        let safariProfile = try require(state.page.profile(safari), "missing value")
         try check(safariProfile.locked && safariProfile.privacy == .locked && !safariProfile.canTick(.space),
                   "a refused read shows the Full Disk Access line, core's notSupported or not")
         try check(state.page.profile(chromeA)?.locked == false, "only Safari is gated")
@@ -522,7 +522,7 @@ import TinyEngine
         await browsers.use(report())
         await engine.useCategories(categories())
         await state.browserQuit("com.google.Chrome", stillRunning: gone)?.value
-        let work = try unwrap(state.page.profile(chromeA))
+        let work = try require(state.page.profile(chromeA), "missing value")
         let after = await browsers.scans
         try check(after == once + 1 && !work.browser.isRunning && work.canTick(.space),
                   "Chrome quit: the page scanned again and its Space can be ticked")
@@ -577,18 +577,13 @@ import TinyEngine
         let (state, _, _, cleanup) = await make(found: found)
         defer { cleanup() }
         let page = state.page
-        let work = try unwrap(page.profile(chromeA))
+        let work = try require(page.profile(chromeA), "missing value")
         try check(work.space.bytes?.ids == ["a-cache", "a-gpu"] && work.space.bytes?.bytes == 110 * mb,
                   "Work's Space leaves the held folder out: \(String(describing: work.space.bytes))")
         try check(work.space.bytes?.byKind[.codeCache] == nil, "the legend does not count the held folder")
         try check(page.profile(chromeB)?.space.bytes?.ids.isEmpty != false, "a profile whose only folder is held offers nothing to take")
         try check(page.plan.itemIDs.isDisjoint(with: held), "Space ticked ahead sends no held item to the run: \(page.plan.itemIDs)")
         try check(page.plan.bytes == (110 + 20 + 5) * mb, "the button counts no held folder: \(page.plan.bytes)")
-    }
-
-    private static func unwrap<Value>(_ value: Value?, _ message: String = "missing value") throws -> Value {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
     }
 }
 

@@ -490,7 +490,7 @@ not checked in a running build), and where the board keeps it. **Decided** follo
 | Breakdown: Memory by apps, agents, macOS, free | Memory | Memory's "Where it went" | Decided, D53 |
 | Breakdown: CPU by apps, agents, macOS, idle | CPU | The full process list sheet | Owner OK (D67) |
 | An app's or a process's detail panel: stats, 5-minute strip, process tree, per-process Quit, Force Quit and Copy PID, ports, Reveal, Quit all | CPU, Memory | Quit on a popover row's hover; the rest, Force Quit included, in the full process list sheet | Decided, D27 |
-| Drag a row to "Drop to quit" ([`DropToQuitZone.swift`](../../macos/Sources/Tiny/DropToQuitZone.swift)) | CPU, Memory, Agents | Dropped: Quit lives in popover rows and sheets | Owner OK, drop (D67) |
+| Drag a row to "Drop to quit" (`DropToQuitZone.swift`) | CPU, Memory, Agents | Dropped: Quit lives in popover rows and sheets | Owner OK, drop (D67) |
 | Open in Activity Monitor | Page `⋯` on Overview, CPU, Memory | The CPU and Memory popovers' footer | Owner OK (D67) |
 | Monitor Settings…, Agents Settings… | Page `⋯` | "…" › Settings… | Decided, D23 |
 | An agent session's panel: CPU, memory, processes, ports, Open folder, Copy path, Quit, Force Quit | Overview, CPU and Memory rows | An AGENTS session tile and an Agents tab session line open the session popover (D127); Force Quit in the tab's session line `⋯`; the process tree and per-process actions in the full process list sheet | Owner OK (D67), D127, D133 |

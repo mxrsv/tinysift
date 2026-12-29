@@ -13,10 +13,6 @@ enum BatteryPage {
     /// is a little noisy at first settles, where an empty panel for half a minute reads as broken. 6 s kept the top two.
     static let windowMinimum: TimeInterval = 6
 
-    static let quietCopy = "No app is using much."
-    /// For a counter that reports nothing anywhere (`EnergyOutcome.unavailable`): not a quiet machine, so it never reuses `quietCopy`.
-    static let unavailableCopy = "App energy is not available on this Mac."
-
     /// The Battery item and page exist for a Mac with an internal battery that has answered. Not before the first tick (`nil`), and
     /// never on a Mac without one (`absent`). An `unreadable` Mac is listed, with its figures unavailable.
     static func isListed(_ availability: BatteryAvailability?) -> Bool {

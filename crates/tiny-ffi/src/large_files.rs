@@ -336,7 +336,7 @@ impl TinySession {
             }
             results.push(FfiLargeFileUndoResult {
                 file_id,
-                path: file.path.to_string_lossy().into_owned(),
+                path: crate::lossy(&file.path),
                 outcome: outcome.into(),
             });
         }
@@ -561,15 +561,8 @@ impl TinySession {
         Ok(FfiLargeFilesScan {
             scan_id: format!("l{id}"),
             files: records,
-            unreadable_folders: found
-                .unreadable
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-            unchecked_projects: unchecked
-                .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
+            unreadable_folders: found.unreadable.iter().map(|p| crate::lossy(p)).collect(),
+            unchecked_projects: unchecked.iter().map(|p| crate::lossy(p)).collect(),
         })
     }
 
@@ -825,7 +818,7 @@ impl TinySession {
             }
             results.push(FfiLargeFileMoveResult {
                 file_id: id.clone(),
-                path: result.path.to_string_lossy().into_owned(),
+                path: crate::lossy(&result.path),
                 outcome: ffi_outcome(&result.outcome),
                 cause: cause(result.failure.as_ref()),
                 raw_error: result
@@ -834,7 +827,7 @@ impl TinySession {
                     .map(|f: &Failure| f.raw_error.clone()),
                 bytes_moved: result.bytes_moved,
                 bytes_moved_is_upper_bound: result.bytes_moved_is_upper_bound,
-                trashed_path: trashed_path.map(|p| p.to_string_lossy().into_owned()),
+                trashed_path: trashed_path.map(|p| crate::lossy(&p)),
             });
         }
         let mut guard = self.large_files_state();

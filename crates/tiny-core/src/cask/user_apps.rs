@@ -18,7 +18,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::runner::CommandRunner;
-use crate::uninstall::AppEntry;
+use crate::uninstall::{has_app_extension, AppEntry};
 
 /// Absolute so a Finder-launched app does not depend on its minimal `PATH`.
 const DEFAULTS: &str = "/usr/bin/defaults";
@@ -34,7 +34,7 @@ pub fn list_apps_in(dir: &Path, runner: &dyn CommandRunner) -> Vec<AppEntry> {
     };
     let mut apps: Vec<AppEntry> = entries
         .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|e| e == "app"))
+        .filter(|entry| has_app_extension(&entry.path()))
         .filter(|entry| {
             entry
                 .file_type()
@@ -67,7 +67,7 @@ pub fn list_apps_one_level_in(dir: &Path, runner: &dyn CommandRunner) -> Vec<App
     };
     let mut apps: Vec<AppEntry> = entries
         .flatten()
-        .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
+        .filter(|entry| !has_app_extension(&entry.path()))
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .flat_map(|entry| list_apps_in(&entry.path(), runner))
         .collect();
@@ -87,7 +87,7 @@ pub fn app_folders_readable(applications: &Path, others: &[&Path]) -> bool {
         entries(applications).is_some_and(|found| {
             found
                 .iter()
-                .filter(|entry| !entry.path().extension().is_some_and(|e| e == "app"))
+                .filter(|entry| !has_app_extension(&entry.path()))
                 .all(|entry| match entry.file_type() {
                     Ok(kind) => !kind.is_dir() || entries(&entry.path()).is_some(),
                     Err(_) => false,

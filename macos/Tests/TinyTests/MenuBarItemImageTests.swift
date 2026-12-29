@@ -276,11 +276,6 @@ import TinyEngine
 
     private static func alpha(_ rep: NSBitmapImageRep, x: Int, y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? 0 }
 
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
-
     private static func pixels(_ image: NSImage) -> [UInt8] {
         guard let rep = bitmap(image, scale: 2), let data = rep.bitmapData else { return [] }
         return Array(UnsafeBufferPointer(start: data, count: rep.bytesPerRow * rep.pixelsHigh))

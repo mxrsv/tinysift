@@ -1,27 +1,8 @@
-import AVFoundation
 import SwiftUI
 
-// The rows of Smart Clean's Review panel (RP6–RP8, RP10): an item, a Trash item and the
-// neutral checkbox they share. A row is a click target, not a focus stop: the panel keeps keyboard focus, so ↑↓, Space and
-// Return always reach it (RP14), and the focused row is a tint.
+// What the Review list's rows share: the words for a tick, the name of the keep action, and the environment its sheets read.
 
-/// The checkbox in the neutral primary (DESIGN.md, Clean screens): a filled check, a dash when partly ticked, an empty muted square.
-struct CleanReviewTick: View {
-    let mark: ListCheck
-    var locked = false
-    @Environment(\.cleanReviewStyle) private var style
-
-    var body: some View {
-        if style.isLook {
-            // The new look's tick box (NL-U50), dimmed as the table's while ticks are locked; the modal's is one step smaller (RM7).
-            LookTickBox(mark: mark.lookMark, compact: style.isModal).opacity(locked ? CleanReviewLookLayout.lockedOpacity : 1)
-        } else {
-            // The older panel: the same tick box, held to the older glyph's column.
-            LookTickBox(mark: mark.lookMark).opacity(locked ? CleanReviewLookLayout.lockedOpacity : 1)
-                .frame(width: ListMetrics.check, height: ListMetrics.check).accessibilityHidden(true)
-        }
-    }
-
+enum CleanReviewTick {
     static func spoken(_ mark: ListCheck) -> String {
         switch mark {
         case .on: "ticked"
@@ -31,178 +12,8 @@ struct CleanReviewTick: View {
     }
 }
 
-/// One item (RP6, RP7): the checkbox, an icon the user recognises, the name cut at its end, the fact then the folder, the size, and Show
-/// in Finder on hover. A Kept item and the rows of a held or report-only section have no checkbox.
-struct CleanReviewRowView: View {
-    static let checkColumn = ListMetrics.check
-    static let iconSide: CGFloat = 32
-    static let gap: CGFloat = 10
-    /// Between a row's name and its line.
-    static let lineGap: CGFloat = 1
-    static let minHeight: CGFloat = 48
-    /// The hit area of a row's icon button.
-    static let actionSide: CGFloat = 26
+enum CleanReviewRowView {
     static let keepTitle = "Always keep…"
-    /// Where a section's name and its sentence start: after the checkbox column, inside the row's padding.
-    static let nameInset = Theme.Space.s2 + checkColumn + gap
-
-    let row: CleanReviewPanelModel.Row
-    let ticked: Bool
-    let lock: String?
-    let focused: Bool
-    /// UR-M1: `Always keep…`, in the new look; nil offers none.
-    var keep: CleanReviewKeep?
-    /// The modal's flat list names the tool first in a row's second line (`Go · Modified yesterday · ~/Library/Caches`), since its tool
-    /// sub-groups have no header rows (RM7).
-    var showsTool = false
-    /// The tick box. A click elsewhere on the row is `click`, which ticks nothing.
-    let tick: () -> Void
-    let click: () -> Void
-    @State private var hovering = false
-    @Environment(\.cleanReviewStyle) private var style
-    @Environment(\.cleanReviewPreviewedRow) private var previewed
-
-    /// Under the pointer, on the keyboard's row, or (scenes) the row a scene draws as hovered, since an offscreen render has no pointer.
-    private var showsActions: Bool { hovering || focused || previewed == row.id }
-
-    var body: some View {
-        HStack(spacing: style.gap) {
-            if row.showsCheckbox {
-                CleanReviewTick(mark: ticked ? .on : .off, locked: lock != nil)
-                    .tickPress(enabled: lock == nil, keyboard: false, action: tick).help(lock ?? "")
-            } else {
-                // A row without a checkbox keeps the column, so names line up.
-                Color.clear.frame(width: style.checkColumn, height: 1)
-            }
-            // The modal's rows carry no icon: every folder showed the same one, and the tool is named in the second line (RM7).
-            if !style.isModal { CleanReviewRowIcon(icon: row.icon) }
-            VStack(alignment: .leading, spacing: CleanReviewRowView.lineGap) {
-                Text(verbatim: row.name).font(.scaled(style.bodyStep, style.rowWeight)).lineLimit(1).truncationMode(.tail)
-                    .foregroundStyle(row.showsCheckbox && !ticked ? style.secondary : style.ink)
-                line
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // The new look shows Show in Finder before the size and only under the pointer, so sizes line up with the section's amount.
-            if style.isLook { actions }
-            Text(verbatim: row.size).font(style.isModal ? .scaled(.body, .text) : .scaled(.body, weight: ticked ? .semibold : .medium)).numerals()
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(row.showsCheckbox && !ticked ? style.secondary : style.ink)
-            if style == .today { reveal(reserving: true) }
-        }
-        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1).frame(minHeight: style.rowHeight)
-        .background(focused ? style.focus : hovering ? style.hover : .clear, in: RoundedRectangle(cornerRadius: style.rowRadius))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(perform: click)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([row.name, row.line, row.size].filter { !$0.isEmpty }.joined(separator: ", "))
-        .accessibilityValue(row.showsCheckbox ? CleanReviewTick.spoken(ticked ? .on : .off) : "")
-        .accessibilityAddTraits(row.showsCheckbox ? .isToggle : [])
-        .accessibilityAction(.default) { if row.showsCheckbox, lock == nil { tick() } }
-        .accessibilityAction(named: "Show in Finder") { if let path = Finder.existing(row.path) { Finder.reveal(path) } }
-        .modifier(KeepActions(keep: style.isLook ? keep : nil))
-    }
-
-    /// The row's icon buttons (the mock's `.act`): `Always keep…` and Show in Finder, together, under the pointer or on the keyboard's row.
-    @ViewBuilder private var actions: some View {
-        if showsActions {
-            HStack(spacing: 0) {
-                if let keep { keepButton(keep) }
-                reveal(reserving: false)
-            }
-        }
-    }
-
-    /// A refusal shows the button off, with the app's own reason as its tooltip.
-    private func keepButton(_ keep: CleanReviewKeep) -> some View {
-        var reason: String?
-        if case .blocked(let why) = keep.offer { reason = why }
-        return Image(systemName: "lock").font(.icon(.small)).foregroundStyle(keep.enabled ? style.reveal : Theme.Look.iconOff)
-            .frame(width: Self.actionSide, height: Self.actionSide).contentShape(Rectangle())
-            .onTapGesture { if keep.enabled { keep.open() } }
-            .modifier(HandWhen(on: keep.enabled))
-            .help(reason ?? Self.keepTitle).accessibilityHidden(true)
-    }
-
-    /// The fact first, then the folder. The model already cut the folder in its middle; when the row is narrower still, only its last
-    /// component shows, and when even that does not fit the folder is left out: a name is never cut inside (RP6).
-    private var line: some View {
-        let head = row.line(head: showsTool)
-        let joined = { (folder: String) in head.isEmpty ? folder : "\(head) · \(folder)" }
-        return ViewThatFits(in: .horizontal) {
-            if let folder = row.folder {
-                Text(verbatim: joined(folder))
-                Text(verbatim: joined("…/" + (folder as NSString).lastPathComponent))
-            }
-            Text(verbatim: head)
-        }
-        .lineLimit(1)
-        .font(.scaled(style.lineStep)).foregroundStyle(style.muted)
-    }
-
-    /// Checked under the pointer only, so a row reads nothing from disk until then; a file gone since the scan shows no button (X3).
-    /// `reserving`: the button's place stays empty while the pointer is elsewhere (today's column).
-    @ViewBuilder private func reveal(reserving: Bool) -> some View {
-        if showsActions, let path = Finder.existing(row.path) ?? (previewed == row.id ? row.path : nil) {
-            Image(systemName: "folder").font(.icon(.small)).foregroundStyle(style.reveal)
-                .frame(width: Self.actionSide, height: Self.actionSide).contentShape(Rectangle())
-                .onTapGesture { Finder.reveal(path) }
-                .handCursor().help("Show in Finder").accessibilityHidden(true)
-        } else if reserving {
-            Color.clear.frame(width: Self.actionSide, height: Self.actionSide)
-        }
-    }
-}
-
-/// The row icon (RP7) in a 32 pt column: a video's Quick Look frame with its length, a photo's thumbnail, the Finder icon, or a quiet
-/// symbol for an item with no file. `ItemIcon` loads only while the row is on screen; the length is read then too.
-struct CleanReviewRowIcon: View {
-    let icon: CleanReviewIcon
-    @State private var length: String?
-    @Environment(\.cleanReviewStyle) private var style
-
-    var body: some View {
-        let side = style.iconSide
-        ItemIcon(source: icon.source, size: style.isLook ? style.iconSize(icon) : icon.size)
-            .overlay(alignment: .bottomTrailing) {
-                if let length { LengthPill(text: length, compact: true).padding(-Theme.Space.s1 / 2) }
-            }
-            .frame(width: side, height: side)
-            .task(id: icon.videoPath) {
-                guard let path = icon.videoPath else { return }
-                length = await VideoLength.shared.text(for: path)
-            }
-    }
-}
-
-/// A video's length from its header (`AVURLAsset`), read off the main actor and kept per path for the session.
-actor VideoLength {
-    static let shared = VideoLength()
-    private var known: [String: String?] = [:]
-
-    func text(for path: String) async -> String? {
-        if let hit = known[path] { return hit }
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        let seconds = (try? await asset.load(.duration)).map(CMTimeGetSeconds)
-        let text = seconds.flatMap { $0.isFinite && $0 > 0 ? LargeFilesCopiesCopy.length(UInt64($0 * 1000)) : nil }
-        known[path] = text
-        return text
-    }
-}
-
-/// UR-M1: the context menu's `Always keep…` and its VoiceOver action, on a row that offers it (turned off while the app says why not).
-private struct KeepActions: ViewModifier {
-    let keep: CleanReviewKeep?
-
-    func body(content: Content) -> some View {
-        if let keep {
-            content
-                .contextMenu { Button(CleanReviewRowView.keepTitle, action: keep.open).disabled(!keep.enabled) }
-                .accessibilityAction(named: CleanReviewRowView.keepTitle) { if keep.enabled { keep.open() } }
-        } else {
-            content
-        }
-    }
 }
 
 private struct PreviewedRowKey: EnvironmentKey { static let defaultValue: String? = nil }
@@ -233,14 +44,5 @@ extension EnvironmentValues {
     var keepDialogClosures: Int {
         get { self[KeepDialogClosuresKey.self] }
         set { self[KeepDialogClosuresKey.self] = newValue }
-    }
-}
-
-/// The hand only over what a click changes.
-private struct HandWhen: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on { content.handCursor() } else { content }
     }
 }

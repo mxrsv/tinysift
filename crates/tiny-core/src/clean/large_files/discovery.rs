@@ -1057,7 +1057,7 @@ fn is_home_library(path: &Path, home: &Path) -> bool {
         .is_ok_and(|rel| HOME_LIBRARY_FOLDERS.iter().any(|lib| rel == Path::new(lib)))
 }
 
-fn lower_extension(path: &Path) -> Option<String> {
+pub(super) fn lower_extension(path: &Path) -> Option<String> {
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_lowercase)

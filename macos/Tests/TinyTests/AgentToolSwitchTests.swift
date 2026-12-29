@@ -262,9 +262,4 @@ import TinyEngine
             try check(verdict.second.spoken == AgentsPresentation.noSessions(on: Set(tools)), "the Agents page says it for \(tools.count) tool(s) on")
         }
     }
-
-    private static func require<Value>(_ value: Value?, _ message: String) throws -> Value {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
 }

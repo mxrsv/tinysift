@@ -200,9 +200,4 @@ import Foundation
         try check(CodexLimits.recentReadings(in: sessions, archive: archive).first?.windows.first?.usedPercent == 9, "the history reads it too")
         try check(used(CodexLimits.latest(in: root.appendingPathComponent("none"), archive: archive)) == 9, "an archive alone is enough")
     }
-
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
 }

@@ -207,8 +207,6 @@ enum AgentWorktreesCopy {
     static let none = "No agent worktrees"
     static let noGit = "Git is not installed, so worktrees cannot be listed"
     static let failed = "Worktrees could not be listed"
-    /// The lock's hover on a group whose every row is locked.
-    static let groupLocked = "None of these worktrees can go to the Trash"
     private static let shortCommit = 7
 
     static func row(_ worktree: FfiWorktree, home: String) -> AgentWorktreeRow {
@@ -218,7 +216,7 @@ enum AgentWorktreesCopy {
 
     /// The branch, `(detached) <short sha>`, or for a tool-managed worktree its path (UG-W1).
     static func title(_ worktree: FfiWorktree, home: String) -> String {
-        if case .managed = worktree.status { return abbreviated(worktree.path, home: home) }
+        if case .managed = worktree.status { return ProjectsModel.abbreviate(worktree.path, home: home) }
         if let branch = worktree.branch { return branch }
         return "(detached) \(worktree.head.prefix(shortCommit))"
     }
@@ -262,10 +260,5 @@ enum AgentWorktreesCopy {
         case .notChecked(let reason): "Git could not check it: \(reason)"
         case .merged, .lastChange: ""
         }
-    }
-
-    static func abbreviated(_ path: String, home: String) -> String {
-        guard !home.isEmpty, path == home || path.hasPrefix(home + "/") else { return path }
-        return "~" + path.dropFirst(home.count)
     }
 }

@@ -299,7 +299,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   other apps and unselected data on Apps) is grey (`Theme.textMuted`), never a faded Blue or a light
   `heat` step, which fall under 3:1. Blue and grey side by side are told apart by the bar's 2 pt gap
   and the legend, not by colour. On a warning or critical tile, captions and hero suffixes use
-  secondary text ([`Severity.quietTextColor`](macos/Sources/Tiny/SeverityViews.swift)), because muted
+  secondary text (`Theme.textSecondary`), because muted
   text falls under 4.5:1 on the wash.
 - **Forward button: Capsule** (2026-10-22). One forward action per screen (Scan this Mac, Clean… or
   Move to Trash…, Scan Again): a 36 pt full-radius pill with the neutral face, a `body` semibold label (14 pt until 2026-11-15, when every button's label became one token) and a
@@ -372,7 +372,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) | `field` | `Glass.field` (white 8%), a step of the glass under a picked tab's 14%, never a solid slab |
 
   Liquid Glass reverses two Default choices on purpose, and Default keeps both: the solid dark shell above, and the solid detail
-  panel (`StatsDetailPanelFrame`). Darken glass with a shade over it, never its tint: the
+  panel. Darken glass with a shade over it, never its tint: the
   system's tint lightens the glass, even a dark one. A card's glass bends only what is inside the window, so the panel under it
   stays a shade: on a glass panel the card had only a flat shade to bend and read as a grey box (owner, 2026-11-20). Measured in a probe app compiled against the app's own `LookSurface`, `Palette`
   and `Theme` and captured in-process (not the shipped app window), over the owner's wallpaper, a dark desktop and a white, yellow or
