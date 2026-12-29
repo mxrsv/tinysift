@@ -232,6 +232,16 @@ import TinyEngine
         try check(selection.chosen(in: kept.items)?.id == last.id && selection.chosen(in: Array(apps.prefix(1))) == nil, "gone, nothing is chosen")
         selection.queryChanged()
         try check(selection.chosen(in: apps)?.id == apps[0].id, "new words start from the best match")
+        selection.redrawn(apps, shown: nil)
+        try check(selection.chosen(in: Array(apps.dropFirst())) == nil, "the best match is held too once it was shown")
+        // Its Force Quit under the keys, the app exits: ↓ is back in the list, and Return is the new row's own.
+        selection.enterActions(of: apps[0])
+        let left = Array(apps.dropFirst())
+        selection.redrawn(left, shown: apps[0].id)
+        selection.step(1, in: left)
+        try check(!selection.actionsOpen && selection.chosen(in: left)?.id == left[0].id, "↓ goes to the first row")
+        let answer = selection.answer(in: left)
+        try check(answer?.item.id == left[0].id && answer?.action == left[0].opens, "Return does what the row is lit for")
     }
 
     private static func unwrap<T>(_ value: T?) throws -> T {

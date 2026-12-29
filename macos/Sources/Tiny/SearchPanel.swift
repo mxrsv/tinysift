@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Search open on the board's field, on live state (D340): what the query finds in what the app holds now, and the keys. A new sample redraws it,
-/// as the old modal; the selection is kept apart in `SearchPanelKeys`. Only the row the person moved to comes back here: a busy list that
-/// changes order never drops it.
+/// as the old modal; the selection is kept apart in `SearchPanelKeys`. Only the row held comes back here: a busy list that changes
+/// order never drops it.
 struct SearchPanel: View {
     let state: AppState
     @State private var query = ""
@@ -39,7 +39,7 @@ private struct SearchPanelKeys: View {
                 if old.query != new.query { selection.queryChanged() }
                 selection.redrawn(new.rows, shown: old.query == new.query ? old.rows.first?.id : nil)
             }
-            .onChange(of: selection.moved) { _, id in kept = id }
+            .onChange(of: selection.selected) { _, id in kept = id }
             .onChange(of: state.actions.pending?.id) { _, pending in
                 guard let request = asked, pending == nil else { return }
                 asked = nil
@@ -67,12 +67,12 @@ private struct SearchPanelKeys: View {
     private func handle(_ key: SearchKey) -> Bool {
         // Tab can reach the top bar, which stays in use beside Search: there Return and the arrows are that control's own.
         if ![.escape, .commandK].contains(key), !Self.typing { return false }
-        let rows = SearchPanelView.rows(SearchPanel.results(state, query: query, keep: selection.moved)), ids = rows.map(\.id)
+        let rows = SearchPanelView.rows(SearchPanel.results(state, query: query, keep: selection.selected))
         let chosen = selection.chosen(in: rows)
         switch key {
         case .up, .down:
             let step = key == .down ? 1 : -1
-            if selection.actionsOpen, let chosen { selection.moveAction(step, of: chosen) } else { selection.move(step, in: ids) }
+            if selection.actionsOpen, let chosen { selection.moveAction(step, of: chosen) } else { selection.step(step, in: rows) }
         case .right:
             if selection.actionsOpen { return true }
             // Inside the words the arrow is the caret's.

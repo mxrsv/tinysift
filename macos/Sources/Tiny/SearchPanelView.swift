@@ -12,6 +12,8 @@ struct SearchPanelView: View {
     let run: (SearchAction, SearchItem) -> Void
     let dismiss: () -> Void
     @FocusState private var typing: Bool
+    /// The row the last click landed on. A double click runs only the row that took both: the first may have put another list under it.
+    @State private var clicked: String?
 
     /// What ↑↓ moves through: the results, or the words an empty answer offers.
     static func rows(_ results: SearchResults) -> [SearchItem] { results.sections.isEmpty ? SearchCommands.tries : results.items }
@@ -119,7 +121,12 @@ struct SearchPanelView: View {
     }
 
     private func row(_ item: SearchItem, emphasis: String) -> some View {
-        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, choose: {
+        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, isSecond: {
+                           let second = StatsClick.isSecond && clicked == item.id
+                           clicked = second ? nil : item.id
+                           return second
+                       },
+                       choose: {
                            selection.point(at: item.id)
                            selection.actionsOpen = false
                            typing = true
@@ -156,6 +163,8 @@ private struct SearchPanelRow: View {
     let item: SearchItem
     let query: String
     let selected: Bool
+    /// Whether this click is the second of a double click on this row.
+    let isSecond: () -> Bool
     let choose: () -> Void
     let run: () -> Void
     @State private var hovering = false
@@ -187,7 +196,8 @@ private struct SearchPanelRow: View {
         .padding(.horizontal, Theme.Space.s2)
         .contentShape(shape).handCursor()
         .onTapGesture {
-            if isTry { if !StatsClick.isSecond { run() } } else if !StatsClick.isSecond { choose() } else if item.isOn == nil { run() }
+            let second = isSecond()
+            if isTry { if !second { run() } } else if !second { choose() } else if item.isOn == nil { run() }
         }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)

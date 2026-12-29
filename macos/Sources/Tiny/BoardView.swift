@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
@@ -557,7 +558,11 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
         // A clean's dots fly over the strips, from tile to tile (D277).
         .overlayPreferenceValue(BoardTileAnchors.self) { anchors in if page == nil { BoardFlightLayer(anchors: anchors) } }
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
-        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
+        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true) {
+            // Held down, the press that closed Search does not open it again.
+            if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+            openSearch()
+        })
         .environment(\.boardEditor, editor)
     }
 }
