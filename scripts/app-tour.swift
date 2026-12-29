@@ -440,7 +440,8 @@ final class Tour {
                 if name == "Smart Clean" { try openSmartClean() } else { try openSheet(name) }
                 photograph(slug(name))
                 // The first click on Smart Clean's tile already starts its scan.
-                if control("Stop", in: try nodes()) != nil || control("Scan Without It", in: try nodes()) != nil { try waitForScan(limit: slow) }
+                let open = try nodes()
+                if control("Stop", in: open) != nil || control("Scan Without It", in: open) != nil { try waitForScan(limit: slow) }
                 else { try scan(starts, limit: slow) }
                 photograph(slug(name) + "-scanned")
                 if let finds, !shows(finds, in: try nodes()) { throw Failure(words: "The scan did not find \(finds), which is on this Mac.") }
