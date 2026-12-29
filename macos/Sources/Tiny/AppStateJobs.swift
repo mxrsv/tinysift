@@ -141,7 +141,8 @@ extension AppState {
     var drawsActionToast: Bool {
         switch actions.banner {
         // The list the notice offers is open: the notice waits under it, since closing it is what forgets the run.
-        case .notice(let notice): !(notice.offersItems && boardSheet?.kind == .interrupted)
+        // Settings hides the sheet, so there it shows.
+        case .notice(let notice): !(notice.offersItems && boardSheet?.kind == .interrupted && !settingsShowing)
         case .running: !cleanFeatureWrites
         case nil: false
         }

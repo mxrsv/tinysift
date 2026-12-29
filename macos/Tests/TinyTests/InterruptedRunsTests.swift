@@ -14,10 +14,13 @@ import TinyEngine
         try theReserveNeedsRoom()
         try theListOutlivesTheApp()
         try itemsAreLookedForAgain()
+        try aHalfWrittenReserveIsFreedToo()
+        try toolsAndTheTrashAreNotGuessedAt()
         try await aCleanLeavesItsListWhileItRuns()
-        print("PASS: 8 interrupted-run checks (the reserve goes back on a full disk, a full disk is named, a list that does not fit never stops "
+        print("PASS: 10 interrupted-run checks (the reserve goes back on a full disk, a full disk is named, a list that does not fit never stops "
               + "a run, low space gives the reserve back first, no reserve without room, the list outlives the app, what is gone and what is "
-              + "still there, a Clean's list lives as long as its run)")
+              + "still there, a Clean's list lives as long as its run, "
+              + "a half-written reserve is freed too, a tool's item and the Trash are never called removed or still there)")
     }
 
     private static func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("tiny-full-\(UUID().uuidString)") }
@@ -76,7 +79,9 @@ import TinyEngine
         marker(folder).keepReserve()
         try marker(folder, free: InFlightMarker.lowSpaceBytes).begin(UUID(), summary: "Clean")
         try check(names(folder).contains(".reserve"), "kept with room to spare")
-        try marker(folder, free: InFlightMarker.lowSpaceBytes - 1).begin(UUID(), summary: "Clean")
+        try marker(folder, free: InFlightMarker.lowSpaceBytes - 1).begin(UUID(), summary: "Quit Notes")
+        try check(names(folder).contains(".reserve"), "a Quit needs no room and leaves it")
+        try marker(folder, free: InFlightMarker.lowSpaceBytes - 1).begin(UUID(), summary: "Clean", items: [PlannedRemoval(path: "/a")])
         try check(!names(folder).contains(".reserve"), "the moves of a run on a nearly full disk get its room")
     }
 
@@ -96,7 +101,11 @@ import TinyEngine
         let relaunched = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: kept)
         try check(relaunched.notice?.tone == .unknown && relaunched.notice?.offersItems == true
                   && relaunched.interruptedRuns.map(\.items) == [items], "the next launch offers the list")
-        relaunched.dismissNotice()
+        // One with no list keeps its warning beside it.
+        try kept.begin(UUID(), summary: "Force Quit Notes")
+        let both = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: kept)
+        try check(both.notice?.offersItems == true && both.notice?.text.contains("The result of Force Quit Notes is unknown") == true, both.notice?.text ?? "")
+        both.dismissNotice()
         try check(kept.pending.isEmpty && names(folder).isEmpty, "closing the notice forgets the run and its list")
     }
 
@@ -118,6 +127,30 @@ import TinyEngine
         try check(Set(rows.map(\.id)).count == 5, "each row has its own id")
     }
 
+    private static func aHalfWrittenReserveIsFreedToo() throws {
+        let folder = folder(), half = folder.appendingPathComponent("..reserve.tmp")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: half)
+        // The app was killed while it wrote the reserve, and the disk filled since.
+        let id = UUID()
+        try marker(folder) { _ in FileManager.default.fileExists(atPath: half.path) }.begin(id, summary: "Clean")
+        try check(names(folder) == ["\(id.uuidString).marker"], "its room goes to the marker: \(names(folder))")
+    }
+
+    private static func toolsAndTheTrashAreNotGuessedAt() throws {
+        let run = InFlightMarker.Entry(id: UUID(), summary: "Clean 3 items", items: [
+            PlannedRemoval(path: "<homebrew:cleanup>", bytes: 3, toTrash: false, name: "Old versions and downloads", pathTells: false),
+            PlannedRemoval(path: "/Users/alice/.Trash", bytes: 2, toTrash: false, name: "Trash", pathTells: false),
+            PlannedRemoval(path: "/Users/alice/.cache/uv", bytes: 1, toTrash: false, pathTells: false),
+        ])
+        // As `lstat` answers: a placeholder is no file, the emptied Trash keeps its folder, and uv's cache went whole.
+        let rows = InterruptedRuns.sections([run], home: "/Users/alice") { $0.hasSuffix(".Trash") }[0].rows
+        try check(rows.map(\.name) == ["Old versions and downloads", "Trash", "uv"], "their names: \(rows.map(\.name))")
+        try check(rows.map(\.state) == ["Can’t check", "Can’t check", "Removed"], "neither is guessed at: \(rows.map(\.state))")
+        try check(rows.map(\.opens) == [false, true, false], "a placeholder is not offered in Finder")
+    }
+
     private static func aCleanLeavesItsListWhileItRuns() async throws {
         let (clean, engine, marker, cleanup) = T.make()
         defer { cleanup() }
@@ -127,7 +160,7 @@ import TinyEngine
         guard let preview = clean.preview, clean.requestMove() != nil else { throw CheckFailure(message: "preview and confirmation") }
         let run = clean.finishConfirmation(true, previewId: preview.previewId)
         // The marker is on the disk before the engine is asked.
-        try check(marker.pending.map(\.items) == [preview.items.map { PlannedRemoval(path: $0.path, bytes: $0.sizeBytes, toTrash: !$0.permanent) }]
+        try check(marker.pending.map(\.items) == [InterruptedRuns.planned(preview, categories: clean.categories)]
                   && !preview.items.isEmpty, "every item of the confirmed preview is written down first")
         await run?.value
         try check(marker.pending.isEmpty, "a finished run leaves none")

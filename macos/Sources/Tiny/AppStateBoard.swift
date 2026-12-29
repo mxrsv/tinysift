@@ -344,6 +344,7 @@ extension AppState {
 
     /// The interrupted run's notice, from any page: its items, on the board.
     func openInterrupted() {
+        showBoard()
         screen = .overview
         boardFollow(.interrupted)
     }

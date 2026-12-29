@@ -14,15 +14,17 @@ it does not replace the Swift guard across app Quit and cleanup.
 **A full disk.** A full APFS volume refuses a 100-byte file and a rename (a move to the Trash), still reports about 3 MB free, and
 still lets files be deleted (120 MB image filled on macOS 27.4, 2026-12-29). The marker would then refuse the very Clean that makes
 room. So [`InFlightMarker`](../../macos/Sources/Tiny/InFlightMarker.swift) keeps an 8 MB `.reserve` beside its markers, set aside
-at launch and after each run while the volume has room to spare, and gives it back before an action when less than 64 MB is free, or
-once a write fails with a full disk. With no reserve left the action is refused and the notice says that the disk is full. Not
+at launch and after each run while the volume has room to spare, and gives it back before a run over files when less than 64 MB is free, or
+once a write fails with a full disk. A run that only moves to
+the Trash frees nothing, so on a disk that stays nearly full the reserve is spent once. With no reserve left the action is refused and the notice says that the disk is full. Not
 covered: a local Time Machine snapshot can hold on to the reserve's blocks after it is deleted.
 
 **A run cut short.** Every run over files (Clean, Large Files, Duplicates, uninstall, leftovers, worktrees) passes its confirmed
 items to `ActionState.beginTracked`, which saves them beside the marker before the first one is touched. Saving that list is best
 effort and never stops a run. At the next launch the notice offers `Show Items`: the
 [Interrupted sheet](../../macos/Sources/Tiny/BoardInterruptedSheetView.swift) looks for each path again and says which are gone and
-which are still there. It looks only when opened, since reading inside Documents or Desktop at launch would make macOS ask for them.
+which are still there. For Homebrew, Docker, simulator runtimes, the Trash and a pruned cache the path does not say, so their row
+reads "Can’t check". It looks only when opened, since reading inside Documents or Desktop at launch would make macOS ask for them.
 Closing the notice deletes the list; nothing is repeated or put back.
 
 The [protection presentation](../../macos/Sources/Tiny/CleanProtectionState.swift) must reject

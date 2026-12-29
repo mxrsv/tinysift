@@ -43,13 +43,13 @@ struct BoardInterruptedSheetView: View {
     private func itemRow(_ row: InterruptedRuns.Row) -> some View {
         BoardToolRow(id: row.id, name: row.name, reason: row.folder, size: row.size, sizeQuiet: row.place == .gone, reservesTick: false,
                      columns: BoardToolRowColumns(state: row.state, sizeWidth: BoardLayout.sheetSizeColumn), focus: $focus,
-                     actions: row.place == .gone ? [] : [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(row.path) }], disclose: nil,
+                     actions: !row.opens ? [] : [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(row.path) }], disclose: nil,
                      picture: {
-                         Image(systemName: row.place == .gone ? "checkmark" : "folder").font(.icon(.small, .value))
+                         Image(systemName: row.place == .gone ? "checkmark" : row.place == .unknown ? "questionmark" : "folder").font(.icon(.small, .value))
                              .foregroundStyle(row.place == .gone ? Theme.Look.ok : Theme.Look.Board.value).frame(width: BoardLayout.sheetPicture)
                      },
                      hover: {
-                         if row.place != .gone {
+                         if row.opens {
                              BoardRowButton(title: "Show in Finder") {
                                  Finder.reveal(row.path)
                              }

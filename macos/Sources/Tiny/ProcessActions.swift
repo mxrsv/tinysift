@@ -226,11 +226,12 @@ enum ActionCopy {
         ActionNotice(tone: .unknown, text: "TinySift could not confirm the result of: \(summary). Check whether the target is still running before trying again.")
     }
 
-    /// `listed`: at least one of them left its list, so what is gone and what is still there can be told.
-    static func interrupted(_ summaries: [String], listed: Bool = false) -> ActionNotice {
-        if listed {
+    /// `listed`: those that left their list, so what is gone and what is still there can be told. The others keep their warning.
+    static func interrupted(_ summaries: [String], listed: [String] = []) -> ActionNotice {
+        if !listed.isEmpty {
+            let warning = summaries.isEmpty ? "" : " The result of \(summaries.joined(separator: "; ")) is unknown: check the target before trying again."
             return ActionNotice(tone: .unknown,
-                                text: "TinySift stopped during: \(summaries.joined(separator: "; ")). It may not have finished; nothing is repeated automatically.",
+                                text: "TinySift stopped during: \((listed + summaries).joined(separator: "; ")). It may not have finished; nothing is repeated automatically.\(warning)",
                                 offersItems: true)
         }
         return ActionNotice(tone: .unknown, text: "TinySift stopped during: \(summaries.joined(separator: "; ")). Its result is unknown. Check the target before trying again; nothing is repeated automatically.")
@@ -333,7 +334,7 @@ final class ActionState {
         interruptedRuns = leftover.filter { !$0.items.isEmpty }
         if !leftover.isEmpty {
             interrupted = leftover.map(\.id)
-            let launchNotice = ActionCopy.interrupted(leftover.map(\.summary), listed: !interruptedRuns.isEmpty)
+            let launchNotice = ActionCopy.interrupted(leftover.filter(\.items.isEmpty).map(\.summary), listed: interruptedRuns.map(\.summary))
             interruptedNotice = launchNotice
             notice = launchNotice
             unresolved = [launchNotice]

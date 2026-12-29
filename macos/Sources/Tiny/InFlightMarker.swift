@@ -7,6 +7,10 @@ struct PlannedRemoval: Codable, Equatable, Sendable {
     var bytes: UInt64?
     /// Planned as a move to the Trash; false for one deleted for good or by its own tool.
     var toTrash = true
+    /// What to call it when its path is a placeholder or says too little ("Trash"); nil shows the path's own name.
+    var name: String?
+    /// False for one its own tool or Finder clears: the folder may stay when it worked, so finding it there says nothing.
+    var pathTells = true
 }
 
 /// One file per running action, written atomically and fsync'd before the action
@@ -59,7 +63,8 @@ struct InFlightMarker: Sendable {
     /// Throws when the marker cannot be made durable; the caller must not act then. The list of items is best effort: without it the
     /// next launch still says that the action was cut short, only not what it covered.
     func begin(_ id: UUID, summary: String, items: [PlannedRemoval] = []) throws {
-        if let free = freeBytes(directory), free < Self.lowSpaceBytes { giveBackReserve() }
+        // Only a run over files needs the room: a Quit would spend a reserve that the full disk then does not let back.
+        if !items.isEmpty, let free = freeBytes(directory), free < Self.lowSpaceBytes { giveBackReserve() }
         // The caller does not act after a throw, so nothing written here may outlive it: a marker left
         // behind would report an unknown outcome at the next launch for an action that never ran.
         var written = false
@@ -84,6 +89,9 @@ struct InFlightMarker: Sendable {
     /// Sets the reserve aside if it is not there, once the volume has room to spare. Best effort: with no reserve a full disk is
     /// refused with its reason, as `ActionCopy.markerFailed` says.
     func keepReserve() {
+        // One at a time: launch and a quick action's end may both ask. An action never waits for this lock.
+        Self.reserving.lock()
+        defer { Self.reserving.unlock() }
         let kept = (try? FileManager.default.attributesOfItem(atPath: reserve.path)[.size] as? NSNumber)?.intValue
         guard kept != Self.reserveBytes else { return }
         giveBackReserve()
@@ -95,13 +103,17 @@ struct InFlightMarker: Sendable {
         try? save(bytes.withUnsafeBytes { Data($0) }, at: reserve)
     }
 
-    private func giveBackReserve() { try? FileManager.default.removeItem(at: reserve) }
+    private static let reserving = NSLock()
+
+    /// Frees the reserve, and what a write of it left unfinished; whether there was either. A write still going then fails its rename.
+    @discardableResult private func giveBackReserve() -> Bool {
+        [reserve, temporary(for: reserve)].reduce(false) { freed, url in (try? FileManager.default.removeItem(at: url)) != nil || freed }
+    }
 
     /// Runs `body`, and once more with the reserve given back when the disk was full.
     private func withRoom(_ body: () throws -> Void) throws {
         do { try body() } catch {
-            guard Self.isDiskFull(error), FileManager.default.fileExists(atPath: reserve.path) else { throw error }
-            giveBackReserve()
+            guard Self.isDiskFull(error), giveBackReserve() else { throw error }
             try body()
         }
     }
@@ -119,10 +131,11 @@ struct InFlightMarker: Sendable {
     private func file(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + Self.suffix) }
     private func itemsFile(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + Self.itemsSuffix) }
     private var reserve: URL { directory.appendingPathComponent(Self.reserveName) }
+    private func temporary(for url: URL) -> URL { directory.appendingPathComponent(".\(url.lastPathComponent).tmp") }
 
     /// `data` at `url`, whole and durable or not there: written beside it, synced, renamed, and the folder synced.
     private func save(_ data: Data, at url: URL) throws {
-        let temporary = directory.appendingPathComponent(".\(url.lastPathComponent).tmp")
+        let temporary = temporary(for: url)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try write(data, temporary)
         guard rename(temporary.path, url.path) == 0 else { throw Self.posixError() }

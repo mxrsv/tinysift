@@ -1,9 +1,11 @@
 import Foundation
+import TinyEngine
 
 // What a run the app was closed in the middle of left behind: the list it was about to take (`InFlightMarker`), each item looked for on
 // the disk again. Logic only; nothing here removes, moves or repeats anything.
 //
 // Public API
+//   InterruptedRuns.planned(_:categories:)     a confirmed Clean's items as its marker keeps them
 //   InterruptedRuns.sections(_:home:exists:)   the sheet's rows, one section a run, what is still there first
 //   InterruptedRuns.caption(_:)                the sheet's one line of counts
 
@@ -12,11 +14,11 @@ enum InterruptedRuns {
     static let show = "Show Items"
     static let checking = "Checking what is still there…"
     /// A folder the run was in the middle of is still at its path, so its row cannot promise that nothing in it went.
-    static let partly = "A folder that is still there may be partly removed."
+    static let partly = "A folder that is still there may be partly removed, or made again by its app."
 
     enum Place: Equatable {
         case there, gone
-        /// macOS does not let TinySift look.
+        /// macOS does not let TinySift look, or the path does not say what happened to the item.
         case unknown
     }
 
@@ -29,6 +31,8 @@ enum InterruptedRuns {
         let place: Place
         let state: String
         let size: String
+        /// It names a file, and there may be one to show in Finder.
+        var opens: Bool { place != .gone && path.hasPrefix("/") }
     }
 
     struct Section: Equatable, Identifiable {
@@ -37,19 +41,37 @@ enum InterruptedRuns {
         let rows: [Row]
     }
 
+    /// Some of a Clean's items are not files at their path: Homebrew, Docker and simulator runtimes have a placeholder (`<homebrew:cleanup>`),
+    /// and the Trash and a cache its own tool prunes keep their folder when they are emptied.
+    static func planned(_ preview: FfiPreview, categories: [FfiCleanCategory]) -> [PlannedRemoval] {
+        let byID = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let names = CleanCopy.runtimeNames(categories)
+        return preview.items.map { item in
+            let category = byID[item.categoryId]
+            let byTool = switch category?.desktopAction {
+            case .emptyTrash?, .requestRemoval?, .removeWithTool?: true
+            default: item.permanent && category?.prunes == true
+            }
+            let name = names[item.candidateId] ?? (category?.desktopAction == .emptyTrash || !item.path.hasPrefix("/") ? category?.label : nil)
+            return PlannedRemoval(path: item.path, bytes: item.sizeBytes, toTrash: !item.permanent, name: name, pathTells: !byTool)
+        }
+    }
+
     /// Looks for every item once. It touches the disk, so it runs off the main actor, and only once the person opened the sheet: looking
     /// inside Documents or Desktop at launch would make macOS ask for them.
     static func sections(_ runs: [InFlightMarker.Entry], home: String = NSHomeDirectory(),
                          exists: (String) -> Bool? = CleanHistory.exists) -> [Section] {
         runs.map { run in
             let rows = run.items.enumerated().map { index, item in
-                let place: Place = switch exists(item.path) {
-                case true?: .there
+                let onDisk = item.path.hasPrefix("/")
+                let place: Place = switch onDisk ? exists(item.path) : nil {
+                case true?: item.pathTells ? .there : .unknown
                 case false?: .gone
                 case nil: .unknown
                 }
                 let url = URL(fileURLWithPath: item.path)
-                return (bytes: item.bytes ?? 0, row: Row(id: "\(run.id)-\(index)", name: url.lastPathComponent, folder: short(url.deletingLastPathComponent().path, home: home),
+                return (bytes: item.bytes ?? 0, row: Row(id: "\(run.id)-\(index)", name: item.name ?? (onDisk ? url.lastPathComponent : item.path),
+                                                         folder: onDisk ? short(url.deletingLastPathComponent().path, home: home) : "Removed by its own tool",
                                                          path: item.path, place: place, state: state(place, toTrash: item.toTrash),
                                                          size: item.bytes.map(CleanCopy.bytes) ?? "–"))
             }
