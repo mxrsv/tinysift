@@ -67,7 +67,7 @@ smaller window sizes.
   Option, Escape leaves it as it was and Delete clears it; a **×** beside a recorded shortcut clears it with the pointer. From any app the shortcut shows the popover and, pressed again, hides it
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
-  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
+  On macOS 26 and later a **Window** group adds **Look**: **Liquid Glass**, which the app starts in, or **Solid**.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
@@ -216,20 +216,23 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
   deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
 - **CLEAN** holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
-  Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows its total over **Review and clean**, turns
+  Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows everything it found over how much of it is ticked, as in **2.8 GB ready to clean** (**Review and clean** with nothing ticked), turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
   what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
+  The groups come in two lists: **Ready to clean**, where the scan ticked something, and [**Also found, not selected**](../../macos/Sources/Tiny/FoundMore.swift),
+  which waits for you: simulator systems Xcode can download again, those your simulators use included (one nothing uses that you installed over 90 days ago is ticked), caches no app claims, packages `npx` downloaded, a pnpm
+  store, which joins the total only once ticked, and what open apps hold. Simulators that use a deleted system stop working until Xcode downloads it again.
   Each group says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) under its name; open one that needs a decision, such as your files or
   AI models, and its first line, **After cleaning:**, says [what follows](../../macos/Sources/Tiny/CleanReviewPanelCopy.swift).
-  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
+  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use, simulator systems, `npx` packages, a pnpm store and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
   it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again (a tool a build uses has no button); a folder's Smart Clean has no such line
   ([open apps](../../macos/Sources/Tiny/SmartCleanHeldCaches.swift)). An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
   confirmation appears cancels that Clean. A scan [ticks](../../macos/Sources/Tiny/CleanCatalog.swift) what comes back by itself or with one
   install command, test browsers (Playwright, Puppeteer, Cypress), old Codex releases, Rust toolchains no project names,
   Xcode's device support for older OS versions and iPhone and iPad updates included; the confirmation names what you install again yourself, with the command. AI models, old Node
-  versions, Android's SDK, macOS installers, caches no app claims, your files and the Trash wait for your tick.
+  versions, Android's SDK, macOS installers, simulators with no system left, a pnpm store, `npx` packages, caches no app claims, your files and the Trash wait for your tick.
   **Project Output** is what builds and installs left in your projects (`node_modules`, `target` and the like). A scan ticks the folders of
   projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
   get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to
@@ -280,8 +283,11 @@ toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppSt
 
 **Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
 **Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
-through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app; for many of those the version comes from the app's own GitHub releases
-([rules](../../macos/Sources/Tiny/ElectronFeed.swift)). An
+through Homebrew. An Electron app that updates from its developer's public GitHub releases or web folder, such as T3 Code or Orca, is
+replaced too: TinySift takes the file the app's own updater would ([rules](../../macos/Sources/Tiny/ElectronFeed.swift)) and installs it only
+when its hash matches, the same developer signed it and macOS's Gatekeeper accepts it
+([checks](../../macos/Sources/Tiny/ElectronAppUpdateLive.swift)). For an app from the App Store, or any other that updates itself, it shows
+the new version and opens the store or the app. An
 open app is not updated. An app with no known source has no **Update**
 ([sources](../../macos/Sources/Tiny/AppReleases.swift)). **Uninstall…** on a Homebrew app moves it to the Trash, then has Homebrew take
 it off its list. When Homebrew needs your password or would remove more than the app, nothing moves and the sheet gives the command.

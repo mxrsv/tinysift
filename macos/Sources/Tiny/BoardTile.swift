@@ -50,7 +50,7 @@ struct BoardTile: View {
     var open: (() -> Void)? = nil
     /// What a click beside the round Stop or Scan Again does (`BoardTileContent.faceTarget`, D280, D353); `open` is then that button's alone.
     var openFace: (() -> Void)? = nil
-    /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    /// The tile's popover is open: the 2 pt action blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
     /// The open sheet's tile shows the same ring behind the dim.
     @Environment(\.boardOpenTiles) private var openTiles
@@ -146,7 +146,7 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty {
-                    BoardSegmentBar(shares: segments, color: ready ? Theme.Look.Board.readyInk
+                    BoardSegmentBar(shares: segments, solid: content.solidSegments, color: ready ? Theme.Look.Board.readyInk
                         : content.fromLastScan ? Theme.Look.Board.tileTrack : Theme.Look.Board.cleanable)
                 }
             }
@@ -550,14 +550,16 @@ struct BoardBar: View {
 /// white on the blue tile (D271).
 private struct BoardSegmentBar: View {
     let shares: [Double]
+    /// The parts drawn whole; nil for all of them.
+    let solid: Int?
     let color: Color
     @Environment(\.boardTileSize) private var size
 
     var body: some View {
         GeometryReader { geometry in
             HStack(spacing: BoardLayout.segmentGap * size.scale) {
-                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width / size.scale).enumerated()), id: \.offset) { _, width in
-                    Capsule().fill(color).frame(width: width * size.scale)
+                ForEach(Array(BoardLayout.segmentWidths(shares, width: geometry.size.width / size.scale).enumerated()), id: \.offset) { index, width in
+                    Capsule().fill(color).frame(width: width * size.scale).opacity(solid.map { index >= $0 } == true ? Theme.Look.Board.fadedPart : 1)
                 }
             }
         }
@@ -682,8 +684,7 @@ struct BoardStrip<Tiles: View>: View {
             }
             BoardTileLine { tiles }
                 .padding(BoardLayout.stripPadding * scale)
-                .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
-                .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
+                .boardStripSurface(scale: scale)
         }
         .fixedSize()
         .accessibilityElement(children: .contain)

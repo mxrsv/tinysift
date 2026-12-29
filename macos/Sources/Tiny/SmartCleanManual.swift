@@ -57,7 +57,7 @@ enum SmartCleanManual {
             let name = names[id] ?? category.label
             switch id {
             case "simulator-runtime-images":
-                // With Xcode installed the cleanable `simulator-runtimes` card holds the unused ones; a runtime in use is not offered.
+                // With Xcode installed the cleanable `simulator-runtimes` card holds them.
                 guard !xcode.isInstalled() else { return nil }
                 return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn’t installed, and only Xcode can remove them.", action: .getXcode)
             case CleanModelNames.ollama:

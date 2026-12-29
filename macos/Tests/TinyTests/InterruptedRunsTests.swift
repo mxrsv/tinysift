@@ -12,13 +12,14 @@ import TinyEngine
         try theListNeverStopsARun()
         try lowSpaceGivesTheReserveBackFirst()
         try theReserveNeedsRoom()
+        try anEarlierReserveIsReplacedOnlyWithRoom()
         try theListOutlivesTheApp()
         try itemsAreLookedForAgain()
         try aHalfWrittenReserveIsFreedToo()
         try toolsAndTheTrashAreNotGuessedAt()
         try await aCleanLeavesItsListWhileItRuns()
-        print("PASS: 10 interrupted-run checks (the reserve goes back on a full disk, a full disk is named, a list that does not fit never stops "
-              + "a run, low space gives the reserve back first, no reserve without room, the list outlives the app, what is gone and what is "
+        print("PASS: 11 interrupted-run checks (the reserve goes back on a full disk, a full disk is named, a list that does not fit never stops "
+              + "a run, low space gives the reserve back first, no reserve without room, an earlier smaller one stays until a whole one fits, the list outlives the app, what is gone and what is "
               + "still there, a Clean's list lives as long as its run, "
               + "a half-written reserve is freed too, a tool's item and the Trash are never called removed or still there)")
     }
@@ -28,9 +29,9 @@ import TinyEngine
 
     /// A marker whose volume has `free` bytes and refuses every write while `full` says so.
     private static func marker(_ folder: URL, free: Int64 = 1 << 40, full: @escaping @Sendable (Data) -> Bool = { _ in false }) -> InFlightMarker {
-        InFlightMarker(directory: folder, freeBytes: { _ in free }, write: { data, url in
+        InFlightMarker(directory: folder, freeBytes: { _ in free }, write: { data, times, url in
             if full(data) { throw POSIXError(.ENOSPC) }
-            try InFlightMarker.writeSynced(data, to: url)
+            try InFlightMarker.writeSynced(data, times: times, to: url)
         })
     }
 
@@ -91,6 +92,21 @@ import TinyEngine
         marker(folder, free: InFlightMarker.lowSpaceBytes).keepReserve()
         marker(folder) { _ in true }.keepReserve()
         try check(names(folder).isEmpty, "never taken from a disk that is short of room, nor left half written: \(names(folder))")
+    }
+
+    private static func anEarlierReserveIsReplacedOnlyWithRoom() throws {
+        let folder = folder(), reserve = folder.appendingPathComponent(".reserve")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let size = { (try? Data(contentsOf: reserve, options: .mappedIfSafe))?.count }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: reserve)
+        marker(folder, free: InFlightMarker.lowSpaceBytes).keepReserve()
+        try check(size() == 1000, "a smaller one is better than none on a disk short of room")
+        marker(folder).keepReserve()
+        try check(size() == InFlightMarker.reserveBytes && names(folder) == [".reserve"], "a whole one takes its place: \(size() ?? 0)")
+        try Data(count: 1000).write(to: folder.appendingPathComponent("..reserve.tmp"))
+        marker(folder).keepReserve()
+        try check(size() == InFlightMarker.reserveBytes && names(folder) == [".reserve"], "an unfinished write beside a whole one is cleared")
     }
 
     private static func theListOutlivesTheApp() throws {

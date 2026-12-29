@@ -57,7 +57,7 @@ enum BoardProcessesSheet {
         tab.flatMap { LookTableRows.tabs(rows).contains($0) ? $0 : nil }
     }
 
-    /// The chips (D93's frame, D225): `All`, then the kinds `LookTableRows.tabs` lists; the selected one System Blue; no counts.
+    /// The chips (D93's frame, D225): `All`, then the kinds `LookTableRows.tabs` lists; the selected one action blue; no counts.
     static func chips(_ rows: [LookTableRow], tab: StatsCategory?) -> [BoardToolChip] {
         let selected = effectiveTab(tab, in: rows)
         return LookTableRows.tabs(rows).map { kind in

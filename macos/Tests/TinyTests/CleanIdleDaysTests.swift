@@ -54,6 +54,8 @@ import TinyEngine
         expected.appContainers = true
         expected.everyPnpmStore = true
         expected.headlessChrome = true
+        expected.usedSimulatorRuntimes = true
+        expected.npxPackages = true
         try check(options.last == expected, "the other options are the ones the scan always had")
         var chosen = 14
         clean.buildOutputIdleDays = { chosen }
