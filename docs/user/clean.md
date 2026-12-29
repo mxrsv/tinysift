@@ -49,7 +49,8 @@ The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
 
 `app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
-other apps' containers, so macOS may ask whether your terminal may access data from other apps.
+other apps' containers, so macOS may ask whether your terminal may access data from other apps. The desktop app lists all three, the last two
+only while it has Full Disk Access.
 
 ## Choosing what to clean
 

@@ -612,10 +612,10 @@ two hold the folders under the app's name (`note_held`, a helper named by its ap
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
-`CacheStorage` of the same folders, Trash only. Both then refuse an app no process list can clear
-(`known_not_running`), and leave it out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
-profile first; `ProvenProfiles` keeps that proof for the rest of the run, for
-the categories scanned with the same options.
+`CacheStorage` of the same folders, Trash only. Nested profiles and offline copies are then refused when no process list can clear their app
+(`known_not_running`), and left out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
+profile first; `ProvenProfiles` keeps that proof, for the same folder by device and inode, as long as the process runs, so neither the rest of
+that Clean nor a later one refuses the profile.
 
 **App containers.** `sandbox-caches` and `group-caches`
 ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
@@ -624,7 +624,7 @@ the categories scanned with the same options.
 `--category` names one. A container is offered only for an installed app (one Spotlight query for both), entry by entry of its one
 `Library/Caches`; a group, only for an installed vendor. `KEPT_APPS` names the apps whose cache may be the only copy or whose loss locks the
 person out. An app of theirs that runs, or a file open inside, holds the entries at scan (`note_held`) and refuses them at
-removal; an unreadable process list refuses too.
+removal; an unreadable process list leaves them out of the scan and refuses them at removal.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or

@@ -55,7 +55,6 @@ extension Main {
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         SmartCleanScanListSwitch.override = true
-        SandboxAndWebCachesSwitch.override = true
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
         let kept = scene == .boardReviewKept
         let never = scene == .boardReviewNever || scene == .boardReviewScanning || scene == .boardReviewAsk
@@ -353,8 +352,8 @@ extension BoardFixture {
         }
     }
 
-    /// The busy Mac with sandboxed apps, web profiles inside apps and their offline copies, as core reports them with
-    /// `SandboxAndWebCachesSwitch` on; `readable` is Full Disk Access.
+    /// The busy Mac with sandboxed apps, web profiles inside apps and their offline copies, as core reports them;
+    /// `readable` is Full Disk Access.
     static func sandboxAndWebCaches(readable: Bool) -> [FfiCleanCategory] {
         typealias Engine = DisplayCleanEngine
         let library = "\(ReviewFixture.home)/Library"

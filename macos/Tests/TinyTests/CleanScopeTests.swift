@@ -113,6 +113,8 @@ import TinyEngine
         expected.categories = ["cargo", "npm"]
         expected.quietWorktrees = true
         expected.measureHeld = true
+        expected.webAppProfiles = true
+        expected.appContainers = true
         expected.everyPnpmStore = true
         expected.headlessChrome = true
         let sent = await engine.requestedOptions
