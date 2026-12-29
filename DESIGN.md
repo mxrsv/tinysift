@@ -740,8 +740,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (`up to 2.1 MB`). Smart Clean's value ends in `found`, as Disk's ends in `free`, and its caption is the scan's age.
 - One word per action on every board surface (owner, 2026-12-17): `Scan Again`, `Allow Full Disk Access` (wherever the
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
-  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` holds in the
-  Processes sheet and the right-click menus too, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
+  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` as a
+  button is always Finder's own icon, its words the tooltip, with no circle until the pointer is on it: 20 pt in a row, 28 pt in a footer
+  ([`BoardFinderButton`](macos/Sources/Tiny/BoardFinderButton.swift), spec D334; `Show in Trash` too). A file's row puts Quick Look's eye before it, also with no circle at rest
+  (`BoardFilePeek`). Only menus and Search spell the words out, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
   a button that asks before acting ends in `…`, `Empty Trash…` included; a tooltip and a held reason say `select`, never `tick`
   (owner, 2026-12-19).
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
@@ -922,7 +924,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 26 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
   caption (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
-  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 20 pt round buttons before the size on
+  orange when an app or a process holds the item; `Always keep…` as a 20 pt round button and Show in Finder before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
   `Show fewer`. A group's items slide open below its line, or away, within `base` (at once under Reduce Motion). What was clicked
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while

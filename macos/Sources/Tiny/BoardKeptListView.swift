@@ -84,7 +84,7 @@ struct BoardKeptListView: View {
                                 + (pictureWidth == 0 ? 0 : pictureWidth + BoardLayout.sheetRowSpace),
                             focus: $focus,
                             quickLook: picture == .file ? path.map { path in { QuickLookPanel.shared.show(path) } } : nil,
-                            actions: path.map { path in [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(path) }] } ?? [],
+                            reveal: path.map { path in { Finder.reveal(path) } },
                             disclose: path == nil ? nil : { openRow = open ? nil : id },
                             picture: { pictureView(path) },
                             hover: { EmptyView() },
@@ -108,16 +108,10 @@ struct BoardKeptListView: View {
         }
     }
 
-    /// An open row: where it is, and the ways to look at it.
+    /// An open row: where it is. The ways to look at it stand on the row.
     private func details(_ path: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            Text(verbatim: path).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                .lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
-            HStack(spacing: Theme.Space.s2) {
-                if picture == .file { BoardRowButton(title: "Quick Look") { QuickLookPanel.shared.show(path) } }
-                BoardRowButton(title: "Show in Finder") { Finder.reveal(path) }
-            }
-        }
+        Text(verbatim: path).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+            .lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
     }
 
     private var footer: some View {
