@@ -14,6 +14,8 @@ import TinyEngine
         try await aRefusedQuitIsSaidAndTheNextPressReviews()
         try await aSheetClosedDuringTheQuitOpensNoReview()
         try await aBlockedAppSaysWhyAndOpensNothing()
+        try await anAppOnlyTerminalRemovesSaysSoBeforeAnyQuit()
+        try await aHomebrewAppsResultSaysWhereItStands()
         try await aHeldPressNamesTheWait()
         try await closeDropsAnOpenReviewAndWaitsForAMove()
         try await aFinishedRunLeavesItsLineAndShowDetails()
@@ -27,7 +29,7 @@ import TinyEngine
         try await anAskThatCannotOpenSaysWhy()
         try await aHeldAskWaitsThenOpens()
         try await aNewerAskEndsTheOneStillQuitting()
-        print("PASS: 20 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, an ask from the disk sheet opening that review with Back to the disk, an ask that cannot open saying why, a held ask waiting then opening, a newer ask ending the one still quitting, the row Search opened the sheet at)")
+        print("PASS: 22 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a cask only Terminal removes said with its command and no quit, a Homebrew result with Try Again until Homebrew has let go, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, an ask from the disk sheet opening that review with Back to the disk, an ask that cannot open saying why, a held ask waiting then opening, a newer ask ending the one still quitting, the row Search opened the sheet at)")
     }
 
     /// D284: the sheet opened from Search marks that app's row and presses nothing; a filter, a sort, another row or an uninstall lets go of it.
@@ -320,6 +322,54 @@ import TinyEngine
         try check(press == nil && !rig.sheet.waitPressed, "a press does nothing")
         let previews = await rig.uninstall.previewCount
         try check(previews == 0 && rig.sheet.face == .list, "no preview")
+    }
+
+    /// D321: nothing would follow the quit, so the app is not asked to.
+    private static func anAppOnlyTerminalRemovesSaysSoBeforeAnyQuit() async throws {
+        let rig = await make(live: true)
+        defer { rig.cleanup() }
+        let sheet = rig.sheet, command = "brew uninstall --cask discord"
+        var app = try row(rig, "Discord").app
+        app.homebrew = FfiHomebrewCask(token: "discord", command: command, refusal: .needsPassword)
+        await rig.uninstall.useApps([app])
+        await sheet.uninstall.list()?.value
+        let listed = try row(rig, "Discord")
+        try check(BoardApplicationsSheet.caption(of: listed, active: true) == "With Homebrew", "the row says where the app is from")
+        let expected = BoardApplicationsSheet.Line(mark: .warning, title: "Homebrew needs your password to remove Discord.",
+                                                   detail: "Run the command in Terminal. Homebrew deletes the app without the Trash.", action: .copyCommand(command), dismiss: .homebrew)
+        try check(sheet.uninstallPressed(listed) == nil && sheet.line == expected, "the line carries the command: \(String(describing: sheet.line))")
+        try check(rig.quits.sent == 0 && sheet.quitting == nil && sheet.face == .list, "nothing was asked to quit and no review opened")
+        sheet.dismiss(.homebrew)
+        try check(sheet.line == nil, "its × takes it away")
+        sheet.ask(BoardUninstallAsk(path: discord, name: "Discord"))
+        try check(sheet.canAnswer && sheet.answer(running: []) == nil && sheet.line == expected, "an ask from another sheet gets the same line")
+        try check(!sheet.returnsOnBack, "and there is no review to come back from")
+        app.homebrew?.refusal = .neededByAnother
+        await rig.uninstall.useApps([app])
+        await sheet.uninstall.list()?.value
+        sheet.uninstallPressed(try row(rig, "Discord"))
+        try check(sheet.line?.action == nil && sheet.line?.title == "Another Homebrew app needs Discord.", "a command Homebrew refuses is not offered")
+    }
+
+    private static func aHomebrewAppsResultSaysWhereItStands() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        let sheet = rig.sheet, uninstall = sheet.uninstall
+        func removal(_ outcome: FfiHomebrewOutcome) -> FfiHomebrewRemoval { FfiHomebrewRemoval(token: "discord", outcome: outcome) }
+        var report = UninstallTests.report([("app", .movedToTrash)], stopped: nil)
+        report.homebrew = removal(.stillListed(detail: "Error: it broke"))
+        await rig.uninstall.useReport(report)
+        await rig.uninstall.useRetries([removal(.removed)])
+        await sheet.uninstallPressed(try row(rig, "Discord"))?.value
+        guard uninstall.requestMove() != nil, let id = uninstall.pendingConfirmation else { throw CheckFailure(message: "no confirmation") }
+        await uninstall.finishConfirmation(true, previewId: id)?.value
+        uninstall.close()
+        try check(sheet.line == BoardApplicationsSheet.Line(mark: .warning, title: "Homebrew still lists Discord", detail: "The app is in the Trash.",
+                                                            action: .retryHomebrew(enabled: true), dismiss: .payoff),
+                  "the failure and its step: \(String(describing: sheet.line))")
+        await uninstall.retryHomebrew()?.value
+        try check(sheet.line?.title == "Discord uninstalled" && sheet.line?.detail?.contains("removed from Homebrew") == true
+                    && sheet.line?.action == .showDetails, "then the plain result: \(String(describing: sheet.line))")
     }
 
     private static func aHeldPressNamesTheWait() async throws {

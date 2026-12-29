@@ -381,6 +381,8 @@ enum BoardLayout {
     /// A list row: one line, 28 pt tall and 12 pt inside, its parts 10 pt apart, its tick 14 pt; a button in it 20 pt. Rows stand on each
     /// other as one block (`BoardRows`), and blocks stand 8 pt apart (owner, 2026-12-28; 52 pt rows showed too few).
     static let sheetRow: CGFloat = 28
+    /// A row of a list that never grows, the disk's groups and Scan Everything's tools: 40 pt, its name one step up (D330).
+    static let sheetGroupRow: CGFloat = 40
     static let sheetBlockGap: CGFloat = 8
     /// Above and below what stands in a summary card and in a footer.
     static let sheetCard: CGFloat = 10
@@ -393,8 +395,9 @@ enum BoardLayout {
     static let sheetNestedIndent = 2 * (glyph + gap)
     static let swatch: CGFloat = 8
     static let rowButton: CGFloat = 20
-    /// The tile that leads an item of the Startup disk sheet, and the artwork of an app's icon there (D293).
-    static let sheetRowMark: CGFloat = 18
+    /// The tile that leads an item of the Startup disk sheet, the artwork of an app's icon there (D293, D331), and the box of a disk group's
+    /// symbol.
+    static let sheetRowMark: CGFloat = 20
     /// An item inside an open Review row, `Show N more`, a group's line and Select all: 26 pt tall.
     static let sheetItemRow: CGFloat = 26
     static let sheetItemMore: CGFloat = 26
@@ -405,6 +408,8 @@ enum BoardLayout {
     /// A tool sheet's filter chip (24 pt) and the picture in its rows (18 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 24
     static let sheetPicture: CGFloat = 18
+    /// The picture of a file (D333): wide enough to know a photo or a video by, inside the 28 pt row.
+    static let sheetFilePicture = CGSize(width: 30, height: 22)
     /// The owning app at the corner of a file's picture.
     static let sheetOwnerMark: CGFloat = 8
     /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for the worst scene's
