@@ -525,9 +525,8 @@ final class CleanState {
         options.measureHeld = recordsLastScan
         options.webAppProfiles = SandboxAndWebCachesSwitch.isOn
         options.appContainers = SandboxAndWebCachesSwitch.isOn && readsContainers()
-        let showsLeftovers = ToolLeftoversSwitch.isOn && recordsLastScan
-        options.everyPnpmStore = showsLeftovers
-        options.headlessChrome = showsLeftovers
+        options.everyPnpmStore = recordsLastScan
+        options.headlessChrome = recordsLastScan
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage
         return Task { [options] in

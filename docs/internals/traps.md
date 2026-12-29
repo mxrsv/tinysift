@@ -57,7 +57,7 @@ Things that are not obvious from reading one file.
 - **The app and the shell can run different pnpm.** An older Homebrew pnpm and a newer nvm or
   Corepack pnpm use different stores (`store/v10` against `store/v11` on the maintainer's Mac). The app's lookup puts nvm's pnpm before Homebrew's
   (`ToolLookup::app`); when a prune frees less than the sized store, check which pnpm resolved.
-  With `every_pnpm_store` (the app's `toolLeftovers` switch) each store is pruned by a pnpm that names it.
+  With `every_pnpm_store` (the app's Smart Clean sets it) each store is pruned by a pnpm that names it.
 - **Never delete or move a pnpm store.** From `v11` on its `links` folder holds the packages that global installs and some projects link into.
   A hard-link count does not tell either: on APFS pnpm clones, so every file counts one. A prune also forgets a project it cannot see, so a
   store that a project on a disconnected drive uses is locked. The list in `projects` holds absolute or relative links by release, so resolve
