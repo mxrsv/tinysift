@@ -100,7 +100,10 @@ private struct MenuBarBoardApps: View {
 
     /// Holds the rows as they stand while the pointer or the keyboard is on the list, and lets them move once both have left.
     private func hold() {
-        guard quit != nil, hovering || focused != nil else { return held = nil }
+        guard quit != nil, hovering || focused != nil else {
+            held = nil
+            return
+        }
         if held == nil { held = apps.map { Array($0.prefix(rows)) } }
     }
 
