@@ -13,7 +13,7 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// Each Smart Clean card with something found, largest first, as the figure counted it; nil in results kept before this field
     /// existed (they decode as the figure alone) and in the sidebar's per-page totals.
     var cards: [Card]? = nil
-    /// What open apps held, part of the found figure while `FoundMoreSwitch` is on; nil when nothing was.
+    /// What open apps held, part of the found figure; nil when nothing was.
     var held: UInt64? = nil
 
     /// One Smart Clean card at the last scan: `found` is its part of the found figure (`SmartCleanCard.foundBytes`), `ticked` its part

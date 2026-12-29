@@ -35,10 +35,10 @@ is listed beside the rest and stays unticked.
 
 | ID | Decision | Check |
 | --- | --- | --- |
-| D1 | Build the approved picture (owner, 2026-12-27) on its own branch, off in a release. | AC1 to AC8 |
+| D1 | Build the approved picture (owner, 2026-12-27) on its own branch, off in a release until the owner says it is on (on since 2026-12-29). | AC1 to AC8 |
 | D2 | Find more, tick no more than today (owner, 2026-12-27). | AC2 |
 | D3 | The total holds only what TinySift can clean, each folder once; a size its tool decides under stays outside it (approved with the picture). | AC3, AC5 |
-| D4 | Open apps are one line in the list, left alone, their Quit behind `Show` (approved with the picture). Amends held-app-caches D2 and D6 while the switch is on. | AC3 |
+| D4 | Open apps are one line in the list, left alone, their Quit behind `Show` (approved with the picture). Amends held-app-caches D2 and D6. | AC3 |
 
 ## Behavior
 
@@ -66,16 +66,14 @@ is listed beside the rest and stays unticked.
 | A1 | Unavailable simulators are no longer ticked by a scan. | Deleting a system in use makes its simulators unavailable, so the next scan would tick them, and their apps' data, for deletion. |
 | A2 | `Xcode & Simulators` keeps its name beside `Simulators`. | It still holds the simulators' caches and unavailable devices. |
 | A3 | Select all leaves the added groups alone, and no group's box ticks an unavailable simulator: each needs a tick of its own. | A tick here was not to be made for the person (D2); an unavailable simulator's apps' data goes with it. |
+| A6 | The `Simulators` box takes only the systems nothing uses while the group holds both kinds; with systems in use alone it takes them. | Otherwise unticking and ticking the box again would add systems in use to the one the scan ticked. |
 | A5 | npx packages go to the Trash in either delete mode. | Some keep data beside their code, such as an MCP server's memory file, and no download brings it back. |
 | A4 | A scan with open apps' caches and nothing else says it found nothing to clean. | Nothing there can be ticked. |
 
 ## Known limits
 
 - An npx tool that renames its process may be offered while it runs. It waits for a tick and goes to the Trash.
-- With the switch off again, a scan ticks unavailable simulators as a release does, those a deleted system left behind included.
 - An `.npm` folder that is a link is listed but refused when cleaned.
-- Turning the switch on or off changes no tick already made: a scan's tick on a pnpm store or an unavailable simulator stays, and Scan Again
-  keeps it. Only development builds can turn it; relaunch the app first.
 - With only an unticked pnpm store and open apps' caches left, a relaunch says there is nothing to clean until the next scan.
 - Clearing with Select all and pressing it again does not tick a simulator system the scan had ticked.
 - A simulator system's size is `simctl`'s, the most deleting it frees; the total counts it as is.
@@ -84,15 +82,16 @@ is listed beside the rest and stays unticked.
 
 1. Core and FFI tests: systems in use and npx packages are listed only when asked for, and only as Review; a system whose simulator runs is not
    offered, nor deleted; one listed as unused and used since is kept; an npx folder a process runs from is locked.
-2. App logic test: with the switch on a scan ticks what it ticked before, less the pnpm store and unavailable simulators.
+2. App logic test: a scan ticks what it ticked before, less the pnpm store and unavailable simulators.
 3. App logic test: both sections, their totals and order, open apps once.
 4. App logic test: a tick moves no row and no group.
 5. App logic test: the pnpm store joins the total only once ticked; the bar's parts add up to the total.
 6. App logic test: a kept scan has the same total.
-7. App logic test: with the switch off, groups, ticks and figures are as before, and the two options are not set.
+7. App logic test: only Smart Clean's scans ask for systems in use and npx packages.
 8. Scenes `board-review-found-more` and `board-review-found-more-open`; then the owner's eye on the running app.
 
 ## Status
 
 - 2026-12-27: picture approved. Core, FFI and the app written behind `foundMore`, off for release. Written without a macOS toolchain, so the app
   is not compiled there. Native checks: not run.
+- 2026-12-29: on for release, in 0.17.6 (owner). `DevFlag.foundMore`, its switch, the one-figure tile and the old groups are deleted.

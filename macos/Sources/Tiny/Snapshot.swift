@@ -194,8 +194,6 @@ extension Main {
         }
         NSApplication.shared.setActivationPolicy(.prohibited)
         snapshotAppearance = light ? .aqua : .darkAqua
-        // Everything Smart Clean found: its own scenes draw both figures and the two sections.
-        FoundMoreSwitch.override = foundMoreScenes.contains(scene)
         let markers = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-snapshot-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: markers) }
         cleanDefaults.removePersistentDomain(forName: cleanDefaultsSuite)

@@ -266,7 +266,7 @@ struct BoardReview: Equatable {
             review.skipsUnsaid = whole.values.joined().contains { !said.contains($0.process) }
             review.scanTicks = review.openApps.isEmpty || ticksAhead(clean)
         }
-        if FoundMoreSwitch.isOn, review.body == .groups { review.divide(clean: clean) }
+        if review.body == .groups { review.divide(clean: clean) }
         if let adding, review.body == .groups || review.body == .nothing {
             review.adding = adding
             review.nextStep = nil
@@ -299,7 +299,7 @@ struct BoardReview: Equatable {
             guard folder == nil, let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
                 return BoardReview(body: .never, subtitle: folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle, rows: [])
             }
-            return kept(saved, age: age, held: FoundMoreSwitch.isOn ? clean.lastScan?.held ?? 0 : 0)
+            return kept(saved, age: age, held: clean.lastScan?.held ?? 0)
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
@@ -351,7 +351,9 @@ struct BoardReview: Equatable {
         // The rows follow the order drawn: opening one asks which of two stands above the other.
         guard let sections else { return }
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        rows = [sections.ready, sections.rest].compactMap { $0 }.flatMap(\.lines).compactMap { byID[$0.id] }
+        let lines = [sections.ready, sections.rest].compactMap { $0 }.flatMap(\.lines).map(\.id)
+        rows = lines.compactMap { byID[$0] }
+        summary?.order(like: lines)
     }
 
     /// Puts the line about sandboxed apps in App Caches, under its row or as a row of its own when nothing else of it was found.

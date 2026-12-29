@@ -527,9 +527,8 @@ final class CleanState {
         options.appContainers = readsContainers()
         options.everyPnpmStore = recordsLastScan
         options.headlessChrome = recordsLastScan
-        let showsEverything = FoundMoreSwitch.isOn && recordsLastScan
-        options.usedSimulatorRuntimes = showsEverything
-        options.npxPackages = showsEverything
+        options.usedSimulatorRuntimes = recordsLastScan
+        options.npxPackages = recordsLastScan
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage
         return Task { [options] in

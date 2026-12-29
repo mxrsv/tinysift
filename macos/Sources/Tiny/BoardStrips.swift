@@ -210,13 +210,9 @@ struct BoardClean: Equatable {
         smart.valueTone = .cleanable
         smart.caption = age
         let ready = Self.ready(cards)
-        if FoundMoreSwitch.isOn {
-            let bar = Self.segments(cards, held: heldBeside, total: total)
-            smart.segments = bar.shares
-            smart.solidSegments = bar.solid
-        } else {
-            smart.segments = Self.segments(groups, total: total)
-        }
+        let bar = Self.segments(cards, held: heldBeside, total: total)
+        smart.segments = bar.shares
+        smart.solidSegments = bar.solid
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
@@ -249,17 +245,17 @@ struct BoardClean: Equatable {
         groups.reduce(held) { $0.saturatingAdd($1.bytes) }
     }
 
-    /// What open apps held at the last scan, part of the total only while the sheet lists it.
-    private static func keptHeld(_ lastScan: CleanLastScan?) -> UInt64 { FoundMoreSwitch.isOn ? lastScan?.held ?? 0 : 0 }
+    /// What open apps held at the last scan, part of the total.
+    private static func keptHeld(_ lastScan: CleanLastScan?) -> UInt64 { lastScan?.held ?? 0 }
 
-    /// `2.8 GB`: what is ticked now; nil while nothing is, and while the tile says one figure (`FoundMoreSwitch`).
+    /// `2.8 GB`: what is ticked now; nil while nothing is.
     private static func ready(_ cards: [SmartCleanCard]) -> String? {
         let ticked = cards.filter { $0.selectedBytes > 0 }
-        guard FoundMoreSwitch.isOn, !ticked.isEmpty else { return nil }
+        guard !ticked.isEmpty else { return nil }
         return CleanFigure.amount(ticked.reduce(UInt64(0)) { $0.saturatingAdd($1.selectedBytes) }, mark: CleanSizeMark.combined(ticked.map(\.selected.mark)))
     }
 
-    /// The bar while the tile says both figures: what is ticked as one solid part, then what is not, the largest `segmentCount` parts and the
+    /// The bar: what is ticked as one solid part, then what is not, the largest `segmentCount` parts and the
     /// rest as one, faded.
     static func segments(_ cards: [SmartCleanCard], held: UInt64, total: UInt64) -> (shares: [Double], solid: Int) {
         let ticked = cards.reduce(UInt64(0)) { $0.saturatingAdd(min($1.selectedBytes, $1.foundBytes)) }

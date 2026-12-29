@@ -5,11 +5,7 @@ import TinyEngine
 /// and nothing is cleaned.
 @MainActor enum FoundMoreTests {
     static func run() async throws {
-        FoundMoreSwitch.override = true
-        defer {
-            FoundMoreSwitch.override = nil
-        }
-        try theSwitchSplitsTheGroups()
+        try eachHasAGroupOfItsOwn()
         try await onlySmartCleanAsksForMore()
         try await aScanTicksNothingItAdds()
         try await theSheetHasTwoSections()
@@ -23,14 +19,14 @@ import TinyEngine
         try await theAddedGroupsSayWhatTheyAre()
         try await aRunningPackageIsListedWithItsReason()
         try await oneSectionNeedsNoHeading()
-        try await theSwitchOffChangesNothing()
         try await aSystemUsedSinceLosesItsTick()
         try await aStoreIsTickedByHand()
-        print("PASS: 17 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
+        try await theBoxLeavesASystemInUse()
+        print("PASS: 17 found more checks (each added group apart and none twice, asked for by Smart Clean only, nothing added starts "
               + "ticked, two sections with open apps in one line, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
               + "its bar, a kept scan's total on the sheet and the tile, a store alone, "
-              + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, off as before, a system used since "
-              + "its tick unticked, a store ticked by hand)")
+              + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, a system used since "
+              + "its tick unticked, a store ticked by hand, the box leaving a system in use beside one nothing uses)")
     }
 
     private typealias T = CleanTests
@@ -88,8 +84,8 @@ import TinyEngine
                    cleanable: true, held: FoundMore.heldBytes(in: clean), now: Date())
     }
 
-    private static func theSwitchSplitsTheGroups() throws {
-        let on = C.offeredIDs, cards = C.smartCards
+    private static func eachHasAGroupOfItsOwn() throws {
+        let offered = C.offeredIDs, cards = C.smartCards
         try check(C.card(containing: "simulator-runtimes")?.id == FoundMore.simulatorsID && C.card(containing: "pnpm")?.id == FoundMore.pnpmID
                   && C.card(containing: "npx-packages")?.id == FoundMore.npxID, "each has its own group")
         try check(C.card(containing: "simulator-devices")?.id == "xc" && C.card(containing: "npm")?.id == "pkg", "the rest stay where they were")
@@ -97,25 +93,15 @@ import TinyEngine
         try check(added.isSubset(of: cards.map(\.card.id)), "every added group is offered")
         try check(added.allSatisfy { C.cardNames[$0] != nil && SmartCleanGroupSymbol.symbols[$0] != nil }, "with a name and a symbol")
         try check(C.plainNames["npx-packages"] != nil && CleanCardsAdapter.toolLabels["npx-packages"] != nil, "npx has its names")
-        FoundMoreSwitch.override = false
-        defer { FoundMoreSwitch.override = true }
-        try check(Set(on).subtracting(C.offeredIDs) == ["npx-packages"] && Set(C.offeredIDs).isSubset(of: on) && Set(on).count == on.count,
-                  "one category is new")
-        try check(C.card(containing: "simulator-runtimes")?.id == "xc" && C.card(containing: "pnpm")?.id == "pkg", "off, the groups are whole")
-        try check(C.startsSelected.isSuperset(of: FoundMore.notTickedAhead), "off, both are ticked ahead")
-        try check(added.isDisjoint(with: C.smartCards.map(\.card.id)), "off, none of the four")
+        try check(Set(offered).count == offered.count, "no category twice")
+        try check(C.startsSelected.isDisjoint(with: FoundMore.notTickedAhead), "neither is ticked ahead")
     }
 
     private static func onlySmartCleanAsksForMore() async throws {
-        defer { FoundMoreSwitch.override = true }
-        for on in [true, false] {
-            FoundMoreSwitch.override = on
-            let (_, engine, cleanup) = await scanned()
-            defer { cleanup() }
-            let asked = await engine.requestedOptions
-            try check(!asked.isEmpty && asked.allSatisfy { $0.usedSimulatorRuntimes == on && $0.npxPackages == on }, "switch \(on)")
-        }
-        FoundMoreSwitch.override = true
+        let (_, scanEngine, scanCleanup) = await scanned()
+        defer { scanCleanup() }
+        let smart = await scanEngine.requestedOptions
+        try check(!smart.isEmpty && smart.allSatisfy { $0.usedSimulatorRuntimes && $0.npxPackages }, "Smart Clean asks")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-found-more-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let engine = FakeCleanEngine()
@@ -305,18 +291,6 @@ import TinyEngine
         try check(sheet.sections == nil && sheet.rows.map(\.id) == ["pkg"], "all of it is ready: \(sheet.rows.map(\.id))")
     }
 
-    private static func theSwitchOffChangesNothing() async throws {
-        FoundMoreSwitch.override = false
-        defer { FoundMoreSwitch.override = true }
-        let (clean, _, cleanup) = await scanned()
-        defer { cleanup() }
-        try check(clean.selection == ["uc-1", "npm-1", "sd-1", "pn-1"], "the ticks a release starts with: \(clean.selection)")
-        let sheet = review(clean), tile = tile(clean)
-        try check(sheet.sections == nil && added.isDisjoint(with: sheet.rows.map(\.id)), "\(sheet.rows.map(\.id))")
-        try check(FoundMore.heldBytes(in: clean) == 0 && clean.lastScan?.held == nil, "what open apps hold is in no total")
-        try check(tile.smart.shortCaption == BoardClean.reviewAndClean && tile.smart.solidSegments == nil, tile.smart.shortCaption ?? "nil")
-    }
-
     /// The tick was made on a system nothing used: a rescan that finds a simulator on it does not carry it.
     private static func aSystemUsedSinceLosesItsTick() async throws {
         func system(_ more: [FfiEvidence]) -> [FfiCleanCategory] {
@@ -351,5 +325,30 @@ import TinyEngine
         let (left, _, done) = await scanned([found()[1], found()[6]])
         defer { done() }
         try check(review(left).countsLeft, "what Chrome holds is left")
+    }
+
+    /// Unticked and ticked again, the group ends as the scan left it; the system in use waits for its own line. Alone, the box takes it.
+    private static func theBoxLeavesASystemInUse() async throws {
+        func category(_ all: [FfiCleanCandidate]) -> [FfiCleanCategory] {
+            [T.category("simulator-runtimes", risk: .review, desktop: .requestRemoval, candidates: all, comesBack: .redownload)]
+        }
+        let old = T.candidate("sr-old", size: 5_000, path: "<simulator-runtime:1>", evidence: [CleanRemovalTests.runtimeEvidence])
+        let used = T.candidate("sr-used", risk: .review, size: 6_000, path: "<simulator-runtime:2>",
+                               evidence: [CleanRemovalTests.runtimeEvidence, .simulatorsUse(count: 2)])
+        let (clean, _, cleanup) = await scanned(category([old, used]))
+        defer { cleanup() }
+        try check(clean.selection == ["sr-old"], "the scan ticks the one nothing uses: \(clean.selection)")
+        clean.toggle(card: FoundMore.simulatorsID)
+        clean.toggle(card: FoundMore.simulatorsID)
+        try check(clean.selection == ["sr-old"], "and so does the box: \(clean.selection)")
+        clean.toggle(candidate: "sr-used")
+        try check(clean.selection == ["sr-old", "sr-used"], "its own line takes it")
+        clean.toggle(card: FoundMore.simulatorsID)
+        try check(clean.selection.isEmpty, "the box clears both: \(clean.selection)")
+        let (alone, _, done) = await scanned(category([used]))
+        defer { done() }
+        alone.toggle(card: FoundMore.simulatorsID)
+        try check(alone.selection == ["sr-used"], "alone the box is about it: \(alone.selection)")
+        try check(C.notMadeAgain.contains("simulator-devices"), "nothing makes a simulator's data again")
     }
 }
