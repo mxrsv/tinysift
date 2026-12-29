@@ -9,6 +9,10 @@ struct LoadedIcon: @unchecked Sendable {
     let image: NSImage
     /// An app's icon is a whole tile with a dark edge (`IconArtwork.hasDarkTile`), measured as it loads.
     var darkTile = false
+    /// A picture of the file's content, not an icon standing for it.
+    var preview = false
+    /// The file is only in iCloud: its icon stands in until it is downloaded, so the answer is not kept.
+    var standsIn = false
 }
 
 /// Loads row icons on demand and keeps them in an `NSCache` keyed by source and size. Nothing loads until a row asks,
@@ -23,6 +27,8 @@ final class ItemIconLoader {
     private let cache = NSCache<NSString, NSImage>()
     /// The cache keys of the app icons whose tile is dark. Kept when the cache drops an image: the answer does not change.
     private var darkTiles: Set<String> = []
+    /// The cache keys whose image is a Quick Look picture; a thumbnail with none here fell back to Finder's icon.
+    private var previews: Set<String> = []
 
     init(limit: Int = 600) { cache.countLimit = limit }
 
@@ -35,29 +41,49 @@ final class ItemIconLoader {
         darkTiles.contains(source.cacheKey(points: points, scale: scale))
     }
 
+    /// Whether a loaded thumbnail is the file's own picture, not the icon it fell back to.
+    func isPreview(_ source: ItemIconSource, points: CGSize, scale: CGFloat) -> Bool {
+        previews.contains(source.cacheKey(points: points, scale: scale))
+    }
+
     /// The icon for `source`, from the cache or loaded; nil when the task is cancelled first or nothing could be read.
     func load(_ source: ItemIconSource, points: CGSize, scale: CGFloat) async -> NSImage? {
         if let hit = cached(source, points: points, scale: scale) { return hit }
         try? await Task.sleep(for: Self.settle)
         guard !Task.isCancelled else { return nil }
-        let loaded = await Task.detached(priority: .utility) { await Self.read(source, points: points, scale: scale) }.value
+        // A detached task does not hear its caller's cancellation: without passing it on, a row that left would still have its picture drawn.
+        let reading = Task.detached(priority: .utility) { await Self.read(source, points: points, scale: scale) }
+        let loaded = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
         guard let image = loaded?.image, !Task.isCancelled else { return nil }
-        cache.setObject(image, forKey: source.cacheKey(points: points, scale: scale) as NSString)
-        if loaded?.darkTile == true { darkTiles.insert(source.cacheKey(points: points, scale: scale)) }
+        let key = source.cacheKey(points: points, scale: scale)
+        if loaded?.standsIn == true {
+            previews.remove(key)
+            return image
+        }
+        cache.setObject(image, forKey: key as NSString)
+        if loaded?.darkTile == true { darkTiles.insert(key) }
+        if loaded?.preview == true { previews.insert(key) } else { previews.remove(key) }
         return image
     }
 
     /// Runs off the main actor: a Finder icon is a disk lookup, a thumbnail a Quick Look render.
     private nonisolated static func read(_ source: ItemIconSource, points: CGSize, scale: CGFloat) async -> LoadedIcon? {
+        guard !Task.isCancelled else { return nil }
         switch source {
         case .symbol: return nil
         // A bundle that is gone (deleted while running, an unmounted disk image) would read as Finder's blank document icon.
         case .app(let url): return FileManager.default.fileExists(atPath: url.path) ? finderIcon(url.path, points: points, measuresTile: true) : nil
         case .file(let path): return finderIcon(path, points: points)
         case .thumbnail(let path):
-            if let image = await thumbnail(path, points: points, scale: scale) { return image }
-            // Quick Look has no preview for this file: its Finder icon says what kind it is.
-            return finderIcon(path, points: points)
+            // Drawing a file whose content is only in iCloud would make macOS download it.
+            let dataless = CleanReviewIcon.isDataless(path)
+            if !dataless, let image = await thumbnail(path, points: points, scale: scale) { return image }
+            guard !Task.isCancelled else { return nil }
+            // Quick Look has no preview for this file: its Finder icon, square, says what kind it is.
+            let side = min(points.width, points.height)
+            var icon = finderIcon(path, points: CGSize(width: side, height: side))
+            icon.standsIn = dataless
+            return icon
         }
     }
 
@@ -76,7 +102,9 @@ final class ItemIconLoader {
             try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
         } onCancel: { cancel.run() }
         guard let cgImage = representation?.cgImage else { return nil }
-        return LoadedIcon(image: NSImage(cgImage: cgImage, size: points))
+        // The picture's own shape: Quick Look fits it inside `points`, and drawing it at `points` would stretch it.
+        return LoadedIcon(image: NSImage(cgImage: cgImage, size: CGSize(width: CGFloat(cgImage.width) / scale, height: CGFloat(cgImage.height) / scale)),
+                          preview: true)
     }
 }
 
@@ -94,9 +122,12 @@ struct ItemIcon: View {
     /// The icon is a mark in a row of app icons (`StatsRowIconView`): its placeholder and its missing-app tile take the box of an
     /// app icon's artwork, and a dark tile wears its rim.
     var rowMark = false
+    /// A preview shows whole, in its own shape inside the box (`FilePictureView`); otherwise it fills the box and is cut to it.
+    var whole = false
     @Environment(\.displayScale) private var scale
     @State private var image: NSImage?
     @State private var darkTile = false
+    @State private var preview = false
     /// The app’s icon could not be read: the row draws `genericAppIcon`, never a blank.
     @State private var missing = false
 
@@ -112,6 +143,7 @@ struct ItemIcon: View {
                 guard source.needsLoading else { return }
                 image = ItemIconLoader.shared.cached(source, points: points, scale: scale)
                 if image == nil { image = await ItemIconLoader.shared.load(source, points: points, scale: scale) }
+                preview = image != nil && ItemIconLoader.shared.isPreview(source, points: points, scale: scale)
                 darkTile = rowMark && image != nil && ItemIconLoader.shared.hasDarkTile(source, points: points, scale: scale)
                 missing = image == nil && !Task.isCancelled
             }
@@ -128,11 +160,17 @@ struct ItemIcon: View {
             Image(nsImage: Self.genericAppIcon).resizable().interpolation(.high).scaledToFit()
                 .frame(width: rowMark ? art : nil, height: rowMark ? art : nil)
         case .thumbnail:
-            if let image {
+            if let image, !preview {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else if let image, whole {
+                let edge = RoundedRectangle(cornerRadius: Theme.Radius.swatch, style: .continuous)
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+                    .clipShape(edge).overlay(edge.strokeBorder(Theme.Hairline.border))
+            } else if let image {
                 Image(nsImage: image).resizable().scaledToFill().frame(width: points.width, height: points.height)
                     .clipShape(shape).overlay(shape.strokeBorder(Theme.Hairline.border))
             } else {
-                shape.fill(Theme.Soft.quiet)
+                shape.fill(Theme.Soft.quiet).frame(width: whole ? points.height : nil)
             }
         case .app, .file:
             if let image {

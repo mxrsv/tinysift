@@ -17,6 +17,21 @@ struct SearchSelection: Equatable, Sendable {
         return selected.flatMap { ids.firstIndex(of: $0) } ?? 0
     }
 
+    /// What the detail shows and the keys act on: the row held, the best match until there is one. The held row gone, nothing is chosen:
+    /// another row's buttons never slide under the pointer.
+    func chosen(in rows: [SearchItem]) -> SearchItem? {
+        guard let selected else { return rows.first }
+        return rows.first { $0.id == selected }
+    }
+
+    /// ↑↓ beside a detail: back in the list whatever the keys stood on. With the held row gone, ↓ goes to the first and ↑ to the last.
+    mutating func step(_ step: Int, in rows: [SearchItem]) {
+        actionsOpen = false
+        action = nil
+        if chosen(in: rows) != nil { return move(step, in: rows.map(\.id)) }
+        if let edge = step > 0 ? rows.first : rows.last { point(at: edge.id) }
+    }
+
     /// ↑↓ wraps at both ends.
     mutating func move(_ step: Int, in ids: [String]) {
         guard let current = index(in: ids) else { return }
@@ -73,6 +88,11 @@ struct SearchSelection: Equatable, Sendable {
     /// The panel drew `rows` for the same words. The best match is held once it was shown, and the action stays under the keys wherever it
     /// moved; one that is gone leaves no action lit. `shown` is the first row of the last draw, nil for new words.
     mutating func redrawn(_ rows: [SearchItem], shown: String?) {
+        // The words an empty answer offered give way to what arrived for the same query: they are no choice to hold.
+        if let selected, SearchCommands.tries.contains(where: { $0.id == selected }), !rows.contains(where: { $0.id == selected }) {
+            queryChanged()
+            self.selected = rows.first?.id
+        }
         if selected == nil { selected = shown ?? rows.first?.id }
         guard actionsOpen, let action else { return }
         actionIndex = rows.first { $0.id == selected }?.sideActions.firstIndex(of: action) ?? -1

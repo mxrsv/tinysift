@@ -2,23 +2,26 @@ import AppKit
 import SwiftUI
 
 /// Search open on the board's field, on live state (D340): what the query finds in what the app holds now, and the keys. A new sample redraws it,
-/// as the old modal; the chosen row is kept apart in `SearchPanelKeys`, so the pointer and the arrows never read the app again.
+/// as the old modal; the selection is kept apart in `SearchPanelKeys`. Only the row held comes back here: a busy list that changes
+/// order never drops it.
 struct SearchPanel: View {
     let state: AppState
     @State private var query = ""
+    @State private var kept: String?
 
     var body: some View {
-        SearchPanelKeys(state: state, query: $query, results: Self.results(state, query: query))
+        SearchPanelKeys(state: state, query: $query, kept: $kept, results: Self.results(state, query: query, keep: kept))
     }
 
-    static func results(_ state: AppState, query: String) -> SearchResults {
-        SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date()), query: query)
+    static func results(_ state: AppState, query: String, keep: String?) -> SearchResults {
+        SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date()), query: query, keep: keep)
     }
 }
 
 private struct SearchPanelKeys: View {
     let state: AppState
     @Binding var query: String
+    @Binding var kept: String?
     let results: SearchResults
     @State private var selection = SearchSelection()
     /// The Quit asked for here, held until its confirmation answers: confirmed closes Search, cancelled returns to it.
@@ -28,14 +31,15 @@ private struct SearchPanelKeys: View {
     @State private var keys = SearchKeyMonitor()
 
     var body: some View {
-        SearchPanelView(query: $query, results: results, selection: $selection, run: { run($0, on: $1) }, dismiss: state.closeSearch)
-            .onAppear { keys.start { handle($0) } }
+        SearchPanelView(query: $query, results: results, selection: $selection, asking: state.actions.pending != nil, run: { run($0, on: $1) }, dismiss: state.closeSearch)
+            .onAppear { keys.start(once: true) { handle($0) } }
             .onDisappear { keys.stop() }
             .onChange(of: Drawn(query: query, rows: SearchPanelView.rows(results)), initial: true) { old, new in
                 drawn = new.query
                 if old.query != new.query { selection.queryChanged() }
                 selection.redrawn(new.rows, shown: old.query == new.query ? old.rows.first?.id : nil)
             }
+            .onChange(of: selection.selected) { _, id in kept = id }
             .onChange(of: state.actions.pending?.id) { _, pending in
                 guard let request = asked, pending == nil else { return }
                 asked = nil
@@ -61,12 +65,14 @@ private struct SearchPanelKeys: View {
 
     /// Whether the key was Search's. The answer is read when the key arrives, so it never acts on an older one.
     private func handle(_ key: SearchKey) -> Bool {
-        let rows = SearchPanelView.rows(SearchPanel.results(state, query: query)), ids = rows.map(\.id)
-        let chosen = selection.index(in: ids).map { rows[$0] }
+        // Tab can reach the top bar, which stays in use beside Search: there Return and the arrows are that control's own.
+        if ![.escape, .commandK].contains(key), !Self.typing { return false }
+        let rows = SearchPanelView.rows(SearchPanel.results(state, query: query, keep: selection.selected))
+        let chosen = selection.chosen(in: rows)
         switch key {
         case .up, .down:
             let step = key == .down ? 1 : -1
-            if selection.actionsOpen, let chosen { selection.moveAction(step, of: chosen) } else { selection.move(step, in: ids) }
+            if selection.actionsOpen, let chosen { selection.moveAction(step, of: chosen) } else { selection.step(step, in: rows) }
         case .right:
             if selection.actionsOpen { return true }
             // Inside the words the arrow is the caret's.
@@ -86,8 +92,10 @@ private struct SearchPanelKeys: View {
         return true
     }
 
+    private static var typing: Bool { NSApp.keyWindow?.firstResponder is NSTextView }
+
     private static var caretAtEnd: Bool {
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return true }
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
         let caret = editor.selectedRange()
         return caret.length == 0 && caret.location == (editor.string as NSString).length
     }

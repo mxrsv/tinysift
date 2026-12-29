@@ -84,7 +84,7 @@ final class BoardApplicationsSheet {
     /// The app whose `Uninstall…` was pressed and only a command in Terminal removes (D321); its line carries the command.
     private(set) var onlyTerminal: FfiInstalledApp?
     /// A press on a control held by other work: the result line names the wait while it lasts.
-    var waitPressed = false { didSet { if waitPressed { asked = nil } } }
+    var waitPressed = false { didSet { if waitPressed { (asked, askedUpdate) = (nil, nil) } } }
     /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
     private(set) var returnsOnBack = false
     /// Another sheet's `Uninstall…`, until it can be answered.
@@ -292,11 +292,13 @@ final class BoardApplicationsSheet {
     }
 
     /// Search's `Update…` (D340): waits until the list, and for every app the update check, is read; the person moving on drops it.
+    /// A run under way or its result keeps the sheet: opening a review would close a result nobody has seen.
     func ask(_ ask: BoardUpdateAsk) {
         segment = .installed
         shownApp = nil
         asked = nil
-        askedUpdate = ask
+        let holds = cask.isExecuting || cask.report != nil || releases?.isRunning == true || releases?.report != nil
+        askedUpdate = holds ? nil : ask
     }
 
     var canAnswerUpdate: Bool {
@@ -424,6 +426,7 @@ final class BoardApplicationsSheet {
     @discardableResult
     func updateAllPressed() -> Task<Void, Never>? {
         asked = nil
+        askedUpdate = nil
         let control = updateAllControl
         guard control.enabled else {
             if control.waits { waitPressed = true }

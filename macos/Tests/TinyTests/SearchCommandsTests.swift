@@ -19,12 +19,15 @@ import TinyEngine
         try returnIsWhatWasDrawn()
         try whatIsNotKnownIsNotSaid()
         try anAppIsNotChargedForAnAgent()
+        try aVerbNeverTakesALookalike()
+        try figuresKeepTheirMarks()
+        try theRowAPersonIsOnStays()
         try theFieldMakesRoomOnTheBoard()
         try aCommandOpensWhatItsButtonOpens()
         try whatNeedsAnAnswerAsksFirst()
         try searchStandsOnTheBoardAlone()
         try offKeepsTheOldSearch()
-        print("PASS: 17 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
+        print("PASS: 20 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
     }
 
     // MARK: Sources
@@ -35,14 +38,14 @@ import TinyEngine
 
     private static func sources() -> Sources {
         var sources = Sources()
-        sources.smartClean = .init(phase: .results, found: "7.4 GB", groups: (1...6).map { SearchFact(label: "Group \($0)", value: "1 GB") }, age: "scanned 2 hours ago")
+        sources.smartClean = .init(phase: .results, found: "7.4 GB", groups: (1...6).map { SearchFact(label: "Group \($0)", value: "1 GB") }, age: "scanned 2 hours ago", cleanable: true)
         sources.trash = .init(size: "3.1 GB", items: 214)
         sources.apps = [
             .init(name: "Xcode", path: xcode, bytes: 12_000_000_000, lastUsed: "Now", running: true, update: "27.2"),
             .init(name: "Notion", path: notion, bytes: 1_100_000_000, lastUsed: "3 months ago"),
             .init(name: "Safari", path: safari, bytes: 10_000_000, blocked: "Part of macOS"),
         ]
-        sources.files = [.init(name: "xcode-backup.zip", path: "/Users/me/Downloads/xcode-backup.zip", bytes: 840_000_000)]
+        sources.files = [.init(name: "xcode-backup.zip", path: "/Users/me/Downloads/xcode-backup.zip", size: "up to 840 MB")]
         sources.logins = [.init(id: "one", name: "Xcode helper", owner: "Xcode", on: true, running: false, starts: "On a schedule"),
                           .init(id: "two", name: "Notion agent", owner: "Notion", on: true, running: false, starts: "At login", locked: "Only System Settings can turn it off.")]
         // One Homebrew updates that the list does not show.
@@ -92,6 +95,7 @@ import TinyEngine
         func at(_ phase: Sources.SmartClean.Phase) throws -> SearchItem {
             var sources = Sources()
             sources.smartClean.phase = phase
+            sources.smartClean.cleanable = phase == .results
             return try item("smart clean", "command:smart-clean", sources)
         }
         let never = try at(.never), scanning = try at(.scanning), cleaning = try at(.cleaning), empty = try at(.results)
@@ -99,6 +103,24 @@ import TinyEngine
         try check(scanning.sideActions.contains(.run(.stopSmartClean, "Stop Scanning")), "scanning: Stop")
         try check(cleaning.opens == .run(.reviewSmartClean, "Open Smart Clean"), "cleaning: its sheet, no second Clean")
         try check(empty.detail == "Nothing to clean" && empty.value == nil && empty.title == "Smart Clean", "nothing found promises nothing")
+        var sources = sources()
+        sources.smartClean.cleanable = false
+        let kept = try item("clean", "command:smart-clean", sources)
+        try check(kept.opens == .run(.scanSmartClean, "Scan Again") && kept.value == "7.4 GB" && kept.title == "Smart Clean", "a scan kept from before a relaunch cannot be cleaned")
+        try check(!results("scan", sources).items.contains { $0.id == "command:scan-smart-clean" }, "and its own row is the one Scan Again")
+        sources.smartClean.failed = true
+        sources.smartClean.cleanable = true
+        let failed = try item("clean", "command:smart-clean", sources)
+        try check(failed.detail == "Scan failed" && failed.about?.status == "Scan failed" && failed.opens == .run(.scanSmartClean, "Scan Again"), "a failed scan says so")
+        sources.smartClean.found = nil
+        sources.smartClean.phase = .never
+        let first = try item("clean", "command:smart-clean", sources)
+        try check(first.about?.status == "Scan failed", "a first one too, never “not scanned yet”")
+        sources.smartClean.failed = false
+        sources.smartClean.waiting = true
+        let waiting = try item("clean", "command:smart-clean", sources)
+        try check(waiting.detail == "Scan starts after what is running" && !waiting.sideActions.contains { if case .run(.scanSmartClean, _) = $0 { true } else { false } },
+                  "one that waits is not offered again: \(waiting.sideActions.map(\.title))")
     }
 
     private static func anAppBringsWhatTheMacHoldsOfIt() throws {
@@ -169,6 +191,67 @@ import TinyEngine
         let found = SearchCommands.results(search, sources(), query: "xcode")
         try check(found.items.first { $0.id == plain.id }?.about == plain.about, "the same figures: \(String(describing: found.items.first?.about))")
         try check(group(found, .processes).isEmpty, "and none of the agent's processes under it")
+    }
+
+    /// A verb on an app that cannot take it never offers another app with a similar name, and what the app says is shown instead.
+    private static func aVerbNeverTakesALookalike() throws {
+        var sources = sources()
+        sources.apps.append(.init(name: "Sigma", path: "/Applications/Sigma.app", bytes: 1))
+        try check(results("quit sigma", sources).items.allSatisfy { $0.opens != .quit }, "Sigma is closed: Figma is not offered: \(results("quit sigma", sources).items.map(\.title))")
+        try check(results("quit figna").items.first?.opens == .quit, "a typo no app goes by still finds Figma")
+        let safari = results("uninstall safari")
+        try check(safari.items.allSatisfy { if case .run(.uninstall, _) = $0.opens { false } else { true } }, "an app that cannot go has no uninstall")
+        try check(results("delete trash").items.first?.id == "command:empty-trash", "a verb before a command finds it: \(results("delete trash").items.map(\.id))")
+    }
+
+    /// Figures as their own sheets write them, a least and a most included.
+    private static func figuresKeepTheirMarks() throws {
+        var sources = sources()
+        sources.updatesPartly = true
+        let updates = try item("", "command:update-apps", sources)
+        try check(updates.value == "2+" && updates.about?.status == "At least 2 apps", "a source that has not answered: \(updates.value ?? "none")")
+        sources.trash = .init(size: nil, items: 3)
+        let trash = try item("trash", "command:empty-trash", sources)
+        try check(trash.value == nil && trash.detail == "3 items" && trash.about?.facts.map(\.label) == ["Items"], "a Trash that takes no space says no size")
+        let archive = try item("xcode", "file:/Users/me/Downloads/xcode-backup.zip")
+        try check(archive.value == "up to 840 MB", "a ceiling stays one")
+        sources.files = [.init(name: "disk.iso", path: "/Users/me/disk.iso", size: nil, onDisk: "4.2 GB, shared with UTM")]
+        let shared = try item("disk.iso", "file:/Users/me/disk.iso", sources)
+        try check(shared.value == nil && shared.about?.facts.map(\.value) == ["Nothing", "4.2 GB, shared with UTM"], "a file that frees nothing says why")
+    }
+
+    /// The busy list changes with every sample: the row a person is on stays, and once its app quits no other takes its place.
+    private static func theRowAPersonIsOnStays() throws {
+        let apps = SearchIndex.items(SearchSampleData.sources()).filter { $0.group == .apps && $0.isApp }
+        let last = try unwrap(apps.last)
+        try check(apps.count > SearchCommands.busiest, "more apps than the list shows")
+        let kept = SearchCommands.results(SearchSampleData.sources(), sources(), query: "", keep: last.id)
+        try check(group(kept, .busy).count == SearchCommands.busiest && group(kept, .busy).last?.id == last.id, "kept in the last place: \(group(kept, .busy).map(\.title))")
+        var selection = SearchSelection()
+        selection.point(at: last.id)
+        try check(selection.chosen(in: kept.items)?.id == last.id && selection.chosen(in: Array(apps.prefix(1))) == nil, "gone, nothing is chosen")
+        selection.queryChanged()
+        try check(selection.chosen(in: apps)?.id == apps[0].id, "new words start from the best match")
+        selection.redrawn(apps, shown: nil)
+        try check(selection.chosen(in: Array(apps.dropFirst())) == nil, "the best match is held too once it was shown")
+        // Its Force Quit under the keys, the app exits: ↓ is back in the list, and Return is the new row's own.
+        selection.enterActions(of: apps[0])
+        let left = Array(apps.dropFirst())
+        selection.redrawn(left, shown: apps[0].id)
+        selection.step(1, in: left)
+        try check(!selection.actionsOpen && selection.chosen(in: left)?.id == left[0].id, "↓ goes to the first row")
+        let answer = selection.answer(in: left)
+        try check(answer?.item.id == left[0].id && answer?.action == left[0].opens, "Return does what the row is lit for")
+        // Nothing was found until the apps were read: the first of them is chosen, not an offered word that is gone.
+        selection.queryChanged()
+        selection.redrawn(SearchCommands.tries, shown: nil)
+        selection.redrawn(apps, shown: SearchCommands.tries[0].id)
+        try check(selection.chosen(in: apps)?.id == apps[0].id, "what arrives late is chosen")
+    }
+
+    private static func unwrap<T>(_ value: T?) throws -> T {
+        guard let value else { throw CheckFailure(message: "missing value") }
+        return value
     }
 
     private static func nothingFoundOffersWordsThatFind() throws {

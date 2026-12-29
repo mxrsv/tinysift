@@ -7,16 +7,20 @@ struct SearchPanelView: View {
     @Binding var query: String
     let results: SearchResults
     @Binding var selection: SearchSelection
+    /// A Quit asked for here waits for its answer in a dialog; the field takes the keys back after it.
+    var asking = false
     let run: (SearchAction, SearchItem) -> Void
     let dismiss: () -> Void
     @FocusState private var typing: Bool
+    /// The row the last click landed on. A double click runs only the row that took both: the first may have put another list under it.
+    @State private var clicked: String?
 
     /// What ↑↓ moves through: the results, or the words an empty answer offers.
     static func rows(_ results: SearchResults) -> [SearchItem] { results.sections.isEmpty ? SearchCommands.tries : results.items }
 
     private var rows: [SearchItem] { Self.rows(results) }
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var chosen: SearchItem? { selection.index(in: rows.map(\.id)).map { rows[$0] } }
+    private var chosen: SearchItem? { selection.chosen(in: rows) }
     private var count: String? {
         guard !typed.isEmpty else { return nil }
         let count = results.items.count
@@ -33,6 +37,7 @@ struct SearchPanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .task { typing = true }
+        .onChange(of: asking) { _, asks in if !asks { typing = true } }
         // Focus stays in the field, so VoiceOver hears neither the count nor the arrowed row unless they are spoken.
         .task(id: "\(typed)|\(results.items.count)") { await announceCount() }
         .onChange(of: selection.moved) { _, id in if id != nil, let chosen { AccessibilityNotification.Announcement(chosen.title).post() } }
@@ -64,6 +69,8 @@ struct SearchPanelView: View {
                     if let chosen {
                         SearchDetailView(item: chosen, picked: selection.actionsOpen ? selection.actionIndex : nil, run: { run($0, chosen) })
                             .id(chosen.id)
+                    } else {
+                        Color.clear
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -114,12 +121,20 @@ struct SearchPanelView: View {
     }
 
     private func row(_ item: SearchItem, emphasis: String) -> some View {
-        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, choose: {
+        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, isSecond: {
+                           let second = StatsClick.isSecond && clicked == item.id
+                           clicked = second ? nil : item.id
+                           return second
+                       },
+                       choose: {
                            selection.point(at: item.id)
                            selection.actionsOpen = false
+                           typing = true
                        },
                        run: {
                            selection.point(at: item.id)
+                           // A click on the row's switch took the keys.
+                           typing = true
                            run(item.opens, item)
                        })
     }
@@ -148,6 +163,8 @@ private struct SearchPanelRow: View {
     let item: SearchItem
     let query: String
     let selected: Bool
+    /// Whether this click is the second of a double click on this row.
+    let isSecond: () -> Bool
     let choose: () -> Void
     let run: () -> Void
     @State private var hovering = false
@@ -178,8 +195,10 @@ private struct SearchPanelRow: View {
         .background(selected ? Theme.Selection.pickRow : hovering ? Theme.Look.hover(material) : .clear, in: shape)
         .padding(.horizontal, Theme.Space.s2)
         .contentShape(shape).handCursor()
-        .gesture(TapGesture(count: 2).onEnded { if item.isOn == nil { run() } })
-        .simultaneousGesture(TapGesture().onEnded { if isTry { run() } else { choose() } })
+        .onTapGesture {
+            let second = isSecond()
+            if isTry { if !second { run() } } else if !second { choose() } else if item.isOn == nil { run() }
+        }
         .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, item.detail, item.value].compactMap { $0 }.joined(separator: ", "))
@@ -243,22 +262,40 @@ private struct SearchDetailView: View {
                 }
             }
             .padding(.bottom, Theme.Space.s3)
-            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-            ForEach(Array(about.facts.enumerated()), id: \.offset) { fact($0.element) }
-            if let note = about.note {
-                Text(verbatim: note).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.Space.s2)
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader).layoutPriority(2)
+            // In the smallest window the actions stay whole, and what is said of the result gives way.
+            ViewThatFits(in: .vertical) {
+                told(about.facts, note: about.note)
+                told(about.facts, note: nil)
+                told(Array(about.facts.prefix(Self.leastFacts)), note: nil)
+                Color.clear
             }
+            .layoutPriority(1)
             Spacer(minLength: Theme.Space.s3)
-            SearchPrimaryButton(title: actions[0].title, lit: picked == 0) { run(actions[0]) }
-                .padding(.bottom, Theme.Space.s1)
-            ForEach(Array(actions.enumerated().dropFirst()), id: \.offset) { index, action in
-                SearchActionRow(action: action, picked: picked == index) { run(action) }
+            VStack(alignment: .leading, spacing: 0) {
+                SearchPrimaryButton(title: actions[0].title, lit: picked == 0) { run(actions[0]) }
+                    .padding(.bottom, Theme.Space.s1)
+                ForEach(Array(actions.enumerated().dropFirst()), id: \.offset) { index, action in
+                    SearchActionRow(action: action, picked: picked == index) { run(action) }
+                }
             }
+            .layoutPriority(2)
         }
         .padding(.horizontal, Theme.Space.s4).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.Look.hover(material))
+    }
+
+    private static let leastFacts = 2
+
+    private func told(_ facts: [SearchFact], note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { fact($0.element) }
+            if let note {
+                Text(verbatim: note).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.Space.s2)
+            }
+        }
     }
 
     private func fact(_ fact: SearchFact) -> some View {

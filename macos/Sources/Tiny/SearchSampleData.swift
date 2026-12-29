@@ -74,7 +74,7 @@ import TinyEngine
         held.smartClean = .init(phase: .results, found: "7.4 GB", groups: [
             SearchFact(label: "App caches", value: "3.2 GB"), SearchFact(label: "Developer caches", value: "2.6 GB"),
             SearchFact(label: "Downloaded packages", value: "1.1 GB"), SearchFact(label: "Logs", value: "0.5 GB"),
-        ], age: "scanned 2 hours ago")
+        ], age: "scanned 2 hours ago", cleanable: true)
         held.trash = .init(size: "3.1 GB", items: 214)
         held.apps = [
             .init(name: "Google Chrome", path: "/Applications/Google Chrome.app", bytes: 1_400_000_000, lastUsed: "Now", running: true, update: "144.0"),
@@ -82,7 +82,7 @@ import TinyEngine
             .init(name: "Notion", path: "/Applications/Notion.app", bytes: 1_100_000_000, lastUsed: "3 months ago"),
         ]
         held.browsers = [.init(name: "Google Chrome", size: "1.2 GB", profiles: 3, extensions: 14)]
-        held.files = [.init(name: "chrome-profile-backup.zip", path: "/Users/me/Downloads/chrome-profile-backup.zip", bytes: 840_000_000)]
+        held.files = [.init(name: "chrome-profile-backup.zip", path: "/Users/me/Downloads/chrome-profile-backup.zip", size: "840 MB")]
         held.logins = [.init(id: "chrome", name: "Chrome updater", owner: "Google Chrome", on: true, running: false, starts: "On a schedule")]
         held.updates = held.apps.compactMap { app in app.update.map { SearchFact(label: app.name, value: $0) } }
         held.tools = [.init(screen: .projects, title: AppState.Screen.projects.title, scanning: false),

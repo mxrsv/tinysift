@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
@@ -541,8 +542,6 @@ extension AppState {
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
         case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
-        // A source that was not asked, or did not answer, may have more; one dead feed alone does not count here either.
-        let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
         case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
@@ -550,7 +549,7 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn, partly: partly)
+                         leftovers: LeftoversSwitch.isOn, partly: updatesPartly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
@@ -630,7 +629,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             }
             .opacity(page == nil ? 1 : 0)
             .allowsHitTesting(page == nil)
-            .disabled(page != nil)
+            .disabled(page != nil || search != nil)
             .accessibilityHidden(page != nil || search != nil)
             .overlay { if let page { page } else if let search { search } }
         }
@@ -638,7 +637,11 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
         // A clean's dots fly over the strips, from tile to tile (D277).
         .overlayPreferenceValue(BoardTileAnchors.self) { anchors in if page == nil { BoardFlightLayer(anchors: anchors) } }
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
-        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
+        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true) {
+            // Held down, the press that closed Search does not open it again.
+            if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+            openSearch()
+        })
         .environment(\.boardEditor, editor)
     }
 }

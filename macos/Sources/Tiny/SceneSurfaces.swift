@@ -131,7 +131,7 @@ enum SceneSurface: Equatable {
             "board-login-items-worst"]),
         (.view("BoardDockerSheetView"), ["board-docker", "board-docker-removing", "board-docker-done", "board-docker-not-running",
                                          "board-docker-first", "board-docker-empty", "board-docker-failed", "board-docker-more"]),
-        (.view("BoardBrowsersSheetView"), ["board-browsers", "board-browsers-held", "board-browsers-cleaned", "board-browsers-perm",
+        (.view("BoardBrowsersSheetView"), ["board-browsers", "board-browsers-held", "board-browsers-cleaned", "board-browsers-perm", "board-browsers-locked",
                                            "board-browsers-first", "board-browsers-scanning", "board-browsers-empty", "board-browsers-none",
                                            "board-browsers-failed", "board-browsers-worst", "board-browsers-extensions", "board-browsers-tabs",
                                            "board-browsers-tabs-ask"]),

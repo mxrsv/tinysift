@@ -156,7 +156,8 @@ struct PopoverSearchPage<ActionRow: View>: View {
             if let app = hold.pick(in: shown) { open(app) }
         case .escape:
             clear()
-        case .commandK:
+        // ←→ are the caret's own.
+        case .commandK, .left, .right:
             return false
         }
         return true

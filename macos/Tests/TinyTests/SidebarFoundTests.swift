@@ -14,8 +14,9 @@ import TinyEngine
         try await largeFilesCountsOnlyWhatItCanMove()
         try await anOldLargeFilesTotalIsDroppedOnce()
         try await aStoppedRescanKeepsTheTotalsDate()
+        try await browsersMacOSKeepsPrivateLeaveNothingKept()
         print(
-            "PASS: 7 sidebar figure checks (a stopped rescan keeps the date of the scan whose list came back, Large Files counts only what it can move, a total kept by an older version is dropped once, a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
+            "PASS: 8 sidebar figure checks (a Browsers scan that could read nothing keeps no total, a stopped rescan keeps the date of the scan whose list came back, Large Files counts only what it can move, a total kept by an older version is dropped once, a scan that found nothing is kept at zero, nothing before a scan, Storage's free space, a page's found total from its own scan only, the total kept 7 days across a relaunch, a failed scan blanks the row and forgets it, Duplicates' found total, Smart Clean's last scan after a relaunch)"
         )
     }
 
@@ -177,6 +178,27 @@ import TinyEngine
         clock.date = clock.date.addingTimeInterval(24 * 60 * 60)
         let relaunched = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles, duplicates: duplicates)
         try check(relaunched.sidebarValue(of: .duplicates) == "6 GB", "a day later, after a relaunch, the kept total shows")
+    }
+
+    /// Widget-board D332: a zero kept from a scan macOS let read nothing said `Nothing to clean` after a relaunch.
+    private static func browsersMacOSKeepsPrivateLeaveNothingKept() async throws {
+        let suite = "tinysift-sidebar-found-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = UserDefaults(suiteName: suite)!
+        SidebarFoundStore.save([AppState.Screen.browsers.rawValue: CleanLastScan(bytes: gigabyte, isLowerBound: false, finishedAt: Date())], to: defaults)
+        let safari = BrowsersPageTests.report(safariIssue: .permissionDenied).browsers.filter { $0.kind == .safari }
+        let browsers = FakeBrowsersEngine(report: FfiBrowsersReport(generation: 8, browsers: safari))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-sidebar-found-\(UUID().uuidString)")
+        let state = AppState(cleanEngine: FakeCleanEngine(), browsersEngine: browsers, markerDirectory: directory, cleanDefaults: defaults,
+                             settings: AppSettings(defaults: defaults))
+        state.browsers.safariData = { .blocked("fixture") }
+        await state.browsers.scan()?.value
+        state.recordFound()
+        try check(state.pageFound(.browsers) == .needsAccess, "\(state.pageFound(.browsers))")
+        try check(state.foundTotals[AppState.Screen.browsers.rawValue] == nil && SidebarFoundStore.load(from: defaults)[AppState.Screen.browsers.rawValue] == nil,
+                  "neither a zero nor the older figure stays")
+        let everything = state.everythingFound(.browsers, items: false)
+        try check(everything?.unread == true && everything?.mark == .atLeast, "Scan Everything says some could not be read, never an exact 0 KB")
     }
 
     /// Widget-board D251: a scan that found nothing is kept at zero, so after a relaunch its tile says `Nothing to clean`, never `not

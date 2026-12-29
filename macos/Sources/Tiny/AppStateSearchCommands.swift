@@ -19,11 +19,12 @@ extension AppState {
         var sources = SearchCommandSources()
         sources.smartClean = searchSmartClean(now: now)
         if case let .holds(bytes, items, mark) = trash.phase, items > 0, trash.press == .none {
-            sources.trash = .init(size: CleanFigure.amount(bytes, mark: mark), items: items)
+            sources.trash = .init(size: bytes == 0 ? nil : CleanFigure.amount(bytes, mark: mark), items: items)
         }
         readApps(into: &sources)
         sources.browsers = searchBrowsers
-        sources.files = largeFiles.found.map { .init(name: $0.name, path: $0.path, bytes: $0.freesBytes) }
+        sources.files = largeFiles.found.map { .init(name: $0.name, path: $0.path, size: $0.freesBytes == 0 ? nil : LargeFilesFigure(files: [$0]).text,
+                                                             onDisk: LargeFilesElsewhereCopy.onDisk($0)) }
         sources.logins = loginItems.rows.map {
             .init(id: $0.id, name: $0.name, owner: $0.ownerName, on: $0.on, running: $0.running,
                   starts: LoginItemsCopy.starts($0.start, on: $0.on), locked: $0.lock.map(LoginItemsCopy.lockedHelp))
@@ -61,7 +62,11 @@ extension AppState {
         }
         let groups = source.cards.filter { $0.foundBytes > 0 }.sorted { $0.foundBytes > $1.foundBytes }
             .map { SearchFact(label: $0.name, value: CleanFigure.amount($0.foundBytes, mark: $0.foundMark)) }
-        return .init(phase: phase, found: board.foundAmount, groups: groups, age: board.age)
+        // A failed scan keeps the figure before it, as the tile does.
+        let before: String? = if case .failed(let kept) = board.smart.state { kept } else { nil }
+        let status = SmartCleanStatus.of(clean)
+        return .init(phase: phase, found: board.foundAmount ?? before, groups: groups, age: board.age, failed: clean.scanFailed, waiting: status.isWaiting,
+                     cleanable: status.mode == .results)
     }
 
     private func readApps(into sources: inout SearchCommandSources) {
@@ -74,10 +79,11 @@ extension AppState {
         let now = groups.isEmpty ? nil : searchRunning(), listed = Set(rows.map(\.app.path))
         // What the sheet's own Update All counts: Homebrew may update an app the list does not show.
         sources.updates = casks.map { SearchFact(label: $0.name, value: $0.to) } + releases.map { SearchFact(label: $0.name, value: $0.to) }
+        sources.updatesPartly = updatesPartly
         sources.apps = rows.map { row in
             let running = now.map { row.running || $0.contains(row.app, listed: listed) }
             return .init(name: row.app.name, path: row.app.path, bytes: row.unread ? nil : row.size,
-                  lastUsed: UninstallCopy.lastUsed(days: row.app.lastUsedDays, running: running ?? row.running), blocked: row.app.blockedReason,
+                  lastUsed: UninstallCopy.lastUsed(days: row.app.lastUsedDays, running: running ?? row.running), blocked: row.app.blockedReason.map(UninstallCopy.blocked),
                   running: running, update: row.update?.to ?? row.release?.to)
         }
     }
@@ -125,8 +131,11 @@ extension AppState {
         case .scan(let tool):
             // The sheet comes up either way: it says what a scan that cannot start waits for, and asks what a first scan asks.
             let home = leaveFolderList(tool), asks = tool == .largeFiles && permissions.asksBeforeScan && largeFiles.root == nil && largeFiles.phase == .idle
+            // A move that can still be undone keeps its list, also while its Undo waits for another scan: the sheet says a new scan ends that,
+            // beside its Scan Again.
+            let undo = tool == .largeFiles && largeFiles.lastMove?.moveID != nil || tool == .duplicates && duplicates.lastRun?.moveID != nil
             openOnBoard(tool)
-            if home, !asks, boardRetryHeld(.scan(tool)) == nil { boardRetry(.scan(tool)) }
+            if home, !asks, !undo, boardRetryHeld(.scan(tool)) == nil { boardRetry(.scan(tool)) }
         case .editBoard: boardEditor.begin()
         case .settings(let section): showSettings(section)
         case .turn, .turnLoginItem, .stopSmartClean, .type: break

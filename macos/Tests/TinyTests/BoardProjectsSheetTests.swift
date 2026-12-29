@@ -97,7 +97,7 @@ import TinyEngine
         sheet = Sheet.make(projects: state, now: now, saved: saved)
         try check(sheet.caption == "Home folder · scanned 2 days ago", "the tile's saved scan dates it: \(sheet.caption)")
         let stale = CleanLastScan(bytes: 4_000 * mb, isLowerBound: false, finishedAt: now.addingTimeInterval(-9 * 86_400))
-        try check(Sheet.make(projects: state, now: now, saved: stale).caption == "Home folder · not scanned yet", "a stale one does not")
+        try check(Sheet.make(projects: state, now: now, saved: stale).caption == "Home folder · scanned 9 days ago", "one past 7 days too, as on the tile")
         await state.scan()?.value
         sheet = Sheet.make(projects: state, now: now, saved: saved)
         try check(sheet.caption == "Home folder · scanned just now", "this session's scan wins, and no figure: \(sheet.caption)")

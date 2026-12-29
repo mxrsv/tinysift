@@ -89,7 +89,8 @@ enum SearchKey: Equatable {
     private var token: Any?
     private var handler: (SearchKey) -> Bool = { _ in false }
 
-    func start(_ handler: @escaping (SearchKey) -> Bool) {
+    /// `once`: a held Return, Escape or ⌘K acts once. It would turn a switch back and forth, or open and close Search.
+    func start(once: Bool = false, _ handler: @escaping (SearchKey) -> Bool) {
         stop()
         self.handler = handler
         let host = NSApp.keyWindow
@@ -100,8 +101,8 @@ enum SearchKey: Equatable {
                 guard let self, ConfirmDialog.current == nil, event.window === host, let key = SearchKey(event),
                     !Self.isComposing(event)
                 else { return false }
-                // A held Return acts once: it would turn a switch back and forth.
-                return key == .enter && event.isARepeat || self.handler(key)
+                if once, event.isARepeat, [.enter, .escape, .commandK].contains(key) { return true }
+                return self.handler(key)
             }
             return consumed ? nil : event
         }

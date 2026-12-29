@@ -53,6 +53,7 @@ extension AppState {
         boardAfterDisk = nil
         boardResultWaits = nil
         boardSheet = nil
+        closeSearch()
         guidedGivesWay()
         boardPage = .monitor
         boardPopoverAsked = kind
