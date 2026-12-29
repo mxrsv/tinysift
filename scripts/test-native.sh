@@ -370,6 +370,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/FoundFill.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanNextStep.swift"
+  "$ROOT/macos/Sources/Tiny/BoardGlass.swift"
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
@@ -876,6 +877,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \

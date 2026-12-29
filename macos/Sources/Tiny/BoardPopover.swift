@@ -112,14 +112,14 @@ private struct BoardPopoverPanel<Graphic: View>: View {
         }
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 
     private var title: String { kind == .cpu ? "CPU" : "Memory" }
 
     private func footerLink(_ title: String, action: @escaping () -> Void) -> some View {
-        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1)
+        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1)
             .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
             .handCursor()
             .accessibilityAddTraits(.isButton)

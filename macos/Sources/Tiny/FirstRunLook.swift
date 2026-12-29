@@ -25,6 +25,8 @@ enum FirstRunLook {
     /// `.standard`, the suite name for a suite).
     @MainActor static func atLaunch(defaults: UserDefaults, domain: String?, systemHasGlass: Bool) {
         let keys = Set(domain.flatMap { defaults.persistentDomain(forName: $0) }.map { Array($0.keys) } ?? [])
-        if launch(storedKeys: keys, systemHasGlass: systemHasGlass) == .storeDefault { AppSettings(defaults: defaults).look = .standard }
+        // The key itself, not `AppSettings.look`, whose setter records a person's pick (D336).
+        guard launch(storedKeys: keys, systemHasGlass: systemHasGlass) == .storeDefault else { return }
+        defaults.set(AppLook.standard.rawValue, forKey: AppSettings.Key.look)
     }
 }

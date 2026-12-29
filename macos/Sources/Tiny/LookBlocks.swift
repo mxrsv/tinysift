@@ -89,11 +89,11 @@ struct LookSegmented<ID: Hashable>: View {
                             }
                         }
                     if let count = item.count {
-                        Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? Theme.Look.pickedCount : Theme.Look.ink3)
+                        Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? pickedInk(count: true) : Theme.Look.ink3)
                     }
                 }
                 .lineLimit(1)
-                .foregroundStyle(item.enabled ? (on ? Theme.Look.ink : Theme.Look.stepInk(material)) : Theme.Look.ink3.opacity(LookSegmented.dimmed))
+                .foregroundStyle(item.enabled ? (on ? pickedInk(count: false) : Theme.Look.stepInk(material)) : Theme.Look.ink3.opacity(LookSegmented.dimmed))
                 .padding(.horizontal, Theme.LookSize.segmentPadding).frame(minWidth: minWidth).frame(maxHeight: .infinity)
                 .background {
                     // Look v2 controls (mock match, 2026-11-22; mock diff S2, S6): a neutral capsule in both looks, in the toolbar and in
@@ -116,6 +116,12 @@ struct LookSegmented<ID: Hashable>: View {
         .frame(height: compact ? Theme.LookSize.segmentTrackCompact : Theme.LookSize.segmentTrack)
         // Look v2 (mock diff S7): the track is the quiet capsule with no edge (mock `.nc.nseg`, index.html:249, :257).
         .lookSurface(.control(.flat), in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))
+    }
+
+    /// The picked step's title, or its count: white on the board's blue with `BoardGlassSwitch` (D296), else the neutral step's inks.
+    private func pickedInk(count: Bool) -> Color {
+        if pickedFill != nil, BoardGlassSwitch.isOn { return Theme.Look.Board.onAction }
+        return count ? Theme.Look.pickedCount : Theme.Look.ink
     }
 
     static var dimmed: Double { 0.45 }

@@ -14,7 +14,8 @@ enum AppLook: String, CaseIterable, Sendable {
     /// What the `Look` control calls it.
     var title: String {
         switch self {
-        case .standard: "Default"
+        // With glass the look nobody picked, "Default" would name the other one.
+        case .standard: BoardGlassSwitch.isOn ? "Solid" : "Default"
         case .liquidGlass: "Liquid Glass"
         }
     }
@@ -26,11 +27,14 @@ enum AppLook: String, CaseIterable, Sendable {
 /// defaults sees every change. Defaults are today's behaviour, except `menuBarOnlyAtLogin` (SW3).
 @MainActor @Observable
 final class AppSettings {
-    /// One stored key per setting. `reset()` removes exactly these but `look`, `addsToCleanedTotal`, `sharesUsage` and
+    /// One stored key per setting. `reset()` removes exactly these but `look`, `pickedLook`, `addsToCleanedTotal`, `sharesUsage` and
     /// `asksClaudeServer`, and no other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
+        /// The look picked since Liquid Glass became the automatic one (D336). `look` cannot say it: every launch without a look stored
+        /// Default there (`FirstRunLook`), so a stored Default is not a person's choice.
+        static let pickedLook = "settings.pickedLook"
         static let refreshInterval = "settings.refreshInterval"
         static let networkUnit = "settings.networkUnit"
         static let hiddenSidebarPages = "settings.hiddenSidebarPages"
@@ -87,8 +91,12 @@ final class AppSettings {
 
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    /// The look while nobody picked one. Only the running app passes the system's (`AppLook.automatic`): scenes and checks keep Default.
+    @ObservationIgnored private let automaticLook: AppLook
+
+    init(defaults: UserDefaults = .standard, automaticLook: AppLook = Default.look) {
         self.defaults = defaults
+        self.automaticLook = automaticLook
     }
 
     // MARK: General
@@ -107,16 +115,12 @@ final class AppSettings {
     var look: AppLook {
         get {
             access(keyPath: \.look)
-            return stored(Key.look, AppLook.init(rawValue:)) ?? Default.look
+            guard BoardGlassSwitch.isOn else { return stored(Key.look, AppLook.init(rawValue:)) ?? Default.look }
+            return stored(Key.pickedLook, AppLook.init(rawValue:)) ?? automaticLook
         }
-        set { withMutation(keyPath: \.look) { defaults.set(newValue.rawValue, forKey: Key.look) } }
-    }
-
-    /// Whether a look is stored at all, by the welcome page, Settings or an upgrade (I2); `look` reads Default either way. Observed
-    /// with `look`, so the welcome page goes away the moment Settings stores one.
-    var lookIsStored: Bool {
-        access(keyPath: \.look)
-        return defaults.object(forKey: Key.look) != nil
+        set {
+            withMutation(keyPath: \.look) { defaults.set(newValue.rawValue, forKey: BoardGlassSwitch.isOn ? Key.pickedLook : Key.look) }
+        }
     }
 
     /// GN3: the key combination that shows or hides the popover from any app; `nil` (the default) is none. Stored as a key code and

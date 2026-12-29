@@ -163,6 +163,7 @@ import TinyEngine
             try await RunOutAlertTests.run()
             try await LaunchPresentationTests.run()
             try FirstRunLookTests.run()
+            try BoardGlassTests.run()
             try await ProblemReportTests.run()
             try await UninstallTests.run()
             try await AppsTableTests.run()

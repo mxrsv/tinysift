@@ -583,8 +583,7 @@ struct BoardStrip<Tiles: View>: View {
             }
             BoardTileLine { tiles }
                 .padding(BoardLayout.stripPadding * scale)
-                .background(Theme.Look.Board.strip, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
-                .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
+                .boardStripSurface(scale: scale)
         }
         .fixedSize()
         .accessibilityElement(children: .contain)
