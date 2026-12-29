@@ -108,6 +108,12 @@ pub(super) fn read_issue(path: &Path, error: &io::Error) -> DiscoveryIssue {
     }
 }
 
+/// Why `path` cannot even be looked up, when macOS refuses that.
+fn refused(path: &Path) -> Option<DiscoveryIssue> {
+    let error = fs::symlink_metadata(path).err()?;
+    (error.kind() == io::ErrorKind::PermissionDenied).then(|| read_issue(path, &error))
+}
+
 fn malformed(path: &Path, detail: impl Into<String>) -> DiscoveryIssue {
     DiscoveryIssue {
         kind: DiscoveryIssueKind::Malformed,
@@ -119,13 +125,20 @@ fn malformed(path: &Path, detail: impl Into<String>) -> DiscoveryIssue {
 // Chromium ---------------------------------------------------------------
 
 /// A Chromium browser counts when its data root holds `Local State` or a
-/// profile folder; a root with only `NativeMessagingHosts` does not.
+/// profile folder; a root with only `NativeMessagingHosts` does not. One
+/// whose root macOS keeps private counts too, with the issue: which of the
+/// two it is cannot be told.
 fn chromium(home: &Path, kind: BrowserKind) -> Option<Browser> {
     let root = home.join(kind.data_root());
     if !is_dir(&root) {
         return None;
     }
     let local_state = root.join(LOCAL_STATE);
+    if let Some(issue) = refused(&local_state) {
+        let mut browser = empty_browser(kind, root);
+        browser.issue = Some(issue);
+        return Some(browser);
+    }
     if !is_file(&local_state) && !holds_profile_folder(&root, kind) {
         return None;
     }
@@ -332,6 +345,11 @@ fn firefox(home: &Path) -> Option<Browser> {
     let kind = BrowserKind::Firefox;
     let root = home.join(kind.data_root());
     let ini = root.join(PROFILES_INI);
+    if let Some(issue) = refused(&ini) {
+        let mut browser = empty_browser(kind, root);
+        browser.issue = Some(issue);
+        return Some(browser);
+    }
     if !is_file(&ini) {
         return None;
     }
