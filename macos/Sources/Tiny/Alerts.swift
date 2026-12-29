@@ -44,23 +44,8 @@ enum AlertKind: String, CaseIterable, Sendable {
         }
     }
 
-    /// Where a click on its notification opens the window (AL1, AL4).
-    var page: AlertPage {
-        switch self {
-        case .diskFull, .scheduledScan: .smartClean
-        case .limitLow, .limitRunOut: .agents
-        case .cpuMaxed, .hot: .cpu
-        case .memoryCritical: .ram
-        }
-    }
-
     /// How long the reading stays at its level before the notification goes out (AL3: CPU after 5 minutes).
     var holds: TimeInterval { self == .cpuMaxed ? AlertEpisodes.cpuHold : 0 }
-}
-
-/// A page a notification opens. Smart Clean is its own case because the app reaches it through `openCleanReview`.
-enum AlertPage: Equatable, Sendable {
-    case smartClean, agents, cpu, ram
 }
 
 /// `Alert at`: a whole number in a range, with the words after it ("95% used").

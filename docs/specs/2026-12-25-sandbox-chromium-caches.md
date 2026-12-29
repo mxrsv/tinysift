@@ -1,6 +1,6 @@
 # Smart Clean takes the caches of sandboxed and Chromium-based apps
 
-Started: 2026-12-25 · Owner: maintainer · Repos: `mxrsv/tinysift` · Status: picture approved 2026-12-25; built behind `sandboxAndWebCaches`, off for release, not in 0.17
+Started: 2026-12-25 · Owner: maintainer · Repos: `mxrsv/tinysift` · Status: picture approved 2026-12-25; on for release after 0.17.3 (owner, 2026-12-28)
 
 ## Goal
 
@@ -103,6 +103,8 @@ difference is build output, which speed work owns. This feature must not add to 
 **Budget: at most 1 s more on the median of three scans, with the switch on against off, on the same Mac and commit.** Over that, it
 does not merge. This is a target; nothing has been measured yet.
 
+To check on a Mac before the release that turns this on: this budget, and step 0 under Build.
+
 | Cost | Rule |
 | --- | --- |
 | Walking containers | List one level, then `lstat` one fixed path in each. Documents and virtual machines in a container are never walked |
@@ -118,8 +120,8 @@ yet agreed by the owner).
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | One switch, `sandboxAndWebCaches`, for all four parts, off in a release until the owner says yes | They share two groups and one line |
-| A2 | Core's nested profiles and new categories run only when the caller asks | A release build and today's `sift` find exactly what they do now |
+| A1 | One switch, `sandboxAndWebCaches`, for all four parts, off in a release until the owner said yes on 2026-12-28; deleted then | They share two groups and one line |
+| A2 | Core's nested profiles and new categories run only when the caller asks | A plain `sift clean` finds exactly what it did |
 | A3 | Parts 1 and 3 join App Caches; 2 and 4 get their own groups | One group, one consequence |
 | A4 | Part 2 is not ticked although two tools clean it | No single app can be asked to quit |
 

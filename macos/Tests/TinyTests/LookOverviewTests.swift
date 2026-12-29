@@ -454,11 +454,6 @@ import TinyEngine
         try check(line.runs.first?.allSatisfy { abs($0.y - 0.5) < 1e-9 } == true, "memory at half its scale: \(line.runs.first?.first?.y ?? -1)")
     }
 
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
-
     @MainActor private final class Clock {
         var now: Date
         init(_ now: Date) { self.now = now }

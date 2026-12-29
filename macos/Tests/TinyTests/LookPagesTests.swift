@@ -188,9 +188,4 @@ import TinyEngine
         let height = lines.defaultLineHeight(for: body) + lines.defaultLineHeight(for: micro)
         try check(height <= Theme.LookSize.agentRow, "two lines fit the mock's row height: \(height) of \(Theme.LookSize.agentRow)")
     }
-
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
 }

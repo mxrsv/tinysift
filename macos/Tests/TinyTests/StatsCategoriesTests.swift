@@ -49,9 +49,4 @@ import TinyEngine
         try check(of("/opt/homebrew/bin/node", nil) == .other && of("/usr/local/bin/tool", nil) == .other, "a process from elsewhere is Other")
         try check(StatsCategory.allCases.map(\.shade).allSatisfy { $0 > 0 && $0 <= 1 }, "every category keeps a share of the data blue")
     }
-
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
 }

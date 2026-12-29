@@ -122,13 +122,6 @@ struct DisplayStorageEngine: StorageEngine {
         Entry(name: name, bytes: UInt64(gb * 1e9), isDirectory: false, ageDays: 17)
     }
 
-    /// Home's top-level entries as core finishes them: small ones first, Library last. The first nine are the tree's
-    /// folders; the rest stand for the 23 entries the tree folds away.
-    static let homeFinishOrder = ["Desktop", ".zshrc", ".cache", "Music", ".gitconfig", "Public", ".npm", "Documents", ".ssh",
-                                  "Applications", ".config", "Pictures", "Movies", ".cargo", ".docker", "go", "scratch", ".bun",
-                                  ".codex", ".cursor", ".claude", "Postman", "CascadeProjects", ".vscode", ".local", ".rustup",
-                                  "conductor", ".Trash", "Downloads", ".zsh_history", "Developer", "Library"]
-
     /// Look v2 region storage, the mock's worst case (`X_WORST`): one folder of 1,011.4 GB under a name that fills a sentence, with parts
     /// whose names do too, over the usual folders and 12,847 smaller items.
     static let worstTree = d("Home", 0, [

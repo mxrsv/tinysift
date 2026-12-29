@@ -186,6 +186,7 @@ pub(super) fn scan_duplicates_on(
                 models_in_hidden: false,
                 wide: false,
                 left_out: walk.left_out,
+                media_libraries: false,
             },
             cancel,
             progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),

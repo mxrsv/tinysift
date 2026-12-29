@@ -197,17 +197,19 @@ extension AppState {
             // A worktree with no size yet counts as nothing until it is measured.
             if projects.worktrees?.model.measuring == true { part?.mark = .atLeast }
             // Xcode's build files are passed over while Xcode is open.
-            part?.skipsOpenApps = Self.skipsOpenApps(projects.clean, in: Set(ProjectsState.categoryIDs))
+            part?.skipsOpenApps = Self.skipsOpenApps(projects.clean.heldCategories.filter { ProjectsState.categoryIDs.contains($0.id) })
             return part
         case .largeFiles:
-            return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [], unread: !largeFiles.unreadableFolders.isEmpty)
+            return everythingPage(.largeFiles, tool, items: items ? everythingLargeItems : [],
+                                  unread: !largeFiles.unreadableFolders.isEmpty || !largeFiles.uncheckedProjects.isEmpty)
         case .duplicates:
             return everythingPage(.duplicates, tool, items: items ? everythingDuplicateItems : [],
                                   unread: !duplicates.unreadableFolders.isEmpty || !duplicates.unreadFiles.isEmpty)
         case .browsers:
             // Without the caches' scan its sizes come with no path, and could count again what Smart Clean lists.
             guard browsers.clean.scopeLedger.covered.isSuperset(of: BrowsersPageModel.categoryIDs) else { return nil }
-            return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [])
+            if browsers.needsAccess { return ScanEverythingFound(tool: tool, bytes: 0, mark: .atLeast, unread: true) }
+            return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [], unread: browsers.hasLocked)
         }
     }
 
@@ -240,9 +242,12 @@ extension AppState {
     }
 
     /// The groups Smart Clean's own sheet warns about (`BoardReview.readGaps`): a folder that could not be read, Safari kept private, apps'
-    /// data left out, a scan that failed. What an app known to be open holds is not one of them.
+    /// data left out, a scan that failed. A cache whose safety check gave no answer counts too.
+    /// What an app known to be open holds is not one of them.
     private func everythingSmartCleanUnread(_ layout: SmartCleanCards.Layout) -> Bool {
         if !SmartCleanUnread.groups(categories: clean.categories, rowOrder: [], cards: clean.smartCards).isEmpty { return true }
+        if !SandboxAndWebCaches.leftOutGroups(clean.categories, entries: clean.smartCards).isEmpty { return true }
+        if everythingListed.contains(where: { $0.locked.contains { if case .unknown = $0.reason { true } else { false } } }) { return true }
         if SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: false) != nil { return true }
         return layout.empty.contains { card in
             switch card.reason {
@@ -252,16 +257,19 @@ extension AppState {
         }
     }
 
-    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
-    private var everythingSkipsOpenApps: Bool {
-        Self.skipsOpenApps(clean, in: Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs)))
+    /// What a scan left alone in the groups Smart Clean lists, without the folders a Kept rule covers.
+    private var everythingListed: [FfiCleanCategory] {
+        let shown = Set(clean.smartCards.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
+        return clean.heldCategories.filter { shown.contains($0.id) }
     }
 
-    private static func skipsOpenApps(_ clean: CleanState, in categoryIDs: Set<String>) -> Bool {
-        clean.heldCategories.contains { category in
-            guard categoryIDs.contains(category.id) else { return false }
+    /// Something open holds part of a group, or all of it, so nothing found is never said without it (`BoardReview.skipsUnsaid`).
+    private var everythingSkipsOpenApps: Bool { Self.skipsOpenApps(everythingListed) }
+
+    private static func skipsOpenApps(_ categories: [FfiCleanCategory]) -> Bool {
+        categories.contains { category in
             if case .appRunning = category.status { return true }
-            return !category.held.isEmpty
+            return !category.held.isEmpty || category.locked.contains { $0.reason == .headlessChromeRunning }
         }
     }
 

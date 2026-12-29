@@ -26,10 +26,6 @@ enum SettingsStyle {
     static let gripWidth: CGFloat = 10
     /// The main window's Settings tab (D282): the board's three rows are this wide, and the list of sections is this much of it.
     static let tabWidth: CGFloat = 810, sideList: CGFloat = 172
-    /// The slim switch (`LookSwitchFace`): a 38 × 22 track; OFF a small dot, ON a round knob.
-    static let switchSize = CGSize(width: 38, height: 22)
-    static let switchKnobOn: CGFloat = 18
-    static let switchKnobOff: CGFloat = 12
     /// A switch that cannot be changed is the same picture dimmed, so ON and OFF keep their own knob and side. At 0.4 a
     /// dimmed ON fell to a mid grey that read like OFF; at 0.6 its knob still stands 6:1 or more on its track.
     static let switchDisabledOpacity = 0.6

@@ -398,6 +398,8 @@ final class AppState {
     /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
     /// sidebar reads it for a page not scanned this session.
     var foundTotals: [String: CleanLastScan] = [:]
+    /// Full Disk Access is on: a scan reads what macOS would otherwise ask the person about, with no question.
+    var readsEverything: Bool { UnreadAccess(permissions.observation(.fullDiskAccess)) == .observed }
     /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
     @ObservationIgnored var foundSeen: Set<String> = []
     @ObservationIgnored var foundRescanned: Set<String> = []
@@ -473,7 +475,7 @@ final class AppState {
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
-    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`).
+    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list.
     let leftovers: LeftoversState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
@@ -628,10 +630,7 @@ final class AppState {
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
-        clean.readsContainers = { [weak self] in
-            guard let self else { return false }
-            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
-        }
+        clean.readsContainers = { [weak self] in self?.readsEverything == true }
         clean.reportArrived = { [weak self] in
             self?.trashEmptied(by: $0)
             self?.boardRemoved(by: $0)
@@ -663,6 +662,7 @@ final class AppState {
         storage.heldBy = { [weak self] in
             self?.runningWrite(besides: .storage) ?? (self?.breakdown.holdsSlot == true ? DiskBreakdownState.measurementName : nil)
         }
+        largeFiles.readsMediaLibraries = { [weak self] in self?.readsEverything == true }
         largeFiles.heldBy = { [weak self] in self?.runningWrite(besides: .largeFiles) }
         largeFiles.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFilesFolderBusy != true }
         duplicates.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicatesFolderBusy != true }
@@ -690,10 +690,7 @@ final class AppState {
         docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
         leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
         leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
-        leftovers.readsContainers = { [weak self] in
-            guard let self else { return false }
-            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
-        }
+        leftovers.readsContainers = { [weak self] in self?.readsEverything == true }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }

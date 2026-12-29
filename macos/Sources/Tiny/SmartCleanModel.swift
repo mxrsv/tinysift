@@ -25,7 +25,6 @@ enum SmartCleanPlaces {
     static let idleTitle = CleanStageCopy.idleTitle
     static var idleLine: String { idleLine(placeCount) }
     static func idleLine(_ places: Int) -> String { "\(places) places · read-only" }
-    static let waitingTitle = "Waiting"
 }
 
 // MARK: Status

@@ -393,6 +393,10 @@ struct BoardReview: Equatable {
             let partly = clean.smartCards.contains { $0.card.id == group.id && !floors.isDisjoint(with: $0.card.categoryIDs) }
             gaps.append(BoardReviewGap.Group(id: group.id, name: group.name, cause: partly ? .partly : .needsAccess))
         }
+        // A group with rows of its own says which apps' data was left out of it too.
+        for (card, apps) in SandboxAndWebCaches.leftOutGroups(clean.categories, entries: clean.smartCards) where !gaps.contains(where: { $0.id == card.id }) {
+            gaps.append(BoardReviewGap.Group(id: card.id, name: CleanCatalog.cardNames[card.id] ?? card.title, cause: .leftOut(apps)))
+        }
         gap = BoardReviewGap(gaps)
         var missed = Set(gaps.map(\.id))
         missed.formUnion(SmartCleanHeldCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards, appName: appName).keys)

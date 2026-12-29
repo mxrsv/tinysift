@@ -7,12 +7,12 @@
 //! changed within the last day.
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::clean::fs_safe::dir_size_newest_checked;
 use crate::clean::process::command_line_running;
 use crate::clean::scan_context::{LockReason, ScanContext};
 use crate::runner::CommandRunner;
+use crate::unix_time::now_secs;
 
 /// Below the home.
 pub(super) const HEADLESS_CHROME: &str = "Library/Caches/Google/Chrome-headless";
@@ -64,9 +64,7 @@ fn lock(runner: &dyn CommandRunner, newest: Option<i64>) -> Option<LockReason> {
         Ok(true) => return Some(LockReason::HeadlessChromeRunning),
         Err(detail) => return Some(LockReason::Unknown { detail }),
     }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() as i64);
+    let now = now_secs();
     newest
         .is_some_and(|at| at > now - DAY)
         .then_some(LockReason::UsedRecently)

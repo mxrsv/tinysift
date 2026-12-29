@@ -65,6 +65,7 @@ impl Home {
             },
             last_used: used,
             repos: None,
+            media_libraries: false,
             now: self.now,
             claimed,
         };
@@ -87,6 +88,7 @@ impl Home {
             },
             last_used: &NoLastUsed,
             repos: None,
+            media_libraries: false,
             now: self.now,
             claimed: &claimed,
         };
@@ -430,6 +432,7 @@ fn a_cancelled_walk_stops_and_a_finished_one_reports_done() {
         },
         last_used: &NoLastUsed,
         repos: None,
+        media_libraries: false,
         now: home.now,
         claimed: &claimed,
     };

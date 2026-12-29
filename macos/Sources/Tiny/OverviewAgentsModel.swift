@@ -117,12 +117,5 @@ enum OverviewSentence {
 
 extension AgentTool {
     /// The name a sentence uses before `'s`.
-    var sentenceName: String {
-        switch self {
-        case .claudeCode: "Claude"
-        case .codex: "Codex"
-        case .antigravity: "Antigravity"
-        case .openCode: "OpenCode"
-        }
-    }
+    var sentenceName: String { self == .claudeCode ? "Claude" : displayName }
 }

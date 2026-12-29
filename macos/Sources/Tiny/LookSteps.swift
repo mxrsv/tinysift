@@ -2,7 +2,7 @@ import SwiftUI
 
 // Look v2's stepped bar, as logic (LV-C2, LV-C3, LV-C5, LV-S3;
 // item 12). Mock: `barSegments` and `BAR_TONES` (Smart
-// Clean's hero bar), `PART` (a category's parts), `FOLDER_HUES` (Storage Explorer). `LookSteppedBar` draws it; a region's rows read their
+// Clean's hero bar), `PART` (a category's parts), `FOLDER_HUES` (Storage Explorer). A region's rows read their
 // dot's tone from the same value (`tone(of:)`), so the bar and the rows cannot disagree (A5). A logic type: no view.
 //
 // Public API
@@ -128,7 +128,3 @@ struct LookSteps: Equatable {
     var isEmpty: Bool { shown.isEmpty }
 }
 
-extension LookSteps.Tones {
-    /// A hero strip's parts in the disk-space blue, largest first.
-    static var diskSpace: LookSteps.Tones { .steps(Theme.Look.diskSpaceSteps) }
-}

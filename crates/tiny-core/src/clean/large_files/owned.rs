@@ -206,6 +206,8 @@ const MEDIA_LIBRARIES: &[(&str, StaticOwner, Lens)] = &[
 /// Home-relative folders that are a media app's whole library.
 const MEDIA_FOLDERS: &[(&str, StaticOwner, Lens)] = &[
     ("Music/Music", MUSIC, Lens::Audio),
+    // Where iTunes kept it, which Music goes on using after an upgrade.
+    ("Music/iTunes", MUSIC, Lens::Audio),
     ("Movies/TV", TV, Lens::Video),
 ];
 
@@ -395,6 +397,15 @@ pub(super) fn media_library(path: &Path, home: &Path) -> Option<OwnedItem> {
             "Remove what you do not need in {name}, not here · {name} keeps its files in it"
         ),
     })
+}
+
+/// True for a library macOS guards with a question of its own: reading inside
+/// one without Full Disk Access makes it ask for Photos or for media access in
+/// the middle of a scan. Final Cut Pro's and iMovie's are plain folders.
+pub(super) fn asks_before_reading(item: &OwnedItem) -> bool {
+    [PHOTOS, MUSIC, TV]
+        .iter()
+        .any(|app| app.app_name == item.owner.app_name)
 }
 
 /// A package of a kind this page does not know: listed, never moved from

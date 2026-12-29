@@ -137,7 +137,8 @@ final class AgentWorktreesState {
         let count = rows.count
         let summary = AgentWorktreesMoveCopy.summary(count)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else { return .refused(actions.notice?.text ?? ActionCopy.busy.text) }
+        let planned = rows.map { PlannedRemoval(path: $0.id, bytes: $0.bytes) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else { return .refused(actions.notice?.text ?? ActionCopy.busy.text) }
         close()
         model.problem = nil
         model.moving = AgentWorktreesModel.Moving(total: count)
