@@ -134,6 +134,18 @@ build. Releases up to 0.17.1 used `~/Library/Caches/tinysift-release`; nothing r
 Before running `prepare`, agents must check [native test permissions](../../AGENTS.md#ci).
 Missing CI coverage or `--full` can trigger a local run that needs separate approval.
 
+**Open the app before every `publish`, also when CI was skipped** (maintainer, 2026-12-29). Nothing checks this. On the app from the
+prepared DMG, copied under a bundle identifier of its own with no update feed, in the real window:
+
+- It opens with new settings and with those of an earlier version, runs for a few minutes and leaves no crash report.
+- Open every sheet on the board, Settings and the menu bar popover once. Scan, then stop at each confirmation: read what is ticked ahead
+  and what the dialog says, and cancel. Never clean, uninstall or update the maintainer's own files and apps.
+- Check each sentence of `notes.md` in the app.
+
+A defect in what gets ticked, moved or replaced, or a crash, stops the release. The report names what was not opened. If only the
+maintainer's Mac can do it, ask them once to leave it alone for about 15 minutes; only the maintainer can skip this.
+Why: 0.17.3 was held back by this look, which found Smart Clean's confirmation leaving out an app it skipped.
+
 What the release pipeline enforces ([`release-policy.py`](../../scripts/release-policy.py)):
 
 1. **Single-repo clean provenance.** `prepare` checks out `origin/main` into a clean detached
