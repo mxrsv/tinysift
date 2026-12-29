@@ -216,6 +216,7 @@ import TinyEngine
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
+        state.actions.keepReserve()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
 #if !TINY_LOGIC_CHECKS
         // Never from the checks' binary: it would read and write the person's own lists.

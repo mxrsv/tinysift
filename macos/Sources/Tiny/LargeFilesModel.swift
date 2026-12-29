@@ -232,6 +232,7 @@ enum LargeFilesCopy {
         case .changedSinceScan: "It changed after the scan. Scan again."
         case .automationDenied: "macOS denied Automation access."
         case .alreadyGone: "It was already gone."
+        case .diskFull: "The disk is full. Empty the Trash, then try again."
         case .other, nil: "It could not be moved."
         }
     }
