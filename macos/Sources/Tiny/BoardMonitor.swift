@@ -17,6 +17,8 @@ enum BoardMonitor {
     static let heatID = "heat"
     static let networkID = "network"
     static let portsID = "ports"
+    /// The word after the rate down.
+    static let down = " down"
 
     /// `78%` over `3h 12m left`, orange when macOS calls it low; nil where there is no battery, and before the first read.
     static func battery(_ availability: BatteryAvailability?) -> BoardTileContent? {
@@ -46,7 +48,7 @@ enum BoardMonitor {
                                     state: sampling || usage?.networkWarmingUp == true ? .warming : .unavailable)
         if !line.isEmpty { tile.graphic = .line(line) }
         guard let usage, !usage.networkWarmingUp, let rates = usage.network else { return tile }
-        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit)) down")
+        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit))\(down)")
         tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit)) up"
         return tile
     }

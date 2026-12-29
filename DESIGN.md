@@ -638,6 +638,10 @@ they become app-wide at cut-over is an open question in the spec.
   (`BoardTileSize`): never stretch a tile to fill a window. A figure carries its unit or what it counts beside the number (`60 apps`), and the line
   under it only adds to it, or is absent. A 6 pt orange dot on a tab's name says something there runs low. A new tile goes to the tab of
   its purpose: frees space, Clean; an app's life, Apps; a live reading, Monitor.
+- Behind `DevFlag.boardSizes` over those tabs, off in a release (owner, 2026-12-29, spec D350): each tab is one strip with no label, a grid of four
+  columns whose tiles are large (2 by 2), medium (2 by 1) or small. What a tab leads with is large: Smart Clean and the Disk, Applications, CPU and the
+  first limit. The size belongs to the feature, never to its number. A large tile shows more of its subject, never a small tile scaled up.
+  It reads in clear groups: its name, the figure's row (Smart Clean's round button at its end), one quiet caption, space, then its block along the foot.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
@@ -710,9 +714,9 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 
 ### Tiles
 
-- Every tile is 100 pt tall. More content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
+- Every tile is 100 pt tall, but the large ones of spec D350's grid, two cells and their gap (210 pt). Elsewhere more content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
   widths include the 10 pt gaps they span). Smart Clean's alone is 240 pt on the board, so CLEAN fills its row (spec D295).
-- Tiles keep their width class and never stretch. A strip hugs its tiles, is centred in the window, and carries its
+- Tiles keep their width class and never stretch, but on D350's grid, where the last tile before a hole takes it, a small one up to two cells unless no large tile is left to give up its row. A strip hugs its tiles, is centred in the window, and carries its
   label above its own left edge.
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
@@ -727,7 +731,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   over its top 20 pt, so the top strip's shadow and a scrolled strip soften under the bar, never a hard line (D230).
 - Icons: a monochrome white SF Symbol from `SmartCleanGroupSymbol` for a group; the real app icon only where the tile
   is one app (Xcode, Docker, and agents through `ToolLogo`). Every icon sits in the same 14 pt box; a ring and an agent's logo draw
-  12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics.
+  12 pt across in it, a `small` symbol's optical size, and an app's icon fills it (D228). No icon mosaics, but in the large
+  Applications tile, whose eight icons are the largest apps themselves (spec D350).
   Smart Clean's is its broom (`BroomGlyph`), on the board, the menu bar's board and its toasts, never the `paintbrush.pointed`
   that stood in for it.
 - An item on the Startup disk sheet, but a file (spec D333), leads with a 20 pt tile (`BoardLayout.sheetRowMark`): one filled white symbol
@@ -1011,7 +1016,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. A row's arrows stand on its first strip; CLEAN moves alone. An AGENTS limit tile and the
   Sessions tile are editable (D122, D261); the tile that says no agent runs hides and comes back with Sessions. Smart Clean has no
-  "−", so CLEAN always keeps a way to scan (D58). Reset Board acts at once with no confirmation and turns into Undo Reset in
+  "−", so CLEAN always keeps a way to scan (D58). On D350's grid a tile drags anywhere in its tab and there is no row to move. Reset Board acts at once with no confirmation and turns into Undo Reset in
   the same place until Done (D57, D121). Tiles keep full opacity while editing; the approved render "Sift — Edit Board"
   dims them, and the spec wins (D120). The "−", "+" and arrow
   controls keep their small glyphs on a hit area of at least 20 pt.

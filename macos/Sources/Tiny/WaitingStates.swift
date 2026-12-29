@@ -152,6 +152,9 @@ extension BoardTileContent {
         }
         tile.middleCaption = nil
         tile.shortCaption = nil
+        // A large tile would write the last result over these words (`BoardGrid`).
+        tile.largeWords = nil
+        tile.detail = nil
         // Neither what is ready to clean nor what a Clean freed leads while the tile says what comes next (D271, D272).
         tile.emphasis = .none
         if let opens { tile.target = opens }

@@ -18,11 +18,18 @@ enum BoardStripID: String, CaseIterable, Sendable {
     /// The tools apart from Smart Clean, while the board has its tabs (D310). Not `tools`: a layout saved before D295 has that key.
     case tools = "cleanTools"
     case manage, activity
+    /// A tab's one strip while its tiles are in three sizes (D350).
+    case cleanPage, appsPage, monitorPage
 
     /// The strips the board has now.
     static var allCases: [BoardStripID] {
-        BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storage, .apps, .clean, .system, .agents]
+        if BoardSizesSwitch.isOn { return pages }
+        return BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storage, .apps, .clean, .system, .agents]
     }
+
+    private static let pages: [BoardStripID] = [.cleanPage, .appsPage, .monitorPage]
+    /// Its tiles stand on the grid (`BoardGrid`), with no label over them: the tab says what they are.
+    var isGrid: Bool { Self.pages.contains(self) }
 
     var label: String {
         switch self {
@@ -34,6 +41,9 @@ enum BoardStripID: String, CaseIterable, Sendable {
         case .tools: BoardTools.label
         case .manage: BoardApps.manageLabel
         case .activity: BoardMonitor.activityLabel
+        case .cleanPage: BoardPage.clean.rawValue
+        case .appsPage: BoardPage.apps.rawValue
+        case .monitorPage: BoardPage.monitor.rawValue
         }
     }
 
@@ -47,10 +57,13 @@ enum BoardRowID: String, CaseIterable, Sendable {
     case storageAndApps, clean, systemAndAgents
     /// The tabs' rows (D310), one strip each; CLEAN's is `clean` on both boards.
     case storage, tools, apps, manage, system, agents, activity
+    /// A tab's one row while its tiles are in three sizes (D350).
+    case cleanPage, appsPage, monitorPage
 
     /// The rows the board has now, in their first order: CLEAN alone and the others in pairs (D26, D295), or each tab's own.
     static var allCases: [BoardRowID] {
-        BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storageAndApps, .clean, .systemAndAgents]
+        if BoardSizesSwitch.isOn { return [.cleanPage, .appsPage, .monitorPage] }
+        return BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storageAndApps, .clean, .systemAndAgents]
     }
 
     /// The row's strips, in order, and its name to VoiceOver and in the arrows' help.
@@ -66,6 +79,9 @@ enum BoardRowID: String, CaseIterable, Sendable {
         case .system: [.system]
         case .agents: [.agents]
         case .activity: [.activity]
+        case .cleanPage: [.cleanPage]
+        case .appsPage: [.appsPage]
+        case .monitorPage: [.monitorPage]
         }
     }
     var name: String { strips.map(\.label).joined(separator: " and ") }
@@ -73,9 +89,9 @@ enum BoardRowID: String, CaseIterable, Sendable {
     /// The tab the row is on; the one board's rows are all on its only page.
     var page: BoardPage {
         switch self {
-        case .storageAndApps, .clean, .systemAndAgents, .storage, .tools: .clean
-        case .apps, .manage: .apps
-        case .system, .agents, .activity: .monitor
+        case .storageAndApps, .clean, .systemAndAgents, .storage, .tools, .cleanPage: .clean
+        case .apps, .manage, .appsPage: .apps
+        case .system, .agents, .activity, .monitorPage: .monitor
         }
     }
 }
@@ -372,12 +388,19 @@ final class BoardEditor {
     /// Where the drag under way would put its tile among the strip's other tiles; nil with no drag in this strip, or outside it.
     func dropTarget(in strip: BoardStripID, tiles: [BoardTileContent]) -> Int? {
         guard let drag, !drag.cancelled else { return nil }
+        if strip.isGrid { return gridDrop(in: strip, tiles: tiles)?.index }
         let visible = arrangement.arranged(tiles, in: strip).shown.filter { !BoardArrangement.isLocked($0.id) }
         guard let from = visible.firstIndex(where: { $0.id == drag.tileID }) else { return nil }
         let widths = arrangement.arranged(tiles, in: strip).shown.map(\.width)
         guard BoardDragMath.isInside(drag.location, widths: widths) else { return nil }
         return BoardDragMath.target(frames: BoardDragMath.frames(ofMovable: arrangement.arranged(tiles, in: strip).shown), from: from,
                                     translation: drag.translation)
+    }
+
+    /// The same on a grid, with its insertion line.
+    func gridDrop(in strip: BoardStripID, tiles: [BoardTileContent]) -> BoardGrid.Drop? {
+        guard let drag, !drag.cancelled else { return nil }
+        return BoardGrid.drop(drag.tileID, at: drag.location, on: BoardGrid.place(arrangement.arranged(tiles, in: strip).shown))
     }
 
     private func save() {
