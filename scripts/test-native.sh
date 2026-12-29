@@ -288,6 +288,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
   "$ROOT/macos/Sources/Tiny/AppReleases.swift"
+  "$ROOT/macos/Sources/Tiny/ElectronFeed.swift"
   "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"

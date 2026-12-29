@@ -365,6 +365,9 @@ struct BoardTools: Equatable {
                 // A scan the person stopped is no failure (D150): it keeps no result, so the tile is a door again, and says the scan
                 // stopped, in the sheet's words (D251).
                 tile.caption = Self.scanStopped
+            case .needsAccess:
+                // The scan found nothing and macOS kept a browser from it (D332): a door again, whose sheet asks for the permission, never `Nothing to clean`.
+                tile.caption = Self.needsAccess
             case .found(let total):
                 let age = found[screen]?.kept.map { $0.age(at: now) }
                 if let total, total.bytes > 0 || total.mark == .atLeast || total.mark == .both {
@@ -431,6 +434,7 @@ struct BoardTools: Equatable {
     /// A door's words (D251), the sheets' own: a tool with no scan kept, one the person stopped, and the start of a stale scan's age.
     static let notScannedYet = "not scanned yet"
     static let scanStopped = "scan stopped"
+    static let needsAccess = "needs access"
     static let scanned = "scanned"
 
     static func caption(_ words: String?, age: String?) -> String? {

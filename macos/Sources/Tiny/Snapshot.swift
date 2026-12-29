@@ -129,7 +129,8 @@ extension Main {
              boardLoginItemsReading = "board-login-items-reading", boardLoginItemsEmpty = "board-login-items-empty",
              boardLoginItemsFailed = "board-login-items-failed", boardLoginItemsWorst = "board-login-items-worst"
         case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
-             boardBrowsersPerm = "board-browsers-perm", boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
+             boardBrowsersPerm = "board-browsers-perm", boardBrowsersLocked = "board-browsers-locked",
+             boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
              boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
              boardBrowsersWorst = "board-browsers-worst", boardBrowsersExtensions = "board-browsers-extensions",
              boardBrowsersTabs = "board-browsers-tabs", boardBrowsersTabsAsk = "board-browsers-tabs-ask"

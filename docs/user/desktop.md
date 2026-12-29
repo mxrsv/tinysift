@@ -252,7 +252,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
-  7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
+  7 days, *scan stopped*, or *needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
   repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
@@ -282,7 +282,8 @@ toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppSt
 
 **Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
 **Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
-through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app. An
+through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app; for many of those the version comes from the app's own GitHub releases
+([rules](../../macos/Sources/Tiny/ElectronFeed.swift)). An
 open app is not updated. An app with no known source has no **Update**
 ([sources](../../macos/Sources/Tiny/AppReleases.swift)). **Uninstall…** on a Homebrew app moves it to the Trash, then has Homebrew take
 it off its list. When Homebrew needs your password or would remove more than the app, nothing moves and the sheet gives the command.
@@ -322,11 +323,16 @@ the places it leaves out.
 
 The first time TinySift opens on a Mac, a few [cards](../../macos/Sources/Tiny/GuidedClean.swift) show how a scan and a Clean go, ask
 whether to share anonymous usage, and offer Full Disk Access. They scan and remove nothing; **Skip** closes them, and **Show Welcome** in the
-**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan
+**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan,
+and says that without it macOS asks about places such as Desktop, Documents and Downloads one by one
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
 Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
 A guide opened from Settings never starts a scan.
+
+Without access macOS can keep Chrome's and Safari's data private. When a scan finds nothing in the browsers it could read, the **Browsers**
+tile then says **needs access**; its sheet names the browsers it could not read, or marks them in the list, and
+offers the way to allow it ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 
