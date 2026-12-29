@@ -43,6 +43,14 @@ const VERSIONED: &[(&str, &[&str])] = &[
     (".local/share/mise/installs/pnpm", &["pnpm", "bin/pnpm"]),
 ];
 
+/// Installs outside the home. The tests see none, so that one on the Mac that
+/// runs them never answers.
+const SYSTEM: &[&str] = if cfg!(test) {
+    &[]
+} else {
+    &["/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm"]
+};
+
 /// A store and the pnpm that names it as its own; `None` when no installed
 /// pnpm does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -359,16 +367,13 @@ fn versioned(home: &Path) -> Vec<(Vec<u64>, String)> {
 
 /// Installs at a fixed path that says no version.
 fn plain(home: &Path) -> Vec<String> {
-    [
-        home.join(PNPM_HOME).join("pnpm"),
-        home.join(PNPM_HOME).join("bin/pnpm"),
-        PathBuf::from("/opt/homebrew/bin/pnpm"),
-        PathBuf::from("/usr/local/bin/pnpm"),
-    ]
-    .iter()
-    .filter(|path| is_executable(path))
-    .filter_map(|path| path.to_str().map(String::from))
-    .collect()
+    ["pnpm", "bin/pnpm"]
+        .iter()
+        .map(|program| home.join(PNPM_HOME).join(program))
+        .chain(SYSTEM.iter().map(PathBuf::from))
+        .filter(|path| is_executable(path))
+        .filter_map(|path| path.to_str().map(String::from))
+        .collect()
 }
 
 /// The stores in `~/Library/Caches` by their shape. No pnpm may name one any

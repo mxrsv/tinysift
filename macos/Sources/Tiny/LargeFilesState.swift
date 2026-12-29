@@ -479,7 +479,7 @@ final class LargeFilesState {
         if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
         let summary = "Move \(LargeFilesCopy.files(preview.items.count)) to the Trash"
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        guard actions.beginTracked(marker, summary: summary, items: preview.items.map { PlannedRemoval(path: $0.path, bytes: $0.freesBytes) }) else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
             return nil
         }
