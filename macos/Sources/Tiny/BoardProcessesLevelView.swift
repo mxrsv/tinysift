@@ -280,8 +280,14 @@ struct BoardProcessesLevelView: View {
                 note(StatsDetailPanelModel.endedNote)
             } else {
                 ForEach(level.quiet, id: \.self) { action in
-                    BoardSheetButton(title: action.title) { actions.perform(action) }
-                        .accessibilityLabel(BoardProcessesFooter.label(action, title: level.title))
+                    Group {
+                        if action == .revealInFinder {
+                            BoardFinderButton(size: BoardLayout.sheetButton) { actions.perform(action) }
+                        } else {
+                            BoardSheetButton(title: action.title) { actions.perform(action) }
+                        }
+                    }
+                    .accessibilityLabel(BoardProcessesFooter.label(action, title: level.title))
                 }
                 if let refusal = model.refusal { note(refusal) }
             }
