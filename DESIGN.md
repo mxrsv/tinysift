@@ -299,7 +299,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   other apps and unselected data on Apps) is grey (`Theme.textMuted`), never a faded Blue or a light
   `heat` step, which fall under 3:1. Blue and grey side by side are told apart by the bar's 2 pt gap
   and the legend, not by colour. On a warning or critical tile, captions and hero suffixes use
-  secondary text ([`Severity.quietTextColor`](macos/Sources/Tiny/SeverityViews.swift)), because muted
+  secondary text (`Theme.textSecondary`), because muted
   text falls under 4.5:1 on the wash.
 - **Forward button: Capsule** (2026-10-22). One forward action per screen (Scan this Mac, Clean… or
   Move to Trash…, Scan Again): a 36 pt full-radius pill with the neutral face, a `body` semibold label (14 pt until 2026-11-15, when every button's label became one token) and a
@@ -349,9 +349,9 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
   memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
-  top-right corner. The startup disk almost full puts the orange dot on the logo's corner, or in `Numbers` adds a drive icon with
-  the dot before the readings unless Free disk is shown: the only warning that widens the item, because a dot on another reading's icon read
-  as that reading's warning (owner, 2026-12-15, M27). A reading's own warning never widens the item. In `Numbers` the item
+  top-right corner. The startup disk almost full puts the orange dot on the logo's corner; in `Numbers` it adds
+  nothing, because the item shows only the readings the person chose (owner, 2026-12-16, M28): the disk's alert toast says it, and the
+  tooltip and VoiceOver name it. A reading's own warning never widens the item. In `Numbers` the item
   keeps 12 pt from each edge to its ink, macOS's own 10 pt included, and 8 pt between two readings; it is as wide as what it
   shows, so it changes width as a value gains or loses a digit, but never
   narrows while a popover or toast hangs from it (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
@@ -372,7 +372,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | text field ([`LookField`](macos/Sources/Tiny/LookField.swift)) | `field` | `Glass.field` (white 8%), a step of the glass under a picked tab's 14%, never a solid slab |
 
   Liquid Glass reverses two Default choices on purpose, and Default keeps both: the solid dark shell above, and the solid detail
-  panel (`StatsDetailPanelFrame`). Darken glass with a shade over it, never its tint: the
+  panel. Darken glass with a shade over it, never its tint: the
   system's tint lightens the glass, even a dark one. A card's glass bends only what is inside the window, so the panel under it
   stays a shade: on a glass panel the card had only a flat shade to bend and read as a grey box (owner, 2026-11-20). Measured in a probe app compiled against the app's own `LookSurface`, `Palette`
   and `Theme` and captured in-process (not the shipped app window), over the owner's wallpaper, a dark desktop and a white, yellow or
@@ -1037,7 +1037,7 @@ which hold here in the released app.
   green marks only Smart Clean's total and the cleanable dot, for this footer only. A warning is the board's chip (6 pt dot and
   the words in the tone, on the tone's wash, no rim) in orange, or red when the worst warning is critical; the words are
   `PopoverStatePill`'s. `Open TinySift` is System Blue text ending on the tiles' right edge.
-- **Alert toast (spec [menubar-toasts](docs/specs/2026-12-16-menubar-toasts.md); development and canary builds only).** A small
+- **Alert toast (spec [menubar-toasts](docs/specs/2026-12-16-menubar-toasts.md)).** A small
   popover under the item, dark on either menu bar, on `Board.popover` with its arrow in the same fill
   ([`MenuBarToastView`](macos/Sources/Tiny/MenuBarToastView.swift)). 12 pt padding; the reading's own icon at `.icon(.medium)` in the
   alert's tone (an agent's logo as one flat mark in the tone, never its brand colour); the alert's title at `.scaled(.body, .title)`

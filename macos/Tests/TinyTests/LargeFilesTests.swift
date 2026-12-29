@@ -577,7 +577,7 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     private(set) var undoRequests: [String] = []
     /// How many times the folder scan's list was forgotten (FS8).
     private(set) var discards = 0
-    private(set) var scanWider: [Bool] = []
+    private(set) var scanLibraries: [Bool] = []
     private var unchecked: [String] = []
     /// The projects the next scans say git could not answer for.
     func leaveUnchecked(_ projects: [String]) { unchecked = projects }
@@ -602,12 +602,12 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     /// The next Undo fails with `error`, as core's refusal would.
     func failUndo(_ error: FfiError) { undoError = error }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         calls.append("scan")
         scanRoots.append(root)
         scanMinimums.append(groups34MinBytes)
-        scanWider.append(wider)
+        scanLibraries.append(mediaLibraries)
         // Core's markers and one count of entries visited (status-display SR7).
         for completed: UInt64 in [0, 4_210, 1] {
             progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,

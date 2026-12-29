@@ -52,7 +52,7 @@ final class AlertMonitor {
     func notifies(_ kind: AlertKind) -> Bool { settings.alertsNotifying.contains(kind) }
 
     /// Every alert drops a toast, whatever its `Notify` (menubar-toasts T3), unless Settings › Alerts turns the toasts off.
-    var toasts: Bool { MenuBarToastSwitch.isOn && settings.alertToasts }
+    var toasts: Bool { settings.alertToasts }
 
     /// Turning the toasts off forgets the scan's episode when its Notify is off too, as turning that Notify off does.
     func setToasts(_ on: Bool) {

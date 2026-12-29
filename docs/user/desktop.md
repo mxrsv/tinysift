@@ -103,13 +103,13 @@ smaller window sizes.
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
   space**, whose row has no level or switch, only **Set in Clean**, which opens Settings › Clean, where they sit with the schedule
   ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). Each sends one macOS notification per episode; while macOS has notifications
-  turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
+  turned off for TinySift the page says so and opens System Settings. Every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
   pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, the menu bar popover for a limit, or Smart Clean's review. A
   toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
-  when you are back. In those builds **Show alerts under the menu bar item**, above the rows, turns every toast off
-  ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)). Those builds also drop the item's drive icon: the disk's toast says it.
+  when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
+  ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)).
 - [**Agents**](../../macos/Sources/Tiny/AgentsSettingsView.swift) has a switch for **Claude Code**, **Codex**, **Antigravity** (the
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its
@@ -137,7 +137,8 @@ smaller window sizes.
   many days. For a git worktree Smart Clean waits a day, or 4 hours once its branch is merged, whatever the number;
   a Python environment in one waits the chosen days too. Choosing another number discards the results you have and the last-scan figure, because both were sorted by the old
   one: Smart Clean asks for a new scan before it cleans anything. **Use Trash for rebuilt items** is off by default; on, caches and
-  project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. Off, a
+  project build output go to the Trash instead of being deleted for good, and a scan selects only what goes to the Trash. A pnpm store is always pruned by pnpm, for good:
+  other folders link into it, so it cannot be moved. Off, a
   `~/Library/Caches` folder no installed app or known tool claims still goes to the Trash, as do Hugging Face and LM Studio models:
   nothing makes them again by itself, so a scan never ticks them and you tick them in Review. **Delete your files for good too** starts Smart Clean's
   confirmation with its **Also delete … for good** box ticked. That box deletes this Clean's files among old downloads, screenshots and Mail
@@ -164,8 +165,8 @@ The item shows the TinySift logo, with an orange dot on its corner when the star
 can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: the
 reading's icon (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
 thermometer), or the agent tool's logo, then the value; Network shows its download over its upload. A value turns orange or red,
-with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full and
-Free disk is not shown, a drive icon with an orange dot appears before the readings. A
+with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full, the readings
+stay as you chose them: an alert drops under the item once, and the tooltip says it. A
 reading with no measurement shows a dash. Hover the item for a tooltip naming each reading. Everything below, the popover and the right-click menu, works the same in
 every style.
 
@@ -311,10 +312,11 @@ A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3**
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
 is off by then, its sheet says so instead ([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
 
-In development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
-projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
-size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
-the places it leaves out.
+Large Files searches your git projects too ([rules](../internals/clean.md#large-files)): it lists a large file only when git does not track it (`git has no copy`). It lists files of any age, with an age filter beside the
+size filter, and shows a document kept as a folder, such as a Logic project, as one row. With Full Disk Access it also shows how much your Photos,
+Music and TV libraries take, to look at only; without it TinySift does not look inside them, so a scan never makes macOS ask for your photos.
+Media kept outside a library is listed like any other file.
+**See what and why** at the end of the list names the places it leaves out.
 
 ## Permissions
 

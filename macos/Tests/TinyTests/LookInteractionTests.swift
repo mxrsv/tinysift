@@ -274,9 +274,4 @@ import TinyEngine
         try check(tracked.contains("name:node") && tracked.contains("name:kernel_task"), "folded background rows are recorded: \(tracked)")
         try check(!state.lookTrackedRows(apps: groups).contains { $0.id.hasPrefix("agent:") }, "without them the state's own (none here) are used")
     }
-
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
 }

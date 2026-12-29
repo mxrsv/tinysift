@@ -31,8 +31,13 @@ Unchanged: the 100 MB floor, nothing ticked in advance, private bytes as the siz
 
 ## Release switch
 
-Not on for release. `DevFlag.largeFilesWider` turns LW1 to LW5 on in development and canary builds; with it off the scan
-and the sheet work as before. LW6 changes no result and is always on.
+On for release since 2026-12-28 (the owner chose it after 0.17.3): `DevFlag.largeFilesWider` is deleted, and the app always asks core for
+the wider rules. Core keeps the plain rules for `large_files_scan` and `large_files_scan_in`, and Duplicates' walk never uses the wider ones.
+
+LW4 was narrowed with it. Reading inside a Photos, Music or TV library without Full Disk Access makes macOS ask the person in the middle of
+a scan, so core lists those three only when the app says it has that access (`FfiLargeFilesScanOptions::media_libraries`); otherwise the
+left-out panel names them. Final Cut Pro's and iMovie's libraries are plain folders and are always listed. That macOS asks is taken from
+Apple's documented protection of those libraries; no prompt was provoked on a Mac.
 
 ## Inferred
 

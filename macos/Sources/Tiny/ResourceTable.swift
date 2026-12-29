@@ -121,7 +121,7 @@ struct ResourceTable {
         }
         return agents + groups.map { group in
             row(.group(group.id), group, name: group.name, icon: group.mark,
-                group: Self.group(of: group), pid: Self.mainProcess(of: group)?.pid)
+                group: Self.group(of: group), pid: group.mainProcess?.pid)
         }
     }
 
@@ -171,11 +171,6 @@ struct ResourceTable {
         return ResourceFormat.decimal(value / kilo, digits: 0) + " KB"
     }
 
-    /// The process a row's PID and parent describe: the group's oldest, which started the others.
-    private static func mainProcess(of group: AppGroup) -> FfiProcessInfo? {
-        group.members.min { ($0.startTime, $0.pid) < ($1.startTime, $1.pid) }
-    }
-
     func target(of id: ResourceRowID) -> ResourceTarget? {
         switch id {
         case .session(let session):
@@ -183,7 +178,7 @@ struct ResourceTable {
             return session.rootProcess.map(ResourceTarget.process)
         case .group(let id):
             guard let group = groups.first(where: { $0.id == id }) else { return nil }
-            return group.isApplication ? .app(group) : Self.mainProcess(of: group).map(ResourceTarget.process)
+            return group.isApplication ? .app(group) : group.mainProcess.map(ResourceTarget.process)
         case .agents:
             // Many sessions are no one process: the row opens Agents, where each session has its own actions.
             return nil
@@ -194,7 +189,7 @@ struct ResourceTable {
     func pid(of id: ResourceRowID) -> UInt32? {
         switch target(of: id) {
         case .process(let process): process.pid
-        case .app(let group): Self.mainProcess(of: group)?.pid
+        case .app(let group): group.mainProcess?.pid
         case nil: nil
         }
     }
@@ -211,7 +206,7 @@ struct ResourceTable {
                           path: root?.executablePath, page: page)
         case .group(let wanted):
             guard let group = groups.first(where: { $0.id == wanted }) else { return nil }
-            let main = Self.mainProcess(of: group)
+            let main = group.mainProcess
             return detail(title: group.name, icon: group.mark, usage: group, main: main,
                           repo: nil, path: group.bundlePath ?? main?.executablePath, page: page)
         case .agents:

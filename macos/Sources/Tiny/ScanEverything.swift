@@ -372,7 +372,7 @@ struct BoardEverythingSheet: Equatable {
     static let didNotFinish = "Did not finish"
     static let couldNotStart = "Could not start"
     static let scanningNow = "Scanning…"
-    static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
+    static let unreadLine = "Some folders could not be read or checked, so there may be more. Open a tool to see which."
     static let openAppsLine = "Open apps were skipped, so there may be more."
     /// A job elsewhere that held a tool's scan up, and what comes next for that scan.
     struct Waited: Hashable {

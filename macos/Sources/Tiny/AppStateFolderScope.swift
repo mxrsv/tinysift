@@ -114,6 +114,7 @@ extension AppState {
         let files = LargeFilesState(engine: engine, actions: actions, now: folderClock, sizes: largeFiles.sizes)
         files.writeElsewhere = { [weak self] in self?.runningWrite(besides: .largeFiles) != nil || self?.largeFiles.isBusy == true }
         files.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFiles.isBusy != true }
+        files.readsMediaLibraries = { [weak self] in self?.readsEverything == true }
         files.heldBy = { [weak self] in
             self?.runningWrite(besides: .largeFiles) ?? (self?.largeFiles.isBusy == true ? AppState.Screen.largeFiles.title : nil)
         }

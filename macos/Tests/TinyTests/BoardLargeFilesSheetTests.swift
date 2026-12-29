@@ -94,7 +94,7 @@ import TinyEngine
         try check(chips.first?.title == "All" && chips.first?.count == nil && chips.first?.selected == true, "All has no count")
         try check(chips.map(\.title) == ["All", "Video", "Disk images", "Archives", "Virtual machines", "Audio"], "only kinds with files: \(chips.map(\.title))")
         let machines = chips.first { $0.id == "virtual_machine" }
-        try check(machines?.note == LargeFilesLens.listedOnlyNote && machines?.count == 1, "Virtual machines says its rows are listed only")
+        try check(machines?.note?.hasSuffix(LargeFilesLens.notInTotal) == true && machines?.count == 1, "Virtual machines says its rows are listed only")
         try check(chips.first { $0.id == "video" }?.count == 1, "a kind's count is the rows it shows")
         state.showKind(.audio)
         try check(BoardLargeFilesSheet.chips(state).filter(\.selected).map(\.id) == ["audio"], "the picked kind is the selected chip")
