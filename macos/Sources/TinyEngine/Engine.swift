@@ -359,6 +359,17 @@ public actor Engine {
         try session.setLeftOutFolders(folders: folders)
     }
 
+    /// What the next scan does with each folder added to where projects are looked for. A few file reads, at once.
+    public nonisolated func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] {
+        session.checkProjectFolders(folders: folders)
+    }
+
+    /// Saves a rule for a path in no scan, at the revision last loaded. Takes the gate.
+    public nonisolated func cleanKeepPath(_ path: String, expectedRevision: UInt64) async throws -> FfiProtection {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanKeepPath(path: path, expectedRevision: expectedRevision) }
+    }
+
     /// Remembers, for 30 days, the repos these agent sessions work in. Reads folders and `.git` entries only, never git, so it may
     /// follow every change of the sessions. Ungated; a failed write keeps the list as it was.
     public nonisolated func worktreeRemember(_ sessions: [FfiAgentProcess]) async {

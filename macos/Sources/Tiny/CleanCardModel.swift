@@ -120,7 +120,7 @@ struct CleanFigure: Equatable, Sendable {
     }
 
     /// "26.7 GB"; nothing at all reads "0 KB", as the mock does, not "0 bytes".
-    static func sizeText(_ bytes: UInt64) -> String { bytes == 0 ? "0 KB" : CleanCopy.bytes(bytes) }
+    static func sizeText(_ bytes: UInt64) -> String { bytes == 0 ? "0 \(ResourceFormat.kb)" : CleanCopy.bytes(bytes) }
 
     static func amount(_ bytes: UInt64, mark: CleanSizeMark) -> String {
         mark.write(sizeText(bytes))

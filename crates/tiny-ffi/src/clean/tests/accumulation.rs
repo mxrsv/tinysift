@@ -370,6 +370,7 @@ fn the_category_list_reaches_core_options() {
         app_containers: false,
         every_pnpm_store: true,
         headless_chrome: true,
+        project_folders: Vec::new(),
     };
     let options = CleanOptions::from(options);
     assert_eq!(options.category, ["a"]);

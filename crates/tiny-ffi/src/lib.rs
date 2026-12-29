@@ -20,6 +20,7 @@ pub mod large_files;
 mod left_out;
 pub mod login_items;
 pub mod processes;
+pub mod project_folders;
 pub mod session;
 pub mod storage;
 pub mod uninstall;

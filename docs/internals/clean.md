@@ -317,6 +317,16 @@ from that, and each part is a trap if it slips:
   never overlap: a run is a write, and the [gate](../../crates/tiny-ffi/src/session.rs) refuses
   a write while any feature's scan runs, and every scan while a write runs.
 
+## Folders to search for projects
+
+`FfiCleanOptions.project_folders` (spec [settings redesign](../specs/2026-12-14-settings-redesign.md) S8) adds folders of the home to the
+[dev search roots](glossary.md) of one scan. `judge_added` in
+[`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs) refuses a folder outside the home or on another volume, one
+reached through a link, a hidden one, one that holds what macOS, apps or tools installed, and a cloud app's; every scan judges the list again, so a
+folder that changed since is left out. A folder inside a root, or around one, never makes two roots overlap. The app asks
+`check_project_folders` ([`project_folders.rs`](../../crates/tiny-ffi/src/project_folders.rs)) for the reason it shows. What is found there passes
+the same idle, app and Kept path checks as in any other root. `sift` passes no folder.
+
 ## Folders to leave alone
 
 `set_left_out_folders(folders)` ([`left_out.rs`](../../crates/tiny-ffi/src/left_out.rs), spec

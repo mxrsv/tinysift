@@ -215,6 +215,8 @@ enum ProtectionPanel: Equatable {
     case groups
     /// The folders to leave alone.
     case folders
+    /// The folders to look for projects in.
+    case projectFolders
     /// Scope confirmation before "Always keep" for a discovered candidate.
     case keep(candidateID: String)
 }

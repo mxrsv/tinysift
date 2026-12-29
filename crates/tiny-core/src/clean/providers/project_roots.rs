@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -41,18 +41,24 @@ const AGENT_ROOTS: &[&str] = &[
     ".cursor/worktrees",
 ];
 
-/// Home folders never looked into for projects, in lowercase: macOS's own,
-/// where reading `Desktop` or `Downloads` also asks the user for access, and
-/// those of tools that install into the home.
+/// macOS's own home folders, in lowercase, never looked into for projects
+/// unless the person adds one: reading `Desktop` or `Downloads` also asks for
+/// access.
 const NEVER_ROOTS: &[&str] = &[
-    "applications",
     "desktop",
     "downloads",
-    "library",
     "movies",
     "music",
     "pictures",
     "public",
+];
+
+/// Home folders that hold what apps and tools installed, in lowercase. The
+/// project rules would offer the files those ship as build output, so not
+/// even a person's own choice opens them.
+const INSTALLED_ROOTS: &[&str] = &[
+    "applications",
+    "library",
     "anaconda3",
     "android-sdk",
     "emsdk",
@@ -196,11 +202,156 @@ fn may_hold_projects(name: &str) -> bool {
     let name = name.to_lowercase();
     !name.starts_with('.')
         && !NEVER_ROOTS.contains(&name.as_str())
-        && !CLOUD_FOLDERS.iter().any(|cloud| {
-            name.strip_prefix(cloud)
-                .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
-        })
+        && !INSTALLED_ROOTS.contains(&name.as_str())
+        && !is_cloud_folder(&name)
         && !is_node_modules(Path::new(&name))
+}
+
+/// Whether a top-level home folder, named in lowercase, is a cloud app's.
+fn is_cloud_folder(name: &str) -> bool {
+    CLOUD_FOLDERS.iter().any(|cloud| {
+        name.strip_prefix(cloud)
+            .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    })
+}
+
+/// What a scan does with a folder the person added to the project folders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddedFolder {
+    /// The project categories walk it.
+    Searched,
+    /// It lies in a folder they walk already.
+    AlreadySearched,
+    /// Nothing is there now, or it cannot be read.
+    Missing,
+    /// It is not below the home folder, or is on another volume: Clean takes
+    /// nothing there.
+    OutsideHome,
+    /// It is a link, or is reached through one: Clean refuses what is below.
+    Linked,
+    /// It is hidden, or holds what apps or tools installed.
+    Installed,
+    /// A cloud app's: a removal reaches every device, and a file may be on none.
+    Cloud,
+}
+
+type Identity = (u64, u64);
+
+/// The identity of `folder` and of every folder above it, up to and without
+/// `home`.
+fn identities_up_to(home: &Path, folder: &Path) -> Vec<Identity> {
+    folder
+        .ancestors()
+        .take_while(|dir| *dir != home)
+        .filter_map(|dir| fs::symlink_metadata(dir).ok())
+        .map(|meta| (meta.dev(), meta.ino()))
+        .collect()
+}
+
+/// What a scan does with `folder`, given the roots it walks already. It is
+/// asked on every scan, so a folder replaced by a link since it was added is
+/// no longer walked.
+pub fn judge_added(home: &Path, folder: &Path, roots: &[PathBuf]) -> AddedFolder {
+    let Ok(inside) = folder.strip_prefix(home) else {
+        return AddedFolder::OutsideHome;
+    };
+    let names: Option<Vec<&str>> = inside
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    let (Some(names), Ok(home_meta)) = (names, fs::metadata(home)) else {
+        return AddedFolder::OutsideHome;
+    };
+    let Some(top) = names.first().map(|name| name.to_lowercase()) else {
+        return AddedFolder::OutsideHome;
+    };
+    if is_cloud_folder(&top) {
+        return AddedFolder::Cloud;
+    }
+    // `go/src`, where Go's old layout keeps projects, is a root of its own.
+    if INSTALLED_ROOTS.contains(&top.as_str()) && !inside.starts_with("go/src") {
+        return AddedFolder::Installed;
+    }
+    let mut at = home.to_path_buf();
+    for name in &names {
+        at.push(name);
+        let Ok(found) = fs::symlink_metadata(&at) else {
+            return AddedFolder::Missing;
+        };
+        if found.file_type().is_symlink() {
+            return AddedFolder::Linked;
+        }
+        if !found.is_dir() {
+            return AddedFolder::Missing;
+        }
+        if found.dev() != home_meta.dev() {
+            return AddedFolder::OutsideHome;
+        }
+        if is_dataless(&found) {
+            return AddedFolder::Cloud;
+        }
+        if name.starts_with('.')
+            || is_node_modules(&at)
+            || is_package(&at)
+            || at.join(CONDA).exists()
+        {
+            return AddedFolder::Installed;
+        }
+    }
+    let above = identities_up_to(home, folder);
+    let walked = roots
+        .iter()
+        .filter_map(|root| fs::symlink_metadata(root).ok())
+        .any(|root| above.contains(&(root.dev(), root.ino())));
+    if walked {
+        return AddedFolder::AlreadySearched;
+    }
+    if fs::read_dir(folder).is_err() {
+        return AddedFolder::Missing;
+    }
+    AddedFolder::Searched
+}
+
+/// `folders`, each with what a scan of the whole home does with it. An
+/// earlier folder of the list counts as walked for a later one.
+pub fn judge_added_folders(folders: &[PathBuf]) -> Vec<AddedFolder> {
+    let Some(home) = home() else {
+        return vec![AddedFolder::OutsideHome; folders.len()];
+    };
+    add_to(&home, dev_search_roots(), folders).1
+}
+
+/// `roots` with the folders of `added` a scan may walk.
+pub(crate) fn with_added(roots: Vec<PathBuf>, added: &[PathBuf]) -> Vec<PathBuf> {
+    match home() {
+        Some(home) if !added.is_empty() => add_to(&home, roots, added).0,
+        _ => roots,
+    }
+}
+
+/// No two roots overlap: a folder inside a root is not added, and one that
+/// holds a root (`~/conductor`) takes its place.
+fn add_to(
+    home: &Path,
+    mut roots: Vec<PathBuf>,
+    added: &[PathBuf],
+) -> (Vec<PathBuf>, Vec<AddedFolder>) {
+    let mut found = Vec::with_capacity(added.len());
+    for folder in added {
+        let verdict = judge_added(home, folder, &roots);
+        if verdict == AddedFolder::Searched {
+            if let Ok(meta) = fs::symlink_metadata(folder) {
+                let own = (meta.dev(), meta.ino());
+                roots.retain(|root| !identities_up_to(home, root).contains(&own));
+                roots.push(folder.clone());
+            }
+        }
+        found.push(verdict);
+    }
+    (roots, found)
 }
 
 /// Whether `folder` is a project or holds one at most `PROJECT_DEPTH` below.
@@ -315,5 +466,99 @@ mod tests {
         std::os::unix::fs::symlink(home.path().join("Code/x"), link).unwrap();
         std::os::unix::fs::symlink(home.path().join("Code"), home.path().join("alias")).unwrap();
         assert_eq!(roots(home.path()), ["Code"]);
+    }
+
+    fn added(home: &Path, folders: &[&str]) -> (Vec<String>, Vec<AddedFolder>) {
+        let folders: Vec<PathBuf> = folders.iter().map(|folder| home.join(folder)).collect();
+        let (roots, verdicts) = add_to(home, dev_search_roots_in(home), &folders);
+        let roots = roots
+            .iter()
+            .map(|root| root.strip_prefix(home).unwrap().display().to_string())
+            .collect();
+        (roots, verdicts)
+    }
+
+    #[test]
+    fn a_folder_the_person_adds_is_searched_beside_the_homes_own() {
+        let home = home_with(&["Code/x", "Desktop/work/shop", "deep/a/b/c/d/app"]);
+        let (roots, verdicts) = added(home.path(), &["Desktop/work", "deep"]);
+        assert_eq!(roots, ["Code", "Desktop/work", "deep"]);
+        assert_eq!(verdicts, [AddedFolder::Searched; 2]);
+    }
+
+    #[test]
+    fn an_added_folder_never_overlaps_another_root() {
+        let home = home_with(&["Code/x", "conductor/workspaces/shop/oslo", "Desktop/a/x"]);
+        let (roots, verdicts) = added(
+            home.path(),
+            &[
+                "Code",
+                "Code/x",
+                "conductor",
+                "Desktop",
+                "Desktop/a",
+                "Desktop",
+            ],
+        );
+        assert_eq!(roots, ["Code", "conductor", "Desktop"]);
+        use AddedFolder::*;
+        assert_eq!(
+            verdicts,
+            [
+                AlreadySearched,
+                AlreadySearched,
+                Searched,
+                Searched,
+                AlreadySearched,
+                AlreadySearched
+            ]
+        );
+    }
+
+    #[test]
+    fn a_folder_clean_must_not_walk_is_never_added() {
+        let home = home_with(&[
+            "Library/x",
+            "library2/x",
+            ".cache/x",
+            "Desktop/.hidden/x",
+            "miniconda3/x",
+            "go/pkg/mod/x",
+            "Dropbox/x",
+            "Desktop/Tool.app/x",
+            "Desktop/x/node_modules/dep",
+            "Desktop/py/x",
+            "real/x",
+        ]);
+        fs::create_dir_all(home.path().join("Desktop/py/conda-meta")).unwrap();
+        fs::write(home.path().join("Desktop/file"), "x").unwrap();
+        let link = home.path().join("Desktop/link");
+        std::os::unix::fs::symlink(home.path().join("real"), link).unwrap();
+        use AddedFolder::*;
+        let cases = [
+            ("Library", Installed),
+            ("Library/x", Installed),
+            (".cache", Installed),
+            ("Desktop/.hidden", Installed),
+            ("miniconda3/x", Installed),
+            ("go", Installed),
+            ("go/pkg/mod", Installed),
+            ("Dropbox/x", Cloud),
+            ("Desktop/Tool.app/x", Installed),
+            ("Desktop/x/node_modules", Installed),
+            ("Desktop/py", Installed),
+            ("Desktop/link", Linked),
+            ("Desktop/link/x", Linked),
+            ("Desktop/file", Missing),
+            ("Desktop/gone", Missing),
+            ("", OutsideHome),
+            ("../elsewhere", OutsideHome),
+        ];
+        for (folder, verdict) in cases {
+            let path = home.path().join(folder);
+            assert_eq!(judge_added(home.path(), &path, &[]), verdict, "{folder}");
+        }
+        let elsewhere = home_with(&["x"]);
+        assert_eq!(judge_added(home.path(), elsewhere.path(), &[]), OutsideHome);
     }
 }

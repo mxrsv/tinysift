@@ -4,6 +4,8 @@ import Foundation
 enum ProcessOrder: String, CaseIterable, Sendable {
     case use, name
 
+    static let title = "Sort the list by"
+
     var title: String {
         switch self {
         case .use: "Highest use"

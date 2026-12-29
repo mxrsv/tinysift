@@ -85,7 +85,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`, `~/go/src`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
   `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`, `~/.claude/worktrees`, `~/.cursor/worktrees`, and any other
-  visible home folder with a project at most three folders deep
+  visible home folder with a project at most three folders deep, then the folders added in **Search for projects in**
   ([`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs)): the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).

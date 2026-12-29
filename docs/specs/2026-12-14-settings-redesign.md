@@ -61,6 +61,7 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | S25 | Smart Clean groups are switches in Settings › Clean, and **Leave Out of Smart Clean** in a group's right-click menu on Smart Clean's sheet turns one off (owner, 2026-12-29, from the agent's proposal). The last group on cannot be turned off; Recent Projects follows Project Output (agent). | A group that is off is not listed, ticked, summed or cleaned, by hand or on a schedule; the sheet says how many are off. The CLEAN strip does not (agent; changes the table below). | AC9 |
 | S26 | S8's excluded folders become **Folders to leave alone** and also cover Smart Clean, Projects and Browsers (owner, 2026-12-29, from the agent's proposal). `.tinyignore` works as before beside it. A folder on another volume may be added and a link is resolved to its folder, since the list only takes away; the home, or a folder above it, is refused (agent). | One list in core's session, read by every cleanup scan; a change drops what was found. | AC9 |
 | S27 | S3's daily and 2-week choices, S6 and S7's process order are built in today's Settings, ahead of step 2 (owner, 2026-12-29: Settings needs more options, not only a new look). One switch, `DeeperSettingsSwitch`; off for release. The process list opens from the CPU or the Memory tile, so its order is **Highest use** or **Name**, and S7's tab choice has no list left to act on (agent). Smart Clean's own schedule button keeps S24's three choices (agent). | With the switch off nothing stored applies and no row shows. | AC4, AC7 |
+| S28 | S4, S5, S7's Sizes and S8's project folders are built in today's Settings too, behind `DeeperSettingsSwitch`, off for release (owner, 2026-12-29: more options). Export also leaves out the consent switches (what is shared, asking Anthropic, cleaning on a schedule) and the Trash switch, which is not in `AppSettings`; Import adds to every folder list and never replaces one, as S15 does for Kept paths, and writes the home as `~` (agent). GB stays what each figure counts today (disk in thousands, memory in steps of 1,024) (agent). The folders scans look in by default cannot be switched off in **Search for projects in**: Folders to leave alone does that (agent). S7's longer history needs no work: the app has kept 24 hours at one sample a minute across Quit since `LookDayRecordStore`. | With the switch off nothing stored applies and no row shows. | AC5, AC6, AC8, AC9 |
 
 ## Inferred, not decided
 
@@ -248,10 +249,9 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
   today's Settings › Agents while `WidgetBoardSwitch` is on, Reset leaving it (S21) and naming it; AC10's logic check is in `ClaudeUsageTests`.
   This redesign redraws the row; its disabled state where Claude Code is not set up (Render review) comes with the redraw.
 - 2026-12-17: S11's row is on for release, without the board's switch (owner; master D141).
-- 2026-12-29: S25 and S26 built ahead of step 2 in today's Settings › Clean, behind `CleanChoicesSwitch` (`cleanChoices`), off for release. S8's
-  project search folders are not built.
-- 2026-12-29: S27 built behind `DeeperSettingsSwitch` (`deeperSettings`), off for release. Left: S4, S5, S7's GB or GiB and longer history, and
-  S8's project search folders.
+- 2026-12-29: S25 and S26 built ahead of step 2 in today's Settings › Clean, behind `CleanChoicesSwitch` (`cleanChoices`), off for release.
+- 2026-12-29: S27 built behind `DeeperSettingsSwitch` (`deeperSettings`), off for release. S28 built the same day behind the same
+  switch; its decision row says what differs from S4 to S8.
 - Remaining: step 2 onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.

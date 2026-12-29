@@ -23,6 +23,7 @@ fn desktop_options() -> FfiCleanOptions {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
     }
 }
 

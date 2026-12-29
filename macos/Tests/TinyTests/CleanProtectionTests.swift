@@ -91,6 +91,20 @@ extension FakeCleanEngine {
         }
     }
 
+    /// A path with `gone` in it is refused, as core refuses one that is not there.
+    func cleanKeepPath(_ path: String, expectedRevision: UInt64) async throws -> FfiProtection {
+        record("keepPath")
+        return try await write(expected: expectedRevision) { script in
+            if path.contains("gone") { throw FfiError.InvalidInput(detail: "there is nothing at that path") }
+            script.addRule(path)
+        }
+    }
+
+    /// Judged by name: `gone` is missing, `cloud` a cloud app's, `inside` in a folder looked in already.
+    nonisolated func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] {
+        folders.map { $0.contains("gone") ? .missing : $0.contains("cloud") ? .cloud : $0.contains("inside") ? .alreadySearched : .searched }
+    }
+
     func cleanUnkeep(_ ruleId: String, expectedRevision: UInt64) async throws -> FfiProtection {
         record("unkeep")
         script.unkeeps += 1

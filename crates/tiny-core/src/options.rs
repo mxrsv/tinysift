@@ -98,6 +98,13 @@ pub struct CleanOptions {
     #[serde(default)]
     pub headless_chrome: bool,
 
+    /// Folders of the home the person added to the project folders the
+    /// build-output categories walk (`project_roots::added_roots`, which
+    /// checks each again on every scan). They add to the home's own folders
+    /// and change no rule. The CLI never sets it.
+    #[serde(default)]
+    pub project_folders: Vec<PathBuf>,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -164,6 +171,7 @@ impl Default for CleanOptions {
             app_containers: false,
             every_pnpm_store: false,
             headless_chrome: false,
+            project_folders: Vec::new(),
             root: None,
         }
     }

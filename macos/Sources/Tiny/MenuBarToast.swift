@@ -68,7 +68,7 @@ enum MenuBarToastCopy {
                 return make(.symbol("memorychip"), severity, "Memory pressure ", severity == .warning ? "high" : "critical", "")
             }
             return make(.symbol("memorychip"), severity, "", LookOverviewModel.gigabytes(Double(used)),
-                        " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB used")
+                        " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb) used")
         case .hot:
             // T9: the app's own thermal severity, Serious orange and Critical red.
             return make(.symbol("thermometer.medium"), max(ActiveWarnings.severity(of: readings.thermal), .warning), "Thermal state ",

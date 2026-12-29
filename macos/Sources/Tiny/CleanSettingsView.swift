@@ -17,6 +17,7 @@ struct CleanSettingsView: View {
             ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
             SettingsGroup("Scanning") {
                 if CleanChoicesSwitch.isOn { choices }
+                if DeeperSettingsSwitch.isOn { projectFolders }
                 SettingsChoiceRow(icon: .symbol("clock"), title: "Build output is idle after",
                                   note: clean.canChangeIdleDays ? nil : Self.busyReason,
                                   values: AppSettings.buildOutputIdleDaysChoices, label: { "\($0) days" },
@@ -52,6 +53,16 @@ struct CleanSettingsView: View {
             Button("Choose…") { panel = .folders }
                 .buttonStyle(PillButtonStyle()).focused(focus, equals: .folders).disabled(!clean.canChangeIdleDays)
                 .accessibilityLabel("Choose \(LeftOutFolders.title)")
+        }
+    }
+
+    /// S8: where scans look for projects too.
+    private var projectFolders: some View {
+        SettingsRow(icon: .symbol("folder.badge.plus"), title: ProjectFolders.title, note: clean.canChangeIdleDays ? nil : Self.busyReason,
+                    value: LeftOutFolders.value(settings.projectFolders.count)) {
+            Button("Choose…") { panel = .projectFolders }
+                .buttonStyle(PillButtonStyle()).focused(focus, equals: .projectFolders).disabled(!clean.canChangeIdleDays)
+                .accessibilityLabel("Choose folders to search for projects")
         }
     }
 

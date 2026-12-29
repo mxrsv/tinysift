@@ -148,6 +148,7 @@ fn old_callers_keep_the_trash_only_flow() {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
     };
     assert!(CleanOptions::from(options(true)).include_trash);
     assert!(!CleanOptions::from(options(false)).include_trash);

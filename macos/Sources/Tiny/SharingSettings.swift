@@ -23,12 +23,11 @@ struct SharingSettings: View {
 struct CleanedTotalRow: View {
     @Environment(\.appSettings) private var settings
 
-    static let title = "Add to the total cleaned on tinysift.app"
     /// What `CleanStatsReporter` sends, and only that.
     static let note = "After each Clean, TinySift sends how much space it freed, as one number, with no Mac ID, path or file name."
 
     var body: some View {
-        SettingsSwitchRow(title: Self.title, isOn: Binding(
+        SettingsSwitchRow(title: UsageSharingCopy.cleanedTotalTitle, isOn: Binding(
             get: { settings.addsToCleanedTotal }, set: { settings.addsToCleanedTotal = $0 }),
             icon: .symbol("chart.bar"), note: Self.note)
     }

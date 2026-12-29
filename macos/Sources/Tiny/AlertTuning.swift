@@ -128,3 +128,10 @@ enum AlertTuningCopy {
 
     static func minutes(_ value: Int) -> String { "\(value) min" }
 }
+
+/// The words Settings › Alerts and Settings › Clean's `Scan automatically` share.
+enum AlertsCopy {
+    static let turnedOff = "Notifications are turned off for TinySift in macOS."
+    static let toastsTitle = "Show alerts under the menu bar item"
+    static let toastsNote = "Each alert below shows once under TinySift’s menu bar item, even when it doesn’t notify. Click it to open its reading."
+}

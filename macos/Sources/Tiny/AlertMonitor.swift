@@ -61,11 +61,22 @@ final class AlertMonitor {
     /// Turning the toasts off forgets the scan's episode when its Notify is off too, as turning that Notify off does.
     func setToasts(_ on: Bool) {
         settings.alertToasts = on
-        if !on, !notifies(.scheduledScan) {
-            restoreScanEpisode()
-            episodes.forgetScan()
-            scanStore?.alertFired = false
-        }
+        if !on { forgetUnwatchedScan() }
+    }
+
+    private func forgetUnwatchedScan() {
+        guard !watched.contains(.scheduledScan) else { return }
+        restoreScanEpisode()
+        episodes.forgetScan()
+        scanStore?.alertFired = false
+    }
+
+    /// Settings were imported: what the switches do when pressed here. `asks` when the file turned an alert or the schedule on.
+    func imported(asks: Bool) async {
+        forgetUnwatchedScan()
+        guard asks else { return }
+        await refreshPermission()
+        if permission == .notAsked { await turnOnNotifications() }
     }
 
     /// The alerts whose episodes run: those that notify, and every alert while the toasts are on (T3).
@@ -79,11 +90,7 @@ final class AlertMonitor {
     func setNotifies(_ kind: AlertKind, _ on: Bool) async {
         let current = settings.alertsNotifying
         settings.alertsNotifying = on ? current.union([kind]) : current.subtracting([kind])
-        if !on, kind == .scheduledScan, !toasts {
-            restoreScanEpisode()
-            episodes.forgetScan()
-            scanStore?.alertFired = false
-        }
+        if !on, kind == .scheduledScan { forgetUnwatchedScan() }
         guard on else { return }
         await refreshPermission()
         if permission == .notAsked { await turnOnNotifications() }

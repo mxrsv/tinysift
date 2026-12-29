@@ -102,6 +102,7 @@ fn the_desktop_option_reaches_core_options() {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
     };
     assert!(CleanOptions::from(options(true)).all_build_output);
     assert!(!CleanOptions::from(options(false)).all_build_output);
@@ -128,6 +129,7 @@ fn the_safe_days_reach_core_options_and_fewer_than_7_are_refused() {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
     };
     assert_eq!(CleanOptions::from(options(14)).build_output_safe_days, 14);
     let result = TestSession::new().discover_clean(

@@ -7,6 +7,7 @@ enum ProtectionFocus: Hashable {
     case keptPaths
     case groups
     case folders
+    case projectFolders
     case keep(String)
 }
 
@@ -125,6 +126,7 @@ private struct ProtectionPanelHost: ViewModifier {
                 case .rules: .keptPaths
                 case .groups: .groups
                 case .folders: .folders
+                case .projectFolders: .projectFolders
                 case .keep(let id): .keep(id)
                 }
                 // The content is enabled again only after this update.
@@ -163,6 +165,7 @@ struct CleanProtectionPanel: View {
                     case .rules: rules(availableHeight: geometry.size.height - Self.panelInset * 2)
                     case .groups: SmartCleanGroupsPanel(clean: clean, height: listLimit(geometry), done: dismiss)
                     case .folders: LeftOutFoldersPanel(clean: clean, height: listLimit(geometry), done: dismiss)
+                    case .projectFolders: ProjectFoldersPanel(clean: clean, height: listLimit(geometry), done: dismiss)
                     case .keep(let id): keep(id)
                     }
                 }

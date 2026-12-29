@@ -68,6 +68,12 @@ smaller window sizes.
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
   On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
+  In development and canary builds only ([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), **Settings file** has **Export…** and
+  **Import…** ([file](../../macos/Sources/Tiny/SettingsFile.swift)). Export writes one JSON file with your settings, the folders you listed and your
+  kept paths, whose folder names anyone you give the file to can read. The global shortcut, permissions, **Open at login**, what you share,
+  **Ask Anthropic for Claude Code limits**, cleaning on a schedule and the Trash switch are not in it. Import first lists every change, then
+  applies them once you press **Import**: folders and kept paths are added, never removed, a value TinySift does not offer is skipped and named,
+  and a file from a newer version is refused.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
@@ -95,7 +101,8 @@ smaller window sizes.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
   **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). In development and canary builds only
   ([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), **Sort the list by** (**Highest use**, the default, or **Name**) is the
-  order the CPU and Memory process lists open in. The old **Sidebar pages** switches went with the
+  order the CPU and Memory process lists open in, and **Sizes** (**GB**, the default, or **GiB**) sets the unit of every size in the app:
+  GB counts disk space in thousands, as Finder does, and memory in steps of 1,024; GiB counts both in steps of 1,024. The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
   everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
@@ -166,6 +173,10 @@ smaller window sizes.
   Storage still counts the folders, uninstalling an app does not read the list, and your home folder or one above it cannot be added.
   **Reset all settings** turns every group on and keeps the folders. Neither can be changed while a scan, a clean or another action runs, and the folders
   not while Browsers still offers **Undo**.
+  **Search for projects in** ([rules](../../macos/Sources/Tiny/ProjectFolders.swift)), also in those builds only, adds folders of your home where scans
+  look for projects beside the ones they look in already. A folder outside your home or on another disk, a link, a cloud app's folder and a folder that
+  holds what macOS, apps or tools keep are refused with the reason. A folder that goes away stays in the list, marked, until you remove it, and
+  **Reset all settings** keeps the list. The next scan uses it.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the

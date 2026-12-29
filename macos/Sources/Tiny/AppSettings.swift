@@ -27,7 +27,7 @@ enum AppLook: String, CaseIterable, Sendable {
 @MainActor @Observable
 final class AppSettings {
     /// One stored key per setting. `reset()` removes exactly these but `look`, `addsToCleanedTotal`, `sharesUsage`,
-    /// `asksClaudeServer` and `leftOutFolders`, and no other key (SW4, Settings spec S21).
+    /// `asksClaudeServer`, `leftOutFolders` and `projectFolders`, and no other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         static let look = "settings.look"
@@ -61,6 +61,8 @@ final class AppSettings {
         static let alertMemoryAtWarning = "settings.alertMemoryAtWarning"
         static let warningLevels = "settings.warningLevels"
         static let processOrder = "settings.processOrder"
+        static let sizeUnit = "settings.sizeUnit"
+        static let projectFolders = "settings.projectFolders"
     }
 
     /// One default per setting.
@@ -407,7 +409,17 @@ final class AppSettings {
 
     var appliedWarningLevels: WarningLevels { DeeperSettingsSwitch.isOn ? warningLevels : .standard }
 
-    // MARK: Process list (S7)
+    // MARK: Sizes and the process list (S7)
+
+    var sizeUnit: SizeUnit {
+        get {
+            access(keyPath: \.sizeUnit)
+            return stored(Key.sizeUnit, SizeUnit.init(rawValue:)) ?? .gb
+        }
+        set { withMutation(keyPath: \.sizeUnit) { defaults.set(newValue.rawValue, forKey: Key.sizeUnit) } }
+    }
+
+    var appliedSizeUnit: SizeUnit { DeeperSettingsSwitch.isOn ? sizeUnit : .gb }
 
     var processOrder: ProcessOrder {
         get {
@@ -454,6 +466,19 @@ final class AppSettings {
         }
         set { withMutation(keyPath: \.leftOutFolders) { defaults.set(newValue, forKey: Key.leftOutFolders) } }
     }
+
+    /// S8: folders of the home where scans look for projects too, in the order they were added. `reset()` leaves them, like `leftOutFolders`.
+    /// Core checks each on every scan (`ProjectFolders`).
+    var projectFolders: [String] {
+        get {
+            access(keyPath: \.projectFolders)
+            var seen = Set<String>()
+            return (strings(Key.projectFolders) ?? []).filter { $0.hasPrefix("/") && $0 != "/" && seen.insert($0).inserted }
+        }
+        set { withMutation(keyPath: \.projectFolders) { defaults.set(newValue, forKey: Key.projectFolders) } }
+    }
+
+    var appliedProjectFolders: [String] { DeeperSettingsSwitch.isOn ? projectFolders : [] }
 
     /// After each Clean, a release build adds the bytes it freed to the total on tinysift.app (`CleanStatsReporter`). On by
     /// default (owner, 2026-11-18); `reset()` leaves it, because sharing is the person's choice, not a layout preference.
@@ -566,6 +591,7 @@ final class AppSettings {
         forget(\.alertMemoryAtWarning, Key.alertMemoryAtWarning)
         forget(\.warningLevels, Key.warningLevels)
         forget(\.processOrder, Key.processOrder)
+        forget(\.sizeUnit, Key.sizeUnit)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
@@ -574,11 +600,11 @@ final class AppSettings {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, " + (DeeperSettingsSwitch.isOn ? "quiet hours, alert timing and warning levels, the process list’s order, " : "")
+                + "pages, every alert and its level, " + (DeeperSettingsSwitch.isOn ? "quiet hours, alert timing and warning levels, the process list’s order, GB or GiB, " : "")
                 + "the update rate, the network unit, agents, Clean’s idle days, "
                 + (CleanChoicesSwitch.isOn ? "which groups Smart Clean leaves out, " : "")
                 + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
-                + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + "permissions, Open at login, "
+                + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + (DeeperSettingsSwitch.isOn ? "folders to search for projects, " : "") + "permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

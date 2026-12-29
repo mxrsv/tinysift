@@ -191,8 +191,12 @@ enum DuplicatesCopy {
         let unit = whole.parts.unit
         let scale: Double = switch unit {
         case "TB": 1e12
+        case "TiB": 1_099_511_627_776
         case "GB": 1e9
+        case "GiB": 1_073_741_824
         case "MB": 1e6
+        case "MiB": 1_048_576
+        case "KiB": 1_024
         default: 1e3
         }
         let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))

@@ -50,17 +50,17 @@ struct SmartCleanBand: Equatable {
 
     /// UR-S2's size without its mark: also a 1x board tile's short ceiling (`BoardFigure.compact`).
     static func sidebarSize(_ bytes: UInt64, mark: CleanSizeMark) -> String {
-        let mb: UInt64 = 1_000_000, gb: UInt64 = 1_000_000_000, tb: UInt64 = 1_000_000_000_000
+        let base = SizeUnit.current.diskStep, mb = base * base, gb = mb * base, tb = gb * base
         guard bytes >= mb else { return CleanFigure.sizeText(bytes) }
-        // Whole MB, whole GB, then tenths of a TB; a count that reaches 1000 of its unit moves up to the next one.
+        // Whole MB, whole GB, then tenths of a TB; a count that reaches 1000 (1024 in GiB) of its unit moves up to the next one.
         var step = bytes >= tb ? 2 : bytes >= gb ? 1 : 0
         while true {
             let unit: UInt64 = [mb, gb, tb][step]
             let quantum = step == 2 ? unit / 10 : unit
             let count = quanta(bytes, of: quantum, mark: mark)
-            if step < 2, count * quantum >= 1_000 * unit { step += 1; continue }
-            return step == 2 ? ResourceFormat.decimal(Double(count) / 10, digits: 1) + " TB"
-                : ResourceFormat.decimal(Double(count), digits: 0) + (step == 1 ? " GB" : " MB")
+            if step < 2, count * quantum >= base * unit { step += 1; continue }
+            return step == 2 ? ResourceFormat.decimal(Double(count) / 10, digits: 1) + " " + ResourceFormat.tb
+                : ResourceFormat.decimal(Double(count), digits: 0) + " " + (step == 1 ? ResourceFormat.gb : ResourceFormat.mb)
         }
     }
 }

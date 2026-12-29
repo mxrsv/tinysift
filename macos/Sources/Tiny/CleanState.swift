@@ -13,6 +13,10 @@ protocol CleanEngine: Sendable {
     func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview?
     /// The folders every later scan leaves alone (`Folders to leave alone`). Throws while core is busy, and changes nothing then.
     func setLeftOutFolders(_ folders: [String]) throws
+    /// What the next scan does with each folder added to where projects are looked for. Read-only, at once.
+    func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder]
+    /// Saves a rule for a path that a file of settings names; core refuses one that is gone, a link or the home.
+    func cleanKeepPath(_ path: String, expectedRevision: UInt64) async throws -> FfiProtection
     /// The saved "always keep" rules and what they say about each discovered candidate. Read-only.
     func cleanProtection() async throws -> FfiProtection
     /// Rule writes name a discovered candidate or a saved rule by ID, never a path, and pass back
@@ -47,6 +51,10 @@ extension CleanEngine {
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended(skipping _: [String]) async throws -> FfiPreview? { nil }
     func setLeftOutFolders(_: [String]) throws {}
+    func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] { folders.map { _ in .searched } }
+    func cleanKeepPath(_: String, expectedRevision _: UInt64) async throws -> FfiProtection {
+        throw FfiError.Unsupported(detail: "this engine keeps no path by name")
+    }
     func cleanProjects(token: CancellationToken) async throws -> [FfiProject] { [] }
     /// An engine that does not say stops nothing.
     func cleanToolState(_ process: String) async -> FfiToolState { .unsupported }
@@ -233,6 +241,8 @@ final class CleanState {
     @ObservationIgnored let actions: ActionState
     /// The days a project's build output must sit idle (CA1), read when a scan starts. The app reads its settings store; everywhere
     /// else it is the default, so a check never touches the standard defaults.
+    /// The folders the person added to where scans look for projects (S8). A folder scan has its own root and is given none.
+    @ObservationIgnored var projectFolders: @MainActor () -> [String] = { [] }
     @ObservationIgnored var buildOutputIdleDays: @MainActor () -> Int = { AppSettings.Default.buildOutputIdleDays }
     /// Told what each finished run freed for good, as core measured it, and whether that is only an upper bound. The app hands it
     /// to `CleanStatsReporter`; everywhere else it does nothing.
@@ -376,6 +386,8 @@ final class CleanState {
 
     /// Gives core the folders to leave alone. Every state of the app shares the one session, so this is asked of the whole home's alone.
     func useLeftOutFolders(_ folders: [String]) throws { try engine.setLeftOutFolders(folders) }
+
+    func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] { engine.checkProjectFolders(folders) }
 
     /// The folders to leave alone changed: core dropped every result found under the old list, so this is as before a first scan. What the
     /// person had unticked stays known, by path. `AppState` changes the list only while nothing runs.
@@ -600,6 +612,7 @@ final class CleanState {
         options.headlessChrome = recordsLastScan
         // The Projects page lists and ticks by its own rule, so only Smart Clean's scans ask for this one.
         options.quietWorktrees = !isPage
+        options.projectFolders = projectFolders()
         return Task { [options] in
             do {
                 let found = try await engine.cleanDiscover(options, token: token, progress: relay)
@@ -1212,6 +1225,35 @@ final class CleanState {
         }
     }
 
+    /// Saves a rule for each of `paths`, one at a time, for Import (S15). Returns the ones core refused, with its reason; one that is kept
+    /// already counts as saved.
+    func keep(paths: [String]) async -> [(path: String, reason: String)] {
+        var refused: [(path: String, reason: String)] = []
+        for path in paths {
+            // A change of the folders to leave alone, or a refused path, dropped the reading a write needs.
+            if !protection.permitsCleanup { await loadProtection()?.value }
+            guard phase != .scanning, phase != .executing, protection.permitsCleanup else {
+                refused.append((path, protection.blockedReason ?? CleanCopy.protectionWorking))
+                continue
+            }
+            if protection.rules.contains(where: { $0.path == path }) { continue }
+            var failure: String?
+            let note: @MainActor (any Error) -> Void = { failure = Self.keepRefusal($0) }
+            let task = write(.saving, summary: CleanCopy.keepSummary(path), done: CleanCopy.protectionSaved(path), failed: note) { engine, revision in
+                try await engine.cleanKeepPath(path, expectedRevision: revision)
+            }
+            guard let task else { refused.append((path, CleanCopy.protectionWorking)); continue }
+            await task.value
+            if let failure { refused.append((path, failure)) }
+        }
+        return refused
+    }
+
+    private static func keepRefusal(_ error: any Error) -> String {
+        if case FfiError.InvalidInput(let detail) = error { return detail }
+        return error.localizedDescription
+    }
+
     private func readProtection() async -> Result<FfiProtection, any Error> {
         do { return .success(try await engine.cleanProtection()) } catch { return .failure(error) }
     }
@@ -1219,7 +1261,7 @@ final class CleanState {
     /// One rule write under the shared action guard and a durable marker. The preview and any open
     /// confirmation are dropped before the request leaves. A failed or unknown write is never repeated:
     /// Swift only reads the rules again.
-    private func write(_ work: CleanProtectionState.Work, summary: String, done: ActionNotice,
+    private func write(_ work: CleanProtectionState.Work, summary: String, done: ActionNotice, failed: (@MainActor (any Error) -> Void)? = nil,
                        _ call: @escaping @Sendable (any CleanEngine, UInt64) async throws -> FfiProtection) -> Task<Void, Never>? {
         let marker = UUID()
         guard actions.beginTracked(marker, summary: summary) else {
@@ -1244,6 +1286,7 @@ final class CleanState {
                 if protection.status == .available { protection.post(done) }
                 await projectionChanged(rebuildingPreview: true)
             case .failure(let error):
+                failed?(error)
                 protection.end(request)
                 protection.post(CleanCopy.protectionWriteFailed(error, summary: summary))
                 if !(error is FfiError) { actions.post(CleanCopy.protectionWriteFailed(error, summary: summary)) }

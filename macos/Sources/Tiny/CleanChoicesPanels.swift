@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// The two lists Settings › Clean opens over itself (`CleanProtectionPanel` draws the scrim and the card): Smart Clean's groups and the
-// folders to leave alone. `CleanChoices` holds their rules.
+// The lists Settings › Clean opens over itself (`CleanProtectionPanel` draws the scrim and the card): Smart Clean's groups, the folders to
+// leave alone and the folders to search for projects. `CleanChoices` and `ProjectFolders` hold their rules.
 
 private struct CleanChoicesPanel<Content: View, Leading: View>: View {
     let title: String
@@ -68,17 +68,12 @@ struct LeftOutFoldersPanel: View {
     let done: () -> Void
     @Environment(\.appSettings) private var settings
     @Environment(\.agentLimitsControl) private var app
-    @Environment(\.reviewHome) private var home
-    /// Why the last change was not made.
     @State private var refused: String?
 
     var body: some View {
         let folders = settings.leftOutFolders
         CleanChoicesPanel(title: LeftOutFolders.title, intro: LeftOutFolders.intro, height: height, done: done) {
-            if let refused {
-                Label(refused, systemImage: Severity.warning.symbol).font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
-                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, Theme.Space.s2)
-            }
+            if let refused { FolderRefusal(text: refused) }
             if folders.isEmpty {
                 Text(LeftOutFolders.none).foregroundStyle(Theme.textSecondary)
             }
@@ -89,25 +84,9 @@ struct LeftOutFoldersPanel: View {
     }
 
     private func row(_ path: String) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Theme.Space.s3) {
-                VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                    Text(CleanReviewPresentation.abbreviate(path, home: home)).font(.scaled(.caption, design: .monospaced))
-                        .lineLimit(2).truncationMode(.middle).mayCutOff().help(path)
-                    if LeftOutFolders.isMissing(path) {
-                        Label(LeftOutFolders.missing, systemImage: "questionmark.folder").font(.scaled(.caption))
-                            .foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: Theme.Space.s2)
-                LookButton(title: "Remove", height: Theme.LookSize.smallControl) { change(settings.leftOutFolders.filter { $0 != path }) }
-                    .fixedSize().disabled(!clean.canChangeIdleDays)
-                    .accessibilityLabel("Stop leaving \(path) alone")
-                    .accessibilityHint("Scans may list what is in it again. Nothing is selected or cleaned.")
-            }
-            .padding(.vertical, Theme.Space.s2)
-            .accessibilityElement(children: .contain)
-            Divider()
+        FolderLine(path: path, note: LeftOutFolders.isMissing(path) ? LeftOutFolders.missing : nil, canRemove: clean.canChangeIdleDays,
+                   remove: "Stop leaving \(path) alone", hint: "Scans may list what is in it again. Nothing is selected or cleaned.") {
+            change(settings.leftOutFolders.filter { $0 != path })
         }
     }
 
@@ -115,15 +94,7 @@ struct LeftOutFoldersPanel: View {
         // Said before the picker opens, never after a folder is chosen in vain.
         refused = app?.browsersUndoHold
         guard refused == nil else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-        panel.prompt = "Leave Alone"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        // The folder a link reaches, as every other folder pick.
-        let path = url.resolvingSymlinksInPath().path
+        guard let path = pickFolder(prompt: "Leave Alone") else { return }
         refused = LeftOutFolders.refusal(path, in: settings.leftOutFolders)
         if refused == nil { change(settings.leftOutFolders + [path]) }
     }
@@ -132,4 +103,97 @@ struct LeftOutFoldersPanel: View {
         refused = app?.browsersUndoHold
         if refused == nil { app?.changeLeftOutFolders(folders) }
     }
+}
+
+struct ProjectFoldersPanel: View {
+    let clean: CleanState
+    let height: CGFloat
+    let done: () -> Void
+    @Environment(\.appSettings) private var settings
+    @State private var refused: String?
+
+    var body: some View {
+        let folders = settings.projectFolders
+        let found = clean.checkProjectFolders(folders)
+        CleanChoicesPanel(title: ProjectFolders.title, intro: ProjectFolders.intro, height: height, done: done) {
+            if let refused { FolderRefusal(text: refused) }
+            if folders.isEmpty { Text(ProjectFolders.none).foregroundStyle(Theme.textSecondary) }
+            ForEach(Array(zip(folders, found)), id: \.0) { path, state in
+                FolderLine(path: path, note: ProjectFolders.note(state), canRemove: clean.canChangeIdleDays, remove: "Stop searching \(path) for projects",
+                           hint: "Nothing in it is deleted.") {
+                    refused = nil
+                    settings.projectFolders = settings.projectFolders.filter { $0 != path }
+                }
+            }
+        } leading: {
+            Button("Add Folder…", action: add).buttonStyle(PillButtonStyle()).disabled(!clean.canChangeIdleDays)
+        }
+    }
+
+    private func add() {
+        refused = nil
+        guard let path = pickFolder(prompt: "Search Here") else { return }
+        let folders = settings.projectFolders + [path]
+        guard let found = clean.checkProjectFolders(folders).last else { return }
+        refused = ProjectFolders.refusal(found)
+        if refused == nil { settings.projectFolders = folders }
+    }
+}
+
+// MARK: Shared by the two folder lists
+
+/// Why the last change was not made.
+private struct FolderRefusal: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: Severity.warning.symbol).font(.scaled(.caption)).foregroundStyle(Theme.warning.text)
+            .fixedSize(horizontal: false, vertical: true).padding(.bottom, Theme.Space.s2)
+            .task(id: text) { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+private struct FolderLine: View {
+    let path: String
+    /// What the scans do with it now, when that is not what the list promises.
+    let note: String?
+    let canRemove: Bool
+    /// Remove's name and hint for VoiceOver.
+    let remove: String
+    let hint: String
+    let action: @MainActor () -> Void
+    @Environment(\.reviewHome) private var home
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.Space.s3) {
+                VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                    Text(CleanReviewPresentation.abbreviate(path, home: home)).font(.scaled(.caption, design: .monospaced))
+                        .lineLimit(2).truncationMode(.middle).mayCutOff().help(path)
+                    if let note {
+                        Label(note, systemImage: "questionmark.folder").font(.scaled(.caption))
+                            .foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: Theme.Space.s2)
+                LookButton(title: "Remove", height: Theme.LookSize.smallControl, action: action)
+                    .fixedSize().disabled(!canRemove).accessibilityLabel(remove).accessibilityHint(hint)
+            }
+            .padding(.vertical, Theme.Space.s2)
+            .accessibilityElement(children: .contain)
+            Divider()
+        }
+    }
+}
+
+/// A folder from the system's picker, opened at the home: the folder a link reaches, as every other folder pick. Nil when it is cancelled.
+@MainActor private func pickFolder(prompt: String) -> String? {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    panel.prompt = prompt
+    guard panel.runModal() == .OK, let url = panel.url else { return nil }
+    return url.resolvingSymlinksInPath().path
 }

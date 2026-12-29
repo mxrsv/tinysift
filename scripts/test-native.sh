@@ -608,6 +608,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/DeeperSettingsSwitch.swift"
   "$ROOT/macos/Sources/Tiny/AlertTuning.swift"
   "$ROOT/macos/Sources/Tiny/ProcessOrder.swift"
+  "$ROOT/macos/Sources/Tiny/SizeUnit.swift"
+  "$ROOT/macos/Sources/Tiny/ProjectFolders.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsSearch.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsFile.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
@@ -736,6 +740,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanIdleDaysTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanChoicesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DeeperSettingsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SettingsFileTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SettingsSearchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanDoneTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \

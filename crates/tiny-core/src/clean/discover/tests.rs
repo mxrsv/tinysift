@@ -17,6 +17,7 @@ fn opts() -> CleanOpts {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
         root: None,
     }
 }
