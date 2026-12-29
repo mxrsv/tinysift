@@ -171,6 +171,7 @@ preflight() {
     if [ "$(gh run list -R "$RELEASES_REPO" --workflow ci.yml --commit "$commit" -L 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null)" = success ]; then
       ok "CI is green on ${commit:0:7}"
     elif [ -f "$WORK_ROOT/core-checks/$commit" ]; then ok "Rust checks passed on this Mac on ${commit:0:7}"
+    elif [ "${GITHUB_ACTIONS:-}" = true ]; then say "  - CI is skipped for ${commit:0:7}: the workflow's rust job runs the Rust checks"
     else say "  - CI is not green on ${commit:0:7}: prepare runs the Rust checks on this Mac"; fi
   fi
   if [ -n "$src" ] && [ -z "${TINY_LIVE_FEED:-}" ]; then

@@ -539,8 +539,10 @@ cmd_{command} 0.1.4 {args}
         self.assertIn('    needs: check\n', jobs['build'])
         self.assertIn('    environment: release-signing\n', jobs['build'])
         self.assertIn('    needs: [build, rust]\n', jobs['publish'])
-        self.assertIn("needs.build.result == 'success' && (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && !inputs.skip_ci))",
-                      jobs['publish'])
+        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['publish'], re.M),
+                         ["${{ !cancelled() && needs.build.result == 'success' && (needs.rust.result == 'success' || "
+                          "(needs.rust.result == 'skipped' && !inputs.skip_ci)) }}"])
+        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['rust'], re.M), ['inputs.skip_ci'])
         # A release that skips CI still runs every command of CI's Rust job.
         rust = ci[ci.index('\n  rust:\n'):ci.index('\n  messages:\n')]
         self.assertEqual(re.findall(r'^      - run: (.*)$', jobs['rust'], re.M), re.findall(r'^      - run: (.*)$', rust, re.M))

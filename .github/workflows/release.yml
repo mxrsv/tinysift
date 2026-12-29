@@ -63,6 +63,19 @@ jobs:
           python3 scripts/release-policy.py core-ci "$GITHUB_SHA"
           python3 scripts/release-policy.py app-ci . "$GITHUB_SHA"
 
+      # An approver who skips CI still sees a run that failed on this commit.
+      - name: Say what CI found, when it is skipped
+        if: inputs.skip_ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion,url \
+            --jq '.[] | "- \(.conclusion | if . == "" then "not finished" else . end): \(.url)"')"
+          {
+            printf '**CI was skipped for this version.** Only its Rust checks are required, in the `rust` job. CI runs on this commit:\n\n'
+            printf '%s\n' "${runs:-- none, so the native macOS checks and scene renders did not run}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Stands in for CI's Rust job, the deletion tests among them, when the maintainer skips CI for a version. It holds no secret, so the
   # crates' tests never run beside the certificate, and `publish` waits for it.
   rust:
@@ -156,7 +169,6 @@ jobs:
         id: collect
         env:
           VERSION: ${{ inputs.version }}
-          SKIP_CI: ${{ inputs.skip_ci && '1' || '' }}
         run: |
           work="$HOME/.tinysift-release/$VERSION"
           mkdir -p "$RUNNER_TEMP/release"
@@ -164,9 +176,8 @@ jobs:
           sha="$(shasum -a 256 "$RUNNER_TEMP/release/TinySift-$VERSION.dmg" | cut -d' ' -f1)"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
           {
-            printf '## TinySift %s is ready to publish\n\n' "$VERSION"
+            printf '## TinySift %s is built and signed\n\n' "$VERSION"
             printf 'Commit `%s`, SHA-256 `%s`. The signed DMG is in this run'"'"'s `release` artifact.\n\n' "$GITHUB_SHA" "$sha"
-            [ -z "$SKIP_CI" ] || printf '**CI was skipped.** The Rust checks run in this run; the native macOS checks and scene renders did not run.\n\n'
             printf 'Approving `publish` puts it on GitHub Releases, the update feed, the website and Homebrew.\n\n### Release notes\n\n'
             cat "$work/notes.md"
           } >> "$GITHUB_STEP_SUMMARY"

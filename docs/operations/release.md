@@ -33,7 +33,8 @@ Before a release starts, the maintainer agrees to a list of the pull requests it
   never waits for it, and a new idea goes to the next list.
 - A merged change that fails its try is reverted or switched off, and moves too. Only a fix for a defect the release itself would
   ship may join a closed list.
-- From the start of the release until its tag, nothing else is merged into `main`: the build takes the tip of `main`.
+- From the start of the release until its tag, nothing else is merged into `main`. A run on GitHub builds the commit it
+  started on, so a fix found before the approval means rejecting `publish`, merging the fix and starting a new run.
 - The report for approval names what moved, so nothing is lost.
 
 Why: gathering pull requests up to the last hour, then trying them all at once, took most of the time of 0.17.4 and 0.17.5.
@@ -45,7 +46,7 @@ Nothing checks this.
 
 | Job | What it does | What it can reach |
 | --- | --- | --- |
-| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main`, notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
+| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main` (unless [CI is skipped](#skip-ci-for-one-version)), notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
 | `build` | `release-app.sh prepare`: builds, signs, notarizes and checks the DMG, then shows the notes, commit and SHA-256 on the run's page | the `release-signing` environment |
 | `publish` | waits for the maintainer's approval, then runs `release-app.sh publish --dry-run` and `publish` on that exact DMG | the `release-publish` environment |
 
@@ -78,8 +79,8 @@ The default needs a green full CI run on `main`. When the maintainer says to ski
 above. That word covers one version, never the next one.
 
 - A `rust` job then runs the same Rust checks as CI, the deletion tests among them, on a Mac that holds no secret. `publish` waits for
-  it, so a failure there stops the release.
-- The native macOS checks and the scene renders do not run. The page that asks for the approval says so.
+  it, so a failure there stops the release. The DMG is built beside it, and is already in the run's public artifact by then.
+- The native macOS checks and the scene renders are not required. The run's page says so, and lists any CI run on that commit, a failed one too.
 
 ### Set up once
 
