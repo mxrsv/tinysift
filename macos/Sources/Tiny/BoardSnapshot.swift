@@ -60,7 +60,7 @@ extension Main {
             let listed = NavigationSections.listed
             let window = BoardLayout.defaultWindow(listed: listed)
             // Room for the HIDDEN tray under the rows.
-            let height = BoardTabsSwitch.isOn ? window.height + BoardLayout.stripHeight * BoardLayout.boardTileSize.scale : BoardLayout.height(rows: 6)
+            let height = BoardTabsSwitch.isOn ? BoardLayout.Tabs.height(rows: BoardLayout.Tabs.rows + 1) : BoardLayout.height(rows: 6)
             try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, shows: boardPage(scene))
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: NSSize(width: window.width, height: height), to: url)

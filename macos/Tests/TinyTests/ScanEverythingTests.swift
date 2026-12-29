@@ -24,10 +24,12 @@ import TinyEngine
         try await aFolderWithAScanStays()
         try whatCouldNotBeReadIsSaid()
         try await skippedOpenAppsAreSaid()
+        try await openAppsJoinTheFigureOfItsTile()
+        try await anOpenBrowserCountsOnce()
         try await aLateScanTakesNoSheetsPlace()
         try await smartCleansUnreadFolderIsSaid()
-        print("PASS: 21 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
-              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, open apps skipped, a late scan over another sheet)")
+        print("PASS: 23 scan everything checks (a shared file counts once, folders, a tool's own figure is the most taken off, the cards add up, "
+              + "what is called safe and what may not come back, the running rows, the order, Stop, a scan already running, a scan of one row only, the first scan's question, Smart Clean's Stop, a tool's own scan since, a Clean left alone, a folder's scan ends first, a folder kept while it scans, unread folders, open apps skipped, open apps counted as on the tile, an open browser once, a late scan over another sheet)")
     }
 
     private static func found(_ tool: ScanEverythingTool, _ items: [(String, UInt64)], bytes: UInt64? = nil, mark: CleanSizeMark = .exact,
@@ -399,7 +401,41 @@ import TinyEngine
         }
     }
 
-    /// Something open keeps its caches: the sheet says they were skipped, and no figure changes for it.
+    /// Smart Clean's figure is its tile's, open apps' caches included, so nothing says they were left out of it.
+    private static func openAppsJoinTheFigureOfItsTile() async throws {
+        let rig = make(fullDisk: .observed("read")), state = rig.state
+        defer { rig.end() }
+        var caches = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
+        caches.held = [FfiHeldCache(path: "/c/Google", process: "Google Chrome", sizeBytes: 50)]
+        var browsers = CleanTests.category("browser-caches")
+        browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 40)]
+        let store = CleanTests.category("pnpm", desktop: .removeWithTool, candidates: [CleanTests.candidate("pn-1", size: 900, path: "/u/store")])
+        await rig.clean.useCategories([caches, browsers, store])
+        await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+        guard let part = state.everythingFound(.smartClean, items: true) else { throw CheckFailure(message: "no figure") }
+        try check(part.bytes == 150 && part.bytes == state.boardClean(now: Date()).foundBytes && part.ticked == 100, "the tile's figure: \(part)")
+        try check(!part.skipsOpenApps && Set(part.items.map(\.path)) == ["/c/uc-1", "/c/Google", "/c/Google/Chrome"], "\(part)")
+        try check(state.smartCleanTicks == .safe, "the scan's own ticks")
+        state.clean.toggle(card: FoundMore.pnpmID)
+        try check(state.smartCleanTicks == .chosen, "a store is ticked by the person alone")
+    }
+
+    /// Browsers says what an open browser's caches hold with no path: Smart Clean counts the same folders, so the total takes them once.
+    private static func anOpenBrowserCountsOnce() async throws {
+        let megabyte: UInt64 = 1_000_000
+        let rig = make(fullDisk: .observed("read"), browsers: BrowsersPageTests.report(chromeRunning: true)), state = rig.state
+        defer { rig.end() }
+        var browsers = CleanTests.category("browser-caches", status: .appRunning(app: "Google Chrome"))
+        browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 160 * megabyte)]
+        await rig.clean.useCategories([CleanTests.category("npm", candidates: [CleanTests.candidate("npm-1", size: megabyte, path: "/u/.npm")]), browsers])
+        await state.scanEverything()?.value
+        let parts = [ScanEverythingTool.smartClean, .browsers].compactMap { state.everythingFound($0, items: true) }
+        try check(parts.map(\.bytes) == [161 * megabyte, 150 * megabyte], "\(parts)")
+        let totals = ScanEverythingTotals(parts)
+        try check(totals.total == 161 * megabyte && totals.sharedBytes == 150 * megabyte, "\(totals)")
+    }
+
+    /// Something open whose caches no figure holds: the sheet says they were skipped. What an app holds of a group counts in the figure.
     private static func skippedOpenAppsAreSaid() async throws {
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
@@ -408,7 +444,7 @@ import TinyEngine
         partly.held = [FfiHeldCache(path: "/c/chrome", process: "Google Chrome", sizeBytes: 50)]
         var headless = read
         headless.locked = [FfiLockedCache(path: "/c/headless", reason: .headlessChromeRunning, sizeBytes: 50)]
-        for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, true),
+        for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, false),
                                         ("headless Chrome runs over its folder", headless, true),
                                         ("an app holds the group", CleanTests.category("user-caches", status: .appRunning(app: "Google Chrome")), true)] {
             await rig.clean.useCategories([category])
@@ -484,7 +520,8 @@ import TinyEngine
         let end: () -> Void
     }
 
-    private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine(), base: (any CleanEngine)? = nil) -> Rig {
+    private static func make(fullDisk: PermissionObservation, engine: FakeCleanEngine = FakeCleanEngine(), base: (any CleanEngine)? = nil,
+                             browsers: FfiBrowsersReport = BrowsersPageTests.report()) -> Rig {
         let name = "tinysift-everything-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -496,7 +533,7 @@ import TinyEngine
         let largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
         let state = AppState(cleanEngine: base ?? engine, largeFilesEngine: largeFiles, duplicatesEngine: duplicates,
                              worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
-                             browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()), markerDirectory: directory,
+                             browsersEngine: FakeBrowsersEngine(report: browsers), markerDirectory: directory,
                              permissions: permissions, cleanDefaults: defaults)
         state.browsers.safariData = { .observed("readable") }
         return Rig(state: state, clean: engine, largeFiles: largeFiles, duplicates: duplicates, end: {

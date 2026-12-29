@@ -117,6 +117,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var segments: [Double]?
     /// The Disk's coloured bar over its parts' names, in place of its dots (D323); the caption then stands across from the label.
     var diskBar: BoardDiskBar?
+    /// How many of `segments`, from the first, are what is ready to clean; the others are drawn faded. Nil draws them all alike.
+    var solidSegments: Int?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
     /// every value, so the values do not move when a bar comes or goes (D231).
     var barLane = false

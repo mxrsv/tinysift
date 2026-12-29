@@ -141,6 +141,7 @@ extension CleanCopy {
     static let afterTestBrowsers = "Tests that need them stop working until you run the tool’s install command again."
     static let afterGatekeeper = "macOS asks once more before it opens a download you approved."
     static let afterSharedCaches = "The apps that share them make them again when needed."
+    static let afterUnknownCaches = "They may not come back by themselves."
     static let afterYourFiles = "They wait in the Trash until you empty it."
     static let afterXcodeRest = "Xcode makes or downloads most of it again when needed."
     static let afterRuntimes = "Simulator systems come back only when you download them again in Xcode."
@@ -157,6 +158,10 @@ extension CleanCopy {
     /// only what follows for the kinds found, and Recent Projects names Python environments only where it holds one. Project Output's line
     /// goes by what its pill does (`noBuild`): only `Review first` has one.
     static func afterCleaning(_ card: CleanCatalog.Card, categories: [FfiCleanCategory], noBuild: NoBuildRestores? = nil) -> String? {
+        if card.id == FoundMore.simulatorsID {
+            let used = categories.flatMap(\.candidates).contains(where: FoundMore.isUsedSystem)
+            return used ? "\(afterRuntimes) \(FoundMore.simulatorsStop)" : afterRuntimes
+        }
         guard decidingPills.contains(card.pill) || card.id == CleanCatalog.projectOutputID else { return nil }
         switch card.id {
         case "trash": return afterTrash
@@ -164,6 +169,7 @@ extension CleanCopy {
         case "test-browsers": return afterTestBrowsers
         case "tools": return reviewToolchainsByHand
         case "group-caches": return afterSharedCaches
+        case FoundMore.unknownID: return afterUnknownCaches
         case "models": return CleanModelNames.reviewComesBack
         case CleanCatalog.projectOutputID: return noBuild == .byHand ? afterVirtualenvs : nil
         case "recent":

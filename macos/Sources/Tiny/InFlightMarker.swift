@@ -32,17 +32,18 @@ struct InFlightMarker: Sendable {
     private static let suffix = ".marker"
     private static let itemsSuffix = ".items"
     private static let reserveName = ".reserve"
-    /// 1 MB was the least that let the marker and a 40 KB list through; the rest leaves room for moves to the Trash.
-    static let reserveBytes = 8 << 20
+    /// How much a full volume wants back before it takes a write again depends on the volume: 1 MB on a 120 MB image, about 48 MB on a
+    /// virtual Mac's startup volume, where 8 MB was not enough (macOS 27.3.1, 2026-12-29).
+    static let reserveBytes = 64 << 20
     /// Below this much free space the reserve is given back before the action, not only once a write failed: the marker may still
-    /// fit where the action's own moves would not.
-    static let lowSpaceBytes: Int64 = 64 << 20
+    /// fit where the action's own moves would not. That startup volume refused writes with 105 MB reported free.
+    static let lowSpaceBytes: Int64 = 256 << 20
 
     let directory: URL
     /// Free bytes on the marker's volume; nil when unreadable. Checks pass their own.
     var freeBytes: @Sendable (URL) -> Int64? = InFlightMarker.volumeFree
-    /// Puts bytes on the disk at a new path; checks replace it to fail as a full disk does.
-    var write: @Sendable (Data, URL) throws -> Void = InFlightMarker.writeSynced
+    /// Puts bytes, so many times over, on the disk at a new path; checks replace it to fail as a full disk does.
+    var write: @Sendable (Data, _ times: Int, URL) throws -> Void = InFlightMarker.writeSynced
 
     static var defaultDirectory: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -92,22 +93,24 @@ struct InFlightMarker: Sendable {
         // One at a time: launch and a quick action's end may both ask. An action never waits for this lock.
         Self.reserving.lock()
         defer { Self.reserving.unlock() }
+        try? FileManager.default.removeItem(at: temporary(for: reserve))
         let kept = (try? FileManager.default.attributesOfItem(atPath: reserve.path)[.size] as? NSNumber)?.intValue
-        guard kept != Self.reserveBytes else { return }
-        giveBackReserve()
-        guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil,
+        // A reserve of another size, from an earlier version, stays until a whole one can take its place.
+        guard kept != Self.reserveBytes, (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil,
               let free = freeBytes(directory), free >= Self.lowSpaceBytes + Int64(Self.reserveBytes) else { return }
-        // Random, so no file system stores it in less room than it has to give back.
-        var bytes = [UInt64](repeating: 0, count: Self.reserveBytes / MemoryLayout<UInt64>.size)
-        for index in bytes.indices { bytes[index] = .random(in: .min ... .max) }
-        try? save(bytes.withUnsafeBytes { Data($0) }, at: reserve)
+        // Random, so no file system stores it in less room than it has to give back; one chunk again and again, so it takes little memory.
+        var chunk = [UInt64](repeating: 0, count: Self.reserveChunk / MemoryLayout<UInt64>.size)
+        for index in chunk.indices { chunk[index] = .random(in: .min ... .max) }
+        try? save(chunk.withUnsafeBytes { Data($0) }, times: Self.reserveBytes / Self.reserveChunk, at: reserve)
     }
 
+    private static let reserveChunk = 1 << 20
     private static let reserving = NSLock()
 
     /// Frees the reserve, and what a write of it left unfinished; whether there was either. A write still going then fails its rename.
     @discardableResult private func giveBackReserve() -> Bool {
-        [reserve, temporary(for: reserve)].reduce(false) { freed, url in (try? FileManager.default.removeItem(at: url)) != nil || freed }
+        // The unfinished one first: a write that ends between the two leaves its whole file at `reserve`, which goes next.
+        [temporary(for: reserve), reserve].reduce(false) { freed, url in (try? FileManager.default.removeItem(at: url)) != nil || freed }
     }
 
     /// Runs `body`, and once more with the reserve given back when the disk was full.
@@ -134,10 +137,10 @@ struct InFlightMarker: Sendable {
     private func temporary(for url: URL) -> URL { directory.appendingPathComponent(".\(url.lastPathComponent).tmp") }
 
     /// `data` at `url`, whole and durable or not there: written beside it, synced, renamed, and the folder synced.
-    private func save(_ data: Data, at url: URL) throws {
+    private func save(_ data: Data, times: Int = 1, at url: URL) throws {
         let temporary = temporary(for: url)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        try write(data, temporary)
+        try write(data, times, temporary)
         guard rename(temporary.path, url.path) == 0 else { throw Self.posixError() }
         let descriptor = open(directory.path, O_RDONLY)
         guard descriptor >= 0 else { throw Self.posixError() }
@@ -145,12 +148,12 @@ struct InFlightMarker: Sendable {
         guard fsync(descriptor) == 0 else { throw Self.posixError() }
     }
 
-    @Sendable static func writeSynced(_ data: Data, to url: URL) throws {
+    @Sendable static func writeSynced(_ data: Data, times: Int, to url: URL) throws {
         // `FileManager.createFile` says only that it failed; `open` says why.
         let descriptor = open(url.path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o644)
         guard descriptor >= 0 else { throw posixError() }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        try handle.write(contentsOf: data)
+        for _ in 0..<times { try handle.write(contentsOf: data) }
         try handle.synchronize()
         try handle.close()
     }

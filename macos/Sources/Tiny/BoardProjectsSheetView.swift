@@ -188,6 +188,7 @@ struct BoardProjectsSheetView: View {
         return BoardToolRow(id: row.id, name: row.name, reason: BoardProjectsSheet.reason(row, open: open),
                             reasonTail: BoardProjectsSheet.worktreeTail(row, open: open), size: BoardProjectsSheet.size(row),
                             sizeQuiet: row.tick == .off || row.tick == .disabled, tick: tick, open: open,
+                            detailsPadding: project.map { opensToFoldersAlone($0, row: row) } == true ? 0 : Theme.Space.s2,
                             columns: columns(state: BoardProjectsSheet.state(row),
                                              detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
@@ -217,12 +218,21 @@ struct BoardProjectsSheetView: View {
                     .padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             }
             if !row.worktrees.isEmpty, !project.outputs.isEmpty { sectionHeading(BoardProjectsSheet.outputHeading) }
-            ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+            if !project.outputs.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+                }
+            }
             if !row.worktrees.isEmpty {
                 sectionHeading(BoardProjectsSheet.worktreesHeading).padding(.top, Theme.Space.s2)
                 worktreeList(row, logos: logos).padding(.top, Theme.Space.s1)
             }
         }
+    }
+
+    /// An open project with folder lines and nothing else, so no words need room above or below.
+    private func opensToFoldersAlone(_ project: FfiProject, row: ProjectsModel.Row) -> Bool {
+        row.worktrees.isEmpty && !project.outputs.isEmpty && BoardProjectsSheet.activityNote(project, now: now) == nil
     }
 
     /// Sets the folders a project's tick takes apart from the worktrees it never does.

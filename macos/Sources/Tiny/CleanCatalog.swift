@@ -43,8 +43,14 @@ enum CleanCatalog {
         Card(id: id, title: title, pill: pill, tone: tone, caption: caption, categoryIDs: ids.isEmpty ? [id] : ids, isGroup: !ids.isEmpty)
     }
 
-    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size); `scripts/export-site-metadata.mjs`
-    /// reads this table.
+    /// The caches no app claims, over App Caches' categories.
+    static func unknownCaches(beside apps: Card) -> Card {
+        Card(id: FoundMore.unknownID, title: "Caches of unknown apps", pill: "Review first", tone: .warn,
+             caption: "TinySift can’t tell which app they belong to", categoryIDs: apps.categoryIDs, isGroup: true)
+    }
+
+    /// The cards of each screen, in the order shown before a scan (after a scan they sort by size); `scripts/export-site-metadata.mjs` reads
+    /// this table. Caches of unknown apps shares App Caches' categories, so `smartCards` adds it.
     static let cards: [Screen: [Card]] = [
         .cachesLogs: [
             // Wave A (CE-A6): Electron apps' caches in Application Support join App Caches.
@@ -61,14 +67,17 @@ enum CleanCatalog {
             card("adv", "Gatekeeper History", "Review first", .warn, "macOS asks again before opening approved downloads", ["quarantine"]),
         ],
         .developer: [
-            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, pnpm, uv, pip, Go, Maven and more",
-                 ["cargo", "npm", "pnpm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
+            card("pkg", "Downloaded packages", "Downloads again", .ok, "Cargo, npm, uv, pip, Go, Maven and more",
+                 ["cargo", "npm", "yarn", "uv", "bun-cache", "pip-cache", "go-cache", "gradle-maven", "conda-cache", "dev-tool-caches"]),
+            card("pnpm", "Unused pnpm packages", "Downloads again", .ok, "pnpm decides what goes · not in the total"),
+            card("npx-packages", "Packages npx downloaded", "Downloads again", .ok, "Tools that use them may be running"),
             card("out", "Project build files", "Next build restores it", .ok, "node_modules, Rust target, build folders, Python environments",
                  ["node-modules", "rust-targets", "build-folders", "python-caches"]),
             card("ed", "Editor data", "Rebuilds itself", .ok, "VS Code and JetBrains caches and logs", ["vscode", "jetbrains"]),
             card("xc", "Xcode & Simulators", "Review first", .warn, "Build files, archives, device support and more",
                  ["xcode-derived", "xcode-archives", "xcode-devicesupport", "xcode-caches", "ios-simulators", "simulator-devices", "system-simulator-caches",
-                  "simulator-runtimes", "simulator-runtime-images"]),
+                  "simulator-runtime-images"]),
+            card("simulators", "Simulators", "Downloads again", .warn, FoundMore.simulatorsRestore, ["simulator-runtimes"]),
             card("xcode-previews", "Xcode Previews", "Rebuilds itself", .ok, "SwiftUI preview builds and their simulators"),
             card("homebrew", "Homebrew Cleanup", "Downloads again", .ok, "Old versions and downloads older than 30 days"),
             card("models", "AI models", "Large downloads", .warn, "Hugging Face, LM Studio and Ollama models", ["huggingface", "lmstudio-models", "ollama-models"]),
@@ -118,6 +127,7 @@ enum CleanCatalog {
         "huggingface": "Hugging Face models", "lmstudio-models": "LM Studio models", "ollama-models": "Ollama models", "codex-runtimes": "Codex install leftovers", "codex-releases": "Codex old versions", "puppeteer": "Puppeteer browsers",
         "chat-caches": "Chat apps", "streaming-caches": "Streaming apps",
         "sandbox-caches": "Sandboxed app caches", "group-caches": "Shared app caches", "app-offline-data": "Offline app data",
+        "npx-packages": "npx packages",
     ]
 
     /// Categories that show a size and Reveal in Finder but can never be selected or cleaned (SC3). `app-orphans` is listed
@@ -145,8 +155,9 @@ enum CleanCatalog {
     ]
 
     /// Categories core moves to the Trash in every delete mode although they sit in Rebuilt automatically, besides the models
-    /// (`CleanModelNames`): a macOS installer takes hours to download again (tinysift-core `trash_in_every_mode`, mxrsv/tinysift#35).
-    static let trashInEveryMode: Set<String> = ["macos-installers"]
+    /// (`CleanModelNames`): a macOS installer takes hours to download again (tinysift-core `trash_in_every_mode`, mxrsv/tinysift#35), and a
+    /// package npx downloaded may keep its own data beside its code.
+    static let trashInEveryMode: Set<String> = ["macos-installers", FoundMore.npxID]
 
     /// Ticked ahead, but only their Safe items: a Review item waits for the user's tick, unlike OC23's rule for the rest of Rebuilt
     /// automatically (owner, 2026-11-30: keep Claude Code's `*.backup.*` releases unticked; core marks them Review). Until core marks
@@ -174,8 +185,9 @@ enum CleanCatalog {
 
     /// A confirmation that takes one of these never opens with "Apps and tools make these again": what you install again yourself, old
     /// releases nothing downloads a second time, and device files that return only with a device on that OS version or while Apple offers
-    /// them.
-    static let notMadeAgain = comeBackOnlyByHand.union(["codex-releases", "codex-runtimes", "agent-releases", "xcode-devicesupport", "device-updates"])
+    /// them. Data a tool kept in its npx package does not come back, nor what apps kept in a deleted simulator.
+    static let notMadeAgain = comeBackOnlyByHand.union([FoundMore.npxID, "simulator-devices", "codex-releases", "codex-runtimes", "agent-releases",
+                                                                "xcode-devicesupport", "device-updates"])
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of
     /// ~/Library/Caches, user-logs every entry of ~/Library/Logs). A scan of the outer category also scans these, unless they already have

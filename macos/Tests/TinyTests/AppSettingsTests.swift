@@ -30,7 +30,7 @@ import SwiftUI
         defer { cleanup() }
         let settings = AppSettings(defaults: defaults)
         try check(settings.menuBarOnlyAtLogin == true, "GN1 starts on")
-        try check(settings.look == .standard, "LG-U01 starts on Default")
+        try check(settings.look == .standard, "LG-U01 starts solid without the app's automatic look")
         try check(settings.refreshInterval == 2, "MO1 starts at 2 s")
         try check(settings.networkUnit == .bytes, "MO2 starts in bytes")
         try check(settings.hiddenSidebarPages.isEmpty, "MO3 hides nothing")
@@ -52,9 +52,9 @@ import SwiftUI
         first.buildOutputIdleDays = 30
         let second = AppSettings(defaults: defaults)
         try check(second.menuBarOnlyAtLogin == false, "General survives a new store")
-        try check(second.look == .liquidGlass && defaults.string(forKey: AppSettings.Key.look) == "liquidGlass", "Look survives, stored by its case name")
+        try check(second.look == .liquidGlass && defaults.string(forKey: AppSettings.Key.pickedLook) == "liquidGlass", "Look survives, stored by its case name")
         first.look = .standard
-        try check(AppSettings(defaults: defaults).look == .standard, "and goes back to Default")
+        try check(AppSettings(defaults: defaults).look == .standard, "and goes back to Solid")
         try check(second.refreshInterval == 5 && second.networkUnit == .bits && second.buildOutputIdleDays == 30, "Monitor and Clean survive")
         try check(second.hiddenSidebarPages == [.battery, .storage], "hidden sidebar pages survive")
         try check(second.agentToolsOn == [.codex], "the tool switches survive")
@@ -67,7 +67,7 @@ import SwiftUI
         defer { cleanup() }
         let key = AppSettings.Key.self
         defaults.set("yes", forKey: key.menuBarOnlyAtLogin)
-        defaults.set("Liquid Glass", forKey: key.look)
+        defaults.set("Liquid Glass", forKey: key.pickedLook)
         defaults.set(3, forKey: key.refreshInterval)
         defaults.set(true, forKey: key.networkUnit)
         defaults.set(["Nowhere", "Overview", "Smart Clean", "overview", "smartClean"], forKey: key.hiddenSidebarPages)
@@ -76,7 +76,7 @@ import SwiftUI
         let settings = AppSettings(defaults: defaults)
         try check(settings.menuBarOnlyAtLogin == true, "a string is not a Bool")
         try check(settings.look == .standard, "a label is not a stored look")
-        defaults.set(1, forKey: key.look)
+        defaults.set(1, forKey: key.pickedLook)
         try check(settings.look == .standard, "a number is not a look")
         try check(settings.refreshInterval == 2, "3 s is not offered")
         try check(settings.networkUnit == .bytes, "a Bool is not a unit")
@@ -159,6 +159,6 @@ import SwiftUI
         }
         try check(glass == ["liquidGlass true false"] && solid == 7, "one glass case of 8, got \(glass) and \(solid) solid")
         try check(EnvironmentValues().lookMaterial == .solid, "a view no root reached draws solid")
-        try check(AppLook.allCases.map(\.title) == ["Default", "Liquid Glass"], "the control's labels")
+        try check(AppLook.allCases.map(\.title) == ["Solid", "Liquid Glass"], "the control's labels")
     }
 }

@@ -53,7 +53,8 @@ enum SmartCleanLockedCaches {
             let lines = entry.card.categoryIDs.compactMap { byID[$0] }.flatMap { category in
                 category.locked.map { cache in
                     Line(path: cache.path,
-                         name: ToolLeftovers.name(categoryID: category.id, path: cache.path) ?? (cache.path as NSString).lastPathComponent,
+                         name: ToolLeftovers.name(categoryID: category.id, path: cache.path)
+                             ?? (category.id == FoundMore.npxID ? packagesName : nil) ?? (cache.path as NSString).lastPathComponent,
                          reason: words(cache.reason), bytes: cache.sizeBytes)
                 }
             }
@@ -62,11 +63,15 @@ enum SmartCleanLockedCaches {
         return cards
     }
 
+    /// Its folder is named by a hash, which says nothing.
+    static let packagesName = "npx packages"
+
     static func words(_ reason: FfiLockReason) -> String {
         switch reason {
         case .noMatchingPnpm: "No installed pnpm can clean it"
         case .driveDisconnected(let drive): "Connect \(drive) first: a project there uses it"
         case .headlessChromeRunning: "Headless Chrome is running"
+        case .packageRunning: "A tool in it is running"
         case .usedRecently: "Used in the last 24 hours"
         case .unknown: "TinySift couldn’t check that it is safe to clean"
         }
