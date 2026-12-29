@@ -291,7 +291,7 @@ enum SearchCommands {
         let size = app.bytes.map(ResourceFormat.fileBytes)
         var item = SearchItem(
             id: "uninstall:\(app.path)", group: .actions, mark: .app(bundlePath: app.path), title: "Uninstall \(app.name)…", names: [app.name],
-            detail: "The app and what it leaves behind", value: size, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
+            detail: "And what it leaves behind", value: size, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
             opening: .run(.uninstall(path: app.path, name: app.name), "Review and Uninstall…"), revealPath: app.path)
         item.about = SearchDetail(title: "Uninstall \(app.name)", status: openNow(app), facts: appFacts(app),
                                   note: (app.running == true ? "\(app.name) is open. TinySift asks it to quit first. " : "") + "You see every file before anything moves to the Trash.")
@@ -370,7 +370,6 @@ enum SearchCommands {
                 item.detail = "Nothing to clean"
                 break
             }
-            item.title = "Clean with Smart Clean…"
             item.detail = age
             item.value = clean.found
             item.opening = .run(.reviewSmartClean, "Review and Clean…")

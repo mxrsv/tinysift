@@ -495,7 +495,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     var shows = BoardPage.clean
     /// The search field stands over the strips (D340).
     var field = false
-    /// Search, open on that field, over the dimmed strips.
+    /// Search, open on that field, its results hanging over the strips.
     var search: AnyView? = nil
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
@@ -513,7 +513,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             }
             VStack(spacing: 0) {
                 if field {
-                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch)
+                    // Open, Search draws the field itself, here.
+                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch).opacity(search == nil ? 1 : 0)
                         .padding(.top, BoardLayout.Search.top)
                 }
                 // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
@@ -551,6 +552,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             .opacity(page == nil ? 1 : 0)
             .allowsHitTesting(page == nil)
             .disabled(page != nil || search != nil)
+            // The board is in sight beside the results: the wheel must not slide it under them.
+            .scrollDisabled(search != nil)
             .accessibilityHidden(page != nil || search != nil)
             .overlay { if let page { page } else if let search { search } }
         }

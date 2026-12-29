@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Search open on the board's field (D340): the field itself with its count, the grouped results, and beside them what the chosen one is, its
-/// facts and everything that can be done with it. It holds no data and starts nothing: `SearchPanel` feeds it the answer and the keys, a scene
+/// Search open on the board's field (D340): the field itself, in its place, with its count, and hanging from it, over the board, the grouped
+/// results and beside them what the chosen one is, its facts and everything that can be done with it. It holds no data and starts nothing: `SearchPanel` feeds it the answer and the keys, a scene
 /// a fixture. A click chooses and a double click runs, so the pointer can cross other rows on its way to the actions.
 struct SearchPanelView: View {
     @Binding var query: String
@@ -29,10 +29,16 @@ struct SearchPanelView: View {
 
     var body: some View {
         GeometryReader { area in
-            let size = BoardLayout.Search.panel(in: area.size)
+            let size = BoardLayout.Search.results(in: area.size)
             ZStack(alignment: .top) {
-                Theme.Look.scrim.contentShape(Rectangle()).onTapGesture(perform: dismiss).accessibilityHidden(true)
-                card.frame(width: size.width, height: size.height).padding(.top, BoardLayout.Search.top)
+                // The board beside the results keeps its light; a click on it closes Search and does nothing else.
+                Color.clear.contentShape(Rectangle()).onTapGesture(perform: dismiss).accessibilityHidden(true)
+                VStack(spacing: BoardLayout.Search.drop) {
+                    input.frame(width: size.width)
+                    answer.frame(width: size.width, height: size.height)
+                }
+                .padding(.top, BoardLayout.Search.top)
+                .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityLabel("Search")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -55,11 +61,9 @@ struct SearchPanelView: View {
         AccessibilityNotification.Announcement(count).post()
     }
 
-    private var card: some View {
-        let shape = RoundedRectangle(cornerRadius: BoardLayout.Search.height / 2, style: .continuous)
+    private var answer: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.dialog, style: .continuous)
         return VStack(spacing: 0) {
-            input
-            SearchRule()
             if results.sections.isEmpty {
                 tries
             } else {
@@ -79,19 +83,23 @@ struct SearchPanelView: View {
             foot
         }
         .lookSurface(.floating(.deep), in: shape, clips: true)
-        .overlay(shape.strokeBorder(Theme.Look.data, lineWidth: BoardLayout.selectedRing))
+        .overlay(shape.strokeBorder(Theme.Look.border).allowsHitTesting(false))
         .lookCastShadow(radius: 35, y: 26)
-        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityLabel("Search")
     }
 
     private var input: some View {
-        HStack(spacing: Theme.Space.s3) {
-            Image(systemName: "magnifyingglass").font(.icon(.large, weight: .medium)).foregroundStyle(Theme.Look.ink).accessibilityHidden(true)
-            TextField(SearchBoardField.prompt, text: $query).textFieldStyle(.plain).font(.scaled(.subfigure))
+        SearchFieldPill(typing: true) {
+            TextField("", text: $query, prompt: Text(verbatim: SearchBoardField.prompt).foregroundStyle(Theme.Look.ink3)).textFieldStyle(.plain).font(.scaled(.heading))
                 .foregroundStyle(Theme.Look.ink).focused($typing).accessibilityLabel(SearchBoardField.prompt)
-            if let count { Text(verbatim: count).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize() }
+            if let count {
+                Text(verbatim: count).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize()
+            } else {
+                SearchFieldKeys().accessibilityHidden(true)
+            }
         }
-        .padding(.horizontal, Theme.Space.s5).frame(height: BoardLayout.Search.input)
+        // A click anywhere on the pill types in it, and never falls through to what closes Search.
+        .contentShape(Capsule()).onTapGesture { typing = true }
+        .lookCastShadow(radius: 13, y: 8)
     }
 
     private var list: some View {
@@ -251,9 +259,9 @@ private struct SearchDetailView: View {
         let actions = item.sideActions
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Theme.Space.s3) {
-                SearchPanelMark(mark: item.mark, size: Theme.LookSize.detailLogo, glyph: .large, radius: Theme.Radius.group)
+                SearchPanelMark(mark: item.mark, size: Theme.LookSize.searchDetailMark, glyph: .large, radius: Theme.Radius.group)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: about.title).font(.scaled(.subfigure, .title)).foregroundStyle(Theme.Look.ink).lineLimit(2).mayCutOff()
+                    Text(verbatim: about.title).font(.scaled(.heading, .title)).foregroundStyle(Theme.Look.ink).lineLimit(2).mayCutOff()
                     if let status = about.status {
                         Text(verbatim: status).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).lineLimit(2).mayCutOff()
                     }
@@ -265,6 +273,8 @@ private struct SearchDetailView: View {
             ViewThatFits(in: .vertical) {
                 told(about.facts, note: about.note)
                 told(about.facts, note: nil)
+                told(Array(about.facts.prefix(Self.leastFacts + 2)), note: nil)
+                told(Array(about.facts.prefix(Self.leastFacts + 1)), note: nil)
                 told(Array(about.facts.prefix(Self.leastFacts)), note: nil)
                 Color.clear
             }
@@ -281,7 +291,8 @@ private struct SearchDetailView: View {
         }
         .padding(.horizontal, Theme.Space.s4).padding(.top, Theme.Space.s4).padding(.bottom, Theme.Space.s3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.Look.hover(material))
+        // Named, or macOS rounds it as the panel around it.
+        .background(Theme.Look.hover(material), in: Rectangle())
     }
 
     private static let leastFacts = 2
