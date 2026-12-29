@@ -97,6 +97,22 @@ extension View {
     func boardRowClip() -> some View { modifier(BoardRowFace(fill: nil)) }
 }
 
+extension View {
+    /// A click anywhere on a row's line does `action`, as its chevron does (owner, 2026-12-29); a control on the line keeps its own click.
+    /// Pointer only: the chevron, or the row's name in a tool sheet, stays the one control for the keys and VoiceOver. Nil: nothing to open.
+    /// A double click acts once, or the row would open and close again.
+    func boardRowOpens(_ action: (() -> Void)?) -> some View { modifier(BoardRowOpens(action: action)) }
+}
+
+private struct BoardRowOpens: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.contentShape(Rectangle()).handCursor(action != nil)
+            .gesture(TapGesture().onEnded { if !StatsClick.isSecond { action?() } }, including: action == nil ? .subviews : .all)
+    }
+}
+
 private struct BoardRowFace: ViewModifier {
     /// Nil clips the row's own fills instead of drawing one.
     let fill: Color?
