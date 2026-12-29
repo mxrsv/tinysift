@@ -10,6 +10,8 @@ import SwiftUI
 struct ActionToast: View {
     let banner: ActionState.Banner
     let dismiss: () -> Void
+    /// Opens the list a notice offers (`ActionNotice.offersItems`).
+    var showItems: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -33,7 +35,7 @@ struct ActionToast: View {
             // The summary names an app or a process the app does not choose, so the title may cut; its own "…" says it runs.
             LookFloatingNotice(mark: .running, title: "\(running.summary)…", announces: false).mayCutOff()
         case .notice(let notice):
-            LookFloatingNotice(mark: Self.mark(notice.tone), title: notice.text, wraps: true, announces: false, dismiss: dismiss)
+            LookFloatingNotice(mark: Self.mark(notice.tone), title: notice.text, actions: notice.offersItems ? [LookNoticeAction(title: InterruptedRuns.show, action: showItems)] : [], wraps: true, announces: false, dismiss: dismiss)
         }
     }
 

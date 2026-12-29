@@ -485,7 +485,7 @@ item is still `DeleteFailed`, `Failed` or `ToolFailed`, and counts what was meas
 **Every failure has one cause.** `ItemResult::failure` (FFI `cause` and `raw_error`) carries a
 [`FailureCause`](../../crates/tiny-core/src/clean/failure_cause.rs) beside the raw error text, for
 a skip, a failure and a partial removal (its first entry left). An `io::Error` maps by errno:
-`ENOENT` already gone, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
+`ENOENT` already gone, `ENOSPC`/`EDQUOT` disk full, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
 `ENOTDIR` and a refused replacement changed since the scan. `EPERM`/`EACCES` look at the entry and
 its folder again: a system flag on either (`restricted`, `schg`, `sappnd`, `sunlnk`) is protected by
 macOS, a lock the user set (`uchg`) on either is other, another owner of either needs an

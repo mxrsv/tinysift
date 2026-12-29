@@ -288,6 +288,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
   "$ROOT/macos/Sources/Tiny/AppReleases.swift"
+  "$ROOT/macos/Sources/Tiny/ElectronFeed.swift"
   "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"
@@ -420,6 +421,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelKeep.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewIcon.swift"
+  "$ROOT/macos/Sources/Tiny/FilePicture.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanReviewFlow.swift"
   "$ROOT/macos/Sources/Tiny/StatsDetailPanelLayout.swift"
   "$ROOT/macos/Sources/Tiny/DetailPanelOutsideClick.swift"
@@ -642,6 +644,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
+  "$ROOT/macos/Sources/Tiny/InterruptedRuns.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -773,6 +776,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/InterruptedRunsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
