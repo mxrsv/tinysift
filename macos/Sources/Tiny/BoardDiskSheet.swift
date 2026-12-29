@@ -484,6 +484,21 @@ private struct BoardDiskToolLine: View {
     }
 }
 
+/// What an item of the disk is, on the gray tile macOS 27's Storage gives a group (D331): the corner of an app's icon, a large white
+/// symbol, no shade at the foot. The app's coloured tiles are `LookCategoryTile`.
+private struct BoardItemTile: View {
+    let symbol: String
+
+    var body: some View {
+        let side = BoardLayout.sheetRowMark
+        let shape = IconTileRim.tile(art: side, grownBy: 0)
+        Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.Look.onFill)
+            .frame(width: side, height: side)
+            .background(LinearGradient(colors: Theme.Look.Board.itemTile, startPoint: .top, endPoint: .bottom), in: shape)
+            .overlay { shape.strokeBorder(Theme.Look.Board.itemTileRim, lineWidth: IconArtwork.rim) }
+    }
+}
+
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
 /// item's tile (D293), the name and its detail on one line, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
 /// `›` on a row that opens a level.
@@ -700,17 +715,20 @@ private struct BoardDiskRowView: View {
                 // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
                 let side = BoardLayout.sheetRowMark / IconArtwork.share
                 ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .file(let path):
+                FilePictureView(source: FilePicture.source(path))
             case .mark(.missingApp):
                 Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
             case .mark(let mark):
-                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .micro, radius: Theme.Radius.small, tone: Theme.Look.Board.diskTile(mark))
+                BoardItemTile(symbol: mark.symbol)
             case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
             }
         }
-        .frame(width: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
-               height: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
+        // A tile stands in the middle of the files' wider column, so every name starts on one edge.
+        .frame(width: leadsWithMark ? BoardLayout.sheetFilePicture.width : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetFilePicture.height : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }
