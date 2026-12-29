@@ -198,8 +198,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
-- **Wider rules** (`FfiLargeFilesScanOptions::wider`, `LargeFilesWiderSwitch`) — The scan that also searches git
-  projects, lists files of any age and document packages. Off in a release
+- **Wider rules** (`FfiLargeFilesScanOptions::wider`) — The scan that also searches git
+  projects, lists files of any age and document packages. The app always asks for them
   ([rules](clean.md#large-files)).
 - **Document package** (`PackageStamp`) — A document macOS keeps as a folder and shows as one item, such as a Logic
   project: one row, moved whole. Not: an app or a media library.

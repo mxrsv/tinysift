@@ -311,10 +311,11 @@ A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3**
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
 is off by then, its sheet says so instead ([rule](../../macos/Sources/Tiny/BoardRunning.swift)).
 
-Also in development and canary builds only, Large Files looks further ([rules](../internals/clean.md#large-files)). It searches your git
-projects and lists a large file only when git does not track it (`git has no copy`), lists files of any age with an age filter beside the
-size filter, and shows a document kept as a folder, such as a Logic project, as one row. **See what and why** at the end of the list names
-the places it leaves out.
+Large Files searches your git projects too ([rules](../internals/clean.md#large-files)): it lists a large file only when git does not track it (`git has no copy`). It lists files of any age, with an age filter beside the
+size filter, and shows a document kept as a folder, such as a Logic project, as one row. With Full Disk Access it also shows how much your Photos,
+Music and TV libraries take, to look at only; without it TinySift does not look inside them, so a scan never makes macOS ask for your photos.
+Media kept outside a library is listed like any other file.
+**See what and why** at the end of the list names the places it leaves out.
 
 ## Permissions
 

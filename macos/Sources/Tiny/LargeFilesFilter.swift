@@ -73,7 +73,6 @@ enum LargeFilesLens: String, CaseIterable, Sendable {
     }
 
     /// The one kind that lives in "Remove these elsewhere": its chip lists group 5's rows too, which are not in the total.
-    static let listedOnlyNote = "listed only, \(notInTotal)"
     static let notInTotal = "not in the total"
 }
 

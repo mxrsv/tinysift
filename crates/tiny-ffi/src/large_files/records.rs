@@ -120,6 +120,11 @@ pub struct FfiLargeFilesScanOptions {
     /// Off keeps the rules without them.
     #[uniffi(default = false)]
     pub wider: bool,
+    /// With `wider`: list the Photos, Music and TV libraries. macOS asks the
+    /// person before an app without Full Disk Access reads one, so the app
+    /// sets it only with that access.
+    #[uniffi(default = false)]
+    pub media_libraries: bool,
 }
 
 /// The sizes the Large Files page offers (LV-L5), so the app types none.
