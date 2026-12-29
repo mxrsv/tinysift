@@ -176,6 +176,8 @@ struct BoardDiskSheet: Equatable {
             case symbol(String)
             /// The app's own icon, from its bundle's path.
             case app(String)
+            /// A file by its path: its own picture or Finder's icon (`FilePicture`, D333).
+            case file(String)
             /// What the item is, on a tile.
             case mark(Mark)
             case none
@@ -208,7 +210,7 @@ struct BoardDiskSheet: Equatable {
         var uninstall: Uninstall?
     }
 
-    /// What a level's item is, told apart by its shape and colour (D293, picture A). An installed app shows its own icon instead.
+    /// What a level's item is, told apart by its symbol on one gray tile (D293, D331). An installed app shows its own icon instead.
     enum Mark: CaseIterable, Equatable {
         case appData, cache, logs, library, system, tools, swap, volume, folder, file
         /// App data TinySift can tie to no installed app.
@@ -581,7 +583,7 @@ struct BoardDiskSheet: Equatable {
         // Core reads no folder while it measures: the kept list's folders open again once it has ended. Its apps
         // offer no `Uninstall…` until then either, as the list is only to look at (D291).
         let folder = item.opensFolder && !inputs.measuring ? item.path : nil
-        let picture = Self.picture(item, home: inputs.home)
+        let picture = Self.picture(item, inputs: inputs)
         let detail = place == item.name ? nil : place
         return Row(id: item.id, name: item.name, detail: picture == .mark(.missingApp) ? detail.map { "\(missingApp) · \($0)" } : detail,
                    size: BoardSystem.size(item.bytes), part: nil, fill: nil, picture: picture,
@@ -615,13 +617,14 @@ struct BoardDiskSheet: Equatable {
         }
     }
 
-    private static func picture(_ item: LookDiskItem, home: String) -> Row.Picture {
+    private static func picture(_ item: LookDiskItem, inputs: Inputs) -> Row.Picture {
         switch item.picture {
         case .app(let path): .app(path)
         // Apple's own services keep containers no app claims, so theirs show as macOS's.
         case .unknownApp: .mark(item.name.contains("com.apple.") ? .system : .missingApp)
-        case .folder: .mark(.folder(at: item.path ?? item.name, home: home))
-        case .file: .mark(.file)
+        case .folder: .mark(.folder(at: item.path ?? item.name, home: inputs.home))
+        // The measurement may be an earlier launch's: without Full Disk Access, reading the file's icon could raise a permission question.
+        case .file: inputs.accessObserved ? item.path.map { .file($0) } ?? .mark(.file) : .mark(.file)
         case .volume: .mark(item.name == Mark.swapVolume ? .swap : .volume)
         case .smaller: .none
         }
@@ -691,7 +694,8 @@ struct BoardDiskSheet: Equatable {
             let picture: Row.Picture = if node.isDirectory {
                 node.path.hasSuffix(".app") ? .app(node.path) : .mark(.folder(at: node.path, home: inputs.home))
             } else {
-                .mark(.file)
+                // The scan has just read this folder, so its files' icons raise no permission question.
+                opaque ? .mark(.file) : .file(node.path)
             }
             let opens: Level? = node.isDirectory && !opaque ? .folder(node.path) : nil
             let folderActions = node.isDirectory

@@ -63,7 +63,9 @@ actor LookAppsFixtureEngine: UninstallEngine {
                 }
                 return FfiInstalledApp(appId: "fixture-\(entry.id)", name: long ? entry.long ?? entry.name : entry.name, bundleId: entry.bundle,
                                        path: "/Applications/\(entry.name).app", sizeBytes: UInt64(entry.gigabytes * 1e9), lastUsedDays: entry.days,
-                                       blockedReason: reason)
+                                       blockedReason: reason,
+                                       homebrew: entry.source == .homebrew
+                                           ? FfiHomebrewCask(token: entry.id, command: "brew uninstall --cask \(entry.id)", refusal: nil) : nil)
             }
         case .empty: return []
         case .fails: throw FfiError.Io(detail: "failed to read /Applications: Operation not permitted (os error 1)")
@@ -71,7 +73,7 @@ actor LookAppsFixtureEngine: UninstallEngine {
         }
     }
 
-    func uninstallPreview(_ appId: String, byName: Bool) async throws -> FfiUninstallPreview {
+    func uninstallPreview(_ appId: String, byName: Bool, homebrew: Bool) async throws -> FfiUninstallPreview {
         throw FfiError.PreviewInvalid(detail: "the review is not part of this fixture")
     }
 

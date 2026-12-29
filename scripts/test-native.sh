@@ -287,6 +287,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SidebarJobs.swift"
   "$ROOT/macos/Sources/Tiny/AppStateJobs.swift"
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
+  "$ROOT/macos/Sources/Tiny/AppReleases.swift"
+  "$ROOT/macos/Sources/Tiny/ElectronFeed.swift"
+  "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"
   "$ROOT/macos/Sources/Tiny/CaskStateCopy.swift"
@@ -418,6 +421,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewPanelKeep.swift"
   "$ROOT/macos/Sources/Tiny/CleanReviewIcon.swift"
+  "$ROOT/macos/Sources/Tiny/FilePicture.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanReviewFlow.swift"
   "$ROOT/macos/Sources/Tiny/StatsDetailPanelLayout.swift"
   "$ROOT/macos/Sources/Tiny/DetailPanelOutsideClick.swift"
@@ -666,6 +670,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyEngineTests/EngineTests.swift" \
   "$ROOT/macos/Tests/TinyTests/FakeCaskEngine.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppReleasesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppUpdatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTabsTests.swift" \
