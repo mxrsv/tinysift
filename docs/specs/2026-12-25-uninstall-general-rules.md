@@ -33,8 +33,9 @@ released, and the owner decides when each switch is on for release.
 | L3 | A folder with a plain name joins the one gone app its identifier names so: `Paint` and `com.acme.Paint`, `Notion` and `notion.id`, `Figma` and `com.figma.Desktop`, whose last word names only a kind of app. | Moves with its app, when nothing on the Mac goes by the name and no program is inside the folder. A name another gone app's identifier holds too joins none. Steam's folder never joins: it holds the games. |
 | L4 | A folder in `Application Support` that nothing on the Mac goes by and no gone app explains, 10 MB or larger. | Shown, never moved. |
 | L5 | A row is titled with the app's name when its container's record or its folder says it. | — |
+| L6 | A gone app whose container has something in `Documents` or another folder that stands for the home's own is shown with that reason: the person may have made it (added 2026-12-29 after the first look at a real list). | Shown, never moved. |
 
-Everything in U1 to U4 applies only where names are looked up: always in `sift`, in the app while `NamedLeftoversSwitch` is on. L1 to L5
+Everything in U1 to U4 applies only where names are looked up: always in `sift`, in the app while `NamedLeftoversSwitch` is on. L1 to L6
 are part of the Leftovers list, on for release since 2026-12-27 (owner). **So `sift uninstall` changes for everyone with the next CLI
 release**: choosing Move to Trash or Hard delete in its menu now also removes what U1 lists and, like `-y`, the updater's `Caches/<id>.ShipIt`. `sift`
 sees only the top level of `/Applications`, so another app may carry the same helper unseen: every other part of U2 is listed there and
@@ -56,7 +57,7 @@ Claude Code's cache to Claude.
 ## Out of scope
 
 - Group Containers (apps share them), system `/Library`, hidden home folders, and anything one product alone would need.
-- Moving what L1 and L4 show.
+- Moving what L1, L4 and L6 show.
 
 ## Acceptance checks
 
@@ -64,6 +65,6 @@ Claude Code's cache to Claude.
 | --- | --- |
 | AC1 | U1 to U4: [`family/tests.rs`](../../crates/tiny-core/src/uninstall/family/tests.rs) and [`named/tests.rs`](../../crates/tiny-core/src/uninstall/named/tests.rs). |
 | AC2 | An app installed between the review and the run keeps the parts under its identifier (`an_app_installed_since_keeps_what_is_under_its_identifier`). |
-| AC3 | L1 to L5: the tests of [`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs). What is only shown has no ID, so no call can move it (`a_gone_app_of_a_vendor_still_here_is_only_shown`). |
+| AC3 | L1 to L6: the tests of [`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs). What is only shown has no ID, so no call can move it (`a_gone_app_of_a_vendor_still_here_is_only_shown`). |
 | AC4 | A folder whose name something takes during the run stays (`a_folder_whose_name_is_taken_during_the_run_stays`). |
-| AC5 | On the owner's Mac, read-only: both lists are looked through row by row before either switch is on for release. Not done yet. |
+| AC5 | On the owner's Mac, read-only: both lists are looked through row by row before either switch is on for release. Leftovers was looked through on 2026-12-29: no listed app was still installed, but one build Spotlight could not name locked the whole list, and a gone app's documents would have been offered. Both are fixed; the list is to be looked through again with the fix. The uninstall review is not done yet. |

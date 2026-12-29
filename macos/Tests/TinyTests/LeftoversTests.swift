@@ -286,6 +286,10 @@ import TinyEngine
         try check(LeftoversCopy.reason(other) == "Other Acme apps are installed", "its identifier is said once")
         other.why = .nameOnly
         try check(LeftoversCopy.reason(other).hasPrefix("Matches by name only · last changed "), "a folder with no app says so")
+        other.why = .holdsDocuments
+        try check(LeftoversCopy.reason(other) == "May hold documents you made", "a gone app with documents is only shown for them")
+        other.name = "Draw"
+        try check(LeftoversCopy.reason(other) == "com.acme.Draw · may hold documents you made", "with its identifier under its name")
         try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” could not") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
                   "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")

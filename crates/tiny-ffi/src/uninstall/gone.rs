@@ -53,6 +53,8 @@ pub enum FfiUnsureWhy {
     VendorPresent { vendor: String },
     /// A folder nothing on this Mac goes by, with nothing that proves an app.
     NameOnly,
+    /// The app is gone, and its container may hold documents the person made.
+    HoldsDocuments,
 }
 
 /// What may be left over, for looking only: it has no ID, so no call can name it.
@@ -405,6 +407,7 @@ fn unsure(found: UnsureLeftovers) -> FfiUnsureLeftovers {
         why: match found.why {
             UnsureWhy::VendorPresent(vendor) => FfiUnsureWhy::VendorPresent { vendor },
             UnsureWhy::NameOnly => FfiUnsureWhy::NameOnly,
+            UnsureWhy::HoldsDocuments => FfiUnsureWhy::HoldsDocuments,
         },
     }
 }
