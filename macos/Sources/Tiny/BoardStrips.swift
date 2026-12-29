@@ -234,6 +234,8 @@ struct BoardClean: Equatable {
     private static func showLastScan(_ smart: inout BoardTileContent, _ scan: CleanLastScan?, waiting: Bool, now: Date) {
         guard let age = scan?.age(at: now) else { return }
         smart.fromLastScan = true
+        // Nothing is ready to clean before a new scan: the bar is one gray.
+        smart.solidSegments = nil
         smart.captionDates = !waiting
         smart.caption = LastScanLook.caption(age)
         smart.shortCaption = age

@@ -36,6 +36,7 @@ import TinyEngine
     private static func smartCleanScansAgainFromItsButton() throws {
         let tile = clean().smart
         try check(tile.fromLastScan && tile.dimmed && tile.captionDates && tile.caption == "Last scan 2 days ago" && tile.shortCaption == "2 days ago", "gray and dated: \(tile)")
+        try check(tile.segments != nil && tile.solidSegments == nil, "the bar is one gray, with no part ready: \(tile)")
         try check(tile.graphic == .rescan && tile.target == .smartCleanScan && tile.faceTarget == .smartClean && !tile.clicksOnButton,
                   "the button scans, the rest of the tile opens the list: \(tile)")
         try check(tile.spoken.hasSuffix("Last scan 2 days ago") && !tile.spoken.contains("last 9"), "VoiceOver says it once: \(tile.spoken)")
