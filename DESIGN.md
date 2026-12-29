@@ -713,7 +713,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 
 - Every tile is 100 pt tall, but the large ones of spec D350's grid, two cells and their gap (210 pt). Elsewhere more content makes a tile wider, never taller: 1x 100, 2x 210, 3x 320, 4x 430 pt (the
   widths include the 10 pt gaps they span). Smart Clean's alone is 240 pt on the board, so CLEAN fills its row (spec D295).
-- Tiles keep their width class and never stretch, but on D350's grid, where the last tile before a hole takes it, a small one up to two cells. A strip hugs its tiles, is centred in the window, and carries its
+- Tiles keep their width class and never stretch, but on D350's grid, where the last tile before a hole takes it, a small one up to two cells unless it is alone on its tab. A strip hugs its tiles, is centred in the window, and carries its
   label above its own left edge.
 - Anatomy: a context row (a 14 pt glyph or the real app icon, then the label), then **one value and one caption** as a
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen

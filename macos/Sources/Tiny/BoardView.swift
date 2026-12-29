@@ -373,7 +373,7 @@ private struct BoardAgentsHost: View {
     AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents) })
 }
 
-/// A tab's one strip while its tiles are in three sizes (D350). Clean reads no live sample, so a tick redraws only Monitor.
+/// A tab's one strip while its tiles are in three sizes (D350). Once the disk is read, Clean reads no live sample, so a tick redraws only Monitor.
 private struct BoardGridHost: View {
     let state: AppState
     let strip: BoardStripID

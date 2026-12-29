@@ -86,8 +86,8 @@ struct BoardTile: View {
     private var tight: Bool { size == .large && content.lead && lane }
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
-        // With no figure over it a tall tile's state is what it says.
-        if content.tall, content.figure == nil { return [.title, .subfigure, .body] }
+        // With no figure over it a tall tile's state is what it says. A scan's words change with every place, so they keep one size.
+        if content.tall, content.figure == nil, content.progress == nil { return [.title, .subfigure, .body] }
         return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
     }
 
@@ -218,18 +218,40 @@ struct BoardTile: View {
             }
             .padding(.top, BoardLayout.gap * scale)
             Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: BoardLayout.gap * scale) {
-                // A figure kept from before has nothing to stand on until the scan ends.
-                if !content.dimmed, let detail = content.detail {
-                    BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label)
-                        // Over a running measurement's or update's bar.
-                        .padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
-                }
-                Spacer(minLength: 0)
-                if let graphic = content.graphic, content.hasRoundButton { BoardTileGraphic(graphic: graphic, emphasis: content.emphasis) }
-            }
+            tallFoot
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var tallFoot: some View {
+        // A figure kept from before has nothing to stand on until the scan ends.
+        let detail = content.dimmed ? nil : content.detail
+        if let graphic = content.graphic, content.hasRoundButton {
+            let button = BoardTileGraphic(graphic: graphic, emphasis: content.emphasis)
+            if let detail {
+                // The rows' names are the app's own, so none is cut: beside the button where they all fit, else over it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .bottom, spacing: BoardLayout.gap * scale) {
+                        tallDetail(detail)
+                        button
+                    }
+                    VStack(alignment: .trailing, spacing: BoardLayout.gap * scale) {
+                        tallDetail(detail)
+                        button
+                    }
+                }
+            } else {
+                button.frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        } else if let detail {
+            // Over a running measurement's or update's bar.
+            tallDetail(detail).padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
+        }
+    }
+
+    private func tallDetail(_ detail: BoardTileContent.Detail) -> some View {
+        BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
@@ -500,8 +522,8 @@ private struct BoardTileDetail: View {
         case .rows(let rows):
             VStack(spacing: BoardLayout.tallRowGap * scale) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: Theme.Space.s2) {
-                        Text(row.name).mayCutOff()
+                    HStack(spacing: BoardLayout.tallRowGap * scale) {
+                        Text(row.name)
                         Spacer(minLength: 0)
                         Text(row.amount).numerals().fixedSize()
                     }
@@ -520,7 +542,8 @@ private struct BoardTileDetail: View {
                             // The first limit's share is the tile's figure, its reset the caption's: the second says its own.
                             if index > 0 { Text("\(limit.percentLeft)% left").numerals().fixedSize() }
                         }
-                        .font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
+                        // The first limit's warning is the figure's own (D259).
+                        .font(.scaled(.micro, by: scale)).foregroundStyle(index > 0 && limit.isLow ? Theme.Look.Board.warning : ink).lineLimit(1)
                         BoardBar(share: limit.share, projected: limit.runsOut != nil)
                     }
                 }

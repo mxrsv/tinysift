@@ -51,10 +51,10 @@ extension Main {
             if scene == .boardEdit {
                 editor.change { $0.hide(keys: [BoardArrangement.key(of: .docker), BoardArrangement.key(of: .browsers)]) }
             } else {
-                // After a reset, with every APPS tile hidden since: Undo Reset in the bar, APPS as its label and an empty slot, MANAGE under it.
+                // After a reset, with every tile of the tab hidden since: Undo Reset in the bar, the empty slot, and the tray.
                 editor.change { $0.hide(keys: ["cpu"]) }
                 editor.reset()
-                editor.change { $0.hide(keys: ["applications", "updates", "login-items"]) }
+                editor.change { $0.hide(keys: ["applications", "updates", "login-items", "leftovers"]) }
             }
             let listed = NavigationSections.listed
             let window = BoardLayout.defaultWindow(listed: listed)

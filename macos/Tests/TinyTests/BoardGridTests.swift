@@ -145,6 +145,8 @@ import TinyEngine
         let claude = BoardGrid.place(monitor(windows: [limit(.claudeCode), weekly, limit(.codex, window: "Weekly", left: 9)]))[1].tile
         try check(claude.detail == .limits([limit(.claudeCode), weekly]), "a tool's own windows: \(String(describing: claude.detail))")
         try check(claude.spoken.contains("81% of weekly limit left") && !claude.spoken.contains("9% of weekly"), "VoiceOver: \(claude.spoken)")
+        let weeklyLow = BoardGrid.place(monitor(windows: [limit(.claudeCode, window: "Weekly", left: 3)]))[1].tile
+        try check(weeklyLow.spoken.contains("warning, 3% of weekly limit left") && !weeklyLow.low, "a second window that runs low says so: \(weeklyLow.spoken)")
         let unread = BoardGrid.place(monitor(limits: [limit(.claudeCode, window: nil)], windows: [weekly]))[1].tile
         try check(unread.detail == nil, "a limit that was not read has none")
         try check(BoardGrid.place(apps())[0].tile.detail == .apps((0..<8).map { "/Applications/\($0).app" }), "the first eight apps")

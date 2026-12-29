@@ -44,7 +44,9 @@ extension BoardTileContent {
         switch detail {
         case .rows(let rows): return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.amount)" }.joined(separator: ", ")
         case .limits(let limits):
-            let others = limits.dropFirst().compactMap { limit in limit.window.map { "\(limit.percentLeft)% of \($0.lowercased()) limit left" } }
+            let others = limits.dropFirst().compactMap { limit in
+                limit.window.map { "\(limit.isLow ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left" }
+            }
             return others.isEmpty ? nil : others.joined(separator: ", ")
         case .dots, .chart, .apps: return nil
         }

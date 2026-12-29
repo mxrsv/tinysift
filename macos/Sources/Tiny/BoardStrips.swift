@@ -622,6 +622,9 @@ struct BoardAgents: Equatable {
         var offerHidesHints: Bool?
         var missingReading = false
 
+        /// At or under the share that warns (D259).
+        var isLow: Bool { share <= AttentionRules.lowLimit / 100 }
+
         /// D136: the window in lower case and the time, `of 5-hour limit left · resets 15:30` or `· out ~13:50`.
         var caption: String? {
             guard let window else { return nil }
@@ -664,7 +667,7 @@ struct BoardAgents: Equatable {
                 tile.state = .notInstalled("Show limits")
                 tile.target = .screen(.agents)
             } else if limit.window != nil {
-                tile.low = limit.share <= AttentionRules.lowLimit / 100
+                tile.low = limit.isLow
                 tile.state = .value("\(limit.percentLeft)%")
                 tile.target = .screen(.agents)
                 // Beside the value, in the released popover, only the window's words fit.
