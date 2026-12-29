@@ -170,18 +170,16 @@ private struct SearchPanelRow: View {
     @State private var hovering = false
     @Environment(\.lookMaterial) private var material
 
-    /// Muted grey falls under 4.5:1 on the selection fill, so the selected row lifts its line one step.
-    private var quiet: Color { selected ? Theme.Look.ink2 : Theme.Look.ink3 }
-
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.group, style: .continuous)
         HStack(spacing: Theme.Space.s3) {
             SearchPanelMark(mark: item.mark, size: Theme.LookSize.searchPanelMark, glyph: .medium, radius: Theme.Radius.control)
             VStack(alignment: .leading, spacing: 0) {
-                Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.Look.ink, matched: Theme.Look.ink))
+                // The name leads its line by size, weight and tone, also on the selection fill, where the muted grey still reads at 4.8:1.
+                Text(SearchHighlight.attributed(item.title, query: query, step: .lead, weight: .value, base: Theme.Look.ink, matched: Theme.Look.ink))
                     .lineLimit(1).truncationMode(.tail).mayCutOff()
                 if let detail = item.detail {
-                    Text(verbatim: detail).font(.scaled(.caption)).foregroundStyle(quiet).lineLimit(1).truncationMode(.tail).mayCutOff()
+                    Text(verbatim: detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.ink3).lineLimit(1).truncationMode(.tail).mayCutOff()
                 }
             }
             Spacer(minLength: Theme.Space.s2)
