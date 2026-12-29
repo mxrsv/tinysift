@@ -109,6 +109,7 @@ struct BoardReviewGapRow: View {
     let open: Bool
     let disclose: () -> Void
     let allow: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
@@ -128,9 +129,11 @@ struct BoardReviewGapRow: View {
         .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
         // Open, it and its groups are one card, cut by the list's edge.
-        .background(Theme.Look.Board.row, in: UnevenRoundedRectangle(cornerRadii: .init(
+        .background(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: UnevenRoundedRectangle(cornerRadii: .init(
             topLeading: Theme.Look.Board.rowRadius, bottomLeading: open ? 0 : Theme.Look.Board.rowRadius,
             bottomTrailing: open ? 0 : Theme.Look.Board.rowRadius, topTrailing: Theme.Look.Board.rowRadius)))
+        .boardRowOpens(disclose)
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
     }
 

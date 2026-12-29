@@ -175,7 +175,7 @@ struct BoardProcessesLevelView: View {
         }
     }
 
-    /// A kind group or one process, 28 pt (D90); a group opens its processes inside itself as 26 pt rows (D91, D222), none cut.
+    /// A kind group or one process, 32 pt (D352); a group opens its processes inside itself as 26 pt rows (D91, D222), none cut.
     private func rowView(_ row: BoardProcessesLevel.Row, expanded: Set<ProcessKindGroup.Key>) -> some View {
         let source = row.source
         let isOpen = expanded.contains(row.id)

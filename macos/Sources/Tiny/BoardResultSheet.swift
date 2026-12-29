@@ -335,6 +335,7 @@ private struct BoardStayedRowView<Action: View>: View {
     let disclose: () -> Void
     @ViewBuilder let action: () -> Action
     @State private var expanded = false
+    @State private var hovering = false
     @FocusState private var focused: Int?
 
     /// Where a path's name starts: under the sentence, after the warning's column and its gap.
@@ -346,7 +347,9 @@ private struct BoardStayedRowView<Action: View>: View {
         // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
         // line (6)); the row's corners clip them all.
         VStack(alignment: .leading, spacing: 0) {
-            line.background(Theme.Look.Board.row, in: Rectangle())
+            line.background(hovering && !row.items.isEmpty ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: Rectangle())
+                .boardRowOpens(row.items.isEmpty ? nil : disclose)
+                .onHover { hovering = $0 }
             if open, !row.items.isEmpty {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                 Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
@@ -380,7 +383,7 @@ private struct BoardStayedRowView<Action: View>: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        // A sheet row's 28 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
+        // A sheet row's 32 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
         .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
     }
