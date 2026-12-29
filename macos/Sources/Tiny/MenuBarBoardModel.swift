@@ -68,6 +68,7 @@ struct MenuBarBoard: Equatable {
         tile.progress = board.progress
         tile.soFar = board.soFar
         tile.fromLastScan = board.fromLastScan
+        tile.captionDates = board.captionDates
         tile.barLane = true
         tile.graphic = .go
         if (board.target == .smartCleanScan && !board.fromLastScan) || board.state == .neverScanned {

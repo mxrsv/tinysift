@@ -77,7 +77,7 @@ struct BoardTile: View {
     private var ready: Bool { content.emphasis == .ready }
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
-    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : content.fromLastScan ? Theme.Look.Board.label : quietInk }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : content.captionDates ? Theme.Look.Board.label : quietInk }
     /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311).
     private var quietInk: Color { size == .large ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
@@ -324,7 +324,7 @@ struct BoardTile: View {
             if case .failed = content.state {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro, by: scale)).foregroundStyle(Theme.Look.Board.warning)
             }
-            if content.fromLastScan { Image(systemName: "clock").font(.icon(.micro, by: scale)).foregroundStyle(captionInk) }
+            if content.captionDates { Image(systemName: "clock").font(.icon(.micro, by: scale)).foregroundStyle(captionInk) }
             Text(text).font(.scaled(step, by: scale)).foregroundStyle(captionInk)
                 .lineLimit(content.state.wraps ? 2 : 1)
                 .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)

@@ -87,8 +87,10 @@ struct BoardTileContent: Equatable, Identifiable {
     var faceTarget: BoardTarget?
     /// The dimmed figure is what the running scan found so far, not the last scan's.
     var soFar = false
-    /// The figure is of a scan from before this launch (D353): gray, its caption after a clock.
+    /// The figure is of a scan from before this launch (D353): gray.
     var fromLastScan = false
+    /// The caption is that scan's age, after a clock.
+    var captionDates = false
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
