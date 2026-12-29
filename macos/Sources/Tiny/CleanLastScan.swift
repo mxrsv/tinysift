@@ -46,9 +46,10 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// `words` as VoiceOver says it: `at least 4,38 GB`.
     var spokenWords: String? { bytes == 0 ? nil : [mark.spokenLead, CleanCopy.bytes(bytes)].filter { !$0.isEmpty }.joined(separator: " ") }
 
-    /// The result less the groups `ids`; nil when it was kept before groups were, so nothing says what of it is theirs.
+    /// The result less the groups `ids`; nil when nothing says what of it is theirs: it was kept before groups were, or open apps held
+    /// part of it, which is one figure for every group.
     func without(_ ids: Set<String>) -> CleanLastScan? {
-        guard let cards else { return nil }
+        guard let cards, held == nil else { return nil }
         let left = cards.filter { !ids.contains($0.id) }
         return CleanLastScan(bytes: left.reduce(0) { $0.saturatingAdd($1.ticked) }, isLowerBound: isLowerBound, finishedAt: finishedAt,
                              isUpperBound: isUpperBound, cards: left)

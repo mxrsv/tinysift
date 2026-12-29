@@ -5,6 +5,7 @@
 //! project rules would offer the files it ships as build output.
 
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -207,7 +208,13 @@ fn may_hold_projects(name: &str) -> bool {
         && !is_node_modules(Path::new(&name))
 }
 
-/// Whether a top-level home folder, named in lowercase, is a cloud app's.
+/// Whether a folder is named as a cloud app names its own.
+pub(super) fn is_named_like_a_cloud(name: &OsStr) -> bool {
+    name.to_str()
+        .is_some_and(|name| is_cloud_folder(&name.to_lowercase()))
+}
+
+/// Whether a folder's name, in lowercase, is a cloud app's.
 fn is_cloud_folder(name: &str) -> bool {
     CLOUD_FOLDERS.iter().any(|cloud| {
         name.strip_prefix(cloud)
@@ -268,7 +275,11 @@ pub fn judge_added(home: &Path, folder: &Path, roots: &[PathBuf]) -> AddedFolder
     let Some(top) = names.first().map(|name| name.to_lowercase()) else {
         return AddedFolder::OutsideHome;
     };
-    if is_cloud_folder(&top) {
+    // Dropbox and others let a person keep their folder anywhere.
+    if names
+        .iter()
+        .any(|name| is_cloud_folder(&name.to_lowercase()))
+    {
         return AddedFolder::Cloud;
     }
     // `go/src`, where Go's old layout keeps projects, is a root of its own.
@@ -525,6 +536,7 @@ mod tests {
             "miniconda3/x",
             "go/pkg/mod/x",
             "Dropbox/x",
+            "Desktop/OneDrive - Contoso/x",
             "Desktop/Tool.app/x",
             "Desktop/x/node_modules/dep",
             "Desktop/py/x",
@@ -544,6 +556,7 @@ mod tests {
             ("go", Installed),
             ("go/pkg/mod", Installed),
             ("Dropbox/x", Cloud),
+            ("Desktop/OneDrive - Contoso/x", Cloud),
             ("Desktop/Tool.app/x", Installed),
             ("Desktop/x/node_modules", Installed),
             ("Desktop/py", Installed),

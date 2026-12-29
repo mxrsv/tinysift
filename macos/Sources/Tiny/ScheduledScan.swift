@@ -301,7 +301,7 @@ extension AppState {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
             && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
             && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
-            && !asleep
+            && !asleep && !importsSettings
     }
 
     /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have

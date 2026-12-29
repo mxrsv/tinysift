@@ -22,8 +22,9 @@ import TinyEngine
         try foldersAndPathsAreOnlyAdded()
         try await importAppliesWhatItShowed()
         try await aBusyAppImportsNothing()
+        try aFileLongerThanAnyPersonsIsRefused()
         try await anImportedScheduleNeverCleansByItself()
-        print("PASS: 11 settings file checks (every stored key is in the file or left out on purpose, defaults and every choice come back the same, no consent "
+        print("PASS: 12 settings file checks (a file longer than any person's refused, every stored key is in the file or left out on purpose, defaults and every choice come back the same, no consent "
               + "switch in it, a newer or foreign file refused, a value no setting offers skipped and named, values that depend on each other settle, folders and "
               + "kept paths only added, import writes what it showed and names what core refused, nothing imported while busy, an imported schedule never cleans by itself)")
     }
@@ -231,8 +232,20 @@ import TinyEngine
         plan.projectFolders = ["/u/code"]
         let refused = await app.importSettings(plan)
         try check(refused == nil && settings.projectFolders.isEmpty, "a running scan holds the import")
+        app.importsSettings = true
+        try check(!app.isQuietForScheduledScan, "no scheduled scan starts during one")
+        app.importsSettings = false
         try check(SettingsFile.done(nil) == SettingsFile.busy, "and the page says nothing was imported")
         await scan?.value
+    }
+
+    private static func aFileLongerThanAnyPersonsIsRefused() throws {
+        var file = SettingsFile(settings: [:])
+        file.keptPaths = (0...SettingsFile.most).map { "/k/\($0)" }
+        let data = try JSONEncoder().encode(file)
+        try check((try? SettingsFile.read(data)) == nil, "too many paths")
+        file.keptPaths?.removeLast()
+        try check((try? SettingsFile.read(JSONEncoder().encode(file))) != nil, "the most that may be")
     }
 
     private static func anImportedScheduleNeverCleansByItself() async throws {

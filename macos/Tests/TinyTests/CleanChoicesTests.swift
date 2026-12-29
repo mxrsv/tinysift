@@ -14,10 +14,11 @@ import TinyEngine
         try await aFolderAroundAHiddenGroupStays()
         try await turningAGroupOffTakesOnlyItsTicks()
         try await aKeptScanForgetsTheGroup()
+        try await whatAnOpenAppHoldsOfAGroupThatIsOffIsNotFound()
         try await theFoldersReachCoreFirstAndDropWhatWasFound()
         try await aBusyCoreIsAskedAgain()
         try await offTheFeatureAppliesNothing()
-        print("PASS: 11 clean choice checks (App Caches takes the unknown apps' caches with it, the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
+        print("PASS: 12 clean choice checks (what an open app holds of a group that is off is not found, App Caches takes the unknown apps' caches with it, the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
               + "that is off neither scanned nor ticked nor counted, one read for another group never taken by the schedule, turning one off keeps "
               + "every other tick, a kept scan forgets the group, folders reach core before they are stored and drop old results, a busy core is asked again, a folder around a hidden group stays, the switch off "
               + "applies nothing)")
@@ -193,6 +194,30 @@ import TinyEngine
         app.setSmartCleanGroup("browser-caches", on: false)
         try check(app.clean.lastScan?.bytes == 500 && app.clean.lastScan?.cards?.map(\.id) == ["user-caches"], "what an earlier session found of it goes")
         try check(CleanLastScan.load(from: defaults) == app.clean.lastScan, "on disk too")
+        CleanLastScan(bytes: 500, isLowerBound: false, finishedAt: Date(), cards: [.init(id: "user-caches", found: 600, ticked: 500)], held: 900).save(to: defaults)
+        let next = AppState(cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+        try check(next.clean.lastScan?.held == 900, "a launch with the group off keeps the record")
+        next.setSmartCleanGroup("logs", on: false)
+        try check(next.clean.lastScan == nil && CleanLastScan.load(from: defaults) == nil, "what open apps held is no one group's, so that record goes whole")
+    }
+
+    /// Core reports the folder a browser's cache is in under App Caches too.
+    private static func whatAnOpenAppHoldsOfAGroupThatIsOffIsNotFound() async throws {
+        let (app, engine, settings, _, cleanup) = await launch()
+        defer { cleanup() }
+        var caches = T.category("user-caches", candidates: [T.candidate("free", path: "/c/free")])
+        caches.held = [FfiHeldCache(path: "/c/Google", process: "Google Chrome", sizeBytes: 50), FfiHeldCache(path: "/c/Notes", process: "Notes", sizeBytes: 7)]
+        var browsers = T.category("browser-caches", candidates: [])
+        browsers.held = [FfiHeldCache(path: "/c/Google/Chrome", process: "Google Chrome", sizeBytes: 40)]
+        await engine.useCategories([caches, browsers])
+        await app.clean.scan(categoryIDs: app.clean.smartScanIDs)?.value
+        try check(FoundMore.heldBytes(in: app.clean) == 57, "with every group on, each folder once")
+        settings.smartCleanGroupsOff = ["browser-caches"]
+        app.applyCleanChoices()
+        try check(FoundMore.heldBytes(in: app.clean) == 7, "the folder around the browser's goes with it: \(FoundMore.heldBytes(in: app.clean))")
+        settings.smartCleanGroupsOff = ["user-caches"]
+        app.applyCleanChoices()
+        try check(FoundMore.heldBytes(in: app.clean) == 40, "the browser's own stays when App Caches goes: \(FoundMore.heldBytes(in: app.clean))")
     }
 
     private static func theFoldersReachCoreFirstAndDropWhatWasFound() async throws {

@@ -125,9 +125,9 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
-    /// Roots whose walk steps over packages too, though the scan is of the
-    /// whole home (`CleanOptions::project_folders`).
-    closed_packages: Vec<PathBuf>,
+    /// Roots the person added (`CleanOptions::project_folders`): their walk
+    /// steps over packages and cloud apps' folders.
+    added_roots: Vec<PathBuf>,
     /// Whether held folders are measured (`CleanOptions::measure_held`).
     measures_held: bool,
     /// Folders nothing is listed in (`CleanOptions::left_out`).
@@ -160,7 +160,7 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
-            closed_packages: Vec::new(),
+            added_roots: Vec::new(),
             measures_held: false,
             left_out: LeftOutFolders::default(),
             activities: RefCell::default(),
@@ -205,12 +205,12 @@ impl<'a> ScanContext<'a> {
         }
     }
 
-    /// Below the folders the person added to the project folders, step over
-    /// packages: a Desktop or Downloads folder holds apps, and what looks like
-    /// build output in one is the app's own.
-    pub fn skipping_packages_below(self, added: &[PathBuf]) -> Self {
+    /// The folders the person added to the project folders. Below them the walk
+    /// steps over packages, whose build output is the app's own, and over a
+    /// cloud app's folder: Desktop and Downloads can hold either.
+    pub fn with_added_roots(self, added: &[PathBuf]) -> Self {
         Self {
-            closed_packages: added.to_vec(),
+            added_roots: added.to_vec(),
             ..self
         }
     }
@@ -241,7 +241,11 @@ impl<'a> ScanContext<'a> {
 
     /// Whether the walk of `root` steps over packages.
     pub(crate) fn skips_packages(&self, root: &Path) -> bool {
-        self.skips_packages || self.closed_packages.iter().any(|added| added == root)
+        self.skips_packages || self.is_added(root)
+    }
+
+    pub(crate) fn is_added(&self, root: &Path) -> bool {
+        self.added_roots.iter().any(|added| added == root)
     }
 
     pub fn protected_home(&self) -> Option<&Path> {

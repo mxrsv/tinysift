@@ -14,12 +14,13 @@ import TinyEngine
         try await everyScanCarriesTheChosenDays()
         try labelRuleDrawsCoresLine()
         try await aChangedNumberDiscardsTheResult()
+        try await aRemovedProjectFolderDiscardsTheResult()
         try await theStoresChangeDiscardsTheResult()
         try await aChangedNumberForgetsTheLastScan()
         try await theAppReadsTheSettingsStore()
         try await aScreensScanAgainClearsTheChange()
         print(
-            "PASS: 7 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
+            "PASS: 8 clean idle-day checks (a project folder removed since the scan discards its results, every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
         )
     }
 
@@ -90,6 +91,23 @@ import TinyEngine
         try check(CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 7) == "Idle for 10 days"
                   && CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 14).hasPrefix("In use"),
                   "the same project is idle at 7 and in use at 14")
+    }
+
+    /// Taking a folder off the project folders lets nothing found in it be cleaned; adding one changes no result.
+    private static func aRemovedProjectFolderDiscardsTheResult() async throws {
+        let (clean, _, cleanup) = await make()
+        defer { cleanup() }
+        var folders = ["/u/Desktop/work"]
+        clean.projectFolders = { folders }
+        await clean.scan()?.value
+        folders.append("/u/other")
+        clean.idleDaysChanged()
+        try check(clean.error == nil && clean.canReview, "an added folder discards nothing")
+        folders = ["/u/other"]
+        clean.idleDaysChanged()
+        try check(clean.selection.isEmpty && clean.error?.needsRescan == true && !clean.canReview && clean.requestPreview() == nil, "a removed one does")
+        await clean.scan(categoryIDs: ["user-caches"])?.value
+        try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads the build output again without it")
     }
 
     /// CA1: a result sorted by another number is never cleanable, whichever way the number moves.

@@ -13,6 +13,9 @@ enum ProjectFolders {
     static let intro = "Scans look here for projects and their build output, beside the folders they look in already. Adding a folder selects and cleans nothing."
     static let none = "No folders added."
 
+    /// Why a result found in a folder removed since cannot be cleaned.
+    static let changed = "The folders searched for projects changed. Nothing was changed; scan again."
+
     static func refusal(_ found: FfiProjectFolder) -> String? {
         switch found {
         case .searched: nil

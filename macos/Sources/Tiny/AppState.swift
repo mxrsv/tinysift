@@ -545,6 +545,8 @@ final class AppState {
     @ObservationIgnored private var appliedHiddenPages = Set<Screen>()
     /// What Smart Clean and core were last given (`applyCleanChoices`).
     @ObservationIgnored var appliedHiddenCards: Set<String> = []
+    /// An import is writing (`importSettings`): no scheduled scan starts between its schedule and its kept paths.
+    @ObservationIgnored var importsSettings = false
     @ObservationIgnored var appliedLeftOutFolders: [String] = []
     @ObservationIgnored var leftOutRetry: Task<Void, Never>?
     @ObservationIgnored private var appliedIdleDays = AppSettings.Default.buildOutputIdleDays
@@ -1168,6 +1170,7 @@ final class AppState {
             _ = settings.buildOutputIdleDays
             _ = settings.hiddenSmartCleanCards
             _ = settings.appliedLeftOutFolders
+            _ = settings.appliedProjectFolders
             _ = settings.menuBarStyle
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder

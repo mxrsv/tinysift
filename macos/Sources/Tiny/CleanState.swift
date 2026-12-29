@@ -264,6 +264,9 @@ final class CleanState {
     /// The number each category's results were scanned with. A change of the setting discards results sorted by another number
     /// (`idleDaysChanged`), so a result in use always carries the number now chosen.
     @ObservationIgnored private var scannedIdleDays: [String: Int] = [:]
+    /// The added project folders each build-output category was scanned with. A result found in one the person removed since is discarded the
+    /// same way.
+    @ObservationIgnored private var scannedProjectFolders: [String: [String]] = [:]
     /// The number changed while a scan or run was under way: the last-scan figure it leaves is forgotten when it ends.
     @ObservationIgnored private var forgetsLastScanWhenDone = false
     /// CA2: what a hand scan would have ticked, held by a scheduled scan that ticked nothing, with the discovery it belongs to. The first
@@ -376,8 +379,9 @@ final class CleanState {
         selection.subtract(gone)
         selectionChanged()
         let cards = hiddenCards()
-        // A result kept from before this session has only its own record to follow.
-        guard recordsLastScan, let kept = lastScan, kept.cards?.contains(where: { cards.contains($0.id) }) != false, !cards.isEmpty else { return }
+        // A result kept from before this session has only its own record to follow; this session's was written anew with the selection.
+        guard recordsLastScan, !lastScanFollowsSelection, let kept = lastScan, !cards.isEmpty,
+              kept.held != nil || kept.cards?.contains(where: { cards.contains($0.id) }) != false else { return }
         if let left = kept.without(cards) { remember(left) } else { forgetLastScan() }
     }
 
@@ -403,6 +407,7 @@ final class CleanState {
         discovery = nil
         scopeLedger = CleanScopeLedger()
         scannedIdleDays = [:]
+        scannedProjectFolders = [:]
         unlistedSinceScan = []
         protection.invalidate()
         runOutcomes = nil
@@ -419,7 +424,9 @@ final class CleanState {
     /// it was scanned with, so a scan of some categories cannot make the others look current. Nothing held, nothing to do; a scan or a
     /// run in progress is answered when it ends (`finish`), since the row is off then and only `Reset…` can still move the number.
     func idleDaysChanged() {
-        guard phase == .ready, discovery != nil, scannedIdleDays.values.contains(where: { $0 != chosenIdleDays }) else { return }
+        guard phase == .ready, discovery != nil else { return }
+        if !removedFolderIDs.isEmpty { return discardResult(ProjectFolders.changed) }
+        guard scannedIdleDays.values.contains(where: { $0 != chosenIdleDays }) else { return }
         discardResult("The idle days changed. Nothing was changed; scan again.")
     }
 
@@ -453,19 +460,28 @@ final class CleanState {
         return Self.requestOrder(Set(ids).union(stale))
     }
 
-    /// Categories whose results were scanned with another number than the one now chosen: their ticks were discarded, not chosen.
+    /// Categories whose results were scanned with another number than the one now chosen, or with a project folder removed since: their ticks were discarded, not chosen.
     var staleIdleDayIDs: Set<String> {
         let chosen = chosenIdleDays
-        return Set(scannedIdleDays.filter { $0.value != chosen }.keys)
+        return Set(scannedIdleDays.filter { $0.value != chosen }.keys).union(removedFolderIDs)
+    }
+
+    /// Categories that may list something in a project folder the person removed since.
+    private var removedFolderIDs: Set<String> {
+        guard scannedProjectFolders.values.contains(where: { !$0.isEmpty }) else { return [] }
+        let now = Set(projectFolders())
+        return Set(scannedProjectFolders.filter { !now.isSuperset(of: $0.value) }.keys)
     }
 
     /// The days the results of `categoryID` were scanned with; the chosen days for a category no scan of this run has covered.
     func idleDays(for categoryID: String) -> Int { scannedIdleDays[categoryID] ?? chosenIdleDays }
 
     var categories: [FfiCleanCategory] { discovery?.categories ?? [] }
-    /// `categories` with only the held folders that closing another app would add, and the locked ones no Kept rule covers.
+    /// `categories` with only the held folders that closing another app would add, and the locked ones no Kept rule covers. A
+    /// group that is off offers none, nor does the folder around what an app holds of it.
     var heldCategories: [FfiCleanCategory] {
-        SmartCleanHeldCaches.withoutKept(SmartCleanHeldCaches.withoutOwn(categories), rules: protection.rules)
+        SmartCleanHeldCaches.withoutHidden(SmartCleanHeldCaches.withoutKept(SmartCleanHeldCaches.withoutOwn(categories), rules: protection.rules),
+                                           hidden: hiddenCategories)
     }
     var reviewedCategories: [FfiCleanCategory] {
         // An unticked item that keeps its ticked folder in place is listed too, so the person finds what holds it.
@@ -592,6 +608,7 @@ final class CleanState {
             selectionVersion += 1
             runOutcomes = nil
             scannedIdleDays = [:]
+            scannedProjectFolders = [:]
             protection.invalidate()
         }
         if !keepingFeedback {
@@ -635,7 +652,10 @@ final class CleanState {
                 discoveryVersion += 1
                 discovery = found
                 if recordsLastScan, SandboxAndWebCaches.containerIDs.contains(where: replaced.contains) { containersLeftOut = !options.appContainers }
-                for id in options.categories.isEmpty ? found.categories.map(\.id) : Array(replaced) { scannedIdleDays[id] = Int(options.buildOutputSafeDays) }
+                for id in options.categories.isEmpty ? found.categories.map(\.id) : Array(replaced) {
+                    scannedIdleDays[id] = Int(options.buildOutputSafeDays)
+                    if CleanCatalog.recentProjects.categoryIDs.contains(id) { scannedProjectFolders[id] = options.projectFolders }
+                }
                 scopeLedger.finish(covering: (options.categories.isEmpty ? Self.fullScanIDs : replaced)
                     .union(found.categories.map(\.id)), fromIDList: !options.categories.isEmpty)
                 // Never ticked, so the start leaves alone a folder around one of them too.
@@ -1385,10 +1405,14 @@ final class CleanState {
     /// has written one, and only while the discovery covers every offered category: a session that scanned some categories only is
     /// not the Mac's figure, so a saved result stays. The finish time stays the scan's.
     private func followSelectionInLastScan() {
-        guard let lastScan, discovery != nil, Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).subtracting(hiddenCategories).isSubset(of: scopeLedger.covered) else { return }
+        guard let lastScan, lastScanFollowsSelection else { return }
         // A scheduled scan's ticks that nobody has seen count: with nothing ticked the figure would fall to 0 after the schedule's Clean.
         let next = lastScanRecord(by: selection.union(unshownHeldStart), basis: cachedHeadroomBasis, finishedAt: lastScan.finishedAt)
         if next != lastScan { remember(next) }
+    }
+
+    private var lastScanFollowsSelection: Bool {
+        discovery != nil && Set(CleanCatalog.offeredIDs).subtracting(projectsCategories).subtracting(hiddenCategories).isSubset(of: scopeLedger.covered)
     }
 
     /// Drops the preview, an open confirmation and any request in flight, and any error a new preview may fix.
