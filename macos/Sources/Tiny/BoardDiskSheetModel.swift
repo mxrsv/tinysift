@@ -607,7 +607,7 @@ struct BoardDiskSheet: Equatable {
         }
         let largest = max((growth.grew + growth.shrank).map(\.change.magnitude).max() ?? 0, growth.smaller.magnitude)
         func rows(_ list: [DiskGrowth.Row], grew: Bool) -> [Row] {
-            var rows = filter(list.map { row($0, largest: largest) }, query: query)
+            var rows = filter(list.map { row($0, largest: largest, showsFiles: inputs.accessObserved) }, query: query)
             // The rest of the change, on the side it falls: with it both lists add up to the difference in used space.
             if query.isEmpty, growth.smaller.magnitude >= 1_000_000, (growth.smaller > 0) == grew {
                 rows.append(changeRow(id: "smaller", name: "Smaller changes", detail: "Too small to list one by one", bytes: growth.smaller, now: nil,
@@ -624,12 +624,14 @@ struct BoardDiskSheet: Equatable {
     static let firstMeasurement = "What changed shows here once there are two measurements to compare, a day or more apart."
     static let allowDaily = "With Full Disk Access TinySift measures by itself about once a day."
 
-    private static func row(_ row: DiskGrowth.Row, largest: UInt64) -> Row {
+    /// `showsFiles`: a file draws as its own picture (D333), which reads it.
+    private static func row(_ row: DiskGrowth.Row, largest: UInt64, showsFiles: Bool) -> Row {
         // What is gone has nothing to show in Finder.
         let path = row.now > 0 ? row.path : nil
+        let file = row.mark == .file && showsFiles ? path : nil
         // What shrank needs no cleaning.
         return changeRow(id: row.id, name: row.name, detail: row.detail, bytes: row.change, now: row.now, largest: largest, tool: row.change > 0 ? row.tool : nil,
-                         picture: row.app.map { .app($0) } ?? row.mark.map { .mark($0) } ?? .none, path: path,
+                         picture: row.app.map { .app($0) } ?? file.map { .file($0) } ?? row.mark.map { .mark($0) } ?? .none, path: path,
                          isFolder: path != nil && path?.hasSuffix(".app") != true && row.mark != .file)
     }
 

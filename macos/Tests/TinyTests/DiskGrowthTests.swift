@@ -196,6 +196,13 @@ import TinyEngine
         try check(cache.picture == .app(app) && cache.reveal?.hasSuffix("Library/Caches/com.example.notes") == true && cache.isFolder,
                   "the app's icon, and Finder on the cache itself: \(cache)")
         try check(data.picture == .app(app) && data.reveal == nil, "an app's data in two places keeps its icon and has no one place")
+        inputs.history = DiskGrowthHistory([entry(0), entry(7, [place("~/film.mov", 900, .file)])], calendar: utc)
+        for (access, picture) in [(true, BoardDiskSheet.Row.Picture.file("/Users/me/film.mov")), (false, .mark(.file))] {
+            inputs.accessObserved = access
+            let film = try unwrap(try rows(BoardDiskSheet(inputs: inputs, level: .disk, apps: apps)).first)
+            try check(film.picture == picture && !film.isFolder, "a file's own picture, only where macOS lets the app read it: \(film)")
+        }
+        inputs.history = history
         let gone = try unwrap(sheet.shrank.first)
         try check(gone.name == "com.example.gone" && gone.reveal == nil, "what is gone is not offered in Finder")
         inputs.cleanedAt = base.addingTimeInterval(7.05 * day)
