@@ -128,6 +128,7 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Two rows high (`BoardGrid`), with `detail` under the figure and the caption.
     var tall = false
     var detail: Detail?
+    var largeWords: LargeWords?
 
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).

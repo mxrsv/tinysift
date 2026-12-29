@@ -72,18 +72,25 @@ enum BoardLayout {
     /// Smart Clean's round arrow.
     static let goButton: CGFloat = 40
 
-    /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets. While Smart Clean runs, a
+    /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets; on a tile two rows high the
+    /// end of the figure's row (D350). While Smart Clean runs, a
     /// click here is Stop and the rest of the tile takes none (D265).
     static func buttonFrame(in size: CGSize) -> CGRect {
         let tall = size.height > tileHeight + 1
-        let side = tall ? tallInset : tileSideInset, foot = tall ? tallInset : tileInset
-        return CGRect(x: size.width - side - goButton, y: size.height - foot - goButton, width: goButton, height: goButton)
+        let x = size.width - (tall ? tallInset : tileSideInset) - goButton
+        let y = tall ? tallInset + tallHeader + tallHeaderGap + (tallFigure - goButton) / 2 : size.height - tileInset - goButton
+        return CGRect(x: x, y: y, width: goButton, height: goButton)
     }
 
-    /// A tile two rows high (D350): one inset on every side; its chart, its rows, its app icons and what stands between them.
+    /// A tile two rows high (D350): one inset on every side; the context row, the figure's row and its one caption from the top, each at a
+    /// fixed height, so every large tile keeps one rhythm; then its chart, its rows or its app icons along the foot.
     static let tallInset: CGFloat = 12
+    static let tallHeader: CGFloat = 16
+    static let tallHeaderGap: CGFloat = 8
+    static let tallFigure: CGFloat = 40
+    static let tallCaptionGap: CGFloat = 5
     static let tallChart: CGFloat = 84
-    static let tallRowGap: CGFloat = 6
+    static let tallRowGap: CGFloat = 7
     static let tallIcon: CGFloat = 32
     static let tallIconGap: CGFloat = 12
     static let tallIconColumns = 4

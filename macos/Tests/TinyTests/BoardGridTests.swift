@@ -20,6 +20,8 @@ import TinyEngine
         try aHiddenTileStaysHiddenAndTheOrderIsItsOwn()
         try aDragDropsBesideTheTileUnderIt()
         try aLargeTileSaysWhatStandsBehindItsFigure()
+        try aLargeSmartCleanLeadsWithItsNumberAlone()
+        try theRoundButtonStandsInTheFiguresRow()
         try aSmallNetworkTileKeepsItsRate()
         try theArrowsCrossALargeTile()
         print("PASS: 11 board grid checks (one strip a tab, the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, a small Network, the arrow keys)")
@@ -149,12 +151,16 @@ import TinyEngine
         try check(weeklyLow.spoken.contains("warning, 3% of weekly limit left") && !weeklyLow.low, "a second window that runs low says so: \(weeklyLow.spoken)")
         let unread = BoardGrid.place(monitor(limits: [limit(.claudeCode, window: nil)], windows: [weekly]))[1].tile
         try check(unread.detail == nil, "a limit that was not read has none")
+        var timed = limit(.claudeCode)
+        timed.resets = "15:30"
+        let reset = BoardGrid.place(monitor(limits: [timed], windows: [timed, weekly]))[1].tile
+        try check(reset.caption == timed.shortCaption && reset.spoken.contains("resets 15:30"), "the reset stands over its bar, and is still said: \(reset.spoken)")
         try check(BoardGrid.place(apps())[0].tile.detail == .apps((0..<8).map { "/Applications/\($0).app" }), "the first eight apps")
         let card = SmartCleanCard(id: "logs", name: "Logs", family: .cachesLogs, categoryIDs: [], available: CleanFigure(bytes: 5_000_000_000), availableBytes: 5_000_000_000,
                                   selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
         var smart = BoardClean(phase: .results, cards: [card], lastScan: nil, pills: [:], now: Date()).smart
         guard case .rows(let rows)? = smart.detail else { throw CheckFailure(message: "Smart Clean lists its largest groups") }
-        try check(rows == [.init(name: CleanCatalog.cardNames["logs"] ?? "logs", amount: "5.0 GB")], "\(rows)")
+        try check(rows == [.init(symbol: "doc.text", name: CleanCatalog.cardNames["logs"] ?? "logs", amount: "5.0 GB", spoken: "5.0 GB")], "\(rows)")
         try check(!smart.spoken.contains(rows[0].name), "a tile one row high does not say them")
         smart.tall = true
         try check(smart.spoken.contains(rows[0].name), "a large one does: \(smart.spoken)")
@@ -162,6 +168,38 @@ import TinyEngine
         try check(disk.detail == .dots(used: 74), "a dot for each percent: \(String(describing: disk.detail))")
         let medium = BoardGrid.place([disk, tile("trash"), tile("other")])[0].tile
         try check(!medium.tall && medium.graphic == .halfDots(used: 37) && !medium.lead, "a medium Disk draws the small dots: \(medium)")
+    }
+
+    /// The number stands alone; the caption carries the words around it, so nothing says the size is surer than it is.
+    private static func aLargeSmartCleanLeadsWithItsNumberAlone() throws {
+        let now = Date(), hour: TimeInterval = 3600
+        func smart(_ mark: CleanSizeMark, cleanable: Bool = false) -> BoardTileContent {
+            let card = SmartCleanCard(id: "logs", name: "Logs", family: .cachesLogs, categoryIDs: [], available: CleanFigure(bytes: 992_000_000, mark: mark),
+                                      availableBytes: 992_000_000, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+            let last = CleanLastScan(bytes: 992_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-21 * hour))
+            return BoardClean(phase: .results, cards: [card], lastScan: last, pills: [:], cleanable: cleanable, now: now).smart
+        }
+        let words: [(CleanSizeMark, String)] = [(.exact, "found"), (.atLeast, "found at least"), (.upTo, "found at most"), (.both, "found, estimated")]
+        for (mark, found) in words {
+            let large = BoardGrid.place([smart(mark)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
+            try check(large.tall && large.figure == "992 MB" && large.caption == "\(found) · 21 hours ago", "\(mark): \(large.figure ?? "nil"), \(large.caption ?? "nil")")
+            guard case .rows(let rows)? = large.detail else { throw CheckFailure(message: "its rows") }
+            try check(rows[0].amount == "992 MB" && rows[0].spoken == CleanFigure(bytes: 992_000_000, mark: mark).spoken, "a row's mark is said: \(rows)")
+            let fresh = BoardGrid.place([smart(mark, cleanable: true)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
+            try check(fresh.caption == "\(found) · review and clean", "a fresh result says what the button does: \(fresh.caption ?? "nil")")
+        }
+        let medium = BoardGrid.place([smart(.upTo)])[0].tile
+        try check(!medium.tall && medium.figure == "up to 992 MB found", "a tile one row high keeps its words: \(medium.figure ?? "nil")")
+    }
+
+    /// Stop takes clicks only on its own circle, so the area follows the button up to the figure's row.
+    private static func theRoundButtonStandsInTheFiguresRow() throws {
+        let tall = BoardGrid.frame(.init(column: 0, row: 0, width: 2, height: 2)).size
+        let button = BoardLayout.buttonFrame(in: tall)
+        let row = BoardLayout.tallInset + BoardLayout.tallHeader + BoardLayout.tallHeaderGap
+        try check(button.midY == row + BoardLayout.tallFigure / 2 && button.maxX == tall.width - BoardLayout.tallInset, "beside the figure: \(button)")
+        let low = BoardLayout.buttonFrame(in: CGSize(width: tall.width, height: BoardLayout.tileHeight))
+        try check(low.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "in the corner of a tile one row high: \(low)")
     }
 
     private static func aSmallNetworkTileKeepsItsRate() throws {

@@ -78,8 +78,9 @@ struct BoardTile: View {
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
     private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : quietInk }
-    /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311).
-    private var quietInk: Color { size == .large ? Theme.Look.Board.label : Theme.Look.Board.caption }
+    /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311), but not under a figure two
+    /// rows high, which stands alone (D350).
+    private var quietInk: Color { size == .large && !(content.tall && content.figure != nil) ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
 
     /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap and its largest step (D311).
@@ -87,7 +88,8 @@ struct BoardTile: View {
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
         // With no figure over it a tall tile's state is what it says. A scan's words change with every place, so they keep one size.
-        if content.tall, content.figure == nil { return content.progress == nil ? [.title, .subfigure, .body] : [.caption] }
+        if content.tall, content.figure == nil { return content.progress == nil ? [.title, .subfigure, .body] : [.caption, .micro] }
+        if content.tall { return [.caption, .micro] }
         return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
     }
 
@@ -156,7 +158,7 @@ struct BoardTile: View {
             }
             .padding(.leading, sideInset * scale)
             // A tile with no round button (a tool at work, D290) gives its bar the whole width.
-            .padding(.trailing, (sideInset + (content.hasRoundButton ? BoardLayout.goButton + BoardLayout.gap : 0)) * scale)
+            .padding(.trailing, (sideInset + (content.hasRoundButton && !content.tall ? BoardLayout.goButton + BoardLayout.gap : 0)) * scale)
             .padding(.bottom, footInset * scale)
         }
         .overlay(alignment: .bottomLeading) {
@@ -208,50 +210,39 @@ struct BoardTile: View {
     private var sideInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileSideInset }
     private var footInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileInset }
 
-    /// A reading two rows high (D350): the context row, the figure and its caption from the top, then what stands behind the figure along the foot.
+    /// A reading two rows high (D350): the context row, the figure's row and one caption from the top, then what stands behind the figure along
+    /// the foot.
     private var tallReading: some View {
         VStack(alignment: .leading, spacing: 0) {
-            contextRow
-            VStack(alignment: .leading, spacing: captionGap * scale) {
-                if content.figure != nil { valueSlot }
-                captionLine
-            }
-            .padding(.top, BoardLayout.gap * scale)
+            contextRow.frame(height: BoardLayout.tallHeader * scale)
+            tallFigure.padding(.top, BoardLayout.tallHeaderGap * scale)
+            if content.figure != nil { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
             Spacer(minLength: 0)
             tallFoot
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    @ViewBuilder private var tallFoot: some View {
-        // A figure kept from before has nothing to stand on until the scan ends.
-        let detail = content.dimmed ? nil : content.detail
-        if let graphic = content.graphic, content.hasRoundButton {
-            let button = BoardTileGraphic(graphic: graphic, emphasis: content.emphasis)
-            if let detail {
-                // The rows' names are the app's own, so none is cut: beside the button where they all fit, else over it.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .bottom, spacing: BoardLayout.gap * scale) {
-                        tallDetail(detail)
-                        button
-                    }
-                    VStack(alignment: .trailing, spacing: BoardLayout.gap * scale) {
-                        tallDetail(detail)
-                        button
-                    }
-                }
-            } else {
-                button.frame(maxWidth: .infinity, alignment: .trailing)
+    /// The figure's row, which ends in Smart Clean's round button. With no figure (a first scan, a failed one) the row says the state.
+    private var tallFigure: some View {
+        HStack(spacing: BoardLayout.gap * scale) {
+            Group {
+                if content.figure != nil { valueSlot } else { captionLine }
             }
-        } else if let detail {
-            // Over a running measurement's or update's bar.
-            tallDetail(detail).padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let graphic = content.graphic, content.hasRoundButton { BoardTileGraphic(graphic: graphic, emphasis: content.emphasis) }
         }
+        .frame(height: BoardLayout.tallFigure * scale)
     }
 
-    private func tallDetail(_ detail: BoardTileContent.Detail) -> some View {
-        BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder private var tallFoot: some View {
+        // A figure kept from before has nothing to stand on until the scan ends.
+        if let detail = content.detail, !content.dimmed {
+            BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label, quiet: captionInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Over a running measurement's or update's bar.
+                .padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
+        }
     }
 
     /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
@@ -319,7 +310,8 @@ struct BoardTile: View {
 
     /// The value, or the `Scan` pill; a hidden figure keeps the slot's height when there is neither.
     private var valueSlot: some View {
-        ZStack(alignment: .bottomLeading) {
+        // On a tall tile a figure at any step is centred on its row, as the round button is.
+        ZStack(alignment: content.tall ? .leading : .bottomLeading) {
             Text(verbatim: "0").font(content.tall ? .scaled(BoardFigure.leadStep, .title, by: scale) : figureFont).hidden()
             if let figure = content.figure, content.barShare != nil, !BoardLayout.limitCaptionUnder {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
@@ -393,6 +385,8 @@ struct BoardTile: View {
             value(BoardFigure.steps[0], nil).fixedSize()
             value(BoardFigure.steps[1], nil).fixedSize()
             value(BoardFigure.steps[2], nil).fixedSize()
+            // `Nothing to clean` beside the round button.
+            if content.tall, content.hasRoundButton { value(.heading, nil).fixedSize() }
             if let compact = content.compactFigure { value(BoardFigure.steps[2], compact).fixedSize() }
         }
     }
@@ -511,8 +505,9 @@ struct BoardRingGlyph: View {
 /// What stands behind a tall tile's figure (D350): decoration to VoiceOver, which hears it in the tile's own words (`spokenDetail`).
 private struct BoardTileDetail: View {
     let detail: BoardTileContent.Detail
-    /// The words' ink: white on the blue tile.
+    /// The words' ink, and the symbols': white on the blue tile.
     let ink: Color
+    let quiet: Color
     @Environment(\.boardTileSize) private var size
 
     private var scale: CGFloat { size.scale }
@@ -520,15 +515,10 @@ private struct BoardTileDetail: View {
     var body: some View {
         switch detail {
         case .rows(let rows):
-            VStack(spacing: BoardLayout.tallRowGap * scale) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: BoardLayout.tallRowGap * scale) {
-                        Text(row.name)
-                        Spacer(minLength: 0)
-                        Text(row.amount).numerals().fixedSize()
-                    }
-                    .font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
-                }
+            // The names are the app's own, so none is cut: every row takes the smaller step where one does not fit.
+            ViewThatFits(in: .horizontal) {
+                list(rows, step: .caption)
+                list(rows, step: .micro)
             }
         case .dots(let used):
             BoardDotGrid(used: used, columns: BoardLayout.tallDotColumns, fills: true)
@@ -539,8 +529,8 @@ private struct BoardTileDetail: View {
                         HStack(spacing: Theme.Space.s2) {
                             Text(limit.window ?? "")
                             Spacer(minLength: 0)
-                            // The first limit's share is the tile's figure, its reset the caption's: the second says its own.
-                            if index > 0 { Text("\(limit.percentLeft)% left").numerals().fixedSize() }
+                            // The first limit's share is the tile's figure, so its row says when it resets.
+                            if let words = index > 0 ? "\(limit.percentLeft)% left" : limit.time { Text(words).numerals().fixedSize() }
                         }
                         // The first limit's warning is the figure's own (D259).
                         .font(.scaled(.micro, by: scale)).foregroundStyle(index > 0 && limit.isLow ? Theme.Look.Board.warning : ink).lineLimit(1)
@@ -567,6 +557,21 @@ private struct BoardTileDetail: View {
         case .chart:
             // Drawn behind the words (`tallChart`).
             EmptyView()
+        }
+    }
+
+    private func list(_ rows: [BoardTileContent.Row], step: TypeScale.Step) -> some View {
+        VStack(spacing: BoardLayout.tallRowGap * scale) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: BoardLayout.tallRowGap * scale) {
+                    Image(systemName: row.symbol).font(.icon(.small, by: scale)).foregroundStyle(quiet)
+                        .frame(width: BoardLayout.glyph * scale, height: BoardLayout.glyph * scale)
+                    Text(row.name).font(.scaled(step, by: scale)).fixedSize()
+                    Spacer(minLength: 0)
+                    Text(row.amount).font(.scaled(step, .value, by: scale)).numerals().fixedSize()
+                }
+                .foregroundStyle(ink).lineLimit(1)
+            }
         }
     }
 }

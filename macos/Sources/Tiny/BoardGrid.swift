@@ -34,20 +34,32 @@ extension BoardTileContent {
     }
 
     struct Row: Equatable {
+        let symbol: String
         let name: String
+        /// The size alone: whether it is a floor or a ceiling is the tile's caption to say.
         let amount: String
+        /// With its own mark, for VoiceOver.
+        let spoken: String
+    }
+
+    /// What a large tile writes in place of its figure and its caption: the number with its unit alone, and in the caption the words that stand
+    /// around it on a smaller tile.
+    struct LargeWords: Equatable {
+        let figure: String
+        let caption: String
     }
 
     /// What VoiceOver adds for a large tile: what its detail says that its figure and caption do not.
     var spokenDetail: String? {
         guard tall, let detail else { return nil }
         switch detail {
-        case .rows(let rows): return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.amount)" }.joined(separator: ", ")
+        case .rows(let rows): return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.spoken)" }.joined(separator: ", ")
         case .limits(let limits):
             let others = limits.dropFirst().compactMap { limit in
                 limit.window.map { "\(limit.isLow ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left" }
             }
-            return others.isEmpty ? nil : others.joined(separator: ", ")
+            let said = [limits.first?.time].compactMap { $0 } + others
+            return said.isEmpty ? nil : said.joined(separator: ", ")
         case .dots, .chart, .apps: return nil
         }
     }
@@ -216,6 +228,13 @@ enum BoardGrid {
         var tile = tile
         tile.width = [.one, .two, .three, .four][cell.width - 1]
         tile.tall = cell.height > 1
+        if tile.tall, let words = tile.largeWords {
+            tile.state = .value(words.figure)
+            tile.caption = words.caption
+            tile.shortCaption = nil
+        }
+        // A limit's time stands over its own bar.
+        if tile.tall, case .limits? = tile.detail { tile.caption = tile.shortCaption ?? tile.caption }
         if case .dots(let used)? = tile.graphic {
             tile.lead = cell.width > 2
             if cell.width < 3 { tile.graphic = .halfDots(used: used) }

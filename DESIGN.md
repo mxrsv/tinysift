@@ -641,6 +641,7 @@ they become app-wide at cut-over is an open question in the spec.
 - Behind `DevFlag.boardSizes` over those tabs, off in a release (owner, 2026-12-29, spec D350): each tab is one strip with no label, a grid of four
   columns whose tiles are large (2 by 2), medium (2 by 1) or small. What a tab leads with is large: Smart Clean and the Disk, Applications, CPU and the
   first limit. The size belongs to the feature, never to its number. A large tile shows more of its subject, never a small tile scaled up.
+  It reads in clear groups: its name, the figure's row (Smart Clean's round button at its end), one quiet caption, space, then its block along the foot.
 - The board leads with what needs you: the Disk's figure is the only one at `hero`, and a figure turns orange only while what it counts
   down runs out (spec D259). Nothing else competes with those two.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for

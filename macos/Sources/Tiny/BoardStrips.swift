@@ -207,8 +207,13 @@ struct BoardClean: Equatable {
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
         smart.detail = .rows(groups.prefix(BoardGrid.detailRows).map { group in
-            BoardTileContent.Row(name: CleanCatalog.cardNames[group.id] ?? group.id, amount: CleanFigure.amount(group.bytes, mark: group.mark))
+            BoardTileContent.Row(symbol: SmartCleanGroupSymbol.of(group.id), name: CleanCatalog.cardNames[group.id] ?? group.id,
+                                 amount: CleanFigure.sizeText(group.bytes), spoken: CleanFigure(bytes: group.bytes, mark: group.mark).spoken)
         })
+        let sinceScan = lastScan?.age(at: now)
+        smart.largeWords = .init(figure: CleanFigure.sizeText(total),
+                                 caption: [Self.foundWords(Self.mark(groups)), cleanable ? Self.reviewAndClean.lowercased() : sinceScan]
+                                     .compactMap { $0 }.joined(separator: " · "))
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
@@ -271,6 +276,16 @@ struct BoardClean: Equatable {
     static let nothing = "Nothing to clean"
     /// The word after Smart Clean's total (`up to 13.6 MB found`), drawn at the unit's step (D250).
     static let found = "found"
+    /// A large tile's, under a number that stands alone (D350).
+    static func foundWords(_ mark: CleanSizeMark) -> String {
+        switch mark {
+        case .exact: found
+        case .atLeast: "found at least"
+        case .upTo: "found at most"
+        case .both: "found, estimated"
+        }
+    }
+
     /// The caption after a Clean (D272): what its scan still lists.
     static let leftToReview = "left to review"
     static let left = "left"
@@ -632,9 +647,11 @@ struct BoardAgents: Equatable {
         /// D136: the window in lower case and the time, `of 5-hour limit left · resets 15:30` or `· out ~13:50`.
         var caption: String? {
             guard let window else { return nil }
-            let time = runsOut.map { " · out ~\($0)" } ?? resets.map { " · resets \($0)" } ?? ""
-            return windowWords(window) + time
+            return windowWords(window) + (time.map { " · \($0)" } ?? "")
         }
+
+        /// `out ~13:50` or `resets 15:30`; nil when only the time left is known.
+        var time: String? { runsOut.map { "out ~\($0)" } ?? resets.map { "resets \($0)" } }
 
         /// What the caption falls back to where the time does not fit: the window alone.
         var shortCaption: String? { window.map(windowWords) }
