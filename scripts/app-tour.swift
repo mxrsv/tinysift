@@ -6,8 +6,9 @@
 //
 // `first` is a Mac that never ran the app (the welcome cards must come up); `again` is a later launch.
 //
-// It only ever presses what `Allowed` names. Nothing there cleans, deletes, moves, uninstalls, quits another app or changes a setting: a new
-// stop that needs another button adds it to that list, where a reviewer sees it.
+// It only ever presses what `Allowed` names, and only when that control is what a click there would reach. Nothing in the list cleans,
+// deletes, moves, uninstalls, quits another app or changes a setting of the app (the one answer it gives is no to automatic update checks):
+// a new stop that needs another button adds it to that list, where a reviewer sees it.
 import AppKit
 import ApplicationServices
 import Foundation
@@ -116,11 +117,14 @@ final class Tour {
     let bundle: URL
     let out: URL
     let firstLaunch: Bool
+    /// Ends a tour that goes on and on well before the job's own limit, whose end leaves no report.
+    let deadline = Date().addingTimeInterval(25 * 60)
     var app: NSRunningApplication!
     var ax: AXUIElement!
     var stops: [Stop] = []
     /// The stop being made: its notes and pictures so far.
-    var notes: [String] = [], warnings: [String] = [], pictures: [String] = []
+    /// `problems` fail the stop without ending it there; `warnings` only stand out in the report.
+    var notes: [String] = [], problems: [String] = [], warnings: [String] = [], pictures: [String] = []
     var shot = 0
 
     init(bundle: URL, out: URL, firstLaunch: Bool) {
@@ -133,6 +137,7 @@ final class Tour {
 
     func windows() throws -> [AXUIElement] {
         guard !app.isTerminated else { throw Fatal(words: "TinySift is no longer running.") }
+        guard Date() < deadline else { throw Fatal(words: "The tour was not through in 25 minutes.") }
         var out: CFTypeRef?
         for attempt in 1...3 {
             let error = AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &out)
@@ -215,18 +220,33 @@ final class Tour {
         // The control under the name must still be the one that was allowed.
         guard now.label == name || (kind == .tile && Self.allows(now.label, as: .tile)) else { throw Failure(words: "“\(name)” turned into “\(now.label)” before the click.") }
         let point = CGPoint(x: now.frame.midX, y: now.frame.midY)
-        // Something of another app over the control would take the click: say so, not that the control is broken.
-        if let owner = owner(at: point), owner != app.processIdentifier {
-            warnings.append("\(processName(owner)) covered “\(name)”.")
-        }
+        if let cover = try cover(of: node.element, at: point) { throw Failure(words: "\(cover) covered “\(name)”, so it was not clicked.") }
         click(point)
     }
 
-    func owner(at point: CGPoint) -> pid_t? {
-        var found: AXUIElement?, owner: pid_t = 0
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success, let found,
-              AXUIElementGetPid(found, &owner) == .success else { return nil }
-        return owner
+    /// What would take a click at `point` instead of `element`: another process, or another control of the app. Nil when the way is free.
+    func cover(of element: AXUIElement, at point: CGPoint) throws -> String? {
+        for attempt in 1...2 {
+            var found: AXUIElement?, owner: pid_t = 0
+            guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success, var hit = found,
+                  AXUIElementGetPid(hit, &owner) == .success else { return nil }
+            if owner != app.processIdentifier {
+                guard attempt == 2 else { refuseQuestions(); try bringForward(); continue }
+                return processName(owner)
+            }
+            // The hit may be the control's own label or picture: the first control on the way up is what takes the click.
+            for _ in 1...12 {
+                if CFEqual(hit, element) { return nil }
+                if let node = AX.read(hit)?.node, node.isControl {
+                    let own = AX.read(element)?.node
+                    return node.label == own?.label && node.frame == own?.frame ? nil : "“\(node.label)”"
+                }
+                guard let parent = AX.value(hit, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID() else { return nil }
+                hit = parent as! AXUIElement
+            }
+            return nil
+        }
+        return nil
     }
 
     func processName(_ pid: pid_t) -> String {
@@ -318,7 +338,7 @@ final class Tour {
                 }
             }
         }
-        if colours.count < 4 { warnings.append("The picture of \(name) is blank.") }
+        if colours.count < 4 { problems.append("The picture of \(name) is blank.") }
     }
 
     /// The app's largest window, without its shadow.
@@ -347,7 +367,7 @@ final class Tour {
     /// One stop. A failure is recorded and the tour goes on from the board; a crash or a hang ends it.
     func stop(_ name: String, _ body: () throws -> Void) throws {
         print("→ \(name)")
-        notes = []; warnings = []; pictures = []
+        notes = []; problems = []; warnings = []; pictures = []
         let started = Date()
         var result = Stop.Result.passed
         var fatal: Fatal?
@@ -367,10 +387,16 @@ final class Tour {
             notes.insert(error.words, at: 0)
             photographScreen("ended-" + slug(name))
             fatal = error
+        } catch let quit as Quit {
+            throw quit
+        } catch {
+            result = .failed
+            notes.insert("The tour itself failed: \(error)", at: 0)
         }
+        if !problems.isEmpty { result = .failed }
         if result == .passed, !warnings.isEmpty { result = .warning }
-        stops.append(Stop(name: name, result: result, notes: warnings + notes, pictures: pictures, seconds: Date().timeIntervalSince(started)))
-        print("  \(result.rawValue)" + (warnings + notes).map { "\n    \($0)" }.joined())
+        stops.append(Stop(name: name, result: result, notes: problems + warnings + notes, pictures: pictures, seconds: Date().timeIntervalSince(started)))
+        print("  \(result.rawValue)" + (problems + warnings + notes).map { "\n    \($0)" }.joined())
         if let fatal { throw fatal }
         if result == .failed { try backToBoard() }
     }
@@ -383,9 +409,12 @@ final class Tour {
     func backToBoard() throws {
         for _ in 1...4 {
             let nodes = try nodes()
+            // Esc also closes what has no Close: Search, a popover, a menu.
             if let close = nodes.first(where: { $0.role == "AXButton" && $0.subrole != "AXCloseButton" && $0.named("Close") }) { try? press(close) }
-            else if tile("Disk", in: nodes) == nil { try key(53) } else { return }
+            else { try? key(53) }
             pause(0.5)
+            let left = try self.nodes()
+            if !sheetOpen(left), tile("Disk", in: left) != nil { return }
         }
     }
 
@@ -418,7 +447,14 @@ final class Tour {
         guard let start = try wait(6, { nodes in starts.lazy.compactMap { self.control($0, in: nodes) }.first { $0.enabled } }) else {
             throw Failure(words: "No button starts the scan (looked for \(starts.joined(separator: ", "))).")
         }
+        let before = Set(try nodes().filter { $0.isControl && !$0.label.isEmpty }.map(\.label))
         try press(start)
+        // Stop or the question about access shows that it began; a very fast scan shows only in the buttons it leaves.
+        let began = try wait(6) { nodes -> Bool? in
+            if self.control("Stop", in: nodes) != nil || self.control("Scan Without It", in: nodes) != nil { return true }
+            return self.control(start.label, in: nodes) == nil && Set(nodes.filter(\.isControl).map(\.label)) != before ? true : nil
+        }
+        guard began != nil else { throw Failure(words: "A click on \(start.label) started nothing.") }
         try waitForScan(limit: limit)
     }
 
@@ -430,7 +466,8 @@ final class Tour {
             let nodes = try nodes()
             refuseQuestions()
             if let without = control("Scan Without It", in: nodes) {
-                notes.append("Asked for Full Disk Access; went on without it.")
+                if firstLaunch { notes.append("Asked for Full Disk Access; went on without it.") }
+                else { problems.append("It asked for Full Disk Access, which this Mac had given it.") }
                 try press(without)
                 quietSince = nil
             } else if control("Stop", in: nodes) != nil {
@@ -443,14 +480,20 @@ final class Tour {
             } else { quietSince = Date() }
             pause(0.4)
         }
-        warnings.append("Still scanning after \(Int(limit)) s, so it was stopped.")
+        problems.append("Still scanning after \(Int(limit)) s, so it was stopped.")
         if let stop = control("Stop", in: try nodes()) { try press(stop) }
         guard try wait(20, { self.control("Stop", in: $0) == nil ? true : nil }) != nil else { throw Failure(words: "Stop did not stop the scan in 20 s.") }
     }
 
+    /// The app's own words for a scan or a read that failed (CleanStageCopy, BrowsersCopy, DuplicatesModel, ProjectsModel, LoginItemsCopy,
+    /// BoardApplicationsSheetView, ScanEverything, CleanCopy). New wording for a failure belongs here too.
+    static let failures = ["scan failed", "measuring failed", "the scan couldn’t finish", "the measurement couldn’t finish", "could not read your projects",
+                           "couldn’t read your apps", "no apps found", "couldn’t read what starts on its own", "nothing was scanned",
+                           "did not finish", "could not start", "not every tool finished", "cannot be trusted", "another operation is running"]
+
     func checkFailed(_ nodes: [Node]) throws {
-        for words in ["Scan failed", "Measuring failed", "The scan failed"] where shows(words, in: nodes) {
-            throw Failure(words: "The app says “\(words)”.")
+        for node in nodes {
+            for said in node.words where Self.failures.contains(where: { said.lowercased().contains($0) }) { throw Failure(words: "The app says “\(said)”.") }
         }
     }
 
@@ -479,12 +522,12 @@ final class Tour {
         }
         try stop("Welcome cards") { try welcome() }
         // Its window stands over the board, so it is answered first. A build with no update feed never asks.
-        if let answer = try wait(firstLaunch ? 1 : 4, { self.control("Don’t Check", in: $0) }) {
-            try stop("Update question") {
-                photographScreen("update-question")
-                try press(answer)
-                guard try wait(5, { self.control("Don’t Check", in: $0) == nil ? true : nil }) != nil else { throw Failure(words: "Don’t Check did not close it.") }
-            }
+        try stop("Update question") {
+            guard let answer = try wait(firstLaunch ? 1 : 4, { self.control("Don’t Check", in: $0) }) else { return notes.append("Not asked.") }
+            photographScreen("update-question")
+            try press(answer)
+            guard try wait(5, { self.control("Don’t Check", in: $0) == nil ? true : nil }) != nil else { throw Failure(words: "Don’t Check did not close it.") }
+            notes.append("Answered Don’t Check.")
         }
         try stop("Board") { try board() }
         // Each with the file or folder scripts/try-app.sh put on this Mac for it to find.
@@ -501,6 +544,8 @@ final class Tour {
                 else { try scan(starts, limit: slow) }
                 photograph(slug(name) + "-scanned")
                 if let finds, !shows(finds, in: try nodes()) { throw Failure(words: "The scan did not find \(finds), which is on this Mac.") }
+                // Every Mac has some cache to list.
+                if name == "Smart Clean", shows("Nothing to clean", in: try nodes()) { throw Failure(words: "Smart Clean found nothing on this Mac.") }
                 try closeSheet()
             }
         }
@@ -508,8 +553,12 @@ final class Tour {
             try stop(name) {
                 try openSheet(name)
                 pause(4)
-                refuseQuestions()
-                try checkFailed(try nodes())
+                guard try wait(30, { nodes in ["Reading your apps…", "Reading…"].contains { self.shows($0, in: nodes) } ? nil : true }) != nil else {
+                    throw Failure(words: "\(name) was still reading after 30 s.")
+                }
+                let read = try nodes()
+                try checkFailed(read)
+                if shows("The update check failed", in: read) { warnings.append("The update check failed.") }
                 photograph(slug(name))
                 try closeSheet()
             }
@@ -555,6 +604,7 @@ final class Tour {
             guard let everything = try nodes().first(where: { $0.isControl && $0.named("Scan Everything") }) else { throw Failure(words: "No Scan Everything button.") }
             try press(everything)
             guard try wait(8, { self.sheetOpen($0) ? true : nil }) != nil else { throw Failure(words: "Scan Everything opened no sheet.") }
+            guard try wait(6, { self.control("Stop", in: $0) ?? self.control("Scan Without It", in: $0) }) != nil else { throw Failure(words: "Scan Everything started nothing.") }
             try waitForScan(limit: 420)
             photograph("scan-everything")
             try closeSheet()
@@ -607,7 +657,7 @@ final class Tour {
         // With the board's tabs each tile is on one of them, which its own stop finds.
         if !missing.isEmpty, member("Board", of: "Page", in: nodes) != nil { throw Failure(words: "The board has no \(missing.joined(separator: ", ")).") }
         for name in ["CPU", "Memory", "Disk"] {
-            if let label = tile(name, in: nodes)?.label, label.contains("Unavailable") || label.contains("Collecting") { warnings.append("\(name) has no reading: \(label).") }
+            if let label = tile(name, in: nodes)?.label, label.contains("Unavailable") || label.contains("Collecting") { problems.append("\(name) has no reading: \(label).") }
         }
     }
 
@@ -654,7 +704,9 @@ final class Tour {
         click(CGPoint(x: item.frame.midX, y: item.frame.midY), right: true)
         pause(0.8)
         photographScreen("menu-bar-menu")
+        let menu = AX.walk([item.element], cap: 200).contains { $0.role == "AXMenuItem" } || (try nodes().contains { $0.role == "AXMenuItem" })
         try key(53)
+        if !menu { warnings.append("A right click on the menu bar item showed no menu the tour could read.") }
     }
 
     /// What the app takes once everything it scanned is over: a figure for the report, and a warning for a runaway.

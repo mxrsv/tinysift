@@ -98,8 +98,9 @@ revoked: every installed copy trusts it, so it stays in the environment that wai
 
 [`try-app.sh`](../../scripts/try-app.sh) opens a build and uses it from outside, with real clicks: the welcome cards, every board tile
 and its sheet, the scans, the popovers, Search, each Settings section, the menu bar item, closing, reopening and quitting. It then
-does it again as a later launch with Full Disk Access. It fails on a crash, a hang, a control that is missing or does nothing, and a scan
-that fails or misses a file the script planted for it. It leaves a report and a picture of every stop.
+does it again as a later launch with Full Disk Access. It fails on a crash, a hang, a control that is missing or does nothing, a blank
+window, a scan that fails or does not end, one that misses the large file, copies or project the script planted, and a tour that broke
+off. It leaves a report and a picture of every stop; a ⚠️ in the report does not fail it, so read those too.
 
 ```bash
 gh workflow run try-app.yml -R mxrsv/tinysift --ref main -f version=0.17.4   # a released version
@@ -108,9 +109,11 @@ gh run download <run id> -R mxrsv/tinysift -n app-tour -D <folder>
 ```
 
 - Starting it by hand follows the [CI rule](../../AGENTS.md#ci): when the maintainer asks.
-- It runs in a virtual machine only and refuses a real Mac, because it takes the mouse and scans the disk.
+- It runs in a virtual machine only and refuses a real Mac, because it takes the mouse and scans the disk. Throw the machine away after.
 - It presses only what `Allowed` in [`app-tour.swift`](../../scripts/app-tour.swift) names, none of which cleans, deletes, uninstalls or
-  changes a setting. A new tile, sheet or Settings section needs its stop there. A renamed button fails the tour until its name is updated.
+  changes a setting; it answers no to automatic update checks. A new tile, sheet or Settings section needs its stop there. A renamed button fails the tour until its name is updated.
+- In a release run a failed tour leaves the whole run red even after a good publish. "Re-run failed jobs" then tours again and asks for
+  the approval again, so after a publish leave it red. To repeat a tour that waits for approval, reject first, then re-run.
 - It cannot see what only looks wrong, so the pictures still need eyes. It does not check cleaning, uninstalling, updating, Gatekeeper's
   first-open question or an Intel Mac.
 

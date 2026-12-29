@@ -13,7 +13,8 @@
 #                        off, so the build shows what a release would
 #
 # It runs in a virtual machine only (GitHub's Macs, through .github/workflows/try-app.yml, or a local macOS VM): it takes the mouse,
-# plants files in the home folder and scans the disk. On a real Mac it refuses.
+# plants files in the home folder and scans the disk. On a real Mac it refuses. Use a virtual machine you throw away: the app, the
+# planted files, the app's settings and its Full Disk Access stay behind.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP=""; DMG=""; VERSION=""; OUT=""; ACCESS=0; UNRELEASED=0
@@ -60,7 +61,7 @@ if [ "$UNRELEASED" -eq 0 ]; then
   done
 fi
 
-# What the scans must find: a large old file, two copies, a project whose build output was left alone, and a cache.
+# What the scans must find: a large old file, two copies and a project whose build output was left alone. The cache is there to stay untouched.
 PLANTED=("$HOME/Movies/tour-large.mov" "$HOME/tour-files/tour-copy-1.bin" "$HOME/tour-files/tour-copy-2.bin" "$HOME/Projects/tour-project" "$HOME/Library/Caches/com.example.tour")
 mkdir -p "$HOME/Movies" "$HOME/tour-files" "$HOME/Projects/tour-project/node_modules/left" "$HOME/Library/Caches/com.example.tour"
 dd if=/dev/urandom of="$HOME/Movies/tour-large.mov" bs=1m count=160 2>/dev/null
@@ -90,6 +91,7 @@ if [ "$ACCESS" -eq 1 ]; then
   else
     echo "Full Disk Access could not be given on this Mac, so its round did not run."
     : > "$OUT/no-full-disk-access"
+    STATUS=1
   fi
 fi
 
@@ -107,7 +109,7 @@ diff "$WORK/before" "$WORK/after" > "$OUT/planted-files.diff" && rm "$OUT/plante
 python3 - "$OUT" <<'PY' || STATUS=1
 import json, pathlib, sys
 out = pathlib.Path(sys.argv[1])
-lines, failed = [], 0
+lines, failed, warned = [], 0, 0
 for folder, title in [("first", "A Mac that never ran it"), ("full-disk-access", "With Full Disk Access, a later launch")]:
     if not (out / folder).is_dir(): continue
     lines += [f"### {title}", ""]
@@ -115,18 +117,24 @@ for folder, title in [("first", "A Mac that never ran it"), ("full-disk-access",
     if not record.is_file():
         lines += ["The tour left no record.", ""]; failed += 1; continue
     lines += ["| | Stop | What happened |", "| --- | --- | --- |"]
-    for stop in json.loads(record.read_text()):
+    stops = json.loads(record.read_text())
+    for stop in stops:
         failed += stop["result"] == "failed"
+        warned += stop["result"] == "warning"
         mark = {"passed": "✅", "warning": "⚠️", "failed": "❌"}[stop["result"]]
         notes = " ".join(stop["notes"]).replace("|", "\\|").replace("\n", " ")
         lines.append(f"| {mark} | {stop['name']} | {notes} |")
     lines.append("")
-if (out / "no-full-disk-access").is_file(): lines += ["Full Disk Access could not be given here, so that round did not run.", ""]
+    # Quitting the app is the last stop, so a tour without it broke off, whatever its stops say.
+    if not stops or stops[-1]["name"] != "Quit":
+        lines += ["❌ The tour broke off before its end, so the rest was not tried.", ""]; failed += 1
+if (out / "no-full-disk-access").is_file():
+    lines += ["❌ Full Disk Access could not be given here, so that round did not run.", ""]; failed += 1
 crashes = sorted(p.name for p in (out / "crashes").iterdir()) if (out / "crashes").is_dir() else []
 if crashes: lines += ["❌ Crash or hang reports: " + ", ".join(crashes), ""]
 if (out / "planted-files.diff").is_file(): lines += ["❌ Files the tour planted changed or are gone, though it cleans nothing:", "", "```", (out / "planted-files.diff").read_text(), "```", ""]
 bad = failed or crashes or (out / "planted-files.diff").is_file()
-(out / "report.md").write_text("\n".join([("## ❌ The app tour found problems" if bad else "## ✅ The app tour passed"), ""] + lines))
+(out / "report.md").write_text("\n".join([("## ❌ The app tour found problems" if bad else "## ✅ The app tour passed" + (f", with {warned} ⚠️ to look at" if warned else "")), ""] + lines))
 sys.exit(1 if bad else 0)
 PY
 cat "$OUT/report.md"
