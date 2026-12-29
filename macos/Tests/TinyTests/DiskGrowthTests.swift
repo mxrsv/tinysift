@@ -393,6 +393,14 @@ import TinyEngine
         let stopped = schedule.check()
         try check(stopped != nil && app.breakdown.isMeasuring && !app.breakdown.showsDisk, "due: it measures, and moves nothing on screen")
         try await DiskBreakdownTests.waitUntil { await engine.holding }
+        let started = clock.date
+        clock.date += DiskMeasureSchedule.retryAfter - 60
+        let relaunched = DiskMeasureSchedule(state: AppState(storageEngine: engine, markerDirectory: markers, cleanDefaults: defaults), power: power,
+                                             defaults: defaults, isOn: { true }, now: { clock.date })
+        try check(relaunched.verdict() == .notDue, "the app quit in the middle does not start again at every launch")
+        clock.date += 120
+        try check(relaunched.verdict() != .notDue, "but tries again in an hour, not a day")
+        clock.date = started
         isFront = true
         try await DiskBreakdownTests.waitUntil { !app.breakdown.isMeasuring }
         await engine.release()

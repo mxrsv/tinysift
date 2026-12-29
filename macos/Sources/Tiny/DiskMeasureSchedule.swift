@@ -28,7 +28,7 @@ enum DiskMeasureRule {
 @MainActor final class DiskMeasureSchedule {
     /// Kept across launches, so a measurement that failed or was stopped is not started again at every launch.
     static let lastAttemptKey = "diskMeasure.lastAttemptAt"
-    /// How long one that stepped aside waits.
+    /// How long one that stepped aside, or that the app was quit in the middle of, waits.
     static let retryAfter: TimeInterval = 3_600
     /// How soon a running one notices the person: before they have found the button it would hold.
     private static let lookEvery: Duration = .milliseconds(250)
@@ -40,6 +40,7 @@ enum DiskMeasureRule {
     private let now: () -> Date
     private var timer: Task<Void, Never>?
     private(set) var isRunning = false
+    private var steppedAside = false
 
     init(state: AppState, power: any PowerSource, defaults: UserDefaults = .standard, isOn: @escaping () -> Bool = { DiskGrowthSwitch.isOn },
          now: @escaping () -> Date = Date.init) {
@@ -69,8 +70,10 @@ enum DiskMeasureRule {
     func check() -> Task<Void, Never>? {
         guard isOn(), !isRunning, !state.breakdown.isMeasuring, verdict() == .start,
               let measurement = state.breakdown.measure(asked: false) else { return nil }
-        lastAttempt = now()
+        // Only one that ends waits for the next day: quitting the app in the middle must not cost a day.
+        waitForRetry()
         isRunning = true
+        steppedAside = false
         let watch = Task { [weak self] in
             // Over with its one cancel: the next measurement may be the person's own.
             while !Task.isCancelled, let self, !self.stepAside() {
@@ -80,7 +83,9 @@ enum DiskMeasureRule {
         return Task { [weak self] in
             await measurement.value
             watch.cancel()
-            self?.isRunning = false
+            guard let self else { return }
+            if !self.steppedAside { self.lastAttempt = self.now() }
+            self.isRunning = false
         }
     }
 
@@ -89,10 +94,13 @@ enum DiskMeasureRule {
     /// try starts the walk from the beginning.
     private func stepAside() -> Bool {
         guard state.breakdown.isMeasuring, state.personIsHere || !power.isOnMains || !isOn() else { return false }
-        lastAttempt = now().addingTimeInterval(Self.retryAfter - DiskMeasureRule.interval)
+        waitForRetry()
+        steppedAside = true
         state.breakdown.cancel()
         return true
     }
+
+    private func waitForRetry() { lastAttempt = now().addingTimeInterval(Self.retryAfter - DiskMeasureRule.interval) }
 
     /// Looks shortly after launch, then as often as the scheduled scan does. The switch is read at each look, so the Develop menu works at once.
     /// A distribution build cannot turn the switch on, so it keeps no timer.
