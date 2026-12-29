@@ -198,8 +198,14 @@ struct BoardResultSheetView: View {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
-                        BoardRowButton(title: title) { act(row, action) }
-                            .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                        if case .reveal = action {
+                            BoardFinderButton { act(row, action) }
+                        } else {
+                            BoardRowButton(title: title) { act(row, action) }
+                                .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                                // A disabled button takes no click: this one stops it before the row, which would open.
+                                .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
+                        }
                     }
                 }
             }
@@ -326,7 +332,7 @@ struct BoardResultSheetHost: View {
 }
 
 /// One Stayed cause (D156): the warning, the app's sentence, its one action and the disclosure; open, a 1 pt rule and the cause's paths
-/// largest first, each a 26 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
+/// largest first, each a 28 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
 /// ten largest, `Show N more · <size>` and then `Show fewer`.
 private struct BoardStayedRowView<Action: View>: View {
     let row: BoardResult.Stayed
@@ -335,6 +341,7 @@ private struct BoardStayedRowView<Action: View>: View {
     let disclose: () -> Void
     @ViewBuilder let action: () -> Action
     @State private var expanded = false
+    @State private var hovering = false
     @FocusState private var focused: Int?
 
     /// Where a path's name starts: under the sentence, after the warning's column and its gap.
@@ -346,7 +353,9 @@ private struct BoardStayedRowView<Action: View>: View {
         // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
         // line (6)); the row's corners clip them all.
         VStack(alignment: .leading, spacing: 0) {
-            line.background(Theme.Look.Board.row, in: Rectangle())
+            line.background(hovering && !row.items.isEmpty ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: Rectangle())
+                .boardRowOpens(row.items.isEmpty ? nil : disclose)
+                .onHover { hovering = $0 }
             if open, !row.items.isEmpty {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                 Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
@@ -380,7 +389,7 @@ private struct BoardStayedRowView<Action: View>: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        // A sheet row's 28 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
+        // A sheet row's 32 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
         .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
     }
@@ -425,9 +434,7 @@ private struct BoardStayedItemRow: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, !gone {
-                BoardSheetButton(symbol: "folder", label: CleanFailureGroup.Action.reveal(item.path).title, size: BoardLayout.rowButton,
-                                 action: reveal)
-                    .help(CleanFailureGroup.Action.reveal(item.path).title).accessibilityHidden(true)
+                BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
             if let size = item.size {
                 Text(verbatim: size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()

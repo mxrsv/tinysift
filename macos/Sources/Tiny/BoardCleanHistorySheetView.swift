@@ -83,9 +83,7 @@ struct BoardCleanHistorySheetView: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if let path = item.trashPath {
-                BoardRowButton(title: CleanHistory.showInTrash) {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                }
+                BoardFinderButton(label: CleanHistory.showInTrash) { Finder.reveal(path) }
             }
             Text(item.state).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).fixedSize()
             Text(verbatim: item.size).font(.scaled(.body, .value)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()

@@ -634,10 +634,11 @@ private struct BoardReviewRowView<Items: View>: View {
     /// The row's menu turns its group off in Smart Clean; nil where it cannot.
     let leaveOut: (() -> Void)?
     @ViewBuilder let items: () -> Items
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
+            line.boardRowOpens(disclose).onHover { hovering = $0 }.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
                 .contentShape(Rectangle())
                 .contextMenu { if let leaveOut { Button(SmartCleanGroups.leaveOut, action: leaveOut) } }
                 .accessibilityActions { if let leaveOut { Button(SmartCleanGroups.leaveOut, action: leaveOut) } }
@@ -661,7 +662,7 @@ private struct BoardReviewRowView<Items: View>: View {
             }
         }
         .clipped()
-        .boardRowFace()
+        .boardRowFace(hovering && disclose != nil ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }

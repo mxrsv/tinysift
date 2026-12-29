@@ -175,7 +175,7 @@ struct BoardProcessesLevelView: View {
         }
     }
 
-    /// A kind group or one process, 28 pt (D90); a group opens its processes inside itself as 26 pt rows (D91, D222), none cut.
+    /// A kind group or one process, 32 pt (D352); a group opens its processes inside itself as 28 pt rows (D91, D222), none cut.
     private func rowView(_ row: BoardProcessesLevel.Row, expanded: Set<ProcessKindGroup.Key>) -> some View {
         let source = row.source
         let isOpen = expanded.contains(row.id)
@@ -183,7 +183,7 @@ struct BoardProcessesLevelView: View {
         return BoardToolRow(
             id: row.id.rowID, name: source.title, detail: source.count > 1 ? "×\(source.count)" : source.note,
             reason: source.line.map { "PID \($0.pid)" }.flatMap { $0 == source.title ? nil : $0 }, size: row.cpu.mark.write(row.cpu.text),
-            sizeSpoken: "CPU \(row.cpu.spoken), memory \(row.memory.spoken)", reservesTick: false, open: isOpen, insetsDetails: false,
+            sizeSpoken: "CPU \(row.cpu.spoken), memory \(row.memory.spoken)", reservesTick: false, open: isOpen, insetsDetails: false, detailsPadding: 0,
             columns: BoardToolRowColumns(sizeWidth: figureWidth), accessory: figures.accessory, indent: CGFloat(source.depth) * BoardProcessesLayout.indent,
             focus: $focus, actions: figures.actions,
             disclose: source.count > 1 ? { toggle(row.id, expanded: expanded) } : nil,
@@ -192,7 +192,6 @@ struct BoardProcessesLevelView: View {
                 VStack(spacing: 0) {
                     ForEach(row.children) { child in childRow(child) }
                 }
-                .padding(.vertical, Theme.Space.s1)
             })
         // The real process names (PD-U03), as today's panel's row says them.
         .help(source.tooltip)
@@ -281,8 +280,14 @@ struct BoardProcessesLevelView: View {
                 note(StatsDetailPanelModel.endedNote)
             } else {
                 ForEach(level.quiet, id: \.self) { action in
-                    BoardSheetButton(title: action.title) { actions.perform(action) }
-                        .accessibilityLabel(BoardProcessesFooter.label(action, title: level.title))
+                    Group {
+                        if action == .revealInFinder {
+                            BoardFinderButton(size: BoardLayout.sheetButton) { actions.perform(action) }
+                        } else {
+                            BoardSheetButton(title: action.title) { actions.perform(action) }
+                        }
+                    }
+                    .accessibilityLabel(BoardProcessesFooter.label(action, title: level.title))
                 }
                 if let refusal = model.refusal { note(refusal) }
             }
