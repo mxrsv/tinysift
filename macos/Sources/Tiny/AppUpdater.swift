@@ -374,7 +374,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target(board: true).place }
+        controller.toastPlace = { kind in kind.target.place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -446,14 +446,9 @@ import TinyEngine
     }
 
     /// A clicked notification or toast opens the window on its alert's place, also while TinySift has no window and no Dock icon (UG-A7).
-    /// With the toasts' switch on that place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2,
-    /// T16); with it off, the page AL1 names.
+    /// That place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2, T16).
     private func openAlert(_ kind: AlertKind) {
-        guard MenuBarToastSwitch.isOn else {
-            openAlertWindow { state.openAlertPage(kind.page) }
-            return
-        }
-        let target = kind.target(board: true)
+        let target = kind.target
         if target == .menuBarPopover {
             menuBar?.showPopoverForAlert()
             return

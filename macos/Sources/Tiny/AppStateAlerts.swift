@@ -9,7 +9,7 @@ extension AppState {
     var alertsWatchHeat: Bool { alertsOn && (alertsToast || settings.alertsNotifying.contains(.hot)) }
 
     /// Every alert drops a toast under the menu bar item, whatever its `Notify` (menubar-toasts T3).
-    var alertsToast: Bool { MenuBarToastSwitch.isOn && settings.alertToasts }
+    var alertsToast: Bool { settings.alertToasts }
 
     /// What the alert rules read on one tick of the record: its newest whole-machine reading and startup disk, thermal state, and the
     /// newest reading of each limit window of the tools that are on (AL8), with the run-out rule's forecast of each (UG-A3).
@@ -21,21 +21,16 @@ extension AppState {
                              thermal: statsFacts.thermal.level, limits: limits)
     }
 
-    /// A click on a toast or a notification with the toasts' switch on (menubar-toasts T2, T16): the board's sheet or popover, or the
-    /// sidebar window's page. The menu bar popover is the caller's to open. The caller brings the window forward.
+    /// A click on a toast or a notification (menubar-toasts T2, T16): the board's sheet or popover. The menu bar popover is the caller's to open. The caller brings the window forward.
     func openAlertTarget(_ target: AlertTarget) {
         switch target {
         case .diskSheet:
             screen = .overview
             openDiskSheet()
-        case .storage: screen = .storage
         case .reviewSheet:
             screen = .overview
             openReviewSheet(.top)
-        case .smartCleanReview: openCleanReview()
         case .boardPopover(let kind): openBoardPopover(kind)
-        case .page(let page): screen = page
-        case .agentsLimits: openAgents(.limits)
         case .menuBarPopover: break
         }
     }
@@ -56,22 +51,5 @@ extension AppState {
         guidedGivesWay()
         boardPage = .monitor
         boardPopoverAsked = kind
-    }
-
-    /// A click on a notification: the window's page that AL1 names. The caller brings the window forward (UG-A7).
-    func openAlertPage(_ page: AlertPage) {
-        switch page {
-        case .smartClean: openCleanReview()
-        case .agents: openAgents(.limits)
-        // On the board CPU and Memory are their popovers under their tiles, as the menu bar's tiles open them; the popover's Show all
-        // processes opens the Processes sheet (D27, D99).
-        case .cpu: openProcessAlert(.cpu)
-        case .ram: openProcessAlert(.memory)
-        }
-    }
-
-    /// A CPU or Memory alert: its popover under its tile on the board.
-    private func openProcessAlert(_ kind: BoardPopoverKind) {
-        openBoardPopover(kind)
     }
 }

@@ -103,13 +103,13 @@ smaller window sizes.
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
   space**, whose row has no level or switch, only **Set in Clean**, which opens Settings › Clean, where they sit with the schedule
   ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). Each sends one macOS notification per episode; while macOS has notifications
-  turned off for TinySift the page says so and opens System Settings. In development and canary builds only, every alert also
+  turned off for TinySift the page says so and opens System Settings. Every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
   pointer is on it), and a click opens that reading: the startup disk, CPU, Memory, the menu bar popover for a limit, or Smart Clean's review. A
   toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
-  when you are back. In those builds **Show alerts under the menu bar item**, above the rows, turns every toast off
-  ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)). Those builds also drop the item's drive icon: the disk's toast says it.
+  when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
+  ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)).
 - [**Agents**](../../macos/Sources/Tiny/AgentsSettingsView.swift) has a switch for **Claude Code**, **Codex**, **Antigravity** (the
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its
@@ -164,8 +164,8 @@ The item shows the TinySift logo, with an orange dot on its corner when the star
 can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: the
 reading's icon (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
 thermometer), or the agent tool's logo, then the value; Network shows its download over its upload. A value turns orange or red,
-with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full and
-Free disk is not shown, a drive icon with an orange dot appears before the readings. A
+with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full, the readings
+stay as you chose them: an alert drops under the item once, and the tooltip says it. A
 reading with no measurement shows a dash. Hover the item for a tooltip naming each reading. Everything below, the popover and the right-click menu, works the same in
 every style.
 

@@ -4,8 +4,7 @@ import TinyEngine
 
 /// The status item's picture in `Numbers` (BR2, BR4, BR5; spec 2026-12-14-menubar-board, M12 to M23): each reading a ring or glyph
 /// then its value on one line, 8 pt between two and 12 pt at both edges, a warning as a dot on a glyph's corner that never widens the
-/// item, the disk's dot on the first glyph, and a template image while nothing is coloured. The image is rendered to pixels; nothing
-/// reads the Mac.
+/// item, and a template image while nothing is coloured. The image is rendered to pixels; nothing reads the Mac.
 @MainActor enum MenuBarItemImageTests {
     static func run() throws {
         try sameDigitsKeepTheWidth()
@@ -13,14 +12,14 @@ import TinyEngine
         try templateOnlyWhileNothingIsColoured()
         try theIconsAreThePagesOwn()
         try theDotSitsOnTheGlyphCorner()
-        try theDiskMarkComesFirst()
+        try aFullDiskDrawsNothingBesideTheReadings()
         try bothEdgesKeepTwelvePoints()
         try nothingIsDrawnBetweenTwoReadings()
         try theLabelNamesEachReading()
         try theTooltipNamesEachReading()
         try imageCacheReusesMatchingStateAndAppearance()
         try renderedImagesAreBackedByRetinaBitmaps()
-        print("PASS: 12 menu bar item image checks (one width for values with the same digits, 12 pt from both edges to the ink in every state, no extra width for a warning on the logo or a reading, template vs coloured, each reading wears its page's icon and Battery its charge, the warning dot whole and inside the image on an icon's, the logo's and the disk mark's corner, nothing drawn in the gap between two readings, the disk mark first only while Free disk is not shown, VoiceOver label, one tooltip line per reading, image cache hit/miss rules, Retina bitmap backing)")
+        print("PASS: 12 menu bar item image checks (one width for values with the same digits, 12 pt from both edges to the ink in every state, no extra width for a warning on the logo or a reading, template vs coloured, each reading wears its page's icon and Battery its charge, the warning dot whole and inside the image on an icon's and the logo's corner, nothing drawn in the gap between two readings, a full disk draws nothing beside the readings, VoiceOver label, one tooltip line per reading, image cache hit/miss rules, Retina bitmap backing)")
     }
 
     private enum Sample: CaseIterable { case normal, warning, dash, widest }
@@ -86,9 +85,7 @@ import TinyEngine
         try check(abs(width(cpu(.critical)) - width(cpu(.normal))) <= 1, "M19: a reading's own warning does not widen the item")
         for pair in pairs {
             let grows = width(state(pair, .normal, warning: true)) - width(state(pair, .normal))
-            // The drive icon's own margin differs from the first reading's, so the room it adds is near its box, not equal to it.
-            try check(pair.contains(.freeDisk) ? grows == 0 : abs(grows - MenuBarItemImage.diskMarkRoom) <= 3,
-                      "M27: the disk's warning adds the drive icon only while Free disk is not shown: \(grows)")
+            try check(grows == 0, "M28: the disk's warning adds nothing to the readings: \(grows)")
         }
         let logo = MenuBarItemState(style: .logo, values: [], warning: true)
         try check(MenuBarGlyph.image(warning: true).size.width == MenuBarGlyph.image(warning: false).size.width,
@@ -104,8 +101,7 @@ import TinyEngine
         let normal = state([.cpu, .ram], .normal)
         try check(normal.isTemplate && MenuBarItemImage.image(normal, appearance: nil).isTemplate, "M12: normal readings are a template image")
         try check(!state([.cpu, .ram], .warning).isTemplate, "a warning or critical reading colours the image")
-        try check(!state([.cpu, .ram], .normal, warning: true).isTemplate, "so does the disk's dot")
-        try check(state([.network, .freeDisk], .normal, warning: true).isTemplate, "but not while Free disk is shown: it carries the warning itself")
+        try check(state([.cpu, .ram], .normal, warning: true).isTemplate, "the disk's warning does not: its toast says it")
         try check(!MenuBarItemState(style: .logo, values: [], warning: true).isTemplate, "the logo's dot colours it")
         try check(MenuBarItemState(style: .logo, values: [], warning: false).isTemplate, "and the plain logo is a template")
         let dark = pixels(MenuBarItemImage.image(state([.cpu], .warning), appearance: NSAppearance(named: .darkAqua)))
@@ -160,11 +156,8 @@ import TinyEngine
         try check(logoDot.alphaComponent > 0.9 && logoDot.redComponent > logoDot.blueComponent + 0.3, "the logo's warning is the same dot on its corner")
         // The whole dot, not only its centre: a dot drawn past the image's edge loses a side to the clip.
         let whole = Int(MenuBarItemImage.dot) * scale
-        let diskMark = try unwrap(bitmap(MenuBarItemImage.image(state([.cpu], .normal, warning: true), appearance: dark), scale: scale), "the item renders")
-        for (what, rep) in [("the logo", logo), ("the disk mark", diskMark)] {
-            let box = try unwrap(orangeBounds(rep), "\(what) draws an orange dot")
-            try check(box.width >= whole - 1 && box.height >= whole - 1, "\(what): the dot is whole, not clipped at the image's edge: \(box.width) × \(box.height) px of \(whole)")
-        }
+        let box = try unwrap(orangeBounds(logo), "the logo draws an orange dot")
+        try check(box.width >= whole - 1 && box.height >= whole - 1, "the logo: the dot is whole, not clipped at the image's edge: \(box.width) × \(box.height) px of \(whole)")
     }
 
     /// M31: 12 pt from each edge of the item to its ink, the room macOS adds included, whatever the values are. A `7%` had 28 pt before
@@ -218,22 +211,15 @@ import TinyEngine
         return maxX < 0 ? nil : (minX, minY, maxX, maxY, maxX - minX + 1, maxY - minY + 1)
     }
 
-    /// M27: with Free disk not shown, the startup disk almost full puts a drive icon with the orange dot before the readings, and no
-    /// reading's icon carries the disk's dot.
-    private static func theDiskMarkComesFirst() throws {
-        try check(state([.cpu, .ram], .normal, warning: true).showsDiskMark, "the warning with Free disk not shown adds the mark")
-        try check(MenuBarItemState(style: .numbers, values: [value(.network, .normal)], warning: true).showsDiskMark, "a lone Network too")
-        try check(!state([.cpu, .freeDisk], .normal, warning: true).showsDiskMark, "SE-54: none while Free disk is shown")
-        try check(!state([.cpu, .ram], .normal).showsDiskMark, "none without the warning")
-        try check(!MenuBarItemState(style: .logo, values: [], warning: true).showsDiskMark, "the logo carries its own dot instead")
-        let scale = 2
+    /// M28: the startup disk almost full draws nothing on `Numbers`, whatever the readings are: its toast says it, and the image is the
+    /// calm one.
+    private static func aFullDiskDrawsNothingBesideTheReadings() throws {
         let dark = NSAppearance(named: .darkAqua)
-        let rep = try unwrap(bitmap(MenuBarItemImage.image(state([.cpu, .ram], .normal, warning: true), appearance: dark), scale: scale), "the item renders")
-        let box = try unwrap(orangeBounds(rep), "the mark draws an orange dot")
-        let start = Int(ceil(MenuBarItemImage.render(state([.cpu, .ram], .normal, warning: true), appearance: dark).origin * CGFloat(scale)))
-        try check(box.maxX < start + Int(MenuBarItemImage.glyph) * scale, "the only orange is the mark's dot, inside the drive icon's box: it ends at px \(box.maxX)")
-        let top = (MenuBarItemImage.height - MenuBarItemImage.glyph) / 2
-        try check(box.minY <= Int((top + MenuBarItemImage.dot / 2) * CGFloat(scale)), "on the icon's top-right corner")
+        for item in [state([.cpu, .ram], .normal, warning: true), state([.cpu, .freeDisk], .normal, warning: true)] {
+            try check(item.isTemplate, "no colour of its own")
+            let rep = try unwrap(bitmap(MenuBarItemImage.image(item, appearance: dark), scale: 2), "the item renders")
+            try check(orangeBounds(rep) == nil, "no orange dot")
+        }
     }
 
     private static func theLabelNamesEachReading() throws {
