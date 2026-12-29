@@ -65,7 +65,8 @@ on any of them (`CleanState.holdsUser`). Only a scan of every offered category (
 `CleanState.smartScanIDs`, never `SmartCleanPlaces.scanIDs`. A category of a hidden group is still read, at every scan, when a listed one overlaps it, so that
 core can keep the folder around it; it is then not listed, ticked, summed or cleaned, and a scheduled Clean names it in `skipping`. Folders are
 core's ([contract](clean.md#folders-to-leave-alone)): `AppState.changeLeftOutFolders` gives core the list first and stores it only when core took
-it, and every state forgets its results, so each page is as before its first scan. At launch core gets the list before the first scan.
+it, and every state forgets its results, so each page is as before its first scan. The app holds the change while a page scans, cleans or still
+offers a Browsers Undo, whose button is on that page's list. At launch core gets the list before the first scan.
 
 **Between features, scans run together and a write runs alone.** Core's
 [gate](glossary.md) has a slot per scan (Clean, Storage, Large Files, the app list, the

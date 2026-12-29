@@ -1293,8 +1293,8 @@ own figure ([`BrowsersState.requestClean`](../../macos/Sources/Tiny/BrowsersStat
 every profile's full `ProfilePrivacy` in the session under its `generation`, replacing the previous scan; a cancelled
 scan keeps the old one. `browsers_clean_privacy(generation, kind, profile_id)` consents to exactly that profile's
 stored `cookies_to_remove` and `history_to_remove` (`BrowsersState::consented`); core then takes only what a fresh scan
-of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, or a
-profile already cleaned under it, is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
+of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, a
+profile already cleaned under it, or a scan from before [the folders to leave alone](#folders-to-leave-alone) changed is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
 changed, the backup or the Undo store failed) leaves the consent usable, so the user can quit the browser and press
 Clean again without a new scan.
 

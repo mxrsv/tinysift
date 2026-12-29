@@ -69,7 +69,7 @@ struct LeftOutFoldersPanel: View {
     @Environment(\.appSettings) private var settings
     @Environment(\.agentLimitsControl) private var app
     @Environment(\.reviewHome) private var home
-    /// Why the last pick was not added.
+    /// Why the last change was not made.
     @State private var refused: String?
 
     var body: some View {
@@ -112,6 +112,9 @@ struct LeftOutFoldersPanel: View {
     }
 
     private func add() {
+        // Said before the picker opens, never after a folder is chosen in vain.
+        refused = app?.browsersUndoHold
+        guard refused == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -125,5 +128,8 @@ struct LeftOutFoldersPanel: View {
         if refused == nil { change(settings.leftOutFolders + [path]) }
     }
 
-    private func change(_ folders: [String]) { app?.changeLeftOutFolders(folders) }
+    private func change(_ folders: [String]) {
+        refused = app?.browsersUndoHold
+        if refused == nil { app?.changeLeftOutFolders(folders) }
+    }
 }

@@ -105,9 +105,9 @@ impl StoredProfile {
 
 impl BrowsersState {
     /// The profile `generation` scanned, as the consent basis of a privacy
-    /// write: `PreviewInvalid` when a newer scan replaced it, none ran or a
-    /// clean already spent it, `InvalidInput` for a profile that scan did
-    /// not list.
+    /// write: `PreviewInvalid` when a newer scan replaced it, none ran, or a
+    /// clean or a new list of folders to leave alone spent it, `InvalidInput`
+    /// for a profile that scan did not list.
     pub(crate) fn consented(
         &self,
         generation: u64,

@@ -7,7 +7,7 @@ import Foundation
 //   SmartCleanGroups                         the groups with a switch, and what a click on one stores
 //   LeftOutFolders                           the folder list's rules: what may be added, which folder is gone
 //   AppState.setSmartCleanGroup(_:on:)       one group's switch, from Settings or a group's menu on the Review sheet
-//   AppState.changeLeftOutFolders(_:)        the new list, to core first; false, with a notice, while core is busy
+//   AppState.changeLeftOutFolders(_:)        the new list, to core first; false, with a notice, while core or a page holds it
 //   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, the Develop menu)
 
 enum SmartCleanGroups {
@@ -60,6 +60,9 @@ enum LeftOutFolders {
     static let none = "No folders yet."
     static let missing = "This folder isn’t there now. It is left alone again when it comes back."
     static let homeRefused = "That would leave out your whole home folder. Choose a folder inside it."
+    static let busy = "The folders to leave alone didn’t change: wait for the current operation to finish."
+    static let undoStands = "The folders to leave alone didn’t change: Browsers still offers Undo. Press Undo or Scan Again there first."
+    static let undoFailed = "The folders to leave alone didn’t change: an Undo in Browsers didn’t finish. Press Try Undo again there first."
     static let listed = "That folder is already left alone."
 
     static func value(_ count: Int) -> String { count == 0 ? "None" : count == 1 ? "1 folder" : "\(ResourceFormat.count(count)) folders" }
@@ -104,7 +107,7 @@ extension AppState {
     @discardableResult
     func changeLeftOutFolders(_ folders: [String]) -> Bool {
         guard giveCoreLeftOutFolders(folders) else {
-            actions.post(ActionNotice(tone: .warning, text: "The folders to leave alone didn’t change: wait for the current operation to finish."))
+            actions.post(ActionNotice(tone: .warning, text: browsersUndoHold ?? LeftOutFolders.busy))
             return false
         }
         settings.leftOutFolders = folders
@@ -117,7 +120,8 @@ extension AppState {
             appliedHiddenCards = hidden
             clean.hiddenCardsChanged()
         }
-        // Only the Develop menu can change this while core is busy: until core has the list, no scheduled Clean runs (`leftOutFoldersStand`).
+        // Only the Develop menu can change this while core or a page holds the list: until core has it, no scheduled Clean runs
+        // (`leftOutFoldersStand`).
         guard !giveCoreLeftOutFolders(settings.appliedLeftOutFolders), leftOutRetry == nil else { return }
         leftOutRetry = Task { [weak self] in
             try? await Task.sleep(for: LeftOutFolders.retryPause)
@@ -132,12 +136,21 @@ extension AppState {
     /// A page reads or writes, or has yet to take what core answered (Projects groups its folders after core's scan): it could then not drop
     /// what the old list had found.
     private var holdsLeftOutFolders: Bool {
-        ([clean] + smartCleanFolderStates + pageCleanStates).contains(where: \.isBusy) || projects.isScanning || projects.cleaning
-            || browsers.isScanning || browsers.isWorking || projects.worktrees?.isMoving == true
-            || [largeFiles, largeFilesFolder?.files].contains { $0?.isBusy == true } || [duplicates, duplicatesFolder?.state].contains { $0?.isBusy == true }
+        if ([clean] + smartCleanFolderStates + pageCleanStates).contains(where: \.isBusy) { return true }
+        if projects.isScanning || projects.cleaning || projects.worktrees?.isMoving == true { return true }
+        if browsers.isScanning || browsers.ownScanRunning || browsers.isWorking || browsers.undoStands { return true }
+        if largeFiles.isBusy || largeFilesFolder?.files.isBusy == true { return true }
+        return duplicates.isBusy || duplicatesFolder?.state.isBusy == true
     }
 
-    /// False when core or a page is busy: core still has the old list.
+    /// Why the list waits for Browsers; nil when it does not. A new list empties the page, and the line with a privacy clean's Undo is on
+    /// that page's list: the person uses the Undo, or ends it with a scan, first. A failed one holds the scan too.
+    var browsersUndoHold: String? {
+        guard browsers.undoStands else { return nil }
+        return browsers.offersUndoRetry ? LeftOutFolders.undoFailed : LeftOutFolders.undoStands
+    }
+
+    /// False when core or a page holds the list: core still has the old one.
     @discardableResult
     private func giveCoreLeftOutFolders(_ folders: [String]) -> Bool {
         guard folders != appliedLeftOutFolders else { return true }
