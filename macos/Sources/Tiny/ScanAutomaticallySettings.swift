@@ -20,9 +20,18 @@ struct ScanAutomaticallySettings: View {
     var body: some View {
         SettingsGroup(ScanScheduleCopy.title) {
             TimelineView(.periodic(from: .now, by: Self.refresh)) { context in
-                SettingsChoiceRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date),
-                                  values: ScanSchedule.allCases, label: \.title,
-                                  selection: Binding(get: { settings.scanSchedule }, set: { pick($0) }))
+                if DeeperSettingsSwitch.isOn {
+                    // Five steps are too wide for a segmented control at the window's narrowest.
+                    SettingsRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date)) {
+                        LookMenuButton(items: ScanSchedule.offered.map { step in
+                            LookMenuItem(title: step.title, checked: step == settings.scanSchedule) { pick(step) }
+                        }, label: ScanScheduleCopy.howOften, title: settings.scanSchedule.title).fixedSize()
+                    }
+                } else {
+                    SettingsChoiceRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date),
+                                      values: ScanSchedule.offered, label: \.title,
+                                      selection: Binding(get: { settings.scanSchedule }, set: { pick($0) }))
+                }
             }
             if settings.scanSchedule != .off {
                 if ScheduledCleanSwitch.isOn {
@@ -76,7 +85,7 @@ struct ScanAutomaticallySettings: View {
     @ViewBuilder private func notify(_ alerts: AlertMonitor) -> some View {
         let kind = AlertKind.scheduledScan
         let on = alerts.notifies(kind)
-        SettingsRow(icon: .symbol("bell"), title: ScanScheduleCopy.notify) {
+        SettingsRow(icon: .symbol("bell"), title: ScanScheduleCopy.notify, note: on ? AlertTuningCopy.held(settings.alertMute) : nil) {
             HStack(spacing: Theme.Space.s3) {
                 if let spec = kind.level, let value = alerts.level(kind) {
                     SettingsLevelStepper(title: kind.title, spec: spec, value: value) { alerts.setLevel(kind, $0) }

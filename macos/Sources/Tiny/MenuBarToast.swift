@@ -42,11 +42,12 @@ struct MenuBarToast: Equatable, Sendable, Identifiable {
 /// The toast's words for each alert (inferred lines of the spec): the notification's sentence less what the title already says, in the
 /// window's own units, with the figure the tone marks.
 enum MenuBarToastCopy {
-    static func toast(_ notice: (id: String, kind: AlertKind), readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date) -> MenuBarToast {
+    static func toast(_ notice: (id: String, kind: AlertKind), readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date,
+                      tuning: AlertTuning = .standard) -> MenuBarToast {
         let kind = notice.kind
         func make(_ icon: MenuBarToast.Icon, _ severity: Severity?, _ before: String, _ figure: String, _ after: String,
                   spoken: String? = nil) -> MenuBarToast {
-            MenuBarToast(id: notice.id, kind: kind, icon: icon, severity: severity, title: kind.title, before: before, figure: figure, after: after,
+            MenuBarToast(id: notice.id, kind: kind, icon: icon, severity: severity, title: tuning.title(kind, readings: readings), before: before, figure: figure, after: after,
                          spokenLine: spoken ?? before + figure + after)
         }
         switch kind {
@@ -62,10 +63,11 @@ enum MenuBarToastCopy {
             let percent = readings.cpu ?? 0
             return make(.symbol("cpu"), max(Severity.cpu(percent), .warning), "", "\(whole(percent))%", " of all cores")
         case .memoryCritical:
+            let severity: Severity = readings.memoryPressure == .warning ? .warning : .critical
             guard let used = readings.memoryUsed, let total = readings.memoryTotal else {
-                return make(.symbol("memorychip"), .critical, "Memory pressure ", "critical", "")
+                return make(.symbol("memorychip"), severity, "Memory pressure ", severity == .warning ? "high" : "critical", "")
             }
-            return make(.symbol("memorychip"), .critical, "", LookOverviewModel.gigabytes(Double(used)),
+            return make(.symbol("memorychip"), severity, "", LookOverviewModel.gigabytes(Double(used)),
                         " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB used")
         case .hot:
             // T9: the app's own thermal severity, Serious orange and Critical red.

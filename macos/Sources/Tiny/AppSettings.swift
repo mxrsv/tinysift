@@ -53,6 +53,14 @@ final class AppSettings {
         static let scanAlsoCleans = "settings.scanAlsoCleans"
         static let smartCleanGroupsOff = "settings.smartCleanGroupsOff"
         static let leftOutFolders = "settings.leftOutFolders"
+        static let alertsPaused = "settings.alertsPaused"
+        static let quietHoursOn = "settings.quietHoursOn"
+        static let quietHours = "settings.quietHours"
+        static let alertCPUMinutes = "settings.alertCPUMinutes"
+        static let alertAgainMinutes = "settings.alertAgainMinutes"
+        static let alertMemoryAtWarning = "settings.alertMemoryAtWarning"
+        static let warningLevels = "settings.warningLevels"
+        static let processOrder = "settings.processOrder"
     }
 
     /// One default per setting.
@@ -299,6 +307,119 @@ final class AppSettings {
         set { withMutation(keyPath: \.alertToasts) { defaults.set(newValue, forKey: Key.alertToasts) } }
     }
 
+    // MARK: Alert tuning (S6). Each reads as stored; `alertTuning`, `alertMute` and `appliedWarningLevels` are what applies.
+
+    /// Pause all alerts (S23).
+    var alertsPaused: Bool {
+        get {
+            access(keyPath: \.alertsPaused)
+            return defaults.object(forKey: Key.alertsPaused) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.alertsPaused) { defaults.set(newValue, forKey: Key.alertsPaused) } }
+    }
+
+    var quietHoursOn: Bool {
+        get {
+            access(keyPath: \.quietHoursOn)
+            return defaults.object(forKey: Key.quietHoursOn) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.quietHoursOn) { defaults.set(newValue, forKey: Key.quietHoursOn) } }
+    }
+
+    /// The hours kept while the switch is off too. Two equal hours, or one outside the day, read as the standard pair and are not stored.
+    var quietHours: AlertMute.Hours {
+        get {
+            access(keyPath: \.quietHours)
+            let stored = defaults.object(forKey: Key.quietHours) as? [String: Int] ?? [:]
+            guard let from = stored["from"], let to = stored["to"], Self.areHours(from, to) else {
+                return AlertMute.Hours(from: AlertMute.standardFrom, to: AlertMute.standardTo)
+            }
+            return AlertMute.Hours(from: from, to: to)
+        }
+        set {
+            guard Self.areHours(newValue.from, newValue.to) else { return }
+            withMutation(keyPath: \.quietHours) { defaults.set(["from": newValue.from, "to": newValue.to], forKey: Key.quietHours) }
+        }
+    }
+
+    private static func areHours(_ from: Int, _ to: Int) -> Bool { from != to && (0...23).contains(from) && (0...23).contains(to) }
+
+    /// Minutes CPU stays at its level before the alert: 1, 5 or 15.
+    var alertCPUMinutes: Int {
+        get {
+            access(keyPath: \.alertCPUMinutes)
+            return stored(Key.alertCPUMinutes, AlertTuning.cpuMinutesChoices) ?? AlertTuning.standard.cpuMinutes
+        }
+        set {
+            guard AlertTuning.cpuMinutesChoices.contains(newValue) else { return }
+            withMutation(keyPath: \.alertCPUMinutes) { defaults.set(newValue, forKey: Key.alertCPUMinutes) }
+        }
+    }
+
+    /// Minutes a reading stays normal before its alert may come again: 10, 30 or 60.
+    var alertAgainMinutes: Int {
+        get {
+            access(keyPath: \.alertAgainMinutes)
+            return stored(Key.alertAgainMinutes, AlertTuning.againMinutesChoices) ?? AlertTuning.standard.againMinutes
+        }
+        set {
+            guard AlertTuning.againMinutesChoices.contains(newValue) else { return }
+            withMutation(keyPath: \.alertAgainMinutes) { defaults.set(newValue, forKey: Key.alertAgainMinutes) }
+        }
+    }
+
+    /// The memory alert comes at macOS's "warning" pressure already, not only at "critical".
+    var alertMemoryAtWarning: Bool {
+        get {
+            access(keyPath: \.alertMemoryAtWarning)
+            return defaults.object(forKey: Key.alertMemoryAtWarning) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.alertMemoryAtWarning) { defaults.set(newValue, forKey: Key.alertMemoryAtWarning) } }
+    }
+
+    /// Where CPU and the startup disk turn amber; a stored number outside its range, or at its alert's level or over it, reads as the nearest that fits.
+    var warningLevels: WarningLevels {
+        get {
+            access(keyPath: \.warningLevels)
+            let stored = defaults.object(forKey: Key.warningLevels) as? [String: Int] ?? [:], levels = alertLevels
+            func value(_ kind: AlertKind, _ standard: Int) -> Int {
+                WarningLevels.spec(for: kind, under: levels[kind] ?? 100)?.clamped(stored[kind.rawValue] ?? standard) ?? standard
+            }
+            return WarningLevels(cpu: value(.cpuMaxed, WarningLevels.standard.cpu), disk: value(.diskFull, WarningLevels.standard.disk))
+        }
+        set {
+            withMutation(keyPath: \.warningLevels) {
+                defaults.set([AlertKind.cpuMaxed.rawValue: newValue.cpu, AlertKind.diskFull.rawValue: newValue.disk], forKey: Key.warningLevels)
+            }
+        }
+    }
+
+    /// The tuning the alert rules use: today's with the switch off.
+    var alertTuning: AlertTuning {
+        guard DeeperSettingsSwitch.isOn else { return .standard }
+        return AlertTuning(cpuMinutes: alertCPUMinutes, againMinutes: alertAgainMinutes, memoryAtWarning: alertMemoryAtWarning)
+    }
+
+    var alertMute: AlertMute {
+        guard DeeperSettingsSwitch.isOn else { return AlertMute() }
+        return AlertMute(paused: alertsPaused, quiet: quietHoursOn ? quietHours : nil)
+    }
+
+    var appliedWarningLevels: WarningLevels { DeeperSettingsSwitch.isOn ? warningLevels : .standard }
+
+    // MARK: Process list (S7)
+
+    var processOrder: ProcessOrder {
+        get {
+            access(keyPath: \.processOrder)
+            return stored(Key.processOrder, ProcessOrder.init(rawValue:)) ?? .use
+        }
+        set { withMutation(keyPath: \.processOrder) { defaults.set(newValue.rawValue, forKey: Key.processOrder) } }
+    }
+
+    /// The order the process list opens in.
+    var openingProcessSort: LookTableSort { DeeperSettingsSwitch.isOn ? processOrder.sort : .main }
+
     // MARK: Clean (CA1)
 
     /// Days after which a project's build output counts as idle: 7, 14 or 30.
@@ -370,12 +491,13 @@ final class AppSettings {
         set { withMutation(keyPath: \.startsDeletingForGood) { defaults.set(newValue, forKey: Key.startsDeletingForGood) } }
     }
 
-    /// CA2: Off (the default), Every week or Every month. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
+    /// CA2: Off (the default) or how often; a step this build does not offer (`ScanSchedule.offered`) reads as Off. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
     /// not a setting, so Reset leaves it.
     var scanSchedule: ScanSchedule {
         get {
             access(keyPath: \.scanSchedule)
-            return stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
+            let schedule = stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
+            return ScanSchedule.offered.contains(schedule) ? schedule : Default.scanSchedule
         }
         set { withMutation(keyPath: \.scanSchedule) { defaults.set(newValue.rawValue, forKey: Key.scanSchedule) } }
     }
@@ -436,6 +558,14 @@ final class AppSettings {
         forget(\.scanNeedsPower, Key.scanNeedsPower)
         forget(\.scanAlsoCleans, Key.scanAlsoCleans)
         forget(\.smartCleanGroupsOff, Key.smartCleanGroupsOff)
+        forget(\.alertsPaused, Key.alertsPaused)
+        forget(\.quietHoursOn, Key.quietHoursOn)
+        forget(\.quietHours, Key.quietHours)
+        forget(\.alertCPUMinutes, Key.alertCPUMinutes)
+        forget(\.alertAgainMinutes, Key.alertAgainMinutes)
+        forget(\.alertMemoryAtWarning, Key.alertMemoryAtWarning)
+        forget(\.warningLevels, Key.warningLevels)
+        forget(\.processOrder, Key.processOrder)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
@@ -444,7 +574,8 @@ final class AppSettings {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days, "
+                + "pages, every alert and its level, " + (DeeperSettingsSwitch.isOn ? "quiet hours, alert timing and warning levels, the process list’s order, " : "")
+                + "the update rate, the network unit, agents, Clean’s idle days, "
                 + (CleanChoicesSwitch.isOn ? "which groups Smart Clean leaves out, " : "")
                 + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
                 + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + "permissions, Open at login, "

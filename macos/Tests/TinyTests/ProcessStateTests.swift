@@ -68,6 +68,7 @@ import TinyEngine
             try await SmartCleanReviewFlowTests.run()
             try await CleanIdleDaysTests.run()
             try await CleanChoicesTests.run()
+            try await DeeperSettingsTests.run()
             try await CleanDoneTests.run()
             try await CleanRunReportTests.run()
             try CleanRoundButtonTests.run()

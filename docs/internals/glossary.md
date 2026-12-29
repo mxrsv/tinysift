@@ -453,7 +453,8 @@ never makes another screen's results stale.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).
-- **Scan automatically** (`ScanSchedule`) — The choice Off, Every week or Every month in Settings › Clean and on Smart Clean's `Auto:` button for a
+- **Scan automatically** (`ScanSchedule`) — The choice Off, Every week or Every month in Settings › Clean (with Every day and Every 2
+  weeks behind `DeeperSettingsSwitch`) and on Smart Clean's `Auto:` button for a
   scheduled scan: the
   read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only while plugged in** is off (`scanNeedsPower`).
   Not: a Clean; it selects and removes nothing ([rule](../../macos/Sources/Tiny/ScheduledScan.swift)).

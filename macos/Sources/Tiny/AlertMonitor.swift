@@ -35,13 +35,17 @@ final class AlertMonitor {
     /// Told each toast an alert drops under the menu bar item (spec menubar-toasts); the menu bar shows it.
     @ObservationIgnored var onToast: @MainActor (MenuBarToast) -> Void = { _ in }
 
+    /// The clock quiet hours are read by.
+    @ObservationIgnored private let now: () -> Date
+
     init(settings: AppSettings, notifier: any Notifier, runOutStore: RunOutEpisodeStore? = nil, scanStore: ScheduledScanStore? = nil,
-         firedStore: FiredEpisodeStore? = nil) {
+         firedStore: FiredEpisodeStore? = nil, now: @escaping () -> Date = Date.init) {
         self.settings = settings
         self.notifier = notifier
         self.runOutStore = runOutStore
         self.scanStore = scanStore
         self.firedStore = firedStore
+        self.now = now
         notifier.onOpen = { [weak self] kind in self?.onOpen(kind) }
         observeSwitches()
     }
@@ -94,8 +98,11 @@ final class AlertMonitor {
         if permission == .notAsked { await turnOnNotifications() }
     }
 
+    /// An alert's level and its limits: over its warning (S6).
+    func levelSpec(_ kind: AlertKind) -> AlertLevel? { settings.appliedWarningLevels.alertSpec(for: kind) }
+
     func setLevel(_ kind: AlertKind, _ value: Int) {
-        guard let spec = kind.level else { return }
+        guard let spec = levelSpec(kind) else { return }
         var levels = settings.alertLevels
         levels[kind] = spec.clamped(value)
         settings.alertLevels = levels
@@ -112,6 +119,8 @@ final class AlertMonitor {
     /// One tick of the record: the episodes move, and each notice they call for is posted if macOS allows it (AL3, AL4). Without
     /// permission nothing is posted, the episode still counts, and an alert that starts on is remembered for `Turn on notifications`.
     func evaluate(_ readings: AlertReadings, at now: Date) async {
+        // Before the restore: episodes kept from the last launch were told under this tuning.
+        episodes.tuning = settings.alertTuning
         if !restored {
             restored = true
             episodes.restore(runOutStore?.load(at: now) ?? [], at: now)
@@ -186,7 +195,10 @@ final class AlertMonitor {
     /// Drops each notice's toast while the toasts are on (T3), then posts the notices of the alerts that notify if macOS allows it. A step
     /// up to critical only toasts (T13). Without permission nothing is posted, the episode still counts, and an alert that starts on is
     /// remembered for `Turn on notifications` (AL5).
+    ///
+    /// Paused, or in quiet hours, it does neither: the notice is dropped and its episode stands as told (S18, S23).
     private func deliver(_ all: [AlertNotice]) async {
+        guard !settings.alertMute.mutes(at: now()) else { return }
         if toasts { all.compactMap(\.toast).forEach(onToast) }
         let notices = all.filter { !$0.stepUp && notifies($0.kind) }
         guard !notices.isEmpty else { return }

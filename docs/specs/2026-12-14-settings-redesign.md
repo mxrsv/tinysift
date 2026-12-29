@@ -60,6 +60,7 @@ All decisions are the owner's, 2026-12-14, in chat, unless dated otherwise. S14 
 | S24 | Changes S3: the schedule is also set on Smart Clean, by one compact button beside Scan Again (Off, every week, every month) over the same setting. Settings › Clean keeps the whole schedule. The 0.16 choices ship ahead of this redesign in 0.17.0 ([release 0.17](2026-12-20-release-0.17.md) R12, B14); the daily and 2-week choices stay with the redesign (owner, 2026-12-22; the split of the choices is the agent's). S17 ships with it, narrowed by the agent to a Mac never scanned, so a 0.16 schedule keeps running. | Both places read and write `AppSettings.scanSchedule`. | AC4 |
 | S25 | Smart Clean groups are switches in Settings › Clean, and **Leave Out of Smart Clean** in a group's right-click menu on Smart Clean's sheet turns one off (owner, 2026-12-29, from the agent's proposal). The last group on cannot be turned off; Recent Projects follows Project Output (agent). | A group that is off is not listed, ticked, summed or cleaned, by hand or on a schedule; the sheet says how many are off. The CLEAN strip does not (agent; changes the table below). | AC9 |
 | S26 | S8's excluded folders become **Folders to leave alone** and also cover Smart Clean, Projects and Browsers (owner, 2026-12-29, from the agent's proposal). `.tinyignore` works as before beside it. A folder on another volume may be added and a link is resolved to its folder, since the list only takes away; the home, or a folder above it, is refused (agent). | One list in core's session, read by every cleanup scan; a change drops what was found. | AC9 |
+| S27 | S3's daily and 2-week choices, S6 and S7's process order are built in today's Settings, ahead of step 2 (owner, 2026-12-29: Settings needs more options, not only a new look). One switch, `DeeperSettingsSwitch`; off for release. The process list opens from the CPU or the Memory tile, so its order is **Highest use** or **Name**, and S7's tab choice has no list left to act on (agent). Smart Clean's own schedule button keeps S24's three choices (agent). | With the switch off nothing stored applies and no row shows. | AC4, AC7 |
 
 ## Inferred, not decided
 
@@ -249,6 +250,8 @@ None. Q1 to Q5 became S14 to S18 on 2026-12-14.
 - 2026-12-17: S11's row is on for release, without the board's switch (owner; master D141).
 - 2026-12-29: S25 and S26 built ahead of step 2 in today's Settings › Clean, behind `CleanChoicesSwitch` (`cleanChoices`), off for release. S8's
   project search folders are not built.
+- 2026-12-29: S27 built behind `DeeperSettingsSwitch` (`deeperSettings`), off for release. Left: S4, S5, S7's GB or GiB and longer history, and
+  S8's project search folders.
 - Remaining: step 2 onward.
 - Checkout / branch / PR: `.claude/worktrees/settings-redesign`, branch `docs/settings-redesign`, #132 merged; S14 to S18 in a follow-up pull request.
 - Checks run: see the pull request.

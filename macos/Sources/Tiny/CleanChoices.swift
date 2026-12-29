@@ -56,7 +56,7 @@ enum LeftOutFolders {
     /// How long to wait before core is asked again to take the list.
     static let retryPause: Duration = .seconds(1)
     static let title = "Folders to leave alone"
-    static let intro = "Smart Clean, Projects, Browsers, Large Files and Duplicates list nothing in these folders. Storage still counts them, and uninstalling an app doesn’t read this list."
+    static let intro = "Smart Clean, Projects, Browsers, Large Files and Duplicates list nothing in these folders. Storage still counts them, and neither Uninstall nor Leftovers reads this list."
     static let none = "No folders yet."
     static let missing = "This folder isn’t there now. It is left alone again when it comes back."
     static let homeRefused = "That would leave out your whole home folder. Choose a folder inside it."

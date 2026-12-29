@@ -719,7 +719,7 @@ final class AppState {
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
-        CriticalLevels.apply(self.settings.alertLevels)
+        CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.appliedWarningLevels)
         // Before anything can scan: core is idle here, so it always takes the list.
         appliedHiddenCards = self.settings.hiddenSmartCleanCards
         let leftOut = self.settings.appliedLeftOutFolders
@@ -1170,6 +1170,7 @@ final class AppState {
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder
             _ = settings.alertLevels
+            _ = settings.appliedWarningLevels
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.settingsChanged()
@@ -1185,7 +1186,7 @@ final class AppState {
     /// MO3: a page switched off while it is on screen yields to Overview; only a change does this, so `Open` from the popover or a
     /// warning line still reaches a page the sidebar leaves out.
     func settingsChanged() {
-        CriticalLevels.apply(settings.alertLevels)
+        CriticalLevels.apply(settings.alertLevels, warnings: settings.appliedWarningLevels)
         let interval = settings.refreshInterval
         if interval != appliedInterval {
             appliedInterval = interval
