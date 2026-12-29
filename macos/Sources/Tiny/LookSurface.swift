@@ -35,8 +35,8 @@ import SwiftUI
 //                                            edge, a sheet's or popover's whole background, the floating notice (`field`), a
 //                                            detail panel laid over a page's content
 //   .board(.window | .strip | .sheet | .popover | .inset)
-//                                            the widget board's surfaces (spec 2026-12-13-widget-board, D336): solid whatever the look
-//                                            while `BoardGlassSwitch` is off
+//                                            the widget board's surfaces (spec 2026-12-13-widget-board, D336): solid, or glass
+//                                            for what floats
 //   .primary, .primary(.lit | .pressed | .deep)
 //                                            the one filled button: action, its hover and press steps, Smart Clean's (`deepTop` to
 //                                            `deepBottom`)
@@ -153,14 +153,13 @@ struct LookSurfaceRole: Equatable {
     /// and an app's background. What floats, a sheet and a popover, is the system's glass. A tile stays its solid self (`BoardTile`).
     /// `inset` is a panel inside a sheet, which would be glass on glass.
     static func board(_ face: Board) -> Self {
-        let on = BoardGlassSwitch.isOn
-        return switch face {
+        switch face {
         case .window: Self(.shell, .color(Theme.Look.Board.window),
-                           glass: on ? .blurred(shade: Theme.Look.Glass.boardWindow, material: Theme.Look.Glass.boardMaterial) : .solid)
-        case .strip: Self(.card, .color(Theme.Look.Board.strip), glass: on ? .tint(Theme.Look.Glass.boardStrip) : .solid)
-        case .sheet: Self(.floating, .color(Theme.Look.Board.sheetFill), glass: on ? .glass(shade: Theme.Look.Glass.boardFloating) : .solid)
-        case .popover: Self(.floating, .color(Theme.Look.Board.popover), glass: on ? .glass(shade: Theme.Look.Glass.boardFloating) : .solid)
-        case .inset: Self(.card, .color(Theme.Look.Board.sheet), glass: on ? .tint(Theme.Look.Glass.well) : .solid)
+                           glass: .blurred(shade: Theme.Look.Glass.boardWindow, material: Theme.Look.Glass.boardMaterial))
+        case .strip: Self(.card, .color(Theme.Look.Board.strip), glass: .tint(Theme.Look.Glass.boardStrip))
+        case .sheet: Self(.floating, .color(Theme.Look.Board.sheetFill), glass: .glass(shade: Theme.Look.Glass.boardFloating))
+        case .popover: Self(.floating, .color(Theme.Look.Board.popover), glass: .glass(shade: Theme.Look.Glass.boardFloating))
+        case .inset: Self(.card, .color(Theme.Look.Board.sheet), glass: .tint(Theme.Look.Glass.well))
         }
     }
 
@@ -520,7 +519,7 @@ private struct BoardStripSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
             .lookSurface(.board(.strip), in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
-            .shadow(color: material.drawsBoardGlass ? .clear : Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius,
+            .shadow(color: material == .glass ? .clear : Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius,
                     y: Theme.Look.Board.stripShadowY)
     }
 }

@@ -43,7 +43,7 @@ enum BoardProcessesLayout {
 
 // MARK: Segmented control
 
-/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step System Blue with a white label (the
+/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step action blue with a white label (the
 /// render); a step that cannot be picked is dimmed and says why on hover.
 struct BoardProcessesSegmented<ID: Hashable>: View {
     struct Item: Identifiable {

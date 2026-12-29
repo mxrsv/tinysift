@@ -50,7 +50,7 @@ struct BoardTile: View {
     var open: (() -> Void)? = nil
     /// What a click beside the round Stop does while a scan runs (`BoardTileContent.faceTarget`, D280); `open` is then the Stop's alone.
     var openFace: (() -> Void)? = nil
-    /// The tile's popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    /// The tile's popover is open: the 2 pt action blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
     /// The open sheet's tile shows the same ring behind the dim.
     @Environment(\.boardOpenTiles) private var openTiles

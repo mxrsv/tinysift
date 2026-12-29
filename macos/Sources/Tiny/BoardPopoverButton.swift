@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A popover button: the sheet's quiet 10% white capsule, or System Blue with a white label. Neither is the default key: the person
+/// A popover button: the sheet's quiet 10% white capsule, or action blue with a white label. Neither is the default key: the person
 /// picks one.
 struct BoardPopoverButton: View {
     let title: String

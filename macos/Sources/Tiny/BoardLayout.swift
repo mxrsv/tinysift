@@ -125,7 +125,7 @@ enum BoardLayout {
     /// the figure.
     static let halfDot: CGFloat = 4
     static let halfDotGap: CGFloat = 2
-    /// A tile whose popover is open: the 2 pt System Blue ring of a selected tile (DESIGN.md "Board › Tiles").
+    /// A tile whose popover is open: the 2 pt action blue ring of a selected tile (DESIGN.md "Board › Tiles").
     static let selectedRing: CGFloat = 2
 
     /// Edit Board (D24, D120): the `−`, `+` and row arrows' 20 pt hit area, how far a badge overhangs its tile's corner, the 2 pt

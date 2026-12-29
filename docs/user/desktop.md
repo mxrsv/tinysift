@@ -67,7 +67,7 @@ smaller window sizes.
   Option, Escape leaves it as it was and Delete clears it; a **×** beside a recorded shortcut clears it with the pointer. From any app the shortcut shows the popover and, pressed again, hides it
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
-  On macOS 26 and later a **Window** group adds **Look** (**Default** or **Liquid Glass**).
+  On macOS 26 and later a **Window** group adds **Look**: **Liquid Glass**, which the app starts in, or **Solid**.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac

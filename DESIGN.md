@@ -356,7 +356,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   shows, so it changes width as a value gains or loses a digit, but never
   narrows while a popover or toast hangs from it (owner, 2026-12-26, M31). The item draws numbers only, no graph (owner, 2026-11-23). Its tooltip names each
   reading, one a line ([renderer](macos/Sources/Tiny/MenuBarItemImage.swift)).
-- **Liquid Glass, the second look (2026-11-19).** The `Look` setting picks Default or Liquid Glass. Colours are one set: text, data, state and `action` draw the same in
+- **Liquid Glass, the second look (2026-11-19).** The `Look` setting picks Solid or Liquid Glass, which it starts in from macOS 26 on (spec D336). Colours are one set: text, data, state and `action` draw the same in
   both looks; only surfaces change. A new surface names a role through `lookSurface` and never a fill, and glass is drawn only
   in [`LookSurface.swift`](macos/Sources/Tiny/LookSurface.swift) (`test-native.sh` fails elsewhere); its values are
   `Theme.Look.Glass` in [`Palette.swift`](macos/Sources/Tiny/Palette.swift), read only on glass.
@@ -379,7 +379,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   light-blue one, worst 5th percentile behind the mark: muted text (`ink3`) 6.7, 6.9 and 4.5:1 on the shell, 6.3, 7.6
   and 6.1:1 on the panel, 5.9, 6.5 and 5.4:1 on a card; `memory`, the dimmest data bar, 3.6, 3.8 and 3.2:1 on a card. With the
   panel's shade as a tint and no card shade, a card's muted text was 3.4:1 and `memory` 2.1:1 over the wallpaper.
-- **The board on Liquid Glass (owner, 2026-12-27, spec D336, D296), behind `boardGlass`.** Automatic from macOS 26 on until the person
+- **The board on Liquid Glass (owner, 2026-12-27, spec D336, D296; on for release 2026-12-29).** Automatic from macOS 26 on until the person
   picks Solid. The board's surfaces are `lookSurface(.board(…))`, solid in the other look:
 
   | Role | Solid | Liquid Glass |
@@ -391,7 +391,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `sheet`, `popover` | 96% fill, rim, shadow | the system's glass under `Glass.boardFloating` (72%); a sheet floats 8 pt above the foot, round on every corner |
   | `inset`, a sheet's own buttons | their fill | a shade or the same fill: no glass on glass |
 
-  With the same switch, in both looks, the board has one blue, `Theme.Look.action`; System Blue is left to a link's words
+  In both looks, the board has one blue, `Theme.Look.action`; System Blue is left to a link's words
   (`Board.actionInk`), and `label` and `caption` are neutral grays.
 - **Cards (adopted 2026-12-08; the tile style and tone set are built app-wide, Overview's card dashboard is built behind a switch in development builds; other pages are not).** The owner adopted the card rules of the landing's hero illustration A
   (mock `~/scratch/tiny-cli/2026-12-07-landing-trust-musts/`, `work/hero.py` and `work/hero.css`) for the app. They
@@ -679,7 +679,7 @@ it reads as a hole (the CoolDock reference order, darker tiles, looked sunken wi
 | Tile | `#2A2A2C`, 1 pt inner rim at 12% white, 1 pt top highlight at 6% white | `Board.tile`, `Board.tileRim` = `Theme.Look.border` (12% white), `Board.tileHighlight` | No drop shadow. |
 | Sheet, popover | `#161618` at 96% with blur, board dimmed behind a sheet | `Board.sheet`, `Board.sheetFill` (96%), `Board.sheetRim` (10% white), `Board.sheetScrim` (black at `dimmed`); rows and the summary card `Board.row` (5% white), hovered `Board.rowHover` (8%), round buttons `Board.button` (10%, 16% hovered) | A popover does not dim the board. Drawn first by the Startup disk sheet (`BoardSheetFrame`, 2026-12-14). |
 | Agents sheet's SESSIONS panel | `#161618`, 1 pt rim at 10% white, 22 radius, no shadow | `Board.sheet`, `Board.sheetRim` | An exception to this order (owner, spec D132, D135): the SESSIONS panel is darker than the window and its rim draws its edge; only this panel. |
-| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `ink2`, a tile's label `Board.tileLabel` = `ink` (13.3:1; owner, D69), `Board.caption` = `ink3` (`#A9AEB8`, a step lighter than Stitch's caption, kept because it is the app's quiet ink and Increase Contrast raises it; inferred, agent); fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
+| Text | `#FFFFFF` value, `#959595` caption, `#5B5B5B` fine print | `Board.value` = `ink`, `Board.label` = `#D9D9DB`, a tile's label `Board.tileLabel` = `ink` (13.3:1; owner, D69), `Board.caption` = `#AEAEB0`, both neutral grays (spec D296); the caption is a step lighter than Stitch's, and Increase Contrast raises it; fine print open (see spec) | `#5B5B5B` on `#2A2A2C` is under 4.5:1. |
 
 New values go into `Palette.swift` as tokens, never as literals in a view; [`check-token-values.py`](scripts/check-token-values.py)
 holds its ceilings.
@@ -688,7 +688,7 @@ holds its ceilings.
 
 | Role | Stitch value | Use | Never |
 | --- | --- | --- | --- |
-| System Blue (`NSColor.systemBlue`) | `#007AFF` | Buttons, the selected tile's 2 pt ring, links, the selected segment. Smart Clean's whole tile while there is something ticked to clean, in `Board.readyFill` (the app's `#0B6FE4`), its words, bar and arrow's circle white at 4.76:1 (spec D271). Behind `foundFill`, 10% to 50% of `Board.readyFill` over a tool's tile, by the size its scan found (spec D292) | Any other tile's fill; a tool's figure; data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
+| Action blue (`Board.action`, the app's `#0B6FE4`); a link's words System Blue (`Board.actionInk`) (spec D296) | `#007AFF`, for both | Buttons, the selected tile's 2 pt ring, links, the selected segment. Smart Clean's whole tile while there is something ticked to clean, in `Board.readyFill` (the app's `#0B6FE4`), its words, bar and arrow's circle white at 4.76:1 (spec D271). Behind `foundFill`, 10% to 50% of `Board.readyFill` over a tool's tile, by the size its scan found (spec D292) | Any other tile's fill; a tool's figure; data; text on a row or sheet, which reads under 4.5:1 (a row's `Show N more` draws white with a chevron; owner 2026-12-16, spec D85) |
 | Green (`NSColor.systemGreen`) | `#30D158` | Only the Smart Clean total, its bar (one full green, segments split by 2 pt gaps, the largest group first; owner 2026-12-14, spec D56) and the Result sheet's freed figure when it leads (spec D72, D76), and on Smart Clean's tile after a Clean (spec D272); on the blue tile the total and its bar are white. The tile's bar is one solid part for what is ticked, the rest at `Board.fadedPart` (40%) for the rest (spec D301) | Any other size (rejected: too much green lost its meaning) |
 | Cyan | `#3CD3FE` | CPU: the tile's ring glyph, the popover's usage line, and the Processes sheet's lane; its breakdown takes two lighter solid tints (`#94E7FE`, `#CEF4FE`, `Board.cpuParts`) for agents and macOS, each over 3:1 on the sheet, with the bar's 2 pt gaps (`partsGap`) and the legend's words telling them apart (spec D224); Idle keeps the track's fill and an outlined legend swatch | Faded opacities for the parts (`StatsCategory.shade`) |
 | Purple | `#AF52DE` | Memory: the ring glyph and the popover's "Where it went", with two lighter tints (`#CB8FEA`, `#E3C2F3`) for compressed and macOS so every part reaches 3:1 (inferred, step 3) | Faded opacities for the parts |
@@ -696,13 +696,12 @@ holds its ceilings.
 | Red | `#FF383C`; the button takes `Theme.destructiveFill` (D40) | Irreversible actions only (Empty Trash's button, "Can't undo"), and the words `Uninstall…` on an app's row, in `Board.danger` on the gray button (spec D320) | |
 
 The Stitch hexes are macOS 26's dark system values; the build takes the system colours so they follow Increase
-Contrast. Tokens: `Board.action` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
+Contrast. Tokens: `Board.action` (the app's action blue, a fixed colour), `Board.actionInk` (System Blue), `Board.cleanable` (System Green), `Board.warning` (System Orange), and
 `Board.cpu` and `Board.memory` with Stitch's cyan and purple, over `Board.tileTrack` (`#767678`, 3.2:1 on the tile). Cyan and purple against the app's own `Theme.Look.memory` (`#9B63FA`) and `parts` cyan are an open question.
 
 The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured on the renders, 2026-12-13):
 
-- **Exception (owner, 2026-12-13, spec D40; gone with `boardGlass`, whose blue holds 4.76:1, spec D296):** a System Blue button keeps a white label at 4.0:1, as macOS's own push
-  buttons do. The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
+- A blue button's white label reads 4.76:1 (spec D296, which ends D40's exception for System Blue at 4.0:1). The red destructive button does not take `#FF383C` (3.6:1 with white): it takes `Theme.destructiveFill`. "Can't undo" in red text on a row is 4.45:1: it takes the critical tone's text colour.
 - Captions `#959595` pass (4.8:1 on a tile, 6.0:1 on a sheet); `#5B5B5B` does not (2.1:1) and is for disabled text only.
 - A kept figure (D35, D38) is text, not disabled: it dims to `Board.dimmedFigure` (0.52, 4.7:1 on the tile), not a disabled
   control's `Board.dimmed` (0.45, 3.9:1) (owner, 2026-12-21).
@@ -964,7 +963,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   nothing where it only informs, in the tick's place. A group of one kind of thing carries its symbol in the rows' picture column and
   what removing it means under its name. Once a removal that ends the list's use has run, the footer's one button is Scan Again
   (Docker, D117; [`BoardDockerSheet.swift`](macos/Sources/Tiny/BoardDockerSheet.swift); scenes `board-docker*`).
-  A tool sheet with several lists puts a compact segmented control, its selected segment System Blue, under its header, and ticks exist only under the segment that
+  A tool sheet with several lists puts a compact segmented control, its selected segment the action blue, under its header, and ticks exist only under the segment that
   cleans; a running app's line carries the orange triangle and its Quit; a result line with no Undo has a × (Browsers,
   [`BoardBrowsersSheetView.swift`](macos/Sources/Tiny/BoardBrowsersSheetView.swift), scenes `board-browsers*`).
   A tool's review and its report take the sheet's place in the same frame, never a second sheet (D97): a round Back, the app's icon when
@@ -981,7 +980,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 32 pt rows, but a
   `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
   open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit
-  on System Blue, neither ending in `…` (scenes `board-processes*`).
+  on the action blue, neither ending in `…` (scenes `board-processes*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash`, and Empty
@@ -1001,7 +1000,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Left to clean on Result: `Some folders couldn’t be read.`, the groups by name, and `Allow Full Disk Access` while macOS does not
   grant it (release 0.17 T3; scenes `board-review-unread`, `board-result-unread`).
 - **Onboarding cards** ([spec](docs/specs/2026-12-24-onboarding-and-tour.md); scenes `onboarding-*`): one 560 × 480 card at a time (`GuidedCardView`) in the strips' radius and shadow, centred over the board under
-  `Board.guideScrim`. The picture fills the top 288 pt on a System Blue fade into the card; under it, centred, the title at `title`, a line at `label`
+  `Board.guideScrim`. The picture fills the top 288 pt on an action blue fade into the card; under it, centred, the title at `title`, a line at `label`
   and a quieter promise in caption gray; at the foot the dots, one a card, the current one white and long, then the gray way out and the blue
   way on. The anonymous usage card (scene `onboarding-share`) lists what is sent and what never is in its picture, over a line saying that each Clean sends the space it freed either way, until turned off in Settings; its two buttons are
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under

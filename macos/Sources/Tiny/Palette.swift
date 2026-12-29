@@ -1019,16 +1019,16 @@ extension Theme.Look {
         static let memory = Color(hex: 0xAF52DE)
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
-        /// With `BoardGlassSwitch` the app's action blue, so a sheet's button, its picked segment and Smart Clean's tile are one blue and
-        /// white on it holds 4.76:1 (D296); else System Blue, 4.0:1 (D40).
-        static var action: Color { BoardGlassSwitch.isOn ? readyFill : actionInk }
+        /// The app's action blue, so a sheet's button, its picked segment and Smart Clean's tile are one blue and white on it holds
+        /// 4.76:1 (D296).
+        static let action = Theme.Look.action
         /// A link's words: System Blue, the lighter of the two, since the action blue as text reads under 4.5:1 on the board.
         static let actionInk = Color(nsColor: .systemBlue)
-        /// The words on `action`: with `BoardGlassSwitch` pure white, since `value` reads 4.4:1 on it (D296).
-        static var onAction: Color { BoardGlassSwitch.isOn ? Theme.Look.onFill : value }
+        /// The words on `action`: pure white, since `value` reads 4.4:1 on it (D296).
+        static let onAction = Theme.Look.onFill
         /// Smart Clean's tile while there is something to clean (D271): the app's own action blue, which holds white text at 4.76:1 where
         /// System Blue holds it at 4.0:1. Its focused rim is lighter than `focusRim`, which reads 2.3:1 on it.
-        static let readyFill = Theme.Look.action
+        static let readyFill = action
         /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
         static let readyInk = Color.white
         static let readyFocusRim = Color.white.opacity(0.8)
@@ -1047,15 +1047,13 @@ extension Theme.Look {
         static let tileRimHover = Color.white.opacity(0.24)
         /// The Processes sheet's idle part: 10% white on `sheet` (a tile's bar takes `tileTrack`).
         static let barTrack = ringTrack
-        /// The words: a value in `ink`, a tile's label in `ink2` (`ink` on the board, `tileLabel`), a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
-        /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
+        /// The words: a value in `ink`, a label (`ink` on a tile, `tileLabel`), a caption and a strip's label. The caption is a step
+        /// lighter than Stitch's `#959595`, and Increase Contrast raises it.
         static let value = Theme.Look.ink
-        /// With `BoardGlassSwitch` both are neutral grays, which take no side with the wallpaper's colours around them (D296).
-        static var label: Color { BoardGlassSwitch.isOn ? neutralLabel : Theme.Look.ink2 }
-        static var caption: Color { BoardGlassSwitch.isOn ? neutralCaption : Theme.Look.ink3 }
-        private static let neutralLabel = Color(hex: 0xD9D9DB)
-        private static let neutralCaption = Theme.Look.contrasted(NSColor(hex: neutralCaptionHex), raised: NSColor(hex: 0xCCCCCE))
-        static let neutralCaptionHex: UInt32 = 0xAEAEB0
+        /// Both are neutral grays, which take no side with the wallpaper's colours around them (D296).
+        static let label = Color(hex: 0xD9D9DB)
+        static let caption = Theme.Look.contrasted(NSColor(hex: captionHex), raised: NSColor(hex: 0xCCCCCE))
+        static let captionHex: UInt32 = 0xAEAEB0
         /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
         /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
         static let tileLabel = value
@@ -1119,8 +1117,8 @@ extension Theme.Look {
         static let button = Color.white.opacity(0.10)
         static let buttonHover = Color.white.opacity(0.16)
         /// The disk sheet's line to the tool for a group (D300): the action blue thin enough that `value` and `caption` keep their contrast.
-        static var toolLine: Color { action.opacity(0.16) }
-        static var toolLineRim: Color { action.opacity(0.5) }
+        static let toolLine = action.opacity(0.16)
+        static let toolLineRim = action.opacity(0.5)
         /// An item's tile on the Startup disk sheet (D331), sampled from the group tiles of macOS 27's Storage: one light gray, nearly flat,
         /// top to foot, with a faint rim. Colour is left to the icon of a real app.
         static let itemTile: [Color] = [0x9B9AA1, 0x87868C].map { Color(hex: $0) }

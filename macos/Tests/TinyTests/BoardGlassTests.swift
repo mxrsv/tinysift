@@ -5,15 +5,11 @@ import SwiftUI
 /// one blue and the neutral grays stay legible. Throwaway defaults suites only.
 @MainActor enum BoardGlassTests {
     static func run() throws {
-        defer { BoardGlassSwitch.override = nil }
-        BoardGlassSwitch.override = true
         try glassIsAutomaticFromMacOS26()
         try aPickIsKept()
-        try drawsOnlyOnGlass()
+        try reduceTransparencyIsSolid()
         try oneBlueAndNeutralGraysAreLegible()
-        BoardGlassSwitch.override = false
-        try offIsTheReleasedApp()
-        print("PASS: 5 board glass checks (automatic from macOS 26, a pick is kept, glass only, one blue, off as released)")
+        print("PASS: 4 board glass checks (automatic from macOS 26, a pick is kept, Reduce Transparency is solid, one blue)")
     }
 
     private static func suite() -> (UserDefaults, () -> Void) {
@@ -27,7 +23,7 @@ import SwiftUI
         defer { cleanup() }
         try check(AppLook.automatic(systemHasGlass: true) == .liquidGlass && AppLook.automatic(systemHasGlass: false) == .standard,
                   "glass where the system has it, solid below macOS 26")
-        // What every launch before this one stored on macOS 26, with nobody asked.
+        // What every version before D336 stored on macOS 26, with nobody asked.
         defaults.set(AppLook.standard.rawValue, forKey: AppSettings.Key.look)
         try check(AppSettings(defaults: defaults, automaticLook: .liquidGlass).look == .liquidGlass, "a Default nobody picked gives way")
         try check(AppSettings(defaults: defaults, automaticLook: .standard).look == .standard, "and stays solid below macOS 26")
@@ -39,21 +35,21 @@ import SwiftUI
         let settings = AppSettings(defaults: defaults, automaticLook: .liquidGlass)
         settings.look = .standard
         try check(AppSettings(defaults: defaults, automaticLook: .liquidGlass).look == .standard, "Solid stays picked at the next launch")
-        try check(defaults.object(forKey: AppSettings.Key.look) == nil, "the released key is not written")
+        try check(defaults.object(forKey: AppSettings.Key.look) == nil, "the earlier versions' key is not written")
         settings.reset()
         try check(settings.look == .standard, "Reset leaves the look")
         try check(AppLook.standard.title == "Solid", "the other look is not called Default")
     }
 
-    private static func drawsOnlyOnGlass() throws {
-        try check(LookMaterial.glass.drawsBoardGlass && !LookMaterial.solid.drawsBoardGlass, "a solid look draws a solid board")
-        let calm = LookMaterial.resolve(look: .liquidGlass, systemHasGlass: true, reduceTransparency: true)
-        try check(!calm.drawsBoardGlass, "Reduce Transparency keeps the board solid")
+    private static func reduceTransparencyIsSolid() throws {
+        try check(LookMaterial.resolve(look: .liquidGlass, systemHasGlass: true, reduceTransparency: false) == .glass, "glass otherwise")
+        try check(LookMaterial.resolve(look: .liquidGlass, systemHasGlass: true, reduceTransparency: true) == .solid,
+                  "Reduce Transparency keeps the board solid")
     }
 
     private static func oneBlueAndNeutralGraysAreLegible() throws {
         let board = Theme.Look.Board.self, glass = Theme.Look.Glass.self
-        let blue = NSColor(hex: Theme.Look.actionHex), caption = NSColor(hex: board.neutralCaptionHex)
+        let blue = NSColor(hex: Theme.Look.actionHex), caption = NSColor(hex: board.captionHex)
         try check(Theme.contrast(NSColor(board.action), blue) < 1.01, "the board's buttons take the app's one blue")
         try check(Theme.contrast(NSColor(board.onAction), NSColor(board.action)) >= 4.5, "the words on it reach 4.5:1")
         try check(Theme.contrast(NSColor(board.action), NSColor(board.tile)) >= 3, "its ring stands 3:1 off a tile")
@@ -63,18 +59,6 @@ import SwiftUI
             let ratio = Theme.contrast(caption, surface)
             try check(ratio >= 4.5, "the caption reaches 4.5:1 on the \(name) (\(ratio))")
         }
-    }
-
-    private static func offIsTheReleasedApp() throws {
-        let (defaults, cleanup) = suite()
-        defer { cleanup() }
-        let settings = AppSettings(defaults: defaults, automaticLook: .liquidGlass)
-        try check(settings.look == .standard, "off, nothing is automatic")
-        settings.look = .liquidGlass
-        try check(defaults.string(forKey: AppSettings.Key.look) == "liquidGlass"
-                  && defaults.object(forKey: AppSettings.Key.pickedLook) == nil, "a pick goes to the released key")
-        try check(!LookMaterial.glass.drawsBoardGlass, "the board stays solid on Liquid Glass")
-        try check(AppLook.standard.title == "Default", "and Default keeps its name")
     }
 
     /// `color` at `share` over `base`, in sRGB.
