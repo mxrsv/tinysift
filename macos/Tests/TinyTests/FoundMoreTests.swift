@@ -344,6 +344,9 @@ import TinyEngine
         try check(!FoundMore.isTickedByHand(in: clean), "the scan ticked no store")
         clean.toggle(card: FoundMore.pnpmID)
         try check(FoundMore.isTickedByHand(in: clean), "the person did")
+        clean.toggle(card: FoundMore.pnpmID)
+        clean.toggle(card: FoundMore.npxID)
+        try check(FoundMore.isTickedByHand(in: clean), "and npx's packages")
         // What is left beside open apps' caches is said after a clean, by the head or by Select all's line.
         let (left, _, done) = await scanned([found()[1], found()[6]])
         defer { done() }

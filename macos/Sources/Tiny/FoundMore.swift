@@ -110,16 +110,18 @@ enum FoundMore {
         SmartCleanHeldCaches.bytes(heldFolders(in: clean))
     }
 
-    /// The folders `heldBytes` counts, a folder inside another included.
-    @MainActor static func heldFolders(in clean: CleanState) -> [FfiHeldCache] {
+    /// The folders `heldBytes` counts, a folder inside another included: all of them, or those in `categoryIDs`.
+    @MainActor static func heldFolders(in clean: CleanState, of categoryIDs: Set<String>? = nil) -> [FfiHeldCache] {
         guard FoundMoreSwitch.isOn else { return [] }
-        return SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards).flatMap(\.held)
+        return SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards)
+            .filter { categoryIDs?.contains($0.id) ?? true }.flatMap(\.held)
     }
 
     /// Something a scan of this session never ticks is ticked: the person did it.
     @MainActor static func isTickedByHand(in clean: CleanState) -> Bool {
         guard FoundMoreSwitch.isOn else { return false }
-        return clean.categories.contains { notTickedAhead.contains($0.id) && $0.candidates.contains { clean.selection.contains($0.id) } }
+        let left = notTickedAhead.union([npxID])
+        return clean.categories.contains { left.contains($0.id) && $0.candidates.contains { clean.selection.contains($0.id) } }
     }
 }
 

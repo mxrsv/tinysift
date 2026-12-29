@@ -297,12 +297,20 @@ extension AppState {
         }
     }
 
-    /// An open browser's folders come with no path from core, and Smart Clean lists none of an open app either.
+    /// An open browser's caches come with a size and no path from core. Smart Clean lists none of an open app, and with `FoundMoreSwitch` on
+    /// counts them: the folders it counted then stand for that size, or the total would count it twice.
     private var everythingBrowserItems: [ScanEverythingFound.Item] {
         let ids = browsers.settledProfiles.reduce(into: Set<String>()) { ids, profile in
             for part in [profile.space.bytes, profile.offline.bytes].compactMap({ $0 }) { ids.formUnion(part.ids) }
         }
-        return Self.items(ids, in: browsers.clean.categories)
+        var room = browsers.settledProfiles.compactMap(\.space.bytes).filter(\.ids.isEmpty).reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
+        let held = SmartCleanHeldCaches.outermost(FoundMore.heldFolders(in: clean, of: Set(BrowsersPageModel.categoryIDs)))
+            .map { folder -> ScanEverythingFound.Item in
+                let bytes = min(room, folder.sizeBytes)
+                room -= bytes
+                return ScanEverythingFound.Item(path: folder.path, bytes: bytes)
+            }
+        return Self.items(ids, in: browsers.clean.categories) + held
     }
 
     private static func items(_ ids: Set<String>, in categories: [FfiCleanCategory]) -> [ScanEverythingFound.Item] {

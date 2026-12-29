@@ -145,13 +145,16 @@ enum SmartCleanHeldCaches {
     }
 
     /// The folders' size, one inside another counted once: Chrome's caches are in Browser Caches and, by their folder, in App Caches.
-    static func bytes(_ folders: [FfiHeldCache]) -> UInt64 {
+    static func bytes(_ folders: [FfiHeldCache]) -> UInt64 { outermost(folders).reduce(0) { $0.saturatingAdd($1.sizeBytes) } }
+
+    /// `folders` without those inside another of them.
+    static func outermost(_ folders: [FfiHeldCache]) -> [FfiHeldCache] {
         var kept: [FfiHeldCache] = []
         for folder in folders.sorted(by: { $0.path.count < $1.path.count })
         where !kept.contains(where: { folder.path == $0.path || folder.path.hasPrefix($0.path + "/") }) {
             kept.append(folder)
         }
-        return kept.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
+        return kept
     }
 
     /// One open app with everything it holds that a Clean would take, in every group.
