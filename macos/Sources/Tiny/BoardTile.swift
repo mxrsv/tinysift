@@ -517,10 +517,13 @@ private struct BoardTileDetail: View {
     var body: some View {
         switch detail {
         case .rows(let rows):
-            // The names are the app's own, so none is cut: every row takes the smaller step where one does not fit.
+            // Every row takes the smaller step, then the narrower gaps, where one does not fit: a row wider than the tile would push the round
+            // button and the sizes past its inset. A name is cut only when nothing else is left to give.
             ViewThatFits(in: .horizontal) {
-                list(rows, step: .caption)
-                list(rows, step: .micro)
+                list(rows, step: .caption, gap: BoardLayout.tallRowGap)
+                list(rows, step: .micro, gap: BoardLayout.tallRowGap)
+                list(rows, step: .micro, gap: BoardLayout.barGap)
+                list(rows, step: .micro, gap: BoardLayout.barGap, cuts: true)
             }
         case .dots(let used):
             BoardDotGrid(used: used, columns: BoardLayout.tallDotColumns, fills: true)
@@ -580,14 +583,15 @@ private struct BoardTileDetail: View {
         }
     }
 
-    private func list(_ rows: [BoardTileContent.Row], step: TypeScale.Step) -> some View {
+    private func list(_ rows: [BoardTileContent.Row], step: TypeScale.Step, gap: CGFloat, cuts: Bool = false) -> some View {
         VStack(spacing: BoardLayout.tallRowGap * scale) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: BoardLayout.tallRowGap * scale) {
+                HStack(spacing: 0) {
                     Image(systemName: row.symbol).font(.icon(.small, by: scale)).foregroundStyle(quiet)
                         .frame(width: BoardLayout.glyph * scale, height: BoardLayout.glyph * scale)
-                    Text(row.name).font(.scaled(step, by: scale)).fixedSize()
-                    Spacer(minLength: 0)
+                        .padding(.trailing, gap * scale)
+                    Text(row.name).font(.scaled(step, by: scale)).fixedSize(horizontal: !cuts, vertical: true).mayCutOff()
+                    Spacer(minLength: gap * scale)
                     Text(row.amount).font(.scaled(step, .value, by: scale)).numerals().fixedSize()
                 }
                 .foregroundStyle(ink).lineLimit(1)
