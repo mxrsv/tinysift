@@ -68,7 +68,7 @@ struct LookSegmented<ID: Hashable>: View {
     var font = TypeScale.Step.label
     /// The 30 pt track with 24 pt steps of a control inside a card's body (mock `.g.sch .nseg`), else 34 with 28.
     var compact = false
-    /// The picked step's fill where the control is not the app's neutral one: the board sheets' System Blue (DESIGN.md Colour roles).
+    /// The picked step's fill where the control is not the app's neutral one: the board's action blue (DESIGN.md Colour roles).
     var pickedFill: Color?
     let pick: (ID) -> Void
     @FocusState private var focused: ID?
@@ -118,9 +118,9 @@ struct LookSegmented<ID: Hashable>: View {
         .lookSurface(.control(.flat), in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))
     }
 
-    /// The picked step's title, or its count: white on the board's blue with `BoardGlassSwitch` (D296), else the neutral step's inks.
+    /// The picked step's title, or its count: white on the board's blue (D296), else the neutral step's inks.
     private func pickedInk(count: Bool) -> Color {
-        if pickedFill != nil, BoardGlassSwitch.isOn { return Theme.Look.Board.onAction }
+        if pickedFill != nil { return Theme.Look.Board.onAction }
         return count ? Theme.Look.pickedCount : Theme.Look.ink
     }
 

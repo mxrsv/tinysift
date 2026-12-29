@@ -15,7 +15,7 @@ import SwiftUI
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
 //   BoardToolResult(mark:title:detail:actions:)   the result line under the header (D92, D104): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
-//   BoardToolFooter(words:...)                 the selection's words and the System Blue button that names its action and size
+//   BoardToolFooter(words:...)                 the selection's words and the blue button that names its action and size
 //   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
 //   BoardToolMessage(title:text:...)           the body of a sheet with no list: what it looks at, a scan's count, why it ended
 //   BoardRowButton(title:...)                  a 20 pt capsule button for a row's hover and details
@@ -176,7 +176,7 @@ struct BoardToolMenuItem: Identifiable {
     let run: () -> Void
 }
 
-/// The chip row (D93): a chip per kind that has items, each with its count, the selected one System Blue with a white label; the kinds
+/// The chip row (D93): a chip per kind that has items, each with its count, the selected one action blue with a white label; the kinds
 /// scroll sideways and the last chip, a menu (Large Files' size floor), stays pinned at the end.
 struct BoardToolChips: View {
     let chips: [BoardToolChip]
@@ -921,7 +921,7 @@ struct BoardToolSecondAction {
 }
 
 /// The footer (D90, D106, D111): over a 1 pt rim, the selection's words (no size; the card holds it) and what else the tool offers
-/// (`Show`, `Clear`), then the System Blue button naming its action and size. A held button says why in the words' place.
+/// (`Show`, `Clear`), then the blue button naming its action and size. A held button says why in the words' place.
 struct BoardToolFooter<Accessories: View>: View {
     let words: String
     let actionTitle: String

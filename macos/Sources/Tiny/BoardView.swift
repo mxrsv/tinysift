@@ -934,7 +934,7 @@ private struct BoardTopBar: View {
         }
         .frame(height: BoardLayout.topBar)
         // The bar's tabs and `…` are the board's glass controls (D336); the tiles and a sheet's own buttons are content and stay solid.
-        .environment(\.lookGlassControls, material.drawsBoardGlass)
+        .environment(\.lookGlassControls, material == .glass)
     }
 
     private var menu: [LookMenuItem] {

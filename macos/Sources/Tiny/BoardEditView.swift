@@ -364,7 +364,7 @@ private struct BoardBarButtonFace: ViewModifier {
     @Environment(\.lookMaterial) private var material
 
     @ViewBuilder func body(content: Content) -> some View {
-        if quiet, material.drawsBoardGlass {
+        if quiet, material == .glass {
             content.lookSurface(.control(.quiet), in: Capsule()).environment(\.lookGlassControls, true)
         } else {
             content.background(fill ?? .clear, in: Capsule())

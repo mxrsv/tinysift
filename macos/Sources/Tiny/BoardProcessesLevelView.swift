@@ -271,7 +271,7 @@ struct BoardProcessesLevelView: View {
 
     // MARK: Footer
 
-    /// D219, D226: the quiet buttons at the left, Force Quit on the destructive fill then Quit on System Blue at the right; neither ends in
+    /// D219, D226: the quiet buttons at the left, Force Quit on the destructive fill then Quit on action blue at the right; neither ends in
     /// `…`. An ended process says so and offers nothing; a protected one says why and offers only the quiet ones.
     private var footer: some View {
         let model = level.model

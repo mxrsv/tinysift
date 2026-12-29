@@ -113,7 +113,7 @@ struct WindowShell: View {
     @Environment(\.lookMaterial) private var material
 
     var body: some View {
-        if behindBoard, material.drawsBoardGlass { Color.clear } else if lookActive || material == .glass { Color.clear.lookSurface(.shell, in: Rectangle()) } else if scheme == .dark { Color(nsColor: Theme.charcoalWindow) } else { WindowGlass() }
+        if behindBoard, material == .glass { Color.clear } else if lookActive || material == .glass { Color.clear.lookSurface(.shell, in: Rectangle()) } else if scheme == .dark { Color(nsColor: Theme.charcoalWindow) } else { WindowGlass() }
     }
 }
 

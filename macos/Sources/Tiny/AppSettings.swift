@@ -15,10 +15,13 @@ enum AppLook: String, CaseIterable, Sendable {
     var title: String {
         switch self {
         // With glass the look nobody picked, "Default" would name the other one.
-        case .standard: BoardGlassSwitch.isOn ? "Solid" : "Default"
+        case .standard: "Solid"
         case .liquidGlass: "Liquid Glass"
         }
     }
+
+    /// The look while nobody has picked one (D336): the system's own from macOS 26 on, solid below it.
+    static func automatic(systemHasGlass: Bool) -> Self { systemHasGlass ? .liquidGlass : .standard }
 }
 
 /// Every setting (SW2) that release 1 offers, on this Mac, over one
@@ -31,9 +34,10 @@ final class AppSettings {
     /// `asksClaudeServer`, and no other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
+        /// What versions before D336 stored, at every first launch on macOS 26 with nobody asked, so it is not a person's choice. Only
+        /// `GuidedClean.isFreshInstall` still reads it, and nothing writes it.
         static let look = "settings.look"
-        /// The look picked since Liquid Glass became the automatic one (D336). `look` cannot say it: every launch without a look stored
-        /// Default there (`FirstRunLook`), so a stored Default is not a person's choice.
+        /// The look a person picked (D336).
         static let pickedLook = "settings.pickedLook"
         static let refreshInterval = "settings.refreshInterval"
         static let networkUnit = "settings.networkUnit"
@@ -91,7 +95,7 @@ final class AppSettings {
 
     @ObservationIgnored private let defaults: UserDefaults
 
-    /// The look while nobody picked one. Only the running app passes the system's (`AppLook.automatic`): scenes and checks keep Default.
+    /// The look while nobody picked one. Only the running app passes the system's (`AppLook.automatic`): scenes and checks stay solid.
     @ObservationIgnored private let automaticLook: AppLook
 
     init(defaults: UserDefaults = .standard, automaticLook: AppLook = Default.look) {
@@ -115,12 +119,9 @@ final class AppSettings {
     var look: AppLook {
         get {
             access(keyPath: \.look)
-            guard BoardGlassSwitch.isOn else { return stored(Key.look, AppLook.init(rawValue:)) ?? Default.look }
             return stored(Key.pickedLook, AppLook.init(rawValue:)) ?? automaticLook
         }
-        set {
-            withMutation(keyPath: \.look) { defaults.set(newValue.rawValue, forKey: BoardGlassSwitch.isOn ? Key.pickedLook : Key.look) }
-        }
+        set { withMutation(keyPath: \.look) { defaults.set(newValue.rawValue, forKey: Key.pickedLook) } }
     }
 
     /// GN3: the key combination that shows or hides the popover from any app; `nil` (the default) is none. Stored as a key code and

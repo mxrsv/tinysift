@@ -37,7 +37,7 @@ struct BoardSheetFrame<Content: View>: View {
 
     var body: some View {
         // On Liquid Glass a sheet floats clear of the window's foot, round on every corner (D336).
-        let floats = material.drawsBoardGlass
+        let floats = material == .glass
         let foot = floats ? Theme.Look.Board.stripRadius : 0
         let settled = shown || !playsEntryMotion
         GeometryReader { geometry in
@@ -87,7 +87,7 @@ private struct BoardSheetSurface<S: InsettableShape>: ViewModifier {
         content
             .clipShape(shape)
             .background {
-                if material.drawsBoardGlass {
+                if material == .glass {
                     Color.clear.lookSurface(.board(.sheet), in: shape)
                 } else {
                     shape.fill(Theme.Look.Board.sheetFill)
@@ -95,7 +95,7 @@ private struct BoardSheetSurface<S: InsettableShape>: ViewModifier {
                         .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
                 }
             }
-            .overlay { if !material.drawsBoardGlass { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1).allowsHitTesting(false) } }
+            .overlay { if material != .glass { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 
@@ -848,7 +848,7 @@ struct BoardScheduleButton: View {
     }
 }
 
-/// The board's blue push button (D40): System Blue with a white label.
+/// The board's blue push button (D296): the app's action blue with a white label.
 struct BoardActionButton: View {
     let title: String
     var height = BoardLayout.sheetButton
