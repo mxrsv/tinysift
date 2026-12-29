@@ -26,12 +26,13 @@ versions in [Cargo.toml](../../Cargo.toml); never reuse or move a published tag.
 
 ## Release on GitHub
 
-[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in three jobs:
+[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in four jobs:
 
 | Job | What it does | What it can reach |
 | --- | --- | --- |
 | `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main`, notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
 | `build` | `release-app.sh prepare`: builds, signs, notarizes and checks the DMG, then shows the notes, commit and SHA-256 on the run's page | the `release-signing` environment |
+| `try` | opens that DMG on a clean Mac and goes through every screen ([app tour](#app-tour)); the approval is asked for once it is over | nothing |
 | `publish` | waits for the maintainer's approval, then runs `release-app.sh publish --dry-run` and `publish` on that exact DMG | the `release-publish` environment |
 
 ```bash
@@ -43,7 +44,9 @@ on the run's page or in the GitHub mobile app (**Review deployments**). An agent
 environments or their secrets, even where the maintainer's login on their Mac would let it.
 
 - The DMG is in the run's `release` artifact. Artifacts of a public repository are public, so anyone signed in to GitHub can download
-  it before the approval. Try it before approving.
+  it before the approval.
+- Read the tour's report on the run's page and look through its `app-tour` pictures before approving. A failed tour does not stop the
+  release; it is for the maintainer to weigh.
 - To stop a release, reject `publish`. Nothing has been published at that point.
 - If `publish` fails, use **Re-run failed jobs** and approve again: it finds what is already out and does the rest. Never start a second
   run for that version, and never use **Re-run all jobs**: both build a different DMG, which is refused once the release exists. If the run can
@@ -90,6 +93,26 @@ The maintainer does this, on the signing Mac. No secret goes through an agent, a
 `RELEASE_TOKEN` is the maintainer's own because only a repository admin may create an `app-v*` tag. It expires: make a new one then. If the
 certificate or a key may have leaked, revoke it (Apple Developer, App Store Connect, GitHub) before anything else. The Sparkle key cannot be
 revoked: every installed copy trusts it, so it stays in the environment that waits for approval.
+
+## App tour
+
+[`try-app.sh`](../../scripts/try-app.sh) opens a build and uses it from outside, with real clicks: the welcome cards, every board tile
+and its sheet, the scans, the popovers, Search, each Settings section, the menu bar item, closing, reopening and quitting. It then
+does it again as a later launch with Full Disk Access. It fails on a crash, a hang, a control that is missing or does nothing, and a scan
+that fails or misses a file the script planted for it. It leaves a report and a picture of every stop.
+
+```bash
+gh workflow run try-app.yml -R mxrsv/tinysift --ref main -f version=0.17.4   # a released version
+gh workflow run try-app.yml -R mxrsv/tinysift --ref <branch>                 # a branch, with unreleased features off
+gh run download <run id> -R mxrsv/tinysift -n app-tour -D <folder>
+```
+
+- Starting it by hand follows the [CI rule](../../AGENTS.md#ci): when the maintainer asks.
+- It runs in a virtual machine only and refuses a real Mac, because it takes the mouse and scans the disk.
+- It presses only what `Allowed` in [`app-tour.swift`](../../scripts/app-tour.swift) names, none of which cleans, deletes, uninstalls or
+  changes a setting. A new tile, sheet or Settings section needs its stop there. A renamed button fails the tour until its name is updated.
+- It cannot see what only looks wrong, so the pictures still need eyes. It does not check cleaning, uninstalling, updating, Gatekeeper's
+  first-open question or an Intel Mac.
 
 ## App release checklist
 

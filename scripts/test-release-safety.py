@@ -507,15 +507,18 @@ cmd_{command} 0.1.4 {args}
         pinned = re.compile(r'^  RUST_TOOLCHAIN: .*$', re.M)
         self.assertEqual(pinned.search(text)[0], pinned.search(ci)[0])
         self.assertEqual(re.findall(r'^  (\w+):', text[text.index('\non:'):text.index('\npermissions:')], re.M), ['workflow_dispatch'])
-        jobs = dict(re.findall(r'^  (check|build|publish):\n(.*?)(?=^  \w+:\n|\Z)', text, re.M | re.S))
-        self.assertEqual(sorted(jobs), ['build', 'check', 'publish'])
+        jobs = dict(re.findall(r'^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)', text[text.index('\njobs:'):], re.M | re.S))
+        self.assertEqual(sorted(jobs), ['build', 'check', 'publish', 'try'])
         used = {name: set(re.findall(r'secrets\.(\w+)', body)) for name, body in jobs.items()}
         self.assertEqual(used['check'], set())
         self.assertEqual(used['build'], {'DEVELOPER_ID_P12', 'DEVELOPER_ID_P12_PASSWORD', 'NOTARY_KEY_P8', 'NOTARY_KEY_ID', 'NOTARY_ISSUER_ID'})
         self.assertEqual(used['publish'], {'RELEASE_TOKEN', 'SPARKLE_PRIVATE_KEY'})
         self.assertIn('    needs: check\n', jobs['build'])
         self.assertIn('    environment: release-signing\n', jobs['build'])
-        self.assertIn('    needs: build\n', jobs['publish'])
+        # The app tour gets no secret, not even through `secrets: inherit`, and publish runs only on a DMG that was built.
+        self.assertNotIn('secrets', jobs['try'] + (ROOT / '.github/workflows/try-app.yml').read_text())
+        self.assertIn('    needs: [build, try]\n', jobs['publish'])
+        self.assertIn("    if: ${{ !cancelled() && needs.build.result == 'success' }}\n", jobs['publish'])
         self.assertIn('    environment:\n      name: release-publish\n', jobs['publish'])
         # Another workflow run can write a cache, and an input pasted into a script would run as code.
         self.assertNotRegex(text, r'uses: (actions/cache|Swatinem/rust-cache)')

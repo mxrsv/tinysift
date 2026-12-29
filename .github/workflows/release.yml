@@ -1,6 +1,6 @@
 name: Release TinySift app
 # Builds, signs, notarizes and publishes the app on GitHub's Macs with scripts/release-app.sh, the script a release from the
-# maintainer's Mac uses. Manual only, on main only. Setup, secrets and how to start it: docs/operations/release.md#release-on-github.
+# maintainer's Mac uses. Manual only, on main only. `try` opens the finished DMG on a clean Mac before anyone is asked. Setup, secrets and how to start it: docs/operations/release.md#release-on-github.
 # `publish` waits for the maintainer's approval: the `release-publish` environment names them as required reviewer, and GitHub hands
 # that job its secrets only after the approval. Nothing here restores a cache, which other workflow runs can write.
 on:
@@ -171,10 +171,23 @@ jobs:
           overwrite: true
           retention-days: 90
 
+  # Opens the DMG on a Mac that never saw the app and goes through every screen. No secret, no environment: its report and pictures are
+  # what the maintainer reads before approving `publish`, which is asked for once this is over, whatever it found.
+  try:
+    needs: build
+    uses: ./.github/workflows/try-app.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      artifact: release
+
   # Waits for the maintainer. A failed run is safe to start again with "Re-run failed jobs" and a second approval: the script finds
   # what is already published and does the rest.
   publish:
-    needs: build
+    needs: [build, try]
+    # A tour that failed is shown on the run's page and does not stop the release: that is the maintainer's call.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: xcode-27
     timeout-minutes: 45
     environment:

@@ -30,7 +30,7 @@ enum Allowed {
     /// The top bar's tabs, pressed only inside the group called Page: a button elsewhere may be called Clean.
     static let tabs: Set<String> = ["Board", "Clean", "Apps", "Monitor", "Settings"]
     /// Settings' rows, pressed only inside its list of sections.
-    static let settings = ["General", "Menu Bar", "Monitor", "Alerts", "Agents", "Clean", "Permissions", "Updates", "About"]
+    static let settings = ["General", "Menu Bar", "Monitor", "Alerts", "Agents", "Clean", "Permissions", "Updates", "About & Support"]
     /// The answers to a macOS permission question. Access is never given here.
     static let refusals = ["Don’t Allow", "Don't Allow", "Deny", "Not Now"]
 }
@@ -204,7 +204,7 @@ final class Tour {
         guard Self.allows(name, as: kind) else {
             throw Fatal(words: "The tour tried to press “\(name)”, which its list does not allow.")
         }
-        if !app.isActive { app.activate(); pause(0.4) }
+        try bringForward()
         AXUIElementPerformAction(node.element, "AXScrollToVisible" as CFString)
         pause(0.1)
         guard let now = AX.read(node.element)?.node, now.frame.width > 1, now.frame.height > 1 else {
@@ -212,10 +212,42 @@ final class Tour {
         }
         // The control under the name must still be the one that was allowed.
         guard now.label == name || (kind == .tile && Self.allows(now.label, as: .tile)) else { throw Failure(words: "“\(name)” turned into “\(now.label)” before the click.") }
-        click(CGPoint(x: now.frame.midX, y: now.frame.midY))
+        let point = CGPoint(x: now.frame.midX, y: now.frame.midY)
+        // Something of another app over the control would take the click: say so, not that the control is broken.
+        if let owner = owner(at: point), owner != app.processIdentifier {
+            warnings.append("\(processName(owner)) covered “\(name)”.")
+        }
+        click(point)
     }
 
-    func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    func owner(at point: CGPoint) -> pid_t? {
+        var found: AXUIElement?, owner: pid_t = 0
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &found) == .success, let found,
+              AXUIElementGetPid(found, &owner) == .success else { return nil }
+        return owner
+    }
+
+    func processName(_ pid: pid_t) -> String {
+        NSRunningApplication(processIdentifier: pid).map { $0.localizedName ?? $0.executableURL?.lastPathComponent ?? "Process \(pid)" } ?? "Process \(pid)"
+    }
+
+    /// A click on a window behind another app only brings it forward, and keys go to the app in front. Whoever took the front is noted.
+    func bringForward() throws {
+        pause(0.1)
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != app.processIdentifier else { return }
+        notes.append("\(processName(front.processIdentifier)) was in front; TinySift was brought back.")
+        // Opening it again is what the Dock icon does; macOS may ignore a plain activate() from a tool that is not in front itself.
+        NSWorkspace.shared.openApplication(at: bundle, configuration: NSWorkspace.OpenConfiguration())
+        let deadline = Date().addingTimeInterval(5)
+        while NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+            guard Date() < deadline else { throw Failure(words: "TinySift did not come back to the front.") }
+            pause(0.2)
+        }
+        pause(0.5)
+    }
+
+    func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) throws {
+        try bringForward()
         let source = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
@@ -313,6 +345,9 @@ final class Tour {
         } catch let failure as Failure {
             result = .failed
             notes.insert(failure.words, at: 0)
+            let front = NSWorkspace.shared.frontmostApplication.map { processName($0.processIdentifier) } ?? "nothing"
+            notes.append("In front: \(front). Buttons in sight: " + (AX.walk(AX.elements(ax, kAXWindowsAttribute), cap: 1500).filter(\.isControl).map(\.label)
+                .filter { !$0.isEmpty }.prefix(30).joined(separator: "; ")) + ".")
             photographScreen("failed-" + slug(name))
         } catch let error as Fatal {
             result = .failed
@@ -336,7 +371,7 @@ final class Tour {
         for _ in 1...4 {
             let nodes = try nodes()
             if let close = nodes.first(where: { $0.role == "AXButton" && $0.subrole != "AXCloseButton" && $0.named("Close") }) { try? press(close) }
-            else if tile("Disk", in: nodes) == nil { key(53) } else { return }
+            else if tile("Disk", in: nodes) == nil { try key(53) } else { return }
             pause(0.5)
         }
     }
@@ -473,13 +508,13 @@ final class Tour {
             }
         }
         try stop("Search") {
-            key(40, .maskCommand) // K
+            try key(40, .maskCommand) // K
             pause(0.6)
             type("trash")
             pause(1)
             photograph("search")
             guard try nodes().contains(where: { $0.role == "AXTextField" && $0.named("trash") }) else { throw Failure(words: "⌘K opened no search field, or it took no typing.") }
-            key(53) // Esc
+            try key(53) // Esc
             guard try wait(4, { nodes in nodes.contains { $0.role == "AXTextField" && $0.named("trash") } ? nil : true }) != nil else {
                 throw Failure(words: "Esc did not close Search.")
             }
@@ -505,7 +540,7 @@ final class Tour {
         }
         try stop("Menu bar") { try menuBar() }
         try stop("Close the window and open the app again") {
-            key(13, .maskCommand) // W
+            try key(13, .maskCommand) // W
             guard try wait(6, { $0.contains { $0.role == "AXWindow" && $0.subrole == "AXStandardWindow" } ? nil : true }) != nil else {
                 throw Failure(words: "⌘W did not close the window.")
             }
@@ -593,12 +628,12 @@ final class Tour {
         // The popover is a window of its own, or hangs from the item.
         let open = try nodes().filter { $0.isControl }.count + AX.walk([item.element]).filter { $0.isControl }.count
         guard open > main else { throw Failure(words: "A click on the menu bar item opened nothing.") }
-        key(53)
+        try key(53)
         pause(0.5)
         click(CGPoint(x: item.frame.midX, y: item.frame.midY), right: true)
         pause(0.8)
         photographScreen("menu-bar-menu")
-        key(53)
+        try key(53)
     }
 
     /// What the app takes once everything it scanned is over: a figure for the report, and a warning for a runaway.
@@ -618,8 +653,7 @@ final class Tour {
     }
 
     func quit() throws {
-        if !app.isActive { app.activate(); pause(0.5) }
-        key(12, .maskCommand) // Q
+        try key(12, .maskCommand) // Q
         let deadline = Date().addingTimeInterval(15)
         while !app.isTerminated, Date() < deadline { pause(0.3) }
         guard app.isTerminated else {
