@@ -5,12 +5,13 @@ import FoundationXML
 
 // Newer versions of apps Homebrew does not manage (D322): where one is read from, and what is newer. Nothing here installs.
 // Read directly rather than through Sparkle's updater, which writes "last checked" into the other app's own settings and so would put off
-// that app's own check each time TinySift looks. Sparkle does every check again before it replaces an app (`SparkleAppUpdate`).
+// that app's own check each time TinySift looks. Sparkle does every check again before it replaces an app (`SparkleAppUpdate`); an Electron app
+// is held to its hash and signature (`ElectronAppUpdate`).
 
 /// A newer version of an installed app, and who can install it.
 struct AppRelease: Identifiable, Equatable, Sendable {
     enum Way: Equatable, Sendable {
-        /// TinySift, through the app's own Sparkle feed.
+        /// TinySift, from the app's own Sparkle feed or, for an Electron app, the file its updater would take.
         case here
         /// The App Store alone: the app's page in it.
         case appStore(URL)
@@ -28,8 +29,13 @@ struct AppRelease: Identifiable, Equatable, Sendable {
     /// The feed the version was read from and its `CFBundleVersion`: Sparkle may install that one alone.
     var feed: URL?
     var offered = ""
+    /// What an Electron app's own source names for this Mac.
+    var download: ElectronDownload?
     let way: Way
     var id: String { path }
+
+    /// Whether the bundle is still the one this was found for. Some apps keep one build number for every version.
+    func isInstalledOver(_ now: AppBundleFacts) -> Bool { now.build == build && now.version == from }
 }
 
 /// What an app's bundle says about itself. Read from the file each time: `Bundle` keeps what an app said before its update.
@@ -45,7 +51,7 @@ struct AppBundleFacts: Equatable, Sendable {
     /// Where an app built with electron-builder looks.
     let electron: ElectronFeed?
     let fromAppStore: Bool
-    /// The person owns the bundle, is in its group and may replace it: Sparkle asks for a password otherwise. Never a link to an app.
+    /// The person owns the bundle, is in its group and may replace it: that takes a password otherwise. Never a link to an app.
     let replaceable: Bool
 
     init(path: String, name: String, identifier: String, version: String, build: String, feed: URL? = nil, electron: ElectronFeed? = nil,
@@ -465,8 +471,9 @@ enum AppReleaseCheck {
             while let (app, answer) = await group.next() {
                 if answer == nil { part.unanswered.append(app.path) } else { part.answered = true }
                 if answer != nil, answer != .useless { part.heard.append(app.path) }
-                if case .newer(let version) = answer {
-                    part.releases.append(AppRelease(path: app.path, name: app.name, from: app.version, to: version, build: app.build, way: .itself))
+                if case .newer(let version, let download) = answer {
+                    part.releases.append(AppRelease(path: app.path, name: app.name, from: app.version, to: version, build: app.build, download: download,
+                                                   way: app.replaceable && download != nil ? .here : .itself))
                 }
                 next()
             }
