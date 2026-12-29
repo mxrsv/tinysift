@@ -17,8 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: release, version: 0.17.4, ref: ''}
-          - {name: branch, version: '', ref: ''}
+          - {name: old-source, version: '', ref: 5a4984d0}
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
