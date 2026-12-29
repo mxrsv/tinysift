@@ -320,7 +320,7 @@ the places it leaves out.
 The first time TinySift opens on a Mac, a few [cards](../../macos/Sources/Tiny/GuidedClean.swift) show how a scan and a Clean go, ask
 whether to share anonymous usage, and offer Full Disk Access. They scan and remove nothing; **Skip** closes them, and **Show Welcome** in the
 **…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan,
-and says that without it macOS asks about Desktop, Documents and Downloads one by one
+and says that without it macOS asks about places such as Desktop, Documents and Downloads one by one
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
 Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
