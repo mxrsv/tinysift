@@ -650,8 +650,10 @@ they become app-wide at cut-over is an open question in the spec.
 - A search row is two lines: its name, and its detail under it in `caption`, which for a page
   is one line on what it is for. The bar names ↵ by where it goes (`Open Applications`, `Show in Applications`, `Open Settings`), and
   shows Actions only when there is more than that (owner, 2026-12-26, spec D284; scenes `search-words`, `search-installed`, `search-setting`).
-- The search field (spec D340, behind `searchCommands`) is the board's one control over the strips: a 54 pt pill as wide as a strip. Open, it is
-  a 740 by 610 pt panel on the same top edge, its rim 2 pt of `data`: the list on the left, the chosen result's facts and actions on the right.
+- The search field (spec D340, behind `searchCommands`) is the board's one control over the strips: a 54 pt pill as wide as a strip. Open, it
+  stands still with a 2 pt rim of `data` and is typed in; its results hang 8 pt under it, as wide as it and 582 pt tall, down to the foot of the
+  board's rows: the list on the left, the chosen result's facts and actions on the right. Nothing around them is dimmed (owner, 2026-12-29).
+  A result's name is `lead` at `value` weight and its line `caption` in the muted grey, on the chosen row too, so the name always leads (owner, 2026-12-29).
   Only apps' and tools' own logos have colour there; every other mark is a glyph on a flat grey tile. ↵'s action is the panel's one filled button
   (scenes `search-panel`, `search-panel-app`, `search-panel-uninstall`, `search-panel-none`).
 - Monochrome white on near-black; colour appears only on live data.

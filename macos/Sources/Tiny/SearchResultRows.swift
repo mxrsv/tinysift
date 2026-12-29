@@ -46,9 +46,9 @@ struct SearchResultMark: View {
 
 /// `text` with the part the query matched drawn bold in `matched`, the rest in `base`.
 struct SearchHighlight {
-    static func attributed(_ text: String, query: String, step: TypeScale.Step, base: Color, matched: Color) -> AttributedString {
+    static func attributed(_ text: String, query: String, step: TypeScale.Step, weight: TypeScale.Weight = .text, base: Color, matched: Color) -> AttributedString {
         var result = AttributedString(text)
-        result.font = .scaled(step)
+        result.font = .scaled(step, weight)
         result.foregroundColor = base
         for range in SearchIndex.matchRanges(in: text, query: query) {
             let start = result.index(result.startIndex, offsetByCharacters: text.distance(from: text.startIndex, to: range.lowerBound))

@@ -339,8 +339,8 @@ enum BoardLayout {
         }
     }
 
-    /// The search field over the strips and the panel it opens (D340). The field is as wide as a strip of the tabs' tiles; the panel stands on
-    /// the field's top edge, wider and down to its own height, and gives way to a smaller window.
+    /// The search field over the strips and the results it opens (D340). The field is as wide as a strip of the tabs' tiles and stands still;
+    /// the results hang under it, as wide as it, and give way to a smaller window.
     enum Search {
         /// Between the top bar and the field, and between the field and the strips' labels.
         static let top: CGFloat = 14
@@ -348,19 +348,20 @@ enum BoardLayout {
         static let height: CGFloat = 54
         static var width: CGFloat { stripWidth([.four]) * BoardTileSize.large.scale }
 
-        static let panel = CGSize(width: 740, height: 610)
-        /// The panel's own line of text, its foot, the list's share of its width, and the clear board left around it.
-        static let input: CGFloat = 58
+        /// The results hang this far under the field, as wide as it, down to the foot of the board's four rows.
+        static let drop: CGFloat = 8
+        static let results: CGFloat = 582
+        /// The results' foot, the list's share of their width, and the clear window left beside the field.
         static let foot: CGFloat = 40
-        static let list: CGFloat = 404
+        static let list: CGFloat = 320
         static let margin: CGFloat = 24
 
         /// What the field adds to a board whose strips keep `padding` clear above them; nothing while the switch is off.
         static func room(over padding: CGFloat) -> CGFloat { SearchCommandsSwitch.isOn ? top + height + gap - padding : 0 }
 
-        /// The panel in the `area` under the top bar.
-        static func panel(in area: CGSize) -> CGSize {
-            CGSize(width: max(0, min(panel.width, area.width - 2 * margin)), height: max(0, min(panel.height, area.height - 2 * top)))
+        /// The results in the `area` under the top bar.
+        static func results(in area: CGSize) -> CGSize {
+            CGSize(width: max(0, min(width, area.width - 2 * margin)), height: max(0, min(results, area.height - 2 * top - height - drop)))
         }
 
         /// A window kept from before the field grows once to `needed`, from its top edge, whole on its screen; a taller one stays.

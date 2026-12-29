@@ -80,7 +80,7 @@ import TinyEngine
     private static func anEmptyFieldSuggestsWhatThereIsToDo() throws {
         let found = results("  ")
         try check(found.sections.map(\.group) == [.suggested, .busy], "two groups: \(found.sections.map(\.group))")
-        try check(group(found, .suggested).map(\.title) == ["Clean with Smart Clean…", "Empty Trash…", "Update apps…", "Scan Everything"], "\(group(found, .suggested).map(\.title))")
+        try check(group(found, .suggested).map(\.title) == ["Smart Clean…", "Empty Trash…", "Update apps…", "Scan Everything"], "\(group(found, .suggested).map(\.title))")
         try check(group(found, .busy).map(\.title) == ["Xcode", "Google Chrome", "Figma"], "the three busiest apps, no lone process: \(group(found, .busy).map(\.title))")
         try check(group(found, .busy)[0].value?.hasSuffix(" CPU") == true && group(found, .busy)[1].detail?.hasSuffix(" of memory") == true, "with their figures")
         let bare = results("", Sources())
@@ -327,8 +327,10 @@ import TinyEngine
             try check(with.width == without.width && with.height - without.height == Search.top + Search.height + Search.gap - BoardLayout.boardPadding,
                       "tabs \(tabs): the window is taller by the field alone: \(without) to \(with)")
         }
-        try check(Search.panel(in: CGSize(width: 1000, height: 900)) == Search.panel && Search.panel(in: CGSize(width: 700, height: 500)) == CGSize(width: 652, height: 472),
-                  "the panel gives way to a small window")
+        try check(Search.results(in: CGSize(width: 1000, height: 900)) == CGSize(width: Search.width, height: Search.results), "the results are as wide as the field")
+        try check(Search.results(in: CGSize(width: 500, height: 500)) == CGSize(width: 452, height: 410), "they give way to a small window")
+        let window = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
+        try check(Search.results(in: CGSize(width: window.width, height: window.height - BoardLayout.topBar)).height == Search.results, "whole in the window it opens with")
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
         let grown = Search.frame(from: CGRect(x: 100, y: 200, width: 800, height: 700), needed: 760, in: screen)
         try check(grown == CGRect(x: 100, y: 140, width: 800, height: 760), "a kept window grows from its top edge: \(grown)")

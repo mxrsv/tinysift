@@ -71,9 +71,9 @@ import TinyEngine
     /// What the board already holds for the commands beside them (D340).
     static var commands: SearchCommandSources {
         var held = SearchCommandSources()
-        held.smartClean = .init(phase: .results, found: "7.4 GB", groups: [
-            SearchFact(label: "App caches", value: "3.2 GB"), SearchFact(label: "Developer caches", value: "2.6 GB"),
-            SearchFact(label: "Downloaded packages", value: "1.1 GB"), SearchFact(label: "Logs", value: "0.5 GB"),
+        held.smartClean = .init(phase: .results, found: "up to 992 MB", groups: [
+            SearchFact(label: "App caches", value: "612 MB"), SearchFact(label: "Developer caches", value: "240 MB"),
+            SearchFact(label: "Downloaded packages", value: "110 MB"), SearchFact(label: "Logs", value: "30 MB"),
         ], age: "scanned 2 hours ago", cleanable: true)
         held.trash = .init(size: "3.1 GB", items: 214)
         held.apps = [
