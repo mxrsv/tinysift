@@ -537,7 +537,10 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     @Environment(\.boardToolHold) private var hold
 
     /// Where the name starts, for the details under it: the row's inset, the tick and the picture, each with its gap.
-    static var textEdge: CGFloat { BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace + BoardLayout.sheetPicture + BoardLayout.sheetRowSpace }
+    static var textEdge: CGFloat { textEdge(pictureWidth: BoardLayout.sheetPicture) }
+    static func textEdge(pictureWidth: CGFloat) -> CGFloat {
+        BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace + pictureWidth + BoardLayout.sheetRowSpace
+    }
 
     private var showsHover: Bool { hovering || focused }
 
@@ -656,7 +659,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     private var label: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             if pictureWidth > 0 {
-                picture().frame(width: pictureWidth, height: BoardLayout.sheetPicture).accessibilityHidden(true).padding(.leading, indent)
+                picture().frame(width: pictureWidth, height: BoardLayout.sheetFilePicture.height).accessibilityHidden(true).padding(.leading, indent)
             }
             // Name and reason share the line: with no priority between them, the shorter one stays whole and the longer one gives way.
             if reasonWraps, let reason {
@@ -764,7 +767,7 @@ struct BoardToolMoreLine: View {
             Spacer(minLength: 0)
         }
         // Under the names, where the rows' text starts.
-        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge - BoardLayout.sheetPicture + pictureWidth - Theme.Space.s1)
+        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: pictureWidth) - Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
     }
 }

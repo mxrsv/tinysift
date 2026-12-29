@@ -450,6 +450,10 @@ import TinyEngine
                   "a stopped scan: a door that says it stopped: \(String(describing: projects))")
         try check(browsers?.state == .nothing && browsers?.captionText == "\(BoardClean.nothing) · \(empty.age(at: now))",
                   "a scan that found nothing, after a relaunch: Nothing to clean, never not scanned yet: \(String(describing: browsers))")
+        let refused = BoardTools(listed: [.browsers], found: [.browsers: .init(page: .needsAccess, kept: nil)], docker: nil,
+                                 largeFilesFloor: "100 MB", now: now).tiles.first
+        try check(refused?.state == .neverScanned && refused?.spoken == "Browsers, needs access",
+                  "a scan macOS let read nothing: a door that says so, never Nothing to clean: \(String(describing: refused))")
         let dockerOnly = BoardTools(listed: [.docker], found: [:], docker: .idle, largeFilesFloor: "100 MB", now: now)
         try check(dockerOnly.tiles.first?.captionText == BoardTools.notScannedYet,
                   "Docker's door says what its sheet says: \(String(describing: dockerOnly.tiles.first))")
