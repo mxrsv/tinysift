@@ -529,8 +529,13 @@ private struct BoardTileDetail: View {
                         HStack(spacing: Theme.Space.s2) {
                             Text(limit.window ?? "")
                             Spacer(minLength: 0)
-                            // The first limit's share is the tile's figure, so its row says when it resets.
-                            if let words = index > 0 ? "\(limit.percentLeft)% left" : limit.time { Text(words).numerals().fixedSize() }
+                            // The first limit's share is the tile's figure, so its row says when it resets. The figure's caption says that
+                            // every share here is what is left.
+                            if index > 0 {
+                                Text("\(limit.percentLeft)%").numerals().fixedSize().help("\(limit.percentLeft)% left")
+                            } else {
+                                time(limit)
+                            }
                         }
                         // The first limit's warning is the figure's own (D259).
                         .font(.scaled(.micro, by: scale)).foregroundStyle(index > 0 && limit.isLow ? Theme.Look.Board.warning : ink).lineLimit(1)
@@ -557,6 +562,19 @@ private struct BoardTileDetail: View {
         case .chart:
             // Drawn behind the words (`tallChart`).
             EmptyView()
+        }
+    }
+
+    /// The reset as its symbol and the clock time; a projected run-out, the rarer and worse news, keeps its word.
+    @ViewBuilder private func time(_ limit: BoardAgents.Limit) -> some View {
+        if limit.runsOut == nil, let resets = limit.resets {
+            HStack(spacing: BoardLayout.barGap * scale) {
+                Image(systemName: "arrow.clockwise").font(.icon(.micro, by: scale)).foregroundStyle(quiet)
+                Text(resets).numerals().fixedSize()
+            }
+            .help("Resets \(resets)")
+        } else if let time = limit.time {
+            Text(time).numerals().fixedSize()
         }
     }
 
