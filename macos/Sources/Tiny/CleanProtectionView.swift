@@ -43,7 +43,7 @@ struct CleanProtectionBanner: View {
                         .disabled(clean.phase == .scanning || clean.phase == .executing || protection.work != nil)
                         .accessibilityHint("Reads the list of kept paths again. Nothing is reset.")
                     if let location = protection.location, FileManager.default.fileExists(atPath: location) {
-                        Button("Show Folder in Finder") { Finder.reveal(location) }.buttonStyle(.handDefault)
+                        BoardFinderButton(label: "Show Folder in Finder") { Finder.reveal(location) }
                     }
                     if protection.work == .loading { ProgressView().controlSize(.small) }
                 }.controlSize(.small)
