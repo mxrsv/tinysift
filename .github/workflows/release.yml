@@ -72,7 +72,7 @@ jobs:
           runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion,url \
             --jq '.[] | "- \(.conclusion | if . == "" then "not finished" else . end): \(.url)"')"
           {
-            printf '**CI was skipped for this version.** Only its Rust checks are required, in the `rust` job. CI runs on this commit:\n\n'
+            printf '**CI was skipped for this version.** Only its Rust checks are required, in the `rust` job. CI runs on this commit (a quick run shows as success too, and never checks the packaged app or the scenes):\n\n'
             printf '%s\n' "${runs:-- none, so the native macOS checks and scene renders did not run}"
           } >> "$GITHUB_STEP_SUMMARY"
 

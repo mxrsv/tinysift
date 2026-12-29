@@ -256,7 +256,7 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   agent's `gh` on the maintainer's Mac can do all of that. Doc only: GitHub cannot tell the two apart.
 - A release still needs a green full run on `main` ([release policy](scripts/release-policy.py)): ask the maintainer for it when preparing one.
   When they say to skip CI for that version, start `release.yml` with `-f skip_ci=true`; that word never carries over to the next version.
-  Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; bypass no check beyond that word.
+  Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; never bypass any other check: skipping CI for one version is the only exception.
 - Overnight batch and release rules (repo-specific): if any batch or integration fix touches file-deletion logic, stop immediately and notify the maintainer; preserve [release.md](docs/operations/release.md#app-release-checklist) second-Mac install/Gatekeeper checks (mark `not checked (requires another Mac)` on the release card when no second Mac is available); track real usage only through the daily Clean counter and the anonymous usage signals people turn on ([spec](docs/specs/2026-12-26-usage-sharing.md)); never add an ID, and never read the signals as a count of all users — if the daily Clean average stays below the prior 4-week average for 2 consecutive weeks, investigate and propose a roadmap review (only the maintainer changes roadmap priorities); keep owner approval on every release and revisit autonomous non-deletion patch releases only after 3–5 release cards run cleanly.
 
 ## Documentation
