@@ -87,7 +87,6 @@ final class AppReleasesState {
     /// The sheet opened on its list: checks unless a recent check still stands. An app updated or removed since leaves the list either way.
     @discardableResult
     func checkIfNeeded(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
-        guard AnyAppUpdatesSwitch.isOn else { return nil }
         if let checkedAt, !offline, now().timeIntervalSince(checkedAt) < (incomplete ? Self.retry : Self.fresh) {
             if !holds { prune(apps) }
             return nil
@@ -97,7 +96,7 @@ final class AppReleasesState {
 
     @discardableResult
     func check(_ apps: [FfiInstalledApp]) -> Task<Void, Never>? {
-        guard AnyAppUpdatesSwitch.isOn, !checking, !holds else { return nil }
+        guard !checking, !holds else { return nil }
         checking = true
         let services = services
         let asked = apps.filter(Self.looksAfter).map { ($0.path, $0.name) }
@@ -123,11 +122,21 @@ final class AppReleasesState {
         releases = offered(in: apps).filter { services.facts($0.path, $0.name)?.build == $0.build }
     }
 
-    /// The newer versions of these listed apps: what the sheet and the board both count.
-    func offered(in apps: [FfiInstalledApp]) -> [AppRelease] {
+    /// The newer versions of these listed apps: what the sheet and the board both count. An app Homebrew has an update for goes through
+    /// Homebrew alone: core cannot tell every cask from its name, so `looksAfter` may miss one.
+    func offered(in apps: [FfiInstalledApp], besides casks: [CaskUpdate] = []) -> [AppRelease] {
         guard !releases.isEmpty else { return [] }
-        let listed = Set(apps.filter(Self.looksAfter).map(\.path))
+        let listed = Set(apps.filter(Self.looksAfter).map(\.path)).subtracting(casks.compactMap(\.appPath))
         return releases.filter { listed.contains($0.path) }
+    }
+
+    /// How many the last check found, for the board; nil before the first check. With no rows (the list is being read again, or its read
+    /// failed) what the check found stands.
+    func found(in apps: [FfiInstalledApp], besides casks: [CaskUpdate]) -> Int? {
+        guard checkedAt != nil else { return nil }
+        guard apps.isEmpty else { return offered(in: apps, besides: casks).count }
+        let brewed = Set(casks.compactMap(\.appPath))
+        return releases.filter { !brewed.contains($0.path) }.count
     }
 
     // MARK: Review

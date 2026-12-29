@@ -450,19 +450,19 @@ extension AppState {
         case .idle, .loading, .waiting: .reading
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
-        let others: Int? = if AnyAppUpdatesSwitch.isOn, let releases, releases.checkedAt != nil, case .loaded(let apps) = uninstall.listing {
-            releases.offered(in: apps).count
-        } else { nil }
-        // None found is only good news when every source answered.
-        let none: BoardApps.Updates = releases?.incomplete == true ? .failed : .count(0)
+        let others = releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates)
+        // None found is only good news once the sources were asked and answered; one dead feed alone does not count (`incomplete`).
+        let none: BoardApps.Updates = others == nil ? .unchecked : releases?.incomplete == true ? .failed : .count(0)
         func found(_ count: Int) -> BoardApps.Updates { count > 0 ? .count(count) : none }
         let listed: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }
         let updates = listed.map { $0 + (others ?? 0) } ?? others
         let outdated: BoardApps.Updates = switch cask.outdated {
         case .loaded(let items): found(items.count + (others ?? 0))
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
-        case .idle, .loading: cask.homebrew == .missing ? others.map(found) ?? .noHomebrew : .reading
+        case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
+        // A source that was not asked, or did not answer, may have more; one dead feed alone does not count here either.
+        let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
         case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
@@ -470,7 +470,7 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn)
+                         leftovers: LeftoversSwitch.isOn, partly: partly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {

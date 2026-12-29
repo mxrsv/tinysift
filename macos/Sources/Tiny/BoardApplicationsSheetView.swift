@@ -102,7 +102,7 @@ struct BoardApplicationsSheetView: View {
         case .idle, .loading, .waiting: false
         }
         return [LookMenuItem(title: "Refresh Apps", enabled: settled && !uninstall.isOpen) { uninstall.list() },
-                LookMenuItem(title: "Check for Updates", enabled: (sheet.homebrewOn || sheet.releases != nil) && !cask.isOpen && !cask.refreshing
+                LookMenuItem(title: "Check for Updates", enabled: !cask.isOpen && !cask.refreshing
                     && !cask.isExecuting && sheet.releases?.holds != true) {
                     cask.loadOutdated()
                     sheet.checkReleases(again: true)
@@ -150,7 +150,7 @@ struct BoardApplicationsSheetView: View {
             messageBody(title: "Reading your apps…", spinning: true) { EmptyView() }
         default:
             toolbar
-            homebrewLine
+            checkLine
             BoardApplicationsColumnTitles(sheet: sheet)
             BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
                           rowID: BoardApplicationsSheet.rowID(of:), reveal: sheet.revealing ? sheet.shownApp : nil,
@@ -200,28 +200,15 @@ struct BoardApplicationsSheetView: View {
         .padding(.bottom, Theme.Space.s3)
     }
 
-    /// Homebrew missing or the update check failed: one line with what recovers it, in the page's words.
-    @ViewBuilder private var homebrewLine: some View {
+    /// The update check failed: one line with what recovers it, in the page's words.
+    @ViewBuilder private var checkLine: some View {
         let cask = sheet.cask
         if let releases = sheet.releases, releases.offline {
             BoardToolNotice(text: AppReleasesCopy.offline) {
                 BoardSheetButton(title: "Try Again") { sheet.checkReleases(again: true) }.disabled(releases.checking)
             }
         }
-        if cask.homebrew == .missing, sheet.releases == nil {
-            HStack(spacing: Theme.Space.s2) {
-                Text("Install Homebrew to see and run app updates here.").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.Space.s2)
-                BoardSheetButton(title: CaskCopy.openBrewSite) {
-                    NSWorkspace.shared.open(URL(string: "https://brew.sh")!)
-                }
-                    .help("Open brew.sh in your browser")
-                BoardSheetButton(title: "Check Again") { cask.loadOutdated() }.disabled(cask.outdated == .loading)
-            }
-            .padding(.horizontal, BoardLayout.sheetInset)
-            .padding(.bottom, Theme.Space.s3)
-        } else if case .failed(let message) = cask.outdated {
+        if case .failed(let message) = cask.outdated {
             BoardToolNotice(text: "\(AppsTableCopy.checkFailed). \(message)") {
                 BoardSheetButton(title: "Try Again") { cask.loadOutdated() }.disabled(cask.refreshing)
             }
@@ -348,11 +335,14 @@ private struct BoardApplicationsRow: View {
                 }
             }
             .contentShape(Rectangle())
+            // Before the row's own action, or SwiftUI hands that action to `Update` too and VoiceOver's press never reaches the button.
+            .accessibilityElement(children: .contain)
             // A click or Return puts the focus on the row, which shows its actions; the row itself opens nothing.
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
                 focus.wrappedValue = id
             }
-            .accessibilityElement(children: .contain)
+            // It holds a button, so it is not one itself: VoiceOver may take a button for a leaf.
+            .accessibilityRemoveTraits(.isButton)
             .accessibilityLabel(spoken)
             .accessibilityActions { menuItems }
             actions

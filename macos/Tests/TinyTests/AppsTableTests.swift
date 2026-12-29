@@ -75,16 +75,14 @@ import TinyEngine
         let rows = AppsTableModel.rows(listed: [app("a", "Arc"), app("c", "Cursor")], sizing: false, kinds: [:], details: [:], failed: [],
                                        running: [], updates: [update])
         try check(rows[0].update == update && rows[1].update == nil, "a row with an update has its Update button, others none")
-        let row = AppsTableModel.rowUpdate(update, name: "Arc", busy: false, wait: nil)
+        let row = AppsTableModel.rowUpdate(to: update.to, name: "Arc", busy: false, wait: nil)
         try check(row.enabled && row.help == "Update Arc to 2", "the row's Update names the new version")
-        let none = AppsTableModel.updateAll(count: 0, homebrewMissing: false, checkFailed: false, checking: false, busy: false, wait: nil)
+        let none = AppsTableModel.updateAll(count: 0, checkFailed: false, checking: false, busy: false, wait: nil)
         try check(!none.enabled && none.help == "All apps are up to date" && AppsTableCopy.updateAll(0) == "Update All…",
                   "no update: Update All stays, off, with its reason")
-        let some = AppsTableModel.updateAll(count: 3, homebrewMissing: false, checkFailed: false, checking: false, busy: false, wait: nil)
+        let some = AppsTableModel.updateAll(count: 3, checkFailed: false, checking: false, busy: false, wait: nil)
         try check(some.enabled && AppsTableCopy.updateAll(3) == "Update All (3)…", "updates: Update All (N)… is on")
-        try check(!AppsTableModel.updateAll(count: 3, homebrewMissing: true, checkFailed: false, checking: false, busy: false, wait: nil).enabled,
-                  "Homebrew missing: off")
-        try check(AppsTableModel.updateAll(count: 3, homebrewMissing: false, checkFailed: false, checking: false, busy: false,
+        try check(AppsTableModel.updateAll(count: 3, checkFailed: false, checking: false, busy: false,
                                            wait: .measurement).waits, "the disk measurement holds Update All, and a press shows the toast")
     }
 

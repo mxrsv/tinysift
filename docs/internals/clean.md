@@ -802,8 +802,8 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 ### An app Homebrew installed
 
 `brew uninstall --cask` deletes an app for good, so TinySift moves the app to the Trash itself and has Homebrew only clear its record
-([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`, behind
-`HomebrewUninstallSwitch` (off in a release); without it a cask is refused by name as before, and `sift` always refuses one.
+([`cask/uninstall.rs`](../../crates/tiny-core/src/cask/uninstall.rs)). The app asks for it with `homebrew: true`; `sift` refuses
+a cask by its name.
 
 - **Which cask.** The link Homebrew leaves in the Caskroom names the app's path; a record with no link counts only when the cask is named
   like the app. Either way the app `brew` would delete (the receipt's target, in the folder `config.json` says the cask was installed to)
@@ -820,11 +820,13 @@ built like Clean's Trash path: Swift names IDs and never sends a path.
 - **Renamed casks.** `brew` follows an old name to the cask that has it now and uninstalls both. The preview asks `brew info` which cask it
   would act on; another answer, a failed one, or an old name of the cask still installed as its own is `Unreadable`.
 - **The run.** The record is read again once the preview is spent, and one that differs from the review refuses the run
-  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, every check above but
-  `NeededByAnother` runs once more, `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. With something at the path
+  (`PreviewInvalid`). After the bundle's outcome is `MovedToTrash` and `lstat` finds nothing at its path, the checks above run once more,
+  `brew info` included, and then `brew uninstall --cask --force <token>`, also when the run was stopped later. Two do not: whether another
+  record claims the app, and whether today's definition of an installed cask needs this one, which `brew` refuses itself. With something at the path
   (`AppPresent`) or a record that names another path now (`RecordChanged`) `brew` does not run: it would delete an app. Nor does it when a
   check gives no answer (`Unsure`), as after a `brew` that stopped halfway and took the receipt with it.
-  The report offers `Try Again` and never a Terminal command: run later with no checks, `--force` can delete another copy of the app.
+  The sheet's result line offers `Try Again`, and nothing there gives a Terminal command: run later with no checks, `--force` can delete
+  another copy of the app. A record `brew` left half removed stays `Unsure`.
 - **The result** is whether the cask's Caskroom folder is gone, not `brew`'s exit code. While it is there the session keeps the record,
   and `uninstall_retry_homebrew` runs `brew` again under the operation gate with the same checks; Swift passes no name.
 

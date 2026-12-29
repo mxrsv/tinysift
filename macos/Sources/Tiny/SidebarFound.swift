@@ -8,10 +8,10 @@ struct FoundTotal: Equatable {
 }
 
 /// Where a page stands for the sidebar's figure: never scanned, scanning now, a scan that failed, one the person stopped, or a finished
-/// scan with its total (`nil` when it found nothing). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the
-/// board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
+/// scan with its total (`nil` when it found nothing), or one that found nothing while macOS kept a browser private (`needsAccess`, Browsers
+/// alone). The sidebar treats a stop as a failure (a blank row, the kept total forgotten); the board does not, so a stopped scan's tile never reads `Scan failed` (widget-board D150).
 enum PageFound: Equatable {
-    case notScanned, scanning, lost, stopped
+    case notScanned, scanning, lost, stopped, needsAccess
     case found(FoundTotal?)
 }
 
@@ -73,14 +73,14 @@ extension AppState {
             }
         case .browsers:
             // A scan that failed over an earlier list leaves that list and its total (D291).
-            if browsers.showsEarlierList { return .found(browsers.foundTotal) }
+            if browsers.showsEarlierList { return browsers.needsAccess ? .needsAccess : .found(browsers.foundTotal) }
             // Only this page's own scan hides the figure (status-display SR1); Smart Clean's scans are never this page's (IS1).
             if browsers.ownScanRunning { return .scanning }
             switch browsers.phase {
             case .idle: return .notScanned
             case .scanning: return .scanning
             case .failed: return .lost
-            case .ready: return .found(browsers.foundTotal)
+            case .ready: return browsers.needsAccess ? .needsAccess : .found(browsers.foundTotal)
             }
         default:
             return .notScanned
@@ -97,7 +97,7 @@ extension AppState {
         switch pageFound(screen) {
         case .found(let total):
             return total.map { SmartCleanBand.sidebarFigure(bytes: $0.bytes, mark: $0.mark) }
-        case .scanning, .lost, .stopped:
+        case .scanning, .lost, .stopped, .needsAccess:
             return nil
         case .notScanned:
             guard let kept = foundTotals[screen.rawValue], kept.bytes > 0, kept.standing(at: folderClock()) != .stale else { return nil }
@@ -131,6 +131,11 @@ extension AppState {
                 foundSeen.remove(key)
                 // A scan that failed or was stopped changed nothing on disk: with a list to open onto, the last one keeps its figure.
                 if keptLists[key] == nil { next[key] = nil }
+            case .needsAccess:
+                // Nothing was found and not all was read: a zero kept from it would say `Nothing to clean` after a relaunch, and an older figure is no longer true.
+                foundSeen.remove(key)
+                foundRescanned.remove(key)
+                next[key] = nil
             case .notScanned:
                 // Duplicates, Projects and Browsers come back here from a first scan that was stopped, which `foundRescanned` still holds.
                 if keptLists[key] != nil, foundRescanned.contains(key) {
@@ -147,7 +152,7 @@ extension AppState {
                 }
                 foundSeen.insert(key)
                 // A scan that found nothing is kept too, at zero, so its tile says `Nothing to clean` after a relaunch, never that it was
-                // not scanned (widget-board D251); the sidebar and the sheets read only a kept total above zero.
+                // not scanned (widget-board D251); the sidebar reads only a kept total above zero.
                 let total = found ?? FoundTotal(bytes: 0, mark: .exact)
                 let same = next[key].map { $0.bytes == total.bytes && $0.mark == total.mark } ?? false
                 let scannedAt = foundScannedAt(screen) ?? keptScanDate(screen)
@@ -189,11 +194,11 @@ extension AppState {
 
 extension BrowsersState {
     /// What the page's scan found to take or show, every profile's Space and Offline site data, whatever is ticked; a floor when a part
-    /// could not be read in full. Nothing when the scan found none.
+    /// could not be read in full or macOS kept a browser private. Nothing when the scan found none.
     var foundTotal: FoundTotal? {
         guard report != nil else { return nil }
         var bytes: UInt64 = 0
-        var floor = false
+        var floor = hasLocked
         for profile in settledProfiles {
             for part in [profile.space.bytes, profile.offline.bytes].compactMap({ $0 }) {
                 bytes = bytes.saturatingAdd(part.bytes)

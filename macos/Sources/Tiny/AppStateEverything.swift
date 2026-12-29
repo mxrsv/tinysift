@@ -207,7 +207,8 @@ extension AppState {
         case .browsers:
             // Without the caches' scan its sizes come with no path, and could count again what Smart Clean lists.
             guard browsers.clean.scopeLedger.covered.isSuperset(of: BrowsersPageModel.categoryIDs) else { return nil }
-            return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [])
+            if browsers.needsAccess { return ScanEverythingFound(tool: tool, bytes: 0, mark: .atLeast, unread: true) }
+            return everythingPage(.browsers, tool, items: items ? everythingBrowserItems : [], unread: browsers.hasLocked)
         }
     }
 
