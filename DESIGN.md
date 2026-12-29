@@ -858,7 +858,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
   (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
   stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group is 32 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
-  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 28 pt, with no room above or below where there is nothing else (Projects, Processes), a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
   A click anywhere on the line of a row that opens does what its chevron does, under a hand and the hover fill; its tick and its buttons keep their own click
   (owner, 2026-12-29, spec D351; `boardRowOpens`). The chevron stays the control for the keys and VoiceOver, with the name in a tool sheet.
   A level opens in place with a
@@ -912,7 +912,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   A scan the person stopped is said in the header's caption (`Scan stopped · scanned 16 minutes ago`), with no triangle.
   The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
   one 32 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
-  1 pt rule and a 26 pt line per group (symbol, name, reason ending where the figures do) at
+  1 pt rule and a 28 pt line per group (symbol, name, reason ending where the figures do) at
   the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name with its
   sentence after it (under it where the two do not fit), its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
   names (24 pt lines, columns of at least 200 pt, so three across) under one heading per reason; a group whose own line already says it
@@ -921,7 +921,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
-  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 26 pt items whose tick sits
+  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 28 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
   caption (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
   orange when an app or a process holds the item; Show in Finder and `Always keep…` as 20 pt round buttons before the size on
@@ -972,7 +972,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
-  rule, then 26 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
+  rule, then 28 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and

@@ -200,6 +200,8 @@ struct BoardResultSheetView: View {
                         let scans = copied.contains(row.id) || action == .scanAgain
                         BoardRowButton(title: title) { act(row, action) }
                             .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                            // A disabled button takes no click: this one stops it before the row, which would open.
+                            .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
                     }
                 }
             }
@@ -326,7 +328,7 @@ struct BoardResultSheetHost: View {
 }
 
 /// One Stayed cause (D156): the warning, the app's sentence, its one action and the disclosure; open, a 1 pt rule and the cause's paths
-/// largest first, each a 26 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
+/// largest first, each a 28 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
 /// ten largest, `Show N more · <size>` and then `Show fewer`.
 private struct BoardStayedRowView<Action: View>: View {
     let row: BoardResult.Stayed

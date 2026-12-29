@@ -140,7 +140,7 @@ struct BoardReviewGapRow: View {
     static func discloseLabel(open: Bool) -> String { open ? "Hide the groups" : "Show the groups" }
 }
 
-/// The opened warning row's groups: a 1 pt rule, then a 26 pt line for each with its reason.
+/// The opened warning row's groups: a 1 pt rule, then a 28 pt line for each with its reason.
 struct BoardReviewGapGroups: View {
     let groups: [BoardReviewGap.Group]
 

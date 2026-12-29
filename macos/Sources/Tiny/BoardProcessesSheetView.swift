@@ -30,8 +30,8 @@ enum BoardProcessesLayout {
     static let sparkline = CGSize(width: 72, height: 16)
     static let cpuFigure: CGFloat = 60
     static let memoryFigure: CGFloat = 80
-    /// A process row of a level is 26 pt, a kind group's row 32 (D222, D352).
-    static let processRow: CGFloat = 26
+    /// A process under an open kind group is a line inside an open row, a kind group's row 32 (D222, D352).
+    static let processRow = BoardLayout.sheetItemRow
     static let strip: CGFloat = 48
     static let indent: CGFloat = 14
     /// A process under an open kind group: its name one step (`s4`) in from the group's name, which follows the row's inset and picture.

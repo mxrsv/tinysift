@@ -459,7 +459,7 @@ struct BoardToolRowAction: Identifiable {
 
 /// One row (D90, D91, D352): 32 pt, its tick (or the empty room of one, so names line up), a picture (none at `pictureWidth` 0), the name and its
 /// reason on one line, what shows on hover or keyboard focus, a gray figure in a fixed column where the tool has one, the size, and the
-/// round button that opens its details inside the row. Opening is by the button, the name or Return; Space is Quick Look. The size reads
+/// round button that opens its details inside the row. Opening is by a click anywhere on the line, the button or Return on the name; Space is Quick Look. The size reads
 /// white when ticked and gray when not (`sizeQuiet`).
 struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     let id: String
@@ -499,6 +499,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var open = false
     /// False for details that lay out their own columns under the row's (a Duplicates group's copies); they then get the row's full width.
     var insetsDetails = true
+    /// Above and below the open details; 0 where they are only 28 pt lines, which stand on each other as the rows do (D352).
+    var detailsPadding = Theme.Space.s2
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
     var columns = BoardToolRowColumns()
     /// Where the open details start; nil puts them under the name of a row with a tick and a picture.
@@ -544,7 +546,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     details()
                         .padding(.leading, detailsInset ?? columns.detailsLeading ?? (insetsDetails ? Self.textEdge : 0))
                         .padding(.trailing, insetsDetails ? BoardLayout.sheetRowInset : 0)
-                        .padding(.vertical, Theme.Space.s2)
+                        .padding(.vertical, detailsPadding)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in

@@ -398,8 +398,9 @@ enum BoardLayout {
     /// The tile that leads an item of the Startup disk sheet, the artwork of an app's icon there (D293, D331), and the box of a disk group's
     /// symbol.
     static let sheetRowMark: CGFloat = 20
-    /// An item inside an open Review row, `Show N more`, a group's line and Select all: 26 pt tall.
-    static let sheetItemRow: CGFloat = 26
+    /// A line inside an open row: 28 pt tall (D352).
+    static let sheetItemRow: CGFloat = 28
+    /// `Show N more`, a group's line and Select all: 26 pt tall.
     static let sheetItemMore: CGFloat = 26
     /// The Smart Clean sheet's groups with nothing to clean (D256): 24 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
     /// holds three and a narrow window two.
