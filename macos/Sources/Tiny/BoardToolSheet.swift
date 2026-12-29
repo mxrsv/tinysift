@@ -19,6 +19,7 @@ import SwiftUI
 //   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
 //   BoardToolMessage(title:text:...)           the body of a sheet with no list: what it looks at, a scan's count, why it ended
 //   BoardRowButton(title:...)                  a 20 pt capsule button for a row's hover and details
+//   BoardFilePeek(quickLook:reveal:)           a file row's two looks together: Quick Look's eye, then Show in Finder
 //   BoardToolList(...)                         the list's scroll: the shared row scroll with the arrow keys
 
 /// The header (D90, D106): the title over `<scope> · <age>` (never the figure, which the card holds), the tool's own buttons first, then
@@ -515,6 +516,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var quickLook: (() -> Void)?
     /// Space on a row with no Quick Look, if the tool gives Space a job (Projects ticks the row).
     var onSpace: (() -> Void)?
+    /// Show in Finder: with Quick Look's eye on hover or keyboard focus and while the row is open, in its menu and as an accessibility action.
+    var reveal: (() -> Void)?
     /// What else a hover offers, also as accessibility actions.
     var actions: [BoardToolRowAction] = []
     /// Opens or closes the row's details. Nil for a row with nothing to open: no chevron (its column stays, so sizes keep one edge)
@@ -558,7 +561,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .contextMenu {
-            if let quickLook { Button("Quick Look", action: quickLook) }
+            lookActions
             ForEach(actions) { action in Button(action.title, action: action.run) }
         }
     }
@@ -598,7 +601,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint(open ? "Hides its details" : "Shows its details")
                     .accessibilityActions {
-                        if let quickLook { Button("Quick Look", action: quickLook) }
+                        lookActions
                         ForEach(actions) { action in Button(action.title, action: action.run) }
                     }
             } else {
@@ -607,6 +610,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     .accessibilityLabel(spoken)
             }
             if showsHover { hover() }
+            if let reveal, showsHover || open {
+                BoardFilePeek(quickLook: quickLook, reveal: reveal).accessibilityHidden(true)
+            }
             if let warning {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro)).foregroundStyle(Theme.Look.Board.warning)
                     .help(warning).accessibilityHidden(true)
@@ -637,6 +643,11 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+    }
+
+    @ViewBuilder private var lookActions: some View {
+        if let quickLook { Button("Quick Look", action: quickLook) }
+        if let reveal { Button(BoardFinderButton.title, action: reveal) }
     }
 
     private var spoken: String {
@@ -1068,6 +1079,22 @@ struct BoardRowButton: View {
         }
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
+    }
+}
+
+/// Quick Look, where the row has it, then Show in Finder: what a file's row offers on hover or keyboard focus and while it is open.
+struct BoardFilePeek: View {
+    var quickLook: (() -> Void)?
+    let reveal: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s1) {
+            if let quickLook {
+                BoardSheetButton(symbol: "eye", label: "Quick Look", size: BoardLayout.rowButton, filled: false, action: quickLook)
+                    .help("Quick Look")
+            }
+            BoardFinderButton(action: reveal)
+        }
     }
 }
 
