@@ -239,6 +239,36 @@ fn unreadable_local_state_is_permission_denied() {
     );
 }
 
+/// macOS can refuse the whole data folder, not only the read of a file in it.
+#[test]
+fn a_data_folder_that_cannot_be_looked_into_is_permission_denied() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = home();
+    let h = home.path();
+    profile_folder(h, BrowserKind::Chrome, "Default");
+    local_state(h, BrowserKind::Chrome, json!({ "Default": {} }));
+    write(&root(h, BrowserKind::Firefox).join("profiles.ini"), "");
+    let kinds = [BrowserKind::Chrome, BrowserKind::Firefox];
+    let mode = |mode| {
+        for kind in kinds {
+            fs::set_permissions(root(h, kind), fs::Permissions::from_mode(mode)).unwrap();
+        }
+    };
+    mode(0o000);
+    let readable = fs::read_dir(root(h, BrowserKind::Chrome)).is_ok();
+    let found = discover(h);
+    mode(0o700);
+    if readable {
+        return; // Running as root: the mode does not deny the read.
+    }
+    let issues: Vec<_> = found
+        .iter()
+        .map(|b| (b.kind, b.profiles.len(), b.issue.as_ref().map(|i| i.kind)))
+        .collect();
+    let denied = Some(DiscoveryIssueKind::PermissionDenied);
+    assert_eq!(issues, kinds.map(|kind| (kind, 0, denied)));
+}
+
 #[test]
 fn each_chromium_browser_is_found_at_its_root() {
     let cases = [

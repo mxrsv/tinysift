@@ -239,6 +239,8 @@ struct BrowsersPageModel: Equatable {
     }
 
     var profiles: [BrowserProfileModel] { groups.flatMap(\.profiles) }
+    /// macOS keeps every browser found private: nothing was read, so nothing is known to be there or not (widget-board D332).
+    var needsAccess: Bool { !groups.isEmpty && profiles.allSatisfy(\.locked) }
     func profile(_ key: BrowserProfileKey?) -> BrowserProfileModel? { profiles.first { $0.key == key } }
 
     /// What the page knows besides the scan and the discovery: what this session did since the scan.
@@ -302,6 +304,8 @@ struct BrowsersPageModel: Equatable {
             // A cache folder core filed under a profile the scan did not list still shows, so the button never takes an unseen byte.
             let extra = Set(caches.keys).union(offline.keys).filter { $0.kind == browser.kind && !keys.contains($0) }
             keys += extra.sorted { $0.profileID < $1.profileID }
+            // With its profile list refused no profile has a name: one row stands for the browser, so it never goes missing.
+            if keys.isEmpty, browserLocked { keys = [BrowserProfileKey(kind: browser.kind, profileID: "")] }
             let solo = keys.count == 1
             let profiles = keys.enumerated().map { index, key -> BrowserProfileModel in
                 listed.insert(key)
