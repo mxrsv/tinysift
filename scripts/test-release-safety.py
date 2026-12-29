@@ -507,6 +507,11 @@ cmd_{command} 0.1.4 {args}
         pinned = re.compile(r'^  RUST_TOOLCHAIN: .*$', re.M)
         self.assertEqual(pinned.search(text)[0], pinned.search(ci)[0])
         self.assertEqual(re.findall(r'^  (\w+):', text[text.index('\non:'):text.index('\npermissions:')], re.M), ['workflow_dispatch'])
+        # A branch the tour tries is built as a release is.
+        tour = (ROOT / '.github/workflows/try-app.yml').read_text()
+        self.assertEqual(pinned.search(text)[0], pinned.search(tour)[0])
+        xcode = re.compile(r'DEVELOPER_DIR: (.*)')
+        self.assertEqual(xcode.findall(text), xcode.findall(tour))
         jobs = dict(re.findall(r'^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)', text[text.index('\njobs:'):], re.M | re.S))
         self.assertEqual(sorted(jobs), ['build', 'check', 'publish', 'try'])
         used = {name: set(re.findall(r'secrets\.(\w+)', body)) for name, body in jobs.items()}
@@ -516,7 +521,7 @@ cmd_{command} 0.1.4 {args}
         self.assertIn('    needs: check\n', jobs['build'])
         self.assertIn('    environment: release-signing\n', jobs['build'])
         # The app tour gets no secret, not even through `secrets: inherit`, and publish runs only on a DMG that was built.
-        self.assertNotIn('secrets', jobs['try'] + (ROOT / '.github/workflows/try-app.yml').read_text())
+        self.assertNotIn('secrets', jobs['try'] + tour)
         self.assertIn('    needs: [build, try]\n', jobs['publish'])
         self.assertIn("    if: ${{ !cancelled() && needs.build.result == 'success' }}\n", jobs['publish'])
         self.assertIn('    environment:\n      name: release-publish\n', jobs['publish'])

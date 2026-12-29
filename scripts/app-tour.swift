@@ -583,7 +583,7 @@ final class Tour {
             }
         }
         try stop("Search") {
-            func field(_ nodes: [Node]) -> Node? { nodes.first { $0.role == "AXTextField" && $0.named("Search apps, sessions, pages and settings") } }
+            func field(_ nodes: [Node]) -> Node? { nodes.first { $0.role == "AXTextField" && $0.words.contains { $0.hasPrefix("Search apps, sessions, ") } } }
             // A person types once the cursor is in the field.
             try bringForward()
             let asked = Date()

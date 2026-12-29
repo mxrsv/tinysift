@@ -56,7 +56,7 @@ environments or their secrets, even where the maintainer's login on their Mac wo
 - Do not merge changes to `.github/workflows/` between the start and the approval: GitHub refuses to tag an older commit whose
   workflows differ, unless the token may write workflows, and `RELEASE_TOKEN` may not.
 - The `symbols-and-log` artifact holds the debug symbols a crash report needs. GitHub deletes it after 90 days, so download it.
-- It uses the `xcode-27` runner and the Xcode named in `DEVELOPER_DIR`. Raise that by hand: the SDK decides how macOS draws the app.
+- It uses the `xcode-27` runner and the Xcode named in `DEVELOPER_DIR`. Raise that by hand, in `try-app.yml` too: the SDK decides how macOS draws the app.
 - It never posts on Discord. Gatekeeper may be off on GitHub's Macs, so its `spctl` check proves nothing there; the notarization ticket is
   still checked, and so is [a real install](#app-release-checklist) on another Mac, by hand.
 
