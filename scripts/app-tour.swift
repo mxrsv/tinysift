@@ -584,11 +584,20 @@ final class Tour {
         }
         try stop("Search") {
             try key(40, .maskCommand) // K
-            pause(0.6)
+            func field(_ nodes: [Node]) -> Node? { nodes.first { $0.role == "AXTextField" } }
+            // A person types once the cursor is in the field.
+            let asked = Date()
+            guard try wait(8, { nodes in field(nodes).flatMap { AX.value($0.element, kAXFocusedAttribute) as? Bool == true ? $0 : nil } }) != nil else {
+                throw Failure(words: field(try nodes()) == nil ? "⌘K opened no search field." : "The Search field did not take the keyboard in 8 s.")
+            }
+            let late = Date().timeIntervalSince(asked)
+            if late > 2 { warnings.append(String(format: "The Search field took the keyboard only after %.1f s.", late)) }
             type("trash")
+            guard try wait(4, { nodes in field(nodes)?.named("trash") == true ? true : nil }) != nil else {
+                throw Failure(words: "Search holds “\(field(try nodes())?.words.joined(separator: " / ") ?? "")” after “trash” was typed.")
+            }
             pause(1)
             photograph("search")
-            guard try nodes().contains(where: { $0.role == "AXTextField" && $0.named("trash") }) else { throw Failure(words: "⌘K opened no search field, or it took no typing.") }
             try key(53) // Esc
             guard try wait(4, { nodes in nodes.contains { $0.role == "AXTextField" && $0.named("trash") } ? nil : true }) != nil else {
                 throw Failure(words: "Esc did not close Search.")
