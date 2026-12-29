@@ -210,11 +210,15 @@ struct CleanRemoval: Equatable {
         return click
     }
 
-    /// What no click on a whole card or on Select all takes: `ownTicks`, and unavailable simulators.
-    /// Deleting a system makes its simulators unavailable, and their apps' data goes with them.
+    /// What no click on a whole card or on Select all takes: `ownTicks`, unavailable simulators, and a system
+    /// simulators use beside one nothing uses. Deleting a system makes its simulators unavailable, and their apps' data goes with them.
     func ownTickOnly(in categoryIDs: Set<String>) -> Set<String> {
         let simulators = live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id)
-        return ownTicks(in: categoryIDs).union(simulators)
+        let systems = live.filter { categoryIDs.contains($0.id) }.flatMap(\.candidates)
+        let used = systems.filter(FoundMore.isUsedSystem).map(\.id)
+        // Alone they are all the group is, and its line names them.
+        let apart = used.count < systems.count ? used : []
+        return ownTicks(in: categoryIDs).union(simulators).union(apart)
     }
 
     /// Build output that asks for a tick of its own: Project Output's `Not in git` and `Hard to get

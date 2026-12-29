@@ -221,7 +221,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
   what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
   The groups come in two lists: **Ready to clean**, where the scan ticked something, and [**Also found, not selected**](../../macos/Sources/Tiny/FoundMore.swift),
-  which waits for you: every simulator system Xcode can download again, those your simulators use included, caches no app claims, packages `npx` downloaded, a pnpm
+  which waits for you: simulator systems Xcode can download again, those your simulators use included (one nothing uses that you installed over 90 days ago is ticked), caches no app claims, packages `npx` downloaded, a pnpm
   store, which joins the total only once ticked, and what open apps hold. Simulators that use a deleted system stop working until Xcode downloads it again.
   Each group says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) under its name; open one that needs a decision, such as your files or
   AI models, and its first line, **After cleaning:**, says [what follows](../../macos/Sources/Tiny/CleanReviewPanelCopy.swift).

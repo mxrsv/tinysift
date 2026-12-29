@@ -185,8 +185,8 @@ enum CleanCatalog {
 
     /// A confirmation that takes one of these never opens with "Apps and tools make these again": what you install again yourself, old
     /// releases nothing downloads a second time, and device files that return only with a device on that OS version or while Apple offers
-    /// them. Data a tool kept in its npx package does not come back.
-    static let notMadeAgain = comeBackOnlyByHand.union([FoundMore.npxID, "codex-releases", "codex-runtimes", "agent-releases",
+    /// them. Data a tool kept in its npx package does not come back, nor what apps kept in a deleted simulator.
+    static let notMadeAgain = comeBackOnlyByHand.union([FoundMore.npxID, "simulator-devices", "codex-releases", "codex-runtimes", "agent-releases",
                                                                 "xcode-devicesupport", "device-updates"])
 
     /// Categories whose items sit inside another category's folders, by the outer one (user-caches lists every non-Apple folder of

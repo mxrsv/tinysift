@@ -13,11 +13,11 @@ import TinyEngine
 /// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
 /// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
-/// `board-review-items` (track A, D79 to D81, D85): a link opened the sheet at App Caches, its 50 items open inside the row, the ten
-/// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 40 more` (the
+/// `board-review-items` (track A, D79 to D81, D85): a link opened the sheet at App Caches, its 49 items open inside the row, the ten
+/// largest with Slack's in use and 1Password's looking private, the second under the pointer with its buttons, then `Show 39 more` (the
 /// render "TinySift — Review Sheet — App Caches" has 38: the busy Mac's two Electron caches are App Caches too).
 /// `board-review-items-worst`: the same group at the window's minimum width with long
-/// names, after `Show 40 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
+/// names, after `Show 39 more`, ending in `Show fewer`. `board-review-items-models`: AI Models open, each line naming its tool first (the
 /// group spans three), and Ollama's report-only model with no tick and why.
 /// `board-review-build-output` (spec 2026-12-24-smart-clean-build-output): on the approved mock's Mac.
 /// Project Output is open on its three lines, `Merged or idle` alone ticked; Recent Projects, the largest, is last and counts nowhere.
@@ -33,7 +33,7 @@ import TinyEngine
 /// `board-review-ask` (spec 2026-12-24-onboarding-and-tour, D1): `Scan this Mac` pressed before the Full Disk Access question was answered.
 /// It and `board-review-never` draw the body alone, with no footer.
 /// `board-review-held-caches` (spec 2026-12-25-held-app-caches): Chrome open and holding all of Browser Caches, Slack and an sccache server
-/// a build uses holding part of App Caches, of which the list says nothing. `board-review-held-only`: nothing else was found, so one line
+/// a build uses holding part of App Caches, all in the one line `Caches of open apps`. `board-review-held-only`: nothing else was found, so one line
 /// says what the open apps hold. `board-review-held-quitting`: Chrome closing and Clean waiting. `board-review-open-apps`: Clean's confirmation over that list,
 /// one line for the apps it skips. `board-review-open-apps-added`: the same after Chrome quit and what it held was scanned.
 /// `board-review-open-apps-many`: seven open apps. `board-review-open-apps-all`: the same after Show.
@@ -239,12 +239,12 @@ extension Main {
     }
 }
 extension BoardFixture {
-    /// A first scan on its way through core's order, 28 places in: what each read place held, some of them with something left out.
+    /// A first scan on its way through core's order, 29 places in: what each read place held, some of them with something left out.
     static let scanPlaces: [FfiScanPlace] = {
         let read: [(String, UInt64)] = [
             ("user-logs", 210_000_000), ("xcode-derived", 1_100_000_000), ("user-caches", 1_300_000_000), ("electron-app-caches", 600_000_000),
             ("sandbox-caches", 0), ("group-caches", 120_000_000), ("xcode-archives", 0), ("xcode-devicesupport", 500_000_000), ("xcode-previews", 0),
-            ("xcode-caches", 0), ("cargo", 420_000_000), ("npm", 380_000_000), ("pnpm", 0), ("yarn", 0), ("uv", 200_000_000), ("bun-cache", 0),
+            ("xcode-caches", 0), ("cargo", 420_000_000), ("npm", 380_000_000), ("npx-packages", 0), ("pnpm", 0), ("yarn", 0), ("uv", 200_000_000), ("bun-cache", 0),
             ("pip-cache", 0), ("puppeteer", 0), ("playwright", 310_000_000), ("cypress", 0), ("huggingface", 1_400_000_000), ("lmstudio-models", 0),
             ("ollama-models", 0), ("codex-runtimes", 0), ("codex-releases", 240_000_000), ("agent-releases", 400_000_000), ("agent-transcripts", 0),
             ("agent-logs", 0),
@@ -475,7 +475,7 @@ extension BoardFixture {
     }
 
     /// App Caches as the render "TinySift — Review Sheet — App Caches" lists them: ten named items (Slack's in use, 1Password's looking
-    /// private, one no app claims) and 38 smaller ones holding 590 MB. `long` gives every name the longest a bundle ID runs to.
+    /// private, one no app claims, in a group of its own) and 38 smaller ones holding 590 MB. `long` gives every name the longest a bundle ID runs to.
     static func manyCaches(long: Bool) -> [FfiCleanCategory] {
         typealias Engine = DisplayCleanEngine
         let caches = "\(ReviewFixture.home)/Library/Caches"
@@ -502,7 +502,7 @@ extension BoardFixture {
         for index in 0..<38 {
             let bytes: UInt64 = index == 37 ? 14_500_000 : 15_500_000
             items.append(Engine.item("uc-more-\(index)", "\(caches)/com.example.tool\(index)\(suffix)", bytes, .safe,
-                                     [.owningAppUnknown, .modified(at: Engine.day(2026, 11, 1 + index % 28))]))
+                                     [.owningApp(name: "com.example.tool\(index)\(suffix)"), .modified(at: Engine.day(2026, 11, 1 + index % 28))]))
         }
         let appCaches = Engine.category("user-caches", "App caches", "Sample", .safe, .appRecreates, items)
         return SmartCleanFixture.busy.filter { $0.id != "user-caches" } + [appCaches]
