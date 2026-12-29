@@ -225,6 +225,7 @@ struct BoardClean: Equatable {
     private static func showLastScan(_ smart: inout BoardTileContent, _ scan: CleanLastScan?, waiting: Bool, now: Date) {
         guard let age = scan?.age(at: now) else { return }
         smart.fromLastScan = true
+        smart.captionDates = !waiting
         smart.caption = LastScanLook.caption(age)
         smart.shortCaption = age
         if waiting {
@@ -415,6 +416,7 @@ struct BoardTools: Equatable {
                     if LastScanSwitch.isOn {
                         // D353: not this launch's scan, so its age leads and is never dropped.
                         tile.fromLastScan = true
+                        tile.captionDates = true
                         tile.caption = LastScanLook.caption(kept.age(at: now))
                         tile.shortCaption = kept.age(at: now)
                     }

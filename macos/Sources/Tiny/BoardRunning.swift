@@ -49,6 +49,7 @@ extension BoardTileContent {
     /// The tile while its tool works: the last figure dimmed, the work under it, and its bar. A click opens the sheet, which holds Stop.
     mutating func show(_ run: BoardRun, target sheet: BoardTarget) {
         fromLastScan = false
+        captionDates = false
         state = figure.map { .rescanning($0) } ?? .scanning
         caption = run.caption
         shortCaption = run.short

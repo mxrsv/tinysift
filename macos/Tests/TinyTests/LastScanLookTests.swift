@@ -13,8 +13,9 @@ import TinyEngine
         try aKeptEmptyScanIsADoor()
         try theMenuBarFollows()
         try theReviewSheetHasTheBanner()
+        try aQueuedScanDropsTheLook()
         try theWords()
-        print("PASS: 7 last scan checks (Smart Clean's button, its own scan, a tool's age, an empty scan, the menu bar, the Review sheet, the words)")
+        print("PASS: 8 last scan checks (a queued scan, Smart Clean's button, its own scan, a tool's age, an empty scan, the menu bar, the Review sheet, the words)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -34,14 +35,14 @@ import TinyEngine
 
     private static func smartCleanScansAgainFromItsButton() throws {
         let tile = clean().smart
-        try check(tile.fromLastScan && tile.dimmed && tile.caption == "Last scan 2 days ago" && tile.shortCaption == "2 days ago", "gray and dated: \(tile)")
+        try check(tile.fromLastScan && tile.dimmed && tile.captionDates && tile.caption == "Last scan 2 days ago" && tile.shortCaption == "2 days ago", "gray and dated: \(tile)")
         try check(tile.graphic == .rescan && tile.target == .smartCleanScan && tile.faceTarget == .smartClean && !tile.clicksOnButton,
                   "the button scans, the rest of the tile opens the list: \(tile)")
         try check(tile.spoken.hasSuffix("Last scan 2 days ago") && !tile.spoken.contains("last 9"), "VoiceOver says it once: \(tile.spoken)")
         let nothing = clean(0).smart
         try check(nothing.figure == BoardClean.nothing && nothing.dimmed && nothing.graphic == .rescan, "what was clean then may not be now: \(nothing)")
         let waiting = clean(waiting: true).smart
-        try check(waiting.dimmed && waiting.caption == BoardClean.waitingToScan && waiting.graphic == .go && waiting.target == .smartClean,
+        try check(waiting.dimmed && !waiting.captionDates && waiting.caption == BoardClean.waitingToScan && waiting.graphic == .go && waiting.target == .smartClean,
                   "a queued scan is not queued twice: \(waiting)")
     }
 
@@ -90,6 +91,15 @@ import TinyEngine
         try check(review.caption == nil, "with it the age is said once: \(review.caption ?? "nil")")
         review.stopped = true
         try check(review.caption == BoardReview.scanStopped, "a stop is still said")
+    }
+
+    private static func aQueuedScanDropsTheLook() throws {
+        let smart = clean().smart.queued(after: "app updates", opens: nil)
+        try check(!smart.dimmed && !smart.captionDates && smart.graphic == .go && smart.target == .smartClean && smart.faceTarget == nil,
+                  "Scan is next is no old figure and its button starts nothing twice: \(smart)")
+        let kept = tool(BoardTools.Found(page: .notScanned, kept: scan(48_300_000_000)))?.queued(after: "app updates", opens: .screen(.largeFiles))
+        try check(kept?.width != .one || kept?.dimmed == true, "a narrow tile keeps its old figure gray: \(String(describing: kept))")
+        try check(kept?.captionDates == false, "and what comes next has no clock")
     }
 
     private static func theWords() throws {

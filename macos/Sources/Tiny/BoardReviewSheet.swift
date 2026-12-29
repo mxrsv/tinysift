@@ -130,7 +130,7 @@ struct BoardReviewSheetView: View {
             // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let notice = review.notice { noticeLine(notice) }
-            if let age = review.lastScanAge {
+            if !alone, let age = review.lastScanAge {
                 BoardLastScanBanner(age: age, held: review.locked) {
                     // A job in the way is said in the footer, with the button that waits for it.
                     if review.footerHold(hold) == nil {

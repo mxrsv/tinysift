@@ -576,14 +576,8 @@ private struct BoardDiskRowView: View {
             interactiveLabel
             if let reveal = row.reveal, showsActions {
                 HStack(spacing: Theme.Space.s1) {
-                    BoardSheetButton(symbol: "eye", label: "Quick Look", size: BoardLayout.rowButton) { quickLook(reveal) }
-                        .help("Quick Look")
+                    BoardFilePeek(quickLook: { quickLook(reveal) }) { Finder.existing(reveal).map(Finder.reveal) }
                         .accessibilityHidden(true)
-                    BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) {
-                        Finder.existing(reveal).map(Finder.reveal)
-                    }
-                    .help(Self.showInFinder)
-                    .accessibilityHidden(true)
                     LookMenuButton(items: menuItems(for: reveal), label: "More actions", boxed: true, height: BoardLayout.rowButton, icon: .micro,
                                    opened: { menuOpen = $0 })
                         .help("More actions")
@@ -716,7 +710,7 @@ private struct BoardDiskRowView: View {
     }
 
     /// The board's one word for Finder's action (owner, 2026-12-17), as the Review sheet's items say it.
-    static let showInFinder = "Show in Finder"
+    static let showInFinder = BoardFinderButton.title
     static let uninstallTitle = "Uninstall…"
     static let cleanInsideTitle = "Clean Inside This Folder"
 
