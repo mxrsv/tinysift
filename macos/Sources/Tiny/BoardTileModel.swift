@@ -125,6 +125,10 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
     var lead = false
 
+    /// Two rows high (`BoardGrid`), with `detail` under the figure and the caption.
+    var tall = false
+    var detail: Detail?
+
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
@@ -180,6 +184,7 @@ struct BoardTileContent: Equatable, Identifiable {
         // With a face of its own, Stop is the tile's named action instead.
         if clicksOnButton { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
+        if let spokenDetail { parts.append(spokenDetail) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if low { parts.append(BoardTileContent.warning) }
@@ -368,6 +373,7 @@ struct BoardSystem: Equatable {
         tile.state = .value("\(size(free)) free")
         tile.caption = "of \(size(capacity.totalBytes))"
         tile.graphic = .dots(used: BoardLayout.usedDots(used: capacity.totalBytes - free, total: capacity.totalBytes))
+        tile.detail = .dots(used: BoardLayout.usedDots(used: capacity.totalBytes - free, total: capacity.totalBytes, dots: 100))
         tile.low = Severity.disk(usedBytes: capacity.totalBytes - free, totalBytes: capacity.totalBytes) != .normal
         return tile
     }

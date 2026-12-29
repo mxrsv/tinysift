@@ -30,7 +30,8 @@ The tool sheets reuse parts of the old page views and their states (`LargeFilesS
 The window opens at the board's own size, three rows and one row's room for the sheets, and shrinks to the three rows
 ([`BoardLayout`](../../macos/Sources/Tiny/BoardLayout.swift)); `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift))
 holds the minimum width. With [`BoardTabsSwitch`](../../macos/Sources/Tiny/BoardPages.swift) on (development and canary builds) the board is three pages,
-`AppState.boardPage`, in one window size, `BoardLayout.Tabs`; `BoardArrangement` keeps both boards' rows in one saved layout. The portrait size policy ([`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift),
+`AppState.boardPage`, in one window size, `BoardLayout.Tabs`; `BoardArrangement` keeps both boards' rows in one saved layout.
+With `BoardSizesSwitch` on too, each page is one strip whose tiles [`BoardGrid`](../../macos/Sources/Tiny/BoardGrid.swift) sizes and places. The portrait size policy ([`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift),
 [`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift)) stays off in every build (`WindowPolicySwitch`).
 
 The app links `tiny-core` in-process through

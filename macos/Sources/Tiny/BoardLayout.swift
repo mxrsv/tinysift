@@ -75,8 +75,19 @@ enum BoardLayout {
     /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets. While Smart Clean runs, a
     /// click here is Stop and the rest of the tile takes none (D265).
     static func buttonFrame(in size: CGSize) -> CGRect {
-        CGRect(x: size.width - tileSideInset - goButton, y: size.height - tileInset - goButton, width: goButton, height: goButton)
+        let tall = size.height > tileHeight + 1
+        let side = tall ? tallInset : tileSideInset, foot = tall ? tallInset : tileInset
+        return CGRect(x: size.width - side - goButton, y: size.height - foot - goButton, width: goButton, height: goButton)
     }
+
+    /// A tile two rows high (D350): one inset on every side; its chart, its rows, its app icons and what stands between them.
+    static let tallInset: CGFloat = 12
+    static let tallChart: CGFloat = 84
+    static let tallRowGap: CGFloat = 6
+    static let tallIcon: CGFloat = 32
+    static let tallIconGap: CGFloat = 12
+    static let tallIconColumns = 4
+    static let tallDotColumns = 20
 
     /// A limit's bar under its value: 4 pt tall, across the tile.
     static let bar: CGFloat = 4

@@ -222,9 +222,12 @@ extension BoardFixture {
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3), leftovers: true),
             agents: BoardAgents(limits: limits, sessions: sessions),
-            activity: activity(),
-            chip: nil)
+            activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
+            appIcons: apps, chip: nil)
     }
+
+    /// macOS's own apps, on every Mac that renders the scenes.
+    static let apps = ["Books", "Music", "Maps", "Photos", "Mail", "Notes", "Calendar", "Podcasts"].map { "/System/Applications/\($0).app" }
 
     /// `board-apps-worst`: no Homebrew, a list that could not be read, and a tab that needs a look on each side.
     static func appsWorst() -> BoardContent {

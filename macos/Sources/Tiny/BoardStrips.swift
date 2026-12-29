@@ -206,6 +206,9 @@ struct BoardClean: Equatable {
         smart.valueTone = .cleanable
         smart.caption = age
         smart.segments = Self.segments(groups, total: total)
+        smart.detail = .rows(groups.prefix(BoardGrid.detailRows).map { group in
+            BoardTileContent.Row(name: CleanCatalog.cardNames[group.id] ?? group.id, amount: CleanFigure.amount(group.bytes, mark: group.mark))
+        })
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.
         if cleanable {
