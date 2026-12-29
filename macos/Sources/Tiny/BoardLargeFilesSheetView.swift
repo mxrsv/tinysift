@@ -473,7 +473,7 @@ struct BoardLargeFilesSheetHost: View {
                                          finder: permissions?.observation(.finderAutomation) ?? .checking,
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
-                                         saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         saved: state.foundTotals[AppState.Screen.largeFiles.rawValue],
                                          freed: state.trashFreedLine(on: .largeFiles),
                                          kept: state.keptList(.largeFiles, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,
