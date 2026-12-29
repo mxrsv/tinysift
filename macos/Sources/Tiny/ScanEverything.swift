@@ -176,7 +176,8 @@ struct ScanEverythingFound: Equatable {
     var items: [Item] = []
     /// Some of its folders or files could not be read, so it may hold more.
     var unread = false
-    /// An open app's caches were passed over (#360): said, but no part of any figure or its mark, as on Smart Clean's own sheet.
+    /// An open app's caches were passed over (#360) and are in no figure or its mark: said, as on Smart Clean's own sheet. Those its figure
+    /// counts (`FoundMore.heldBytes`) are not among them.
     var skipsOpenApps = false
 }
 

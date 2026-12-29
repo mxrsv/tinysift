@@ -24,10 +24,13 @@ import TinyEngine
         try await aRunningPackageIsListedWithItsReason()
         try await oneSectionNeedsNoHeading()
         try await theSwitchOffChangesNothing()
-        print("PASS: 15 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
+        try await aSystemUsedSinceLosesItsTick()
+        try await aStoreIsTickedByHand()
+        print("PASS: 17 found more checks (the switch splits the groups and adds npx alone, asked for by Smart Clean only, nothing added starts "
               + "ticked, two sections with open apps in one line, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
               + "its bar, a kept scan's total on the sheet and the tile, a store alone, "
-              + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, off as before)")
+              + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, off as before, a system used since "
+              + "its tick unticked, a store ticked by hand)")
     }
 
     private typealias T = CleanTests
@@ -312,5 +315,38 @@ import TinyEngine
         try check(sheet.sections == nil && added.isDisjoint(with: sheet.rows.map(\.id)), "\(sheet.rows.map(\.id))")
         try check(FoundMore.heldBytes(in: clean) == 0 && clean.lastScan?.held == nil, "what open apps hold is in no total")
         try check(tile.smart.shortCaption == BoardClean.reviewAndClean && tile.smart.solidSegments == nil, tile.smart.shortCaption ?? "nil")
+    }
+
+    /// The tick was made on a system nothing used: a rescan that finds a simulator on it does not carry it.
+    private static func aSystemUsedSinceLosesItsTick() async throws {
+        func system(_ more: [FfiEvidence]) -> [FfiCleanCategory] {
+            [T.category("simulator-runtimes", risk: .review, desktop: .requestRemoval, candidates: [
+                T.candidate("sr-1", risk: .review, size: 6_000, path: "<simulator-runtime:1>", evidence: [CleanRemovalTests.runtimeEvidence] + more),
+            ], comesBack: .redownload)]
+        }
+        let cases: [(String, [FfiEvidence], [FfiEvidence], Bool)] = [
+            ("used since", [], [.simulatorsUse(count: 1)], false), ("still unused", [], [], true),
+            ("ticked while used", [.simulatorsUse(count: 1)], [.simulatorsUse(count: 2)], true)]
+        for (what, before, after, keeps) in cases {
+            let (clean, engine, cleanup) = await scanned(system(before))
+            defer { cleanup() }
+            clean.toggle(card: FoundMore.simulatorsID)
+            try check(clean.selection == ["sr-1"], "\(what), ticked by hand: \(clean.selection)")
+            await engine.useCategories(system(after))
+            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            try check(clean.selection.isEmpty != keeps, "\(what): \(clean.selection)")
+        }
+    }
+
+    private static func aStoreIsTickedByHand() async throws {
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        try check(!FoundMore.isTickedByHand(in: clean), "the scan ticked no store")
+        clean.toggle(card: FoundMore.pnpmID)
+        try check(FoundMore.isTickedByHand(in: clean), "the person did")
+        // What is left beside open apps' caches is said after a clean, by the head or by Select all's line.
+        let (left, _, done) = await scanned([found()[1], found()[6]])
+        defer { done() }
+        try check(review(left).countsLeft, "what Chrome holds is left")
     }
 }

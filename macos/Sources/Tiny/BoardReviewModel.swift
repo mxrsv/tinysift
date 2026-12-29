@@ -126,6 +126,7 @@ struct BoardReview: Equatable {
     /// The footer's one button while a finished clean's result stands and nothing is ticked, one that left no group included (D302); nil otherwise.
     var nextStep: SmartCleanNextStep?
     /// A listed group's size counts as left whatever is ticked: projects in use alone count only their ticks.
+    /// What open apps hold counts too, where the found figure does (`FoundMore.heldBytes`).
     var countsLeft = false
     /// What is left, for the head after a clean, where no Select all line says it.
     var leftUnlisted: String? { allCheck == nil && countsLeft ? summary?.found : nil }
@@ -453,7 +454,7 @@ struct BoardReview: Equatable {
         let lead = results.band.canClean && results.band.bytes > 0 ? "\(results.band.figureText)\(joins)\(foundText)" : foundText
         var review = BoardReview(body: .groups, subtitle: [lead, age].compactMap { $0 }.joined(separator: " · "), rows: rows)
         review.allCheck = results.offersSelectAll ? results.allCheck : nil
-        review.countsLeft = results.layout.cards.contains { !$0.isInUse && $0.foundBytes > 0 }
+        review.countsLeft = held > 0 || results.layout.cards.contains { !$0.isInUse && $0.foundBytes > 0 }
         let parts = split.total > 0 || split.toPrune > 0
         review.footer = results.band.canClean ? (parts ? CleanCopy.splitLine(split) : nil) : nil
         let figure = CleanFigure(bytes: found, mark: foundMark)

@@ -107,8 +107,19 @@ enum FoundMore {
 
     /// What open apps hold back that joins the found total: each folder once, and nothing while the sheet does not say so.
     @MainActor static func heldBytes(in clean: CleanState) -> UInt64 {
-        guard FoundMoreSwitch.isOn else { return 0 }
-        return SmartCleanHeldCaches.bytes(SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards).flatMap(\.held))
+        SmartCleanHeldCaches.bytes(heldFolders(in: clean))
+    }
+
+    /// The folders `heldBytes` counts, a folder inside another included.
+    @MainActor static func heldFolders(in clean: CleanState) -> [FfiHeldCache] {
+        guard FoundMoreSwitch.isOn else { return [] }
+        return SmartCleanHeldCaches.offered(clean.heldCategories, entries: clean.smartCards).flatMap(\.held)
+    }
+
+    /// Something a scan of this session never ticks is ticked: the person did it.
+    @MainActor static func isTickedByHand(in clean: CleanState) -> Bool {
+        guard FoundMoreSwitch.isOn else { return false }
+        return clean.categories.contains { notTickedAhead.contains($0.id) && $0.candidates.contains { clean.selection.contains($0.id) } }
     }
 }
 
