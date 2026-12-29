@@ -6,7 +6,9 @@
 
 use std::path::Path;
 
-use tiny_core::cask::{app_folders_readable, list_apps_in, list_apps_one_level_in};
+use tiny_core::cask::{
+    app_folders_readable, list_apps_in, list_apps_one_level_in, Caskrooms, HOMEBREW_PREFIXES,
+};
 use tiny_core::uninstall::{
     list_app_identities, list_applications, list_system_app_identities, read_app_arch,
     read_app_details, read_bundle_executable, AppArch, AppDetails, AppEntry, APPLICATIONS_DIR,
@@ -71,6 +73,10 @@ pub(crate) trait AppCatalog {
         apps.extend(self.system_identities());
         Ok(apps)
     }
+    /// Homebrew's records of the apps it installed.
+    fn caskrooms(&self, _home: Option<&Path>) -> Caskrooms {
+        Caskrooms::default()
+    }
 }
 
 /// The real inventory.
@@ -111,6 +117,10 @@ impl AppCatalog for SystemCatalog {
 
     fn system_identities(&self) -> Vec<AppEntry> {
         list_system_app_identities()
+    }
+
+    fn caskrooms(&self, home: Option<&Path>) -> Caskrooms {
+        Caskrooms::read(HOMEBREW_PREFIXES, home)
     }
 
     fn claims_known(&self, home: &Path) -> bool {

@@ -375,7 +375,7 @@ struct BoardDiskSheetView: View {
         case .rows(let rows):
             VStack(spacing: 0) {
                 BoardRows(rows) { row in
-                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
+                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
                                      open: { actions.open($0) },
                                      cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
                 }
@@ -483,6 +483,21 @@ private struct BoardDiskToolLine: View {
     }
 }
 
+/// What an item of the disk is, on the gray tile macOS 27's Storage gives a group (D331): the corner of an app's icon, a large white
+/// symbol, no shade at the foot. The app's coloured tiles are `LookCategoryTile`.
+private struct BoardItemTile: View {
+    let symbol: String
+
+    var body: some View {
+        let side = BoardLayout.sheetRowMark
+        let shape = IconTileRim.tile(art: side, grownBy: 0)
+        Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.Look.onFill)
+            .frame(width: side, height: side)
+            .background(LinearGradient(colors: Theme.Look.Board.itemTile, startPoint: .top, endPoint: .bottom), in: shape)
+            .overlay { shape.strokeBorder(Theme.Look.Board.itemTileRim, lineWidth: IconArtwork.rim) }
+    }
+}
+
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
 /// item's tile (D293), the name and its detail on one line, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
 /// `›` on a row that opens a level.
@@ -490,6 +505,8 @@ private struct BoardDiskRowView: View {
     let row: BoardDiskSheet.Row
     /// The level's rows lead with a tile and draw no swatch (`BoardDiskSheet.leadsWithMarks`).
     let leadsWithMark: Bool
+    /// One of the disk's own groups, a list that never grows (D330).
+    let roomy: Bool
     @Binding var lit: String?
     var focus: FocusState<String?>.Binding
     let pointed: Bool
@@ -536,14 +553,14 @@ private struct BoardDiskRowView: View {
                 }
             }
             if let size = row.size {
-                Text(size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
+                Text(size).font(.scaled(roomy ? .label : .body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(row.quietSize ? Theme.Look.Board.caption : Theme.Look.Board.value)
             }
             Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
                 .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetRow)
+        .frame(minHeight: roomy ? BoardLayout.sheetGroupRow : BoardLayout.sheetRow)
         .boardRowFace(lights ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .contentShape(Rectangle())
         // The whole lit row opens its level: its size, `›` and edges too. The name and the hover buttons take their own clicks first.
@@ -660,7 +677,7 @@ private struct BoardDiskRowView: View {
     }
 
     @ViewBuilder private var name: some View {
-        let text = Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+        let text = Text(row.name).font(.scaled(roomy ? .label : .body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
         if row.mayCut { text.truncationMode(.middle).mayCutOff().help(row.name) } else { text }
     }
 
@@ -691,23 +708,26 @@ private struct BoardDiskRowView: View {
         Group {
             switch row.picture {
             case .symbol(let name):
-                Image(systemName: name).font(.icon(.small, .value))
+                Image(systemName: name).font(.icon(roomy ? .medium : .small, .value))
                     .foregroundStyle(row.warning ? Theme.Look.Board.warning : Theme.Look.Board.value)
             case .app(let path):
                 // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
                 let side = BoardLayout.sheetRowMark / IconArtwork.share
                 ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .file(let path):
+                FilePictureView(source: FilePicture.source(path))
             case .mark(.missingApp):
                 Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
             case .mark(let mark):
-                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .micro, radius: Theme.Radius.small, tone: Theme.Look.Board.diskTile(mark))
+                BoardItemTile(symbol: mark.symbol)
             case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
             }
         }
-        .frame(width: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph,
-               height: leadsWithMark ? BoardLayout.sheetRowMark : BoardLayout.glyph)
+        // A tile stands in the middle of the files' wider column, so every name starts on one edge.
+        .frame(width: leadsWithMark ? BoardLayout.sheetFilePicture.width : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetFilePicture.height : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }

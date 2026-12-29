@@ -65,14 +65,23 @@ struct BoardKeptListView: View {
 
     private static func rowID(_ row: KeptList.Row) -> String { "kept-\(row.id)" }
 
+    /// The live list's picture column, so names keep their place when the scan's own list comes.
+    private var pictureWidth: CGFloat {
+        switch picture {
+        case .file: BoardLayout.sheetFilePicture.width
+        case .folder: BoardLayout.sheetPicture
+        case .none: 0
+        }
+    }
+
     private func line(_ row: KeptList.Row) -> some View {
         let id = Self.rowID(row)
         let open = openRow == id
         let path = row.path
         return BoardToolRow(id: id, name: row.name, reason: row.reason, size: KeptList.size(row), sizeSpoken: KeptList.spokenSize(row),
-                            sizeQuiet: true, reservesTick: hasGroups, open: open, pictureWidth: picture == .none ? 0 : BoardLayout.sheetPicture,
+                            sizeQuiet: true, reservesTick: hasGroups, open: open, pictureWidth: pictureWidth,
                             detailsInset: BoardLayout.sheetRowInset + (hasGroups ? BoardLayout.sheetTick + BoardLayout.sheetRowSpace : 0)
-                                + (picture == .none ? 0 : BoardLayout.sheetPicture + BoardLayout.sheetRowSpace),
+                                + (pictureWidth == 0 ? 0 : pictureWidth + BoardLayout.sheetRowSpace),
                             focus: $focus,
                             quickLook: picture == .file ? path.map { path in { QuickLookPanel.shared.show(path) } } : nil,
                             actions: path.map { path in [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(path) }] } ?? [],
@@ -90,7 +99,7 @@ struct BoardKeptListView: View {
             if !checksFiles {
                 Image(systemName: "doc").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
             } else if let path {
-                ItemIcon(source: .file(path), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                FilePictureView(source: FilePicture.source(path))
             }
         case .folder:
             Image(systemName: "folder").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)

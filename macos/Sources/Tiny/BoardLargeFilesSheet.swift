@@ -84,16 +84,12 @@ import TinyEngine
     static let nothingSelected = "Nothing selected"
     static let waitForOperation = "Wait for the current task to finish."
 
-    /// The saved scan the tile shows (D106): the kept total's date while it is fresh and found something; nil otherwise.
-    static func savedScan(_ kept: CleanLastScan?, now: Date) -> CleanLastScan? {
-        kept.flatMap { $0.bytes > 0 && $0.standing(at: now) != .stale ? $0 : nil }
-    }
-
     /// `scanned 2 days ago`, or what the state says before a list: the page's own status words in lower case.
     static func age(_ files: LargeFilesState, now: Date, saved: CleanLastScan? = nil) -> String {
         switch files.phase {
-        // After a relaunch the tile shows the saved total with its age; the caption dates the same scan, its body is the page's idle hub.
-        case .idle: return savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
+        // After a relaunch the tile dates the saved scan, one that found nothing or is past 7 days too (D251); the caption dates the same
+        // one, its body is the page's idle hub.
+        case .idle: return saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning where !files.keepsList: return "scanning…"
         case .cancelled: return "scan stopped"
         case .failed(let message): return message == LargeFilesState.busyMessage ? "another operation is running" : "scan failed"
