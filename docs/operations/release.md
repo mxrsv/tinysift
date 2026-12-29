@@ -114,6 +114,7 @@ gh run download <run id> -R mxrsv/tinysift -n app-tour -D <folder>
   changes a setting; it answers no to automatic update checks. A new tile, sheet or Settings section needs its stop there. A renamed button fails the tour until its name is updated.
 - In a release run a failed tour leaves the whole run red even after a good publish. "Re-run failed jobs" then tours again and asks for
   the approval again, so after a publish leave it red. To repeat a tour that waits for approval, reject first, then re-run.
+- A branch is built with the releases' Xcode. The same source built with another one can behave differently, so judge a build by how it was made.
 - On GitHub's Macs the app sees Full Disk Access from its first launch (2026-12-29), so what it shows someone without access is not tried.
 - It cannot see what only looks wrong, so the pictures still need eyes. It does not check cleaning, uninstalling, updating, Gatekeeper's
   first-open question or an Intel Mac.
