@@ -118,7 +118,7 @@ extension Main {
              boardProjectsKeptScanning = "board-projects-kept-scanning", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more",
              boardProjectsMove = "board-projects-move", boardProjectsMoved = "board-projects-moved",
-             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history",
+             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history", boardInterrupted = "board-interrupted",
              boardProjectsReasons = "board-projects-reasons"
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",

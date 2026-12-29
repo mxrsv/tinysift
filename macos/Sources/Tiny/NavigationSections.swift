@@ -70,14 +70,6 @@ extension AppState.Screen {
     /// What the sidebar, search and the popover call it.
     var title: String { navigationTitle }
 
-    /// The page draws the shared page toolbar under the window buttons (`LookToolbar`); a page without one keeps clear of them.
-    var drawsPageToolbar: Bool {
-        switch self {
-        case .overview, .agents, .cpu, .memory, .network, .storage, .apps, .smartClean, .largeFiles, .duplicates, .browsers, .projects, .docker, .loginItems: true
-        case .battery, .clean, .cachesLogs, .developer, .filesTrash: false
-        }
-    }
-
     /// The catalogue's screen for a card screen; nil for every other.
     var cardScreen: CleanCatalog.Screen? {
         switch self {

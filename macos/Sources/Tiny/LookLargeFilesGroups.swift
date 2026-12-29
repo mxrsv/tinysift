@@ -11,8 +11,6 @@ import TinyEngine
 /// This page's sizes (RM9): a Smart Clean result row, its pictures at the row-mark size, a group's row inside the table.
 enum LookLargeFilesMetrics {
     static var row: CGFloat { Theme.LookSize.resultRow }
-    /// Between a row's name and its reason.
-    static let nameGap: CGFloat = 0
     /// A group's row inside the table (mock `.tgh`, 32).
     static let head: CGFloat = 32
     static let pick: CGFloat = 16
@@ -24,8 +22,6 @@ enum LookLargeFilesMetrics {
     /// Group 5's owning app at the picture's lower right, hanging past its edge.
     static let mark: CGFloat = 10
     static let markOffset = CGSize(width: 3, height: 3)
-    /// The card-coloured edge that parts the mark from the picture under it.
-    static let markRing: CGFloat = 1
 }
 
 enum LookLargeFilesCopy {

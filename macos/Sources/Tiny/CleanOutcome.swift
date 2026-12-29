@@ -79,13 +79,8 @@ extension CleanCopy {
 
     static func notCleaned(_ count: Int) -> String { "\(count) not cleaned" }
 
-    static let authenticationCancelledCaption = "Authentication cancelled"
-
     /// What the result hero's number is: freed space, or (Settings switch on, nothing removed for good) Trash moves.
     static func resultSuffix(leadsWithFreed: Bool) -> String { leadsWithFreed ? "freed" : "moved to the Trash" }
-
-    /// The result hero's suffix when runtime requests are all the run did: macOS frees their space later.
-    static let requestedSuffix = "removal requested"
 
     /// The result hero's spoken label: every amount Rust reported, freed and moved apart.
     static func resultSummary(_ report: FfiRemovalReport) -> String {

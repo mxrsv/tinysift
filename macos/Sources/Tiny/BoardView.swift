@@ -158,6 +158,7 @@ struct BoardWindow: View {
         case .agents: AgentsSheetHost(state: state)
         case .loginItems: BoardLoginItemsSheetHost(state: state)
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
+        case .interrupted: BoardInterruptedSheetHost(state: state)
         case .everything: BoardEverythingSheetHost(state: state)
         }
     }
@@ -469,8 +470,7 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated,
-                         leftovers: LeftoversSwitch.isOn, partly: partly)
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: partly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {

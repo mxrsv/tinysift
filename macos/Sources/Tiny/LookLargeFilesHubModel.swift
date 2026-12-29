@@ -156,13 +156,20 @@ struct LookLargeFilesHubModel: Equatable {
                                                                  shown: counted))
         case .found:
             // Also the page under the floating notice once every file was moved (owner item 33).
+            // A project git could not answer for held large files, so nothing says there are none (LW1).
+            if files.unreadableFolders.isEmpty, !files.uncheckedProjects.isEmpty {
+                return LookLargeFilesHubModel(phase: .flagged(.warning), mark: "exclamationmark.triangle", value: nil, title: LargeFilesCopy.uncheckedTitle,
+                                              sentence: "\(LargeFilesLeftOut.unchecked(files.uncheckedProjects)) \(LargeFilesCopy.unreadRest)",
+                                              actions: [.scanAgain], quiet: finished, showsFoot: false, scanBlocked: blocked)
+            }
             guard !files.unreadableFolders.isEmpty else {
                 // The ring says the hub's words: the phase's own ("Done, nothing freed") are a clean's, and wrong under a move's notice.
                 return LookLargeFilesHubModel(phase: .done(freed: false), mark: pageSymbol, value: noneTitle, title: noneTitle, sentence: nil,
                                               actions: [.scanAgain], quiet: finished, showsFoot: false, scanBlocked: blocked)
             }
+            let unchecked = files.uncheckedProjects.isEmpty ? "" : "\(LargeFilesLeftOut.unchecked(files.uncheckedProjects)) "
             return LookLargeFilesHubModel(phase: .flagged(.warning), mark: "exclamationmark.triangle", value: nil, title: LargeFilesCopy.unreadTitle,
-                                          sentence: "\(unreadable(files.unreadableFolders)) \(LargeFilesCopy.unreadRest)",
+                                          sentence: "\(unreadable(files.unreadableFolders)) \(unchecked)\(LargeFilesCopy.unreadRest)",
                                           actions: (reviewsPermissions ? [.reviewPermissions] : []) + [.scanAgain], quiet: finished, showsFoot: false, scanBlocked: blocked)
         case .cancelled:
             return LookLargeFilesHubModel(phase: .idle, mark: pageSymbol, value: stoppedTitle, title: stoppedTitle, sentence: nil, actions: [.scanAgain],

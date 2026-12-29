@@ -144,6 +144,7 @@ impl World {
                     },
                     last_used: &NoLastUsed,
                     repos: None,
+                    media_libraries: false,
                     now: SystemTime::now(),
                     claimed: &claimed,
                 },

@@ -105,11 +105,14 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
+    /// What a run the app was closed in the middle of was about to take, opened from its notice at launch.
+    case interrupted
+
     /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, everything }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, interrupted, everything }
 
     var kind: Kind {
         switch self {
@@ -126,6 +129,7 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: .agents
         case .loginItems: .loginItems
         case .cleanHistory: .cleanHistory
+        case .interrupted: .interrupted
         case .everything: .everything
         }
     }
@@ -146,8 +150,8 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: ["sessions", "agents-none"]
         case .loginItems: ["login-items"]
         case .cleanHistory: [AppState.Screen.projects.rawValue]
-        // The top bar's button opens it, not a tile.
-        case .everything: []
+        // The top bar's button and a notice open them, not a tile.
+        case .everything, .interrupted: []
         }
     }
 }
@@ -339,6 +343,13 @@ extension AppState {
         boardSheet = next
     }
 
+    /// The interrupted run's notice, from any page: its items, on the board.
+    func openInterrupted() {
+        showBoard()
+        screen = .overview
+        boardFollow(.interrupted)
+    }
+
     /// The disk sheet's button for a group's tool: its sheet in the disk sheet's place, which waits at that group for Back. Scans nothing.
     func boardOpenTool(_ tool: BoardDiskSheet.Tool) {
         switch tool {
@@ -405,6 +416,7 @@ extension AppState {
             case .agents: AgentsSheetCopy.title
             case .loginItems: BoardLoginItemsSheet.title
             case .cleanHistory: CleanHistory.title
+            case .interrupted: InterruptedRuns.title
             case .everything: BoardEverythingSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)

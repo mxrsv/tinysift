@@ -125,6 +125,7 @@ enum SceneSurface: Equatable {
                                            "board-projects-scanning", "board-projects-empty", "board-projects-failed", "board-projects-more",
                                            "board-projects-move", "board-projects-moved", "board-projects-empty-trash", "board-projects-reasons"]),
         (.view("BoardCleanHistorySheetView"), ["board-clean-history"]),
+        (.view("BoardInterruptedSheetView"), ["board-interrupted"]),
         (.view("BoardLoginItemsSheetView"), ["board-login-items", "board-login-items-undo", "board-login-items-pending",
             "board-login-items-locked", "board-login-items-reading", "board-login-items-empty", "board-login-items-failed",
             "board-login-items-worst"]),

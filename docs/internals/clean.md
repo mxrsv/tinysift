@@ -485,7 +485,7 @@ item is still `DeleteFailed`, `Failed` or `ToolFailed`, and counts what was meas
 **Every failure has one cause.** `ItemResult::failure` (FFI `cause` and `raw_error`) carries a
 [`FailureCause`](../../crates/tiny-core/src/clean/failure_cause.rs) beside the raw error text, for
 a skip, a failure and a partial removal (its first entry left). An `io::Error` maps by errno:
-`ENOENT` already gone, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
+`ENOENT` already gone, `ENOSPC`/`EDQUOT` disk full, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
 `ENOTDIR` and a refused replacement changed since the scan. `EPERM`/`EACCES` look at the entry and
 its folder again: a system flag on either (`restricted`, `schg`, `sappnd`, `sunlnk`) is protected by
 macOS, a lock the user set (`uchg`) on either is other, another owner of either needs an
@@ -612,10 +612,10 @@ two hold the folders under the app's name (`note_held`, a helper named by its ap
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
-`CacheStorage` of the same folders, Trash only. Both then refuse an app no process list can clear
-(`known_not_running`), and leave it out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
-profile first; `ProvenProfiles` keeps that proof for the rest of the run, for
-the categories scanned with the same options.
+`CacheStorage` of the same folders, Trash only. Nested profiles and offline copies are then refused when no process list can clear their app
+(`known_not_running`), and left out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
+profile first; `ProvenProfiles` keeps that proof, for the same folder by device and inode, as long as the process runs, so neither the rest of
+that Clean nor a later one refuses the profile.
 
 **App containers.** `sandbox-caches` and `group-caches`
 ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
@@ -624,7 +624,7 @@ the categories scanned with the same options.
 `--category` names one. A container is offered only for an installed app (one Spotlight query for both), entry by entry of its one
 `Library/Caches`; a group, only for an installed vendor. `KEPT_APPS` names the apps whose cache may be the only copy or whose loss locks the
 person out. An app of theirs that runs, or a file open inside, holds the entries at scan (`note_held`) and refuses them at
-removal; an unreadable process list refuses too.
+removal; an unreadable process list leaves them out of the scan and refuses them at removal.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
@@ -861,23 +861,28 @@ this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The s
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
 hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
-first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
+first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`), and no installed command-line tool has
+a name the identifier gives its app or its vendor (`paintcli` and `com.robots.paintcli`; a link to a program that is gone is no tool), which keeps its
+vendor's others off the list too;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
 `notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
 running program, tool or launch job's program is inside it
-([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, a gone app whose container has
+something visible in its `Data` beside `Library`, `SystemData`, `tmp`, links and empty folders, or a document never saved in `Library/Autosave Information`
+(`holds_documents`: a person may have made it, such as a drawing or a virtual machine; what an app keeps elsewhere below `Library`,
+in a container or not, cannot be told from its settings and is still offered), and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
-fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
-whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
+fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. With
+`with_containers`, an app Spotlight has no identifier for is read itself, and a folder only named like an app is passed over. An app on the Mac
+whose identifier, or a helper's, still cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
 on: without it macOS would ask, and an application Spotlight has inside another app's container without an identifier is not opened but
-counts by its file name; with access its own files give the identifier. The list exists only while
-[`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
+counts by its file name; with access its own files give the identifier. The category `app-orphans` stays as
 it was for the CLI.
 
 The list is also the preview of a move: it is stored, frozen by core, under a single-use listing ID that expires like an uninstall
@@ -910,7 +915,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` (default off, see "Wider rules") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -1039,7 +1044,14 @@ shares the walk and never sets `HomeWalker::wide`):
   with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
   again right before the move; any difference is a skip (`Changed`).
 - **Media libraries are group 5 items** (`media_library` in
-  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie.
+  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie. The first three only
+  with `media_libraries`, which the app sets when it has Full Disk Access (`asks_before_reading`): without it macOS asks the person before
+  a scan reads one, so the walk neither lists nor enters it. Music's is `~/Music/Music`, or iTunes' `~/Music/iTunes`. Media outside a
+  library is an ordinary file.
+- **Git is asked again at the move** (`MoveContext::repos`): `git add` leaves a file's fingerprint as it was, so a file any project around it
+  tracks by now is a skip (`Changed`), and so is one git cannot answer for (`SafetyCheckFailed`). Scan and move ask for the same projects
+  (`projects_asked`): none for a file whose only project is the home itself, and installers are asked for at the scan too (`drop_tracked`). Without Apple's command line tools git is never
+  started, since `/usr/bin/git` would offer to install them: every project then counts as unchecked.
 
 The walk reads folders on four threads (`WALK_THREADS`) for both features; files are handed over on one thread, in an
 order that does not depend on the threads.

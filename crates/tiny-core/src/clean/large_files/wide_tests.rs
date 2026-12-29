@@ -88,6 +88,10 @@ impl Home {
     }
 
     fn scan_asking(&self, repos: Option<&dyn RepoFiles>) -> HomeScan {
+        self.scan_with(repos, true)
+    }
+
+    fn scan_with(&self, repos: Option<&dyn RepoFiles>, media_libraries: bool) -> HomeScan {
         let min = MB as u64;
         let walk = HomeWalk {
             home: &self.root,
@@ -101,6 +105,7 @@ impl Home {
             },
             last_used: &NoLastUsed,
             repos,
+            media_libraries,
             now: self.now,
             claimed: &HashSet::new(),
         };
@@ -108,7 +113,7 @@ impl Home {
     }
 
     fn scan(&self) -> HomeScan {
-        self.scan_asking(Some(&GitRepoFiles(&RealRunner)))
+        self.scan_asking(Some(&GitRepoFiles::with_git(&RealRunner)))
     }
 
     /// `(home-relative path, reason)` of every row, by path.
@@ -188,7 +193,7 @@ fn a_tracked_file_is_no_copy_row_either() {
     let folder = home.root.join("code/app");
     home.file("code/app/clips/take.zip", 5);
     home.git("code/app", &["add", "-f", "."]);
-    let repo = GitRepoFiles(&RealRunner);
+    let repo = GitRepoFiles::with_git(&RealRunner);
     let tracked = folder.join("clips/take.zip");
     let other = home.file("code/app/clips/other.zip", 5);
     assert_eq!(
@@ -380,6 +385,7 @@ fn a_media_library_is_listed_for_its_app_and_never_as_a_file() {
     home.file("Pictures/Trips.photoslibrary/originals/a.mov", 5);
     home.file("Movies/Cuts.fcpbundle/clip.mov", 5);
     home.file("Music/Music/Media/song.m4a", 5);
+    home.file("Music/iTunes/iTunes Media/old.m4a", 5);
     let scan = home.scan();
     assert!(scan.files.is_empty());
     let mut names: Vec<_> = scan.owned.iter().map(|item| item.name.as_str()).collect();
@@ -389,10 +395,17 @@ fn a_media_library_is_listed_for_its_app_and_never_as_a_file() {
         [
             "Cuts · Final Cut Pro library",
             "Music · Music library",
-            "Trips · Photos library"
+            "Trips · Photos library",
+            "iTunes · Music library"
         ]
     );
     assert!(home.scan_asking(None).owned.is_empty());
+    // Without the access macOS would ask for, its guarded libraries are
+    // neither listed nor entered; Final Cut Pro's is a plain folder.
+    let scan = home.scan_with(Some(&GitRepoFiles::with_git(&RealRunner)), false);
+    assert!(scan.files.is_empty() && scan.frees_nothing.is_empty());
+    let names: Vec<_> = scan.owned.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(names, ["Cuts · Final Cut Pro library"]);
 }
 
 #[test]
@@ -448,7 +461,7 @@ fn an_accented_name_is_found_in_git_whatever_its_case_and_form() {
         let repo = home.root.join("code/app");
         // Composed on disk, asked for decomposed.
         let asked = repo.join("Ba\u{309}n du\u{31b}\u{323}ng [1].mov");
-        let git = GitRepoFiles(&RealRunner);
+        let git = GitRepoFiles::with_git(&RealRunner);
         assert_eq!(git.untracked(&repo, &[asked], false, None), Some(vec![]));
     }
 }
@@ -643,4 +656,49 @@ fn a_package_with_a_project_deep_inside_is_not_offered() {
     home.file("Music/Song.logicx/Media/take.wav", 5);
     home.git("Music/Song.logicx/Media/notes", &["init", "-q"]);
     assert_eq!(home.paths(&home.scan()), [""; 0]);
+}
+
+/// Without Apple's tools `/usr/bin/git` offers to install them, so it is
+/// never started.
+#[test]
+fn no_git_is_started_without_apples_tools() {
+    use crate::runner::test_support::MockRunner;
+    let runner = MockRunner::new();
+    let repos = GitRepoFiles::new(&runner);
+    for _ in 0..2 {
+        let asked = [PathBuf::from("/u/app/a.mov")];
+        assert_eq!(
+            repos.untracked(Path::new("/u/app"), &asked, false, None),
+            None
+        );
+    }
+    let calls = runner.output_calls.lock().unwrap().clone();
+    assert_eq!(calls, ["/usr/bin/xcode-select -p"], "asked once");
+}
+
+/// An installer in a folder that is a project follows git as any file does.
+#[test]
+fn an_installer_git_tracks_or_cannot_answer_for_is_not_listed() {
+    let home = Home::new();
+    let loose = home.file("Desktop/Loose.mov", 5);
+    let tracked = home.file("Downloads/Tracked.mov", 5);
+    home.git("Downloads", &["init", "-q"]);
+    home.git("Downloads", &["add", "-f", "."]);
+    let free = home.file("Downloads/Free.mov", 5);
+    let broken = home.file("Documents/Broken.mov", 5);
+    fs::create_dir(home.root.join("Documents/.git")).unwrap();
+    let mut files = home.scan_asking(None).files;
+    let like = files.pop().expect("a row to copy");
+    let mut files: Vec<_> = [&loose, &tracked, &free, &broken]
+        .into_iter()
+        .map(|path| super::LargeFile {
+            path: path.clone(),
+            ..like.clone()
+        })
+        .collect();
+    let repos = GitRepoFiles::with_git(&RealRunner);
+    let unchecked = super::drop_tracked(&mut files, &repos, &home.root, None);
+    let left: Vec<_> = files.into_iter().map(|f| f.path).collect();
+    assert_eq!(left, [loose, free]);
+    assert_eq!(unchecked, [home.root.join("Documents")]);
 }

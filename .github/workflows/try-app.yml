@@ -1,0 +1,95 @@
+name: Try the app
+# Opens a build on one of GitHub's Macs and goes through every screen as a person would (scripts/try-app.sh), so nobody's own Mac is
+# taken for it. The report is on the run's page, the pictures in its `app-tour` artifact. Started by hand for a released version or a
+# branch; release.yml calls it with the DMG it is about to publish. It holds no secret and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A released version to try, such as 0.17.4. Empty builds the branch the run is started on, as a release would show it
+        type: string
+        default: ""
+      unreleased:
+        description: With no version, leave the switches of unreleased features on
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      artifact:
+        description: The artifact of the calling run that holds the one DMG to try
+        type: string
+        required: true
+permissions: {}
+env:
+  # The same Rust as ci.yml.
+  RUST_TOOLCHAIN: "1.99.0"
+jobs:
+  # A branch is built with the Xcode the releases use, as in release.yml: built on the macos-26 runner, 0.17.4's own source had a Search
+  # field that never took the keyboard, which the released app does not have (2026-12-29).
+  branch:
+    if: ${{ !inputs.artifact && !inputs.version }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      # The canary: a release build without test scenes or an update feed. try-app.sh turns its unreleased features off.
+      - run: scripts/build-native-app.sh --canary
+      # An artifact keeps neither links nor the execute bit, so the bundle travels as an archive.
+      - run: ditto -c -k --keepParent "macos/.build/TinySift Canary.app" "$RUNNER_TEMP/canary.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary
+          path: ${{ runner.temp }}/canary.zip
+          overwrite: true
+          retention-days: 3
+  tour:
+    needs: branch
+    if: ${{ !cancelled() && (needs.branch.result == 'success' || needs.branch.result == 'skipped') }}
+    # macOS 26: its runners started in seconds to minutes where the xcode-27 ones queued for longer (2026-12-29).
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARTIFACT: ${{ inputs.artifact }}
+      VERSION: ${{ inputs.version }}
+      UNRELEASED: ${{ inputs.unreleased && '--unreleased' || '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Go through the app
+        run: |
+          if [ -n "$ARTIFACT" ]; then
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D "$RUNNER_TEMP/dmg"
+            build=(--dmg "$(ls "$RUNNER_TEMP"/dmg/*.dmg)")
+          elif [ -n "$VERSION" ]; then build=(--version "$VERSION")
+          else
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n canary -D "$RUNNER_TEMP/canary"
+            ditto -x -k "$RUNNER_TEMP/canary/canary.zip" "$RUNNER_TEMP/canary"
+            build=(--app "$RUNNER_TEMP/canary/TinySift Canary.app" $UNRELEASED)
+          fi
+          scripts/try-app.sh "${build[@]}" --full-disk-access --out "$RUNNER_TEMP/tour"
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/tour/report.md" ]; then cat "$RUNNER_TEMP/tour/report.md"
+          else echo "## ❌ The app tour did not run to its end"; fi >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-tour
+          path: ${{ runner.temp }}/tour
+          overwrite: true
+          retention-days: 30

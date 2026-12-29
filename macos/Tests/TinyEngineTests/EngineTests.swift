@@ -148,3 +148,14 @@ struct CheckFailure: Error, CustomStringConvertible {
 func check(_ condition: @autoclosure () -> Bool, _ message: String) throws {
     guard condition() else { throw CheckFailure(message: message) }
 }
+
+/// `value`, or a failure that says `message`.
+func require<T>(_ value: T?, _ message: String) throws -> T {
+    guard let value else { throw CheckFailure(message: message) }
+    return value
+}
+
+/// `value`, or a failure that says what was expected.
+func unwrap<T>(_ value: T?, _ what: String) throws -> T {
+    try require(value, "expected \(what)")
+}

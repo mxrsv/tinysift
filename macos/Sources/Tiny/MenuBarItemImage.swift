@@ -9,8 +9,7 @@ import SwiftUI
 /// Agent limit's tool logo, and none for Network, whose two arrows sit over two stacked rates (M18). Owner, 2026-12-15 (M27): a
 /// reading shows its own icon, not a ring, so the bar says which figure is which. Everything is the menu bar's ink, so the image is a
 /// template while nothing warns (M12). A reading in warning colours its icon and value and puts a dot on its icon's top-right corner
-/// (M19). The startup disk almost full, with Free disk not shown, adds a drive icon with the orange dot first: the only warning
-/// that widens the item.
+/// (M19). The startup disk almost full is said by its alert's toast (M28), so no warning widens the item.
 ///
 /// Spacing (M31, owner 2026-12-26): 12 pt from the item's edge to the first icon's ink and from the last value's ink to the other edge,
 /// whatever the values are, and 8 pt between two readings. The item is as wide as what it shows, so it changes width as a value gains
@@ -68,12 +67,9 @@ enum MenuBarItemImage {
         value.reading == .battery && value.charging && value.value != nil
     }
 
-    /// The disk mark's room before the readings: its icon and the gap after it.
-    static let diskMarkRoom: CGFloat = glyph + readingGap
-
-    /// The drawing's width before its ink is measured: the disk mark if shown, then each reading and the gap between them.
+    /// The drawing's width before its ink is measured: each reading and the gap between them.
     private static func drawnWidth(_ state: MenuBarItemState) -> CGFloat {
-        (state.showsDiskMark ? diskMarkRoom : 0) + state.values.map(contentWidth).reduce(0, +) + CGFloat(max(0, state.values.count - 1)) * readingGap
+        state.values.map(contentWidth).reduce(0, +) + CGFloat(max(0, state.values.count - 1)) * readingGap
     }
 
     /// The SF Symbol a reading wears, its page's own (`AppState.Screen.icon`, `SettingsIcon.reading`); `nil` for Network (its arrows)
@@ -150,15 +146,8 @@ enum MenuBarItemImage {
             (value.reading == .agentLimit ? logos[value.reading] : symbolName(value).flatMap { symbol($0, ink: paint.tone(value.severity)) })
                 .map { (value.reading, $0) }
         }, uniquingKeysWith: { first, _ in first })
-        let drive = state.showsDiskMark ? symbol("internaldrive", ink: paint.ink) : nil
         func draw(at origin: CGFloat, in context: CGContext) {
             var x = origin
-            if state.showsDiskMark {
-                let box = CGRect(x: x, y: (height - glyph) / 2, width: glyph, height: glyph)
-                drive?.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-                cornerDot(on: box.offsetBy(dx: -dotCut, dy: 0), fill: paint.warning, context: context)
-                x += diskMarkRoom
-            }
             for value in state.values {
                 Self.draw(value, x: snapped(x), paint: paint, icon: icons[value.reading], in: context)
                 x += contentWidth(value) + readingGap
