@@ -13,6 +13,7 @@
 #   TINY_RELEASE_COMMIT       the commit of main to build, instead of its tip
 #   TINY_LIVE_FEED=1          prepare reads the live feed at tinysift.app instead of a site checkout
 #   TINY_NOTARY_KEY_FILE, TINY_NOTARY_KEY_ID, TINY_NOTARY_ISSUER_ID   App Store Connect API key instead of the notary profile
+#   TINY_SKIP_CI=1            no green CI run needed, on the maintainer's word; the workflow's own `rust` job then runs the Rust checks
 #   TINY_SPARKLE_KEY_FILE     Sparkle's private key instead of the keychain account
 # Work files live outside the repository, in $WORK_ROOT/<version>. Never set -x: secrets pass through here.
 set -euo pipefail
@@ -170,6 +171,7 @@ preflight() {
     if [ "$(gh run list -R "$RELEASES_REPO" --workflow ci.yml --commit "$commit" -L 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null)" = success ]; then
       ok "CI is green on ${commit:0:7}"
     elif [ -f "$WORK_ROOT/core-checks/$commit" ]; then ok "Rust checks passed on this Mac on ${commit:0:7}"
+    elif [ "${GITHUB_ACTIONS:-}:${TINY_SKIP_CI:-}" = true:1 ]; then say "  - CI is skipped for ${commit:0:7}: the workflow's rust job runs the Rust checks"
     else say "  - CI is not green on ${commit:0:7}: prepare runs the Rust checks on this Mac"; fi
   fi
   if [ -n "$src" ] && [ -z "${TINY_LIVE_FEED:-}" ]; then
