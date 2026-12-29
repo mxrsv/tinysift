@@ -583,15 +583,18 @@ final class Tour {
             }
         }
         try stop("Search") {
-            try key(40, .maskCommand) // K
-            func field(_ nodes: [Node]) -> Node? { nodes.first { $0.role == "AXTextField" } }
+            func field(_ nodes: [Node]) -> Node? { nodes.first { $0.role == "AXTextField" && $0.named("Search apps, sessions, pages and settings") } }
             // A person types once the cursor is in the field.
+            try bringForward()
             let asked = Date()
+            try key(40, .maskCommand) // K
             guard try wait(8, { nodes in field(nodes).flatMap { AX.value($0.element, kAXFocusedAttribute) as? Bool == true ? $0 : nil } }) != nil else {
                 throw Failure(words: field(try nodes()) == nil ? "⌘K opened no search field." : "The Search field did not take the keyboard in 8 s.")
             }
             let late = Date().timeIntervalSince(asked)
-            if late > 2 { warnings.append(String(format: "The Search field took the keyboard only after %.1f s.", late)) }
+            let took = String(format: "The field had the keyboard %.1f s after ⌘K, as the tour saw it.", late)
+            if late > 2 { warnings.append(took) } else { notes.append(took) }
+            try bringForward()
             type("trash")
             guard try wait(4, { nodes in field(nodes)?.named("trash") == true ? true : nil }) != nil else {
                 throw Failure(words: "Search holds “\(field(try nodes())?.words.joined(separator: " / ") ?? "")” after “trash” was typed.")
