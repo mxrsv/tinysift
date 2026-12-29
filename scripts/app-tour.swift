@@ -22,6 +22,8 @@ enum Allowed {
         "Next", "Not Now", "Done", "Close",
         "Scan", "Scan Again", "Scan this Mac", "Scan Without It", "Find Duplicates", "Measure Disk", "Measure Again", "Stop",
         "Scan Everything", "Show all processes",
+        // Sparkle's question on the second launch, whether to look for updates by itself. This answer keeps the tour offline.
+        "Don’t Check",
     ]
     /// Board tiles, by the name their label starts with. Trash is not here: its tile empties the Trash.
     static let tiles: Set<String> = [
@@ -304,8 +306,19 @@ final class Tour {
         process.arguments = ["-x"] + arguments + [out.appendingPathComponent(file).path]
         guard (try? process.run()) != nil else { return warnings.append("No picture of \(name).") }
         process.waitUntilExit()
-        if FileManager.default.fileExists(atPath: out.appendingPathComponent(file).path) { pictures.append(file) }
-        else { warnings.append("No picture of \(name).") }
+        let picture = out.appendingPathComponent(file)
+        guard let drawn = NSBitmapImageRep.imageReps(withContentsOf: picture)?.first as? NSBitmapImageRep else { return warnings.append("No picture of \(name).") }
+        pictures.append(file)
+        // One flat colour all over is a window that drew nothing, or a capture macOS refused.
+        var colours = Set<String>()
+        for x in stride(from: 0, to: drawn.pixelsWide, by: max(drawn.pixelsWide / 40, 1)) {
+            for y in stride(from: 0, to: drawn.pixelsHigh, by: max(drawn.pixelsHigh / 40, 1)) {
+                if let colour = drawn.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) {
+                    colours.insert("\(Int(colour.redComponent * 32)) \(Int(colour.greenComponent * 32)) \(Int(colour.blueComponent * 32))")
+                }
+            }
+        }
+        if colours.count < 4 { warnings.append("The picture of \(name) is blank.") }
     }
 
     /// The app's largest window, without its shadow.
@@ -465,6 +478,14 @@ final class Tour {
             photograph("first-window")
         }
         try stop("Welcome cards") { try welcome() }
+        // Its window stands over the board, so it is answered first. A build with no update feed never asks.
+        if let answer = try wait(firstLaunch ? 1 : 4, { self.control("Don’t Check", in: $0) }) {
+            try stop("Update question") {
+                photographScreen("update-question")
+                try press(answer)
+                guard try wait(5, { self.control("Don’t Check", in: $0) == nil ? true : nil }) != nil else { throw Failure(words: "Don’t Check did not close it.") }
+            }
+        }
         try stop("Board") { try board() }
         // Each with the file or folder scripts/try-app.sh put on this Mac for it to find.
         for (name, starts, slow, finds) in [("Disk", ["Measure Disk", "Measure Again"], 240.0, nil), ("Smart Clean", ["Scan this Mac", "Scan Again"], 240, nil),

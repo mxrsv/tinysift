@@ -1,0 +1,72 @@
+name: Temporary tour runs
+# Opens a build on one of GitHub's Macs and goes through every screen as a person would (scripts/try-app.sh), so nobody's own Mac is
+# taken for it. The report is on the run's page, the pictures in its `app-tour` artifact. Started by hand for a released version or a
+# branch; release.yml calls it with the DMG it is about to publish. It holds no secret and publishes nothing.
+on:
+  push:
+    branches: [claude/project-thread-gp6gcm]
+    paths: ['scripts/app-tour.swift', 'scripts/try-app.sh', '.github/workflows/tmp-tour.yml']
+permissions: {}
+env:
+  # The same Rust as ci.yml.
+  RUST_TOOLCHAIN: "1.99.0"
+jobs:
+  tour:
+    # macOS 26: its runners start in seconds where the xcode-27 ones queued for minutes (2026-12-29).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: release, version: 0.17.4, ref: ''}
+          - {name: branch, version: '', ref: ''}
+          - {name: crashing, version: '', ref: 4807696f}
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ARTIFACT: ''
+      VERSION: ${{ matrix.version }}
+      UNRELEASED: ''
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: ${{ matrix.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: old
+      - if: ${{ matrix.ref }}
+        run: git -C old checkout -q ${{ matrix.ref }}
+      - if: ${{ !matrix.version }}
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      # The canary: a release build without test scenes or an update feed. try-app.sh turns its unreleased features off.
+      - if: ${{ !matrix.version }}
+        run: scripts/build-native-app.sh --canary
+        working-directory: ${{ matrix.ref && 'old' || '.' }}
+      - name: Go through the app
+        run: |
+          if [ -n "$ARTIFACT" ]; then
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT" -D "$RUNNER_TEMP/dmg"
+            build=(--dmg "$(ls "$RUNNER_TEMP"/dmg/*.dmg)")
+          elif [ -n "$VERSION" ]; then build=(--version "$VERSION")
+          else build=(--app "${{ matrix.ref && 'old/' || '' }}macos/.build/TinySift Canary.app" $UNRELEASED); fi
+          scripts/try-app.sh "${build[@]}" --full-disk-access --out "$RUNNER_TEMP/tour"
+      - name: Show the report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/tour/report.md" ]; then cat "$RUNNER_TEMP/tour/report.md"
+          else echo "## ❌ The app tour did not run to its end"; fi >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-tour-${{ matrix.name }}
+          path: ${{ runner.temp }}/tour
+          overwrite: true
+          retention-days: 30

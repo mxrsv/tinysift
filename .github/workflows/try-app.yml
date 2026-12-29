@@ -19,9 +19,6 @@ on:
         description: The artifact of the calling run that holds the one DMG to try
         type: string
         required: true
-  push:
-    branches: [claude/project-thread-gp6gcm]
-    paths: ['scripts/app-tour.swift', 'scripts/try-app.sh']
 permissions: {}
 env:
   # The same Rust as ci.yml.
@@ -36,19 +33,19 @@ jobs:
       actions: read
     env:
       ARTIFACT: ${{ inputs.artifact }}
-      VERSION: ${{ inputs.version || (github.event_name == 'push' && '0.17.4') || '' }}
+      VERSION: ${{ inputs.version }}
       UNRELEASED: ${{ inputs.unreleased && '--unreleased' || '' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: ${{ !inputs.artifact && !inputs.version && github.event_name != 'push' }}
+      - if: ${{ !inputs.artifact && !inputs.version }}
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       # The canary: a release build without test scenes or an update feed. try-app.sh turns its unreleased features off.
-      - if: ${{ !inputs.artifact && !inputs.version && github.event_name != 'push' }}
+      - if: ${{ !inputs.artifact && !inputs.version }}
         run: scripts/build-native-app.sh --canary
       - name: Go through the app
         run: |
