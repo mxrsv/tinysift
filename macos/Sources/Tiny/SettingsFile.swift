@@ -57,11 +57,12 @@ struct SettingsFile: Codable, Equatable, Sendable {
     var keptPaths: [String]?
 
     enum Refusal: Error, Equatable {
-        case notSettings, newer, unread
+        case notSettings, newer, unread, tooLong
         var text: String {
             switch self {
             case .notSettings: "That file isn’t TinySift settings. Nothing changed."
             case .newer: "That file comes from a newer version of TinySift. Update TinySift, then import it. Nothing changed."
+            case .tooLong: "That file lists more than \(ResourceFormat.count(SettingsFile.most)) folders or paths, more than Import takes. Nothing changed."
             case .unread: "That file couldn’t be read. Nothing changed."
             }
         }
@@ -97,8 +98,8 @@ struct SettingsFile: Codable, Equatable, Sendable {
         struct Head: Decodable { let app: String, format: Int }
         guard let head = try? JSONDecoder().decode(Head.self, from: data), head.app == app, head.format >= 1 else { throw .notSettings }
         guard head.format <= format else { throw .newer }
-        guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), file.settings.count <= most,
-              [file.leftOutFolders, file.projectFolders, file.keptPaths].allSatisfy({ ($0?.count ?? 0) <= most }) else { throw .notSettings }
+        guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data) else { throw .notSettings }
+        guard file.settings.count <= most, [file.leftOutFolders, file.projectFolders, file.keptPaths].allSatisfy({ ($0?.count ?? 0) <= most }) else { throw .tooLong }
         return file
     }
 
@@ -418,7 +419,6 @@ extension AppState {
     func importSettings(_ plan: SettingsFile.Plan) async -> [(path: String, reason: String)]? {
         guard clean.canChangeIdleDays else { return nil }
         importsSettings = true
-        defer { importsSettings = false }
         var refused: [(path: String, reason: String)] = []
         // A schedule that was off may still hold an old yes to cleaning by itself, which no row of the question showed.
         if plan.schedulesScans, settings.scanSchedule == .off { settings.scanAlsoCleans = false }
@@ -430,6 +430,8 @@ extension AppState {
             refused += folders.map { ($0, browsersUndoHold ?? LeftOutFolders.busy) }
         }
         refused += await clean.keep(paths: plan.keptPaths)
+        // Before macOS asks about notifications, which can stay unanswered.
+        importsSettings = false
         await alerts?.imported(asks: plan.turnsAlertsOn || (plan.schedulesScans && settings.alertsNotifying.contains(.scheduledScan)))
         await refreshLimits()
         return refused

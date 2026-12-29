@@ -352,7 +352,7 @@ final class CleanState {
         trashesRebuiltChanged(on)
     }
 
-    /// CA1: the chosen number really changed (`AppState` compares it), so a last-scan figure computed under the old one goes, held result
+    /// CA1: the chosen number really changed, or a project folder was removed (`AppState` compares both), so a last-scan figure computed under the old one goes, held result
     /// or not, here and in the saved defaults. A scan or run in progress forgets again when it ends, so a figure it writes under the old
     /// number does not survive it. Then the held result is checked as `idleDaysChanged` does.
     func idleDaysSettingChanged() {
@@ -369,7 +369,8 @@ final class CleanState {
 
     /// The person turned Smart Clean groups on or off. What a hidden group had ticked goes, and Last scan no longer counts it; every other
     /// tick stays. A group turned on again is listed when the last scan read it, else after the next scan.
-    func hiddenCardsChanged() {
+    /// `turnedOff` are the cards that went just now.
+    func hiddenCardsChanged(turnedOff: Set<String>) {
         // A run or a scan holds the switches off; only Reset comes here then, which hides nothing.
         guard phase != .scanning, phase != .executing else { return }
         let hidden = hiddenCategories
@@ -381,7 +382,7 @@ final class CleanState {
         let cards = hiddenCards()
         // A result kept from before this session has only its own record to follow; this session's was written anew with the selection.
         guard recordsLastScan, !lastScanFollowsSelection, let kept = lastScan, !cards.isEmpty,
-              kept.held != nil || kept.cards?.contains(where: { cards.contains($0.id) }) != false else { return }
+              kept.held != nil && !turnedOff.isEmpty || kept.cards?.contains(where: { cards.contains($0.id) }) != false else { return }
         if let left = kept.without(cards) { remember(left) } else { forgetLastScan() }
     }
 
@@ -466,11 +467,12 @@ final class CleanState {
         return Set(scannedIdleDays.filter { $0.value != chosen }.keys).union(removedFolderIDs)
     }
 
-    /// Categories that may list something in a project folder the person removed since.
+    /// Every scanned category, once build output may list something in a project folder the person removed since: the whole result is
+    /// discarded then, so each group's ticks start anew.
     private var removedFolderIDs: Set<String> {
         guard scannedProjectFolders.values.contains(where: { !$0.isEmpty }) else { return [] }
         let now = Set(projectFolders())
-        return Set(scannedProjectFolders.filter { !now.isSuperset(of: $0.value) }.keys)
+        return scannedProjectFolders.values.allSatisfy(now.isSuperset) ? [] : Set(scannedIdleDays.keys)
     }
 
     /// The days the results of `categoryID` were scanned with; the chosen days for a category no scan of this run has covered.

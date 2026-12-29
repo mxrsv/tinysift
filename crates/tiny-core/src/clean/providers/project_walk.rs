@@ -608,14 +608,14 @@ mod tests {
     fn an_added_folder_is_walked_around_a_cloud_apps_folder() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        for at in ["Dropbox (Personal)/shop", "boxing"] {
+        for at in ["Dropbox (Personal)/shop", "dropbox-sdk"] {
             fs::create_dir_all(root.join(at).join("node_modules")).unwrap();
             fs::write(root.join(at).join("package.json"), "{}").unwrap();
         }
         let ctx = ScanContext::unchecked().with_added_roots(&[root.to_path_buf()]);
         assert_eq!(
             project_walk(&ctx, root, Walker::NodeModules),
-            [root.join("boxing/node_modules")]
+            [root.join("dropbox-sdk/node_modules")]
         );
     }
 }

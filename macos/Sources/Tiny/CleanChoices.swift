@@ -121,8 +121,9 @@ extension AppState {
     func applyCleanChoices() {
         let hidden = settings.hiddenSmartCleanCards
         if hidden != appliedHiddenCards {
+            let turnedOff = hidden.subtracting(appliedHiddenCards)
             appliedHiddenCards = hidden
-            clean.hiddenCardsChanged()
+            clean.hiddenCardsChanged(turnedOff: turnedOff)
         }
         // Only the Develop menu can change this while core or a page holds the list: until core has it, no scheduled Clean runs
         // (`leftOutFoldersStand`).

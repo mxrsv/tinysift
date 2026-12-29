@@ -550,6 +550,7 @@ final class AppState {
     @ObservationIgnored var appliedLeftOutFolders: [String] = []
     @ObservationIgnored var leftOutRetry: Task<Void, Never>?
     @ObservationIgnored private var appliedIdleDays = AppSettings.Default.buildOutputIdleDays
+    @ObservationIgnored private var appliedProjectFolders: [String] = []
     /// What the menu bar's readings last asked of the background reads (thermal observing, the limit read), to tell a change.
     @ObservationIgnored private var appliedMenuBarNeeds = MenuBarNeeds(heat: false, limits: false)
     /// Whether this Mac has a battery, for the menu bar's rows; a check replaces it.
@@ -722,6 +723,7 @@ final class AppState {
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
+        appliedProjectFolders = self.settings.appliedProjectFolders
         CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.appliedWarningLevels)
         SizeUnit.apply(self.settings.appliedSizeUnit)
         // Before anything can scan: core is idle here, so it always takes the list.
@@ -1208,10 +1210,13 @@ final class AppState {
         let idleDays = settings.buildOutputIdleDays
         let idleDaysMoved = idleDays != appliedIdleDays
         appliedIdleDays = idleDays
+        let folders = settings.appliedProjectFolders
+        let folderRemoved = !Set(folders).isSuperset(of: appliedProjectFolders)
+        appliedProjectFolders = folders
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
         for state in [clean] + smartCleanFolderStates + pageCleanStates {
-            if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
+            if idleDaysMoved || folderRemoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
         }
         applyCleanChoices()
     }

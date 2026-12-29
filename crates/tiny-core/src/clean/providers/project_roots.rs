@@ -208,10 +208,17 @@ fn may_hold_projects(name: &str) -> bool {
         && !is_node_modules(Path::new(&name))
 }
 
-/// Whether a folder is named as a cloud app names its own.
+/// Whether a folder anywhere in the home is named as a cloud app names its
+/// own: `Dropbox`, `Dropbox (Personal)`, `OneDrive - Company`. A project next
+/// to it may be called `dropbox-sdk`.
 pub(super) fn is_named_like_a_cloud(name: &OsStr) -> bool {
-    name.to_str()
-        .is_some_and(|name| is_cloud_folder(&name.to_lowercase()))
+    name.to_str().is_some_and(|name| {
+        let name = name.to_lowercase();
+        CLOUD_FOLDERS.iter().any(|cloud| {
+            name.strip_prefix(cloud)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        })
+    })
 }
 
 /// Whether a folder's name, in lowercase, is a cloud app's.
@@ -276,9 +283,10 @@ pub fn judge_added(home: &Path, folder: &Path, roots: &[PathBuf]) -> AddedFolder
         return AddedFolder::OutsideHome;
     };
     // Dropbox and others let a person keep their folder anywhere.
-    if names
-        .iter()
-        .any(|name| is_cloud_folder(&name.to_lowercase()))
+    if is_cloud_folder(&top)
+        || names
+            .iter()
+            .any(|name| is_named_like_a_cloud(OsStr::new(name)))
     {
         return AddedFolder::Cloud;
     }

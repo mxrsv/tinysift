@@ -100,6 +100,8 @@ import TinyEngine
         var folders = ["/u/Desktop/work"]
         clean.projectFolders = { folders }
         await clean.scan()?.value
+        let started = clean.selection
+        try check(!started.isEmpty && clean.lastScan != nil, "a first scan ticks")
         folders.append("/u/other")
         clean.idleDaysChanged()
         try check(clean.error == nil && clean.canReview, "an added folder discards nothing")
@@ -107,7 +109,11 @@ import TinyEngine
         clean.idleDaysChanged()
         try check(clean.selection.isEmpty && clean.error?.needsRescan == true && !clean.canReview && clean.requestPreview() == nil, "a removed one does")
         await clean.scan(categoryIDs: ["user-caches"])?.value
-        try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads the build output again without it")
+        try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads everything again without it")
+        try check(clean.selection == started, "and starts every group anew, none as if the person cleared it: \(clean.selection.sorted())")
+        clean.projectFolders = { [] }
+        clean.idleDaysSettingChanged()
+        try check(clean.lastScan == nil, "the kept figure held it too")
     }
 
     /// CA1: a result sorted by another number is never cleanable, whichever way the number moves.

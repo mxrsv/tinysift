@@ -197,6 +197,8 @@ import TinyEngine
         CleanLastScan(bytes: 500, isLowerBound: false, finishedAt: Date(), cards: [.init(id: "user-caches", found: 600, ticked: 500)], held: 900).save(to: defaults)
         let next = AppState(cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
         try check(next.clean.lastScan?.held == 900, "a launch with the group off keeps the record")
+        next.setSmartCleanGroup("browser-caches", on: true)
+        try check(next.clean.lastScan?.held == 900, "so does turning it on")
         next.setSmartCleanGroup("logs", on: false)
         try check(next.clean.lastScan == nil && CleanLastScan.load(from: defaults) == nil, "what open apps held is no one group's, so that record goes whole")
     }
