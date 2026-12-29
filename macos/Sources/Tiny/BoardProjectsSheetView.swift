@@ -217,8 +217,10 @@ struct BoardProjectsSheetView: View {
                     .padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             }
             if !row.worktrees.isEmpty, !project.outputs.isEmpty { sectionHeading(BoardProjectsSheet.outputHeading) }
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+            if !project.outputs.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+                }
             }
             if !row.worktrees.isEmpty {
                 sectionHeading(BoardProjectsSheet.worktreesHeading).padding(.top, Theme.Space.s2)

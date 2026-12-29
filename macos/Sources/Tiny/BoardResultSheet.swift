@@ -201,7 +201,7 @@ struct BoardResultSheetView: View {
                         BoardRowButton(title: title) { act(row, action) }
                             .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
                             // A disabled button takes no click: this one stops it before the row, which would open.
-                            .background { Color.clear.contentShape(Rectangle()).onTapGesture {} }
+                            .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
                     }
                 }
             }
