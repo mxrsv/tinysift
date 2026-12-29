@@ -107,6 +107,8 @@ pub enum FfiFailureCause {
     AutomationDenied,
     /// Gone before the run reached it.
     AlreadyGone,
+    /// The volume has no room left, not even to record a removal.
+    DiskFull,
     Other,
 }
 
@@ -251,6 +253,7 @@ impl From<FailureCause> for FfiFailureCause {
             FailureCause::ChangedSinceScan => Self::ChangedSinceScan,
             FailureCause::AutomationDenied => Self::AutomationDenied,
             FailureCause::AlreadyGone => Self::AlreadyGone,
+            FailureCause::DiskFull => Self::DiskFull,
             FailureCause::Other => Self::Other,
         }
     }

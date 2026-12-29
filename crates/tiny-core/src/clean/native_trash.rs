@@ -88,12 +88,14 @@ fn ns_error(error: &objc2_foundation::NSError) -> TrashError {
 
 /// The POSIX code that matches a Cocoa file error code
 /// (`NSFileNoSuchFileError`, `NSFileReadNoPermissionError`,
-/// `NSFileWriteNoPermissionError`, `NSFileWriteVolumeReadOnlyError`).
+/// `NSFileWriteNoPermissionError`, `NSFileWriteOutOfSpaceError`,
+/// `NSFileWriteVolumeReadOnlyError`).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn errno_of_cocoa(code: isize) -> Option<i32> {
     match code {
         4 => Some(libc::ENOENT),
         257 | 513 => Some(libc::EACCES),
+        640 => Some(libc::ENOSPC),
         642 => Some(libc::EROFS),
         _ => None,
     }

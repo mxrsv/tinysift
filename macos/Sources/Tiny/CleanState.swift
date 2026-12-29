@@ -978,7 +978,8 @@ final class CleanState {
         }
         let summary = CleanCopy.runSummary(preview, uncertainty: selectionSplit.uncertainty)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = InterruptedRuns.planned(preview, categories: categories)
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             // Shown in the sheet too; the shared notice sits behind it.
             error = CleanError(message: actions.notice?.text ?? ActionCopy.busy.text, needsRescan: false)
             return nil
