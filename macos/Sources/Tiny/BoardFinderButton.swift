@@ -4,7 +4,7 @@ import SwiftUI
 // Show in Finder on every surface (D334): Finder's own face, never words and never a drawn folder.
 //
 // Public API
-//   BoardFinderButton(size:action:)       the button; its name is its tooltip and what VoiceOver says
+//   BoardFinderButton(label:size:action:) the button; its name is its tooltip and what VoiceOver says
 //   BoardFinderButton.image               Finder's icon, for a control that draws its own button
 
 /// Show in Finder: Finder's icon as macOS draws it, with no circle until the pointer is on it. Menus and Search keep the words.
@@ -29,6 +29,8 @@ struct BoardFinderButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.handPlain)
+        // Beside a line set on its text baseline, the icon's middle meets the middle of the letters.
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Theme.Space.s1 }
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)

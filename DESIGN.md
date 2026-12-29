@@ -742,7 +742,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
   and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` as a
   button is always Finder's own icon, its words the tooltip, with no circle until the pointer is on it: 20 pt in a row, 28 pt in a footer
-  ([`BoardFinderButton`](macos/Sources/Tiny/BoardFinderButton.swift), spec D334; `Show in Trash` too). A file's row puts Quick Look's eye before it
+  ([`BoardFinderButton`](macos/Sources/Tiny/BoardFinderButton.swift), spec D334; `Show in Trash` too). A file's row puts Quick Look's eye before it, also with no circle at rest
   (`BoardFilePeek`). Only menus and Search spell the words out, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
   a button that asks before acting ends in `…`, `Empty Trash…` included; a tooltip and a held reason say `select`, never `tick`
   (owner, 2026-12-19).
