@@ -141,7 +141,7 @@ struct LookLargeFilesHubModel: Equatable {
         let blocked = files.scanBlocked
         switch files.phase {
         case .idle:
-            return LookLargeFilesHubModel(phase: .idle, mark: pageSymbol, value: nil, title: idleTitle, sentence: nil,
+            return LookLargeFilesHubModel(phase: .idle, mark: pageSymbol, value: nil, title: idleTitle, sentence: asksAccess ? PermissionCopy.namedScanAsk : nil,
                                           actions: asksAccess ? [.scanWithoutAccess, .allowAccess] : [.start],
                                           quiet: QuietLine(symbol: "checkmark.shield", text: "\(folder ?? homeScope) · \(readOnly)"),
                                           showsFoot: !noticed, scanBlocked: blocked, hero: .largeFiles(scanning: false))

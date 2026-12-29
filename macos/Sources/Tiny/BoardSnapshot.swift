@@ -229,7 +229,7 @@ extension BoardFixture {
     /// `board-apps-worst`: no Homebrew, a list that could not be read, and a tab that needs a look on each side.
     static func appsWorst() -> BoardContent {
         var content = busy()
-        content.apps = BoardApps(installed: .count(1_234), updates: nil, loginItemsOn: .failed, outdated: .noHomebrew, leftovers: true)
+        content.apps = BoardApps(installed: .count(1_234), updates: nil, loginItemsOn: .failed, outdated: .unchecked, leftovers: true)
         content.attention = [.clean, .monitor]
         return content
     }
@@ -350,7 +350,7 @@ extension BoardFixture {
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .lost, kept: nil), .duplicates: found(1_234_567_890_123),
                                                      .projects: BoardTools.Found(page: .found(nil), kept: nil), .browsers: BoardTools.Found(page: .lost, kept: nil)],
                               docker: .unavailable("Docker isn’t on this Mac"), largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .noHomebrew, leftovers: true),
+            apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .unchecked, leftovers: true),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 100, share: 1, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, account: "work", window: "30-day", percentLeft: 6, share: 0.06, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, account: "a-long-account-name", window: nil, percentLeft: 0, share: 0)],

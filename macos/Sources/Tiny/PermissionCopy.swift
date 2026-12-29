@@ -191,8 +191,16 @@ enum PermissionCopy {
     /// visible words, so a spoken command finds it (WCAG 2.5.3, label in name).
     static let scanWithoutItHint = "Scans without Full Disk Access"
     static let allowFullDisk = "Allow Full Disk Access"
-    /// The same question's line in the Smart Clean sheet (spec 2026-12-24-onboarding-and-tour).
-    static let sheetScanAsk = "Without it, some folders are left out. Scanning only reads."
+    /// The same question's line on the sheets that ask it (spec 2026-12-24-onboarding-and-tour), under the title `Full Disk Access`: it
+    /// announces macOS's own questions, which a scan without the access brings up one after another. `such as`, since the places differ by
+    /// scan: Large Files with the wider rules also measures the Photos and Music libraries.
+    static let sheetScanAsk = scanAsk(without: "it")
+    /// The same line where no title names the access (Large Files' empty sheet).
+    static let namedScanAsk = scanAsk(without: "Full Disk Access")
+
+    private static func scanAsk(without access: String) -> String {
+        "Without \(access), macOS asks about places such as Desktop, Documents and Downloads one by one, and some folders are left out."
+    }
 
     // MARK: Empty Trash after a Large Files move (R4)
 

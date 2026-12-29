@@ -24,6 +24,7 @@ import TinyEngine
             try AppGroupTests.run()
             try IconArtworkTests.run()
             try await CaskTests.run()
+            try await AppReleasesTests.run()
             try await AppUpdatesTests.run()
             try await CaskAdapterTests.run()
             try await AppsTabsTests.run()

@@ -26,6 +26,8 @@ enum ListKitTests {
                   "a user file asks for a thumbnail")
         try check(ItemIconSource.resolve(appBundle: app, symbol: nil, path: "/s.png", isUserFile: true) == .app(app),
                   "an owning app still beats a thumbnail")
+        for path in ["/u/a.HEIC", "/u/a.mov", "/u/a.pdf"] { try check(FilePicture.source(path) == .thumbnail(path), "\(path) shows itself (D333)") }
+        for path in ["/u/a.zip", "/u/a.dmg", "/u/a.mkv", "/u/pdf"] { try check(FilePicture.source(path) == .file(path), "\(path) shows Finder's icon") }
         try check(!ItemIconSource.symbol("globe").needsLoading && ItemIconSource.file("/p").needsLoading, "only a symbol skips the loader")
         try check(ItemIconSource.thumbnail("/s.png").size == ListMetrics.thumbnail && ItemIconSource.file("/p").size == ListMetrics.icon,
                   "a thumbnail is 32 × 20, other icons 20 × 20")
