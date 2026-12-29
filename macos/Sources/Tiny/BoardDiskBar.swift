@@ -20,9 +20,10 @@ struct BoardDiskBar: Equatable {
     let parts: [Part]
     /// The largest parts, named under the bar in the bar's own order; empty before a measurement.
     let legend: [Part]
-    /// `+18.6 GB this week`; nil under `minimumChange` or without a day of samples.
+    /// `18.6 GB used this week` or `7.7 GB freed in 4 days`, never a sign: beside a free figure `−7.7 GB` reads as space lost. Nil under
+    /// `minimumChange` or without a day of samples.
     let change: String?
-    /// The change in words, `18.6 GB more used this week`: beside a free figure a spoken sign would read backwards.
+    /// The change for VoiceOver, with room for `18.6 GB more used this week`.
     let spokenChange: String?
     /// How long ago the split was measured (`2 days ago`): the figure over it is read now, the split is not (D353). Nil before a measurement.
     let age: String?
@@ -56,7 +57,7 @@ struct BoardDiskBar: Equatable {
         age = measuredAt.map { CleanLastScan.age(of: $0, at: now) }
         old = measuredAt.map { now.timeIntervalSince($0) >= Self.oldAfter } ?? false
         let moved = Self.change(free: free, record: record, now: now)
-        change = moved.map { "\($0.freed ? "\u{2212}" : "+")\($0.size) \($0.when)" }
+        change = moved.map { "\($0.size) \($0.freed ? "freed" : "used") \($0.when)" }
         spokenChange = moved.map { "\($0.size) \($0.freed ? "freed" : "more used") \($0.when)" }
     }
 
