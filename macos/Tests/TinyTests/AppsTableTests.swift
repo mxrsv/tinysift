@@ -75,7 +75,7 @@ import TinyEngine
         let rows = AppsTableModel.rows(listed: [app("a", "Arc"), app("c", "Cursor")], sizing: false, kinds: [:], details: [:], failed: [],
                                        running: [], updates: [update])
         try check(rows[0].update == update && rows[1].update == nil, "a row with an update has its Update button, others none")
-        let row = AppsTableModel.rowUpdate(update, name: "Arc", busy: false, wait: nil)
+        let row = AppsTableModel.rowUpdate(to: update.to, name: "Arc", busy: false, wait: nil)
         try check(row.enabled && row.help == "Update Arc to 2", "the row's Update names the new version")
         let none = AppsTableModel.updateAll(count: 0, checkFailed: false, checking: false, busy: false, wait: nil)
         try check(!none.enabled && none.help == "All apps are up to date" && AppsTableCopy.updateAll(0) == "Update All…",

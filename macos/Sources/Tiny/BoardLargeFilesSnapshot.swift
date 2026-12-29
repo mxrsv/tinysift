@@ -34,10 +34,9 @@ extension Main {
         default: await files.scan()?.value
         }
         for file in files.found {
-            let source: ItemIconSource = file.matchedAppPath.map { .app(URL(fileURLWithPath: $0)) } ?? .file(file.path)
-            _ = await ItemIconLoader.shared.load(source, points: BoardLargeFilesPicture.icon, scale: 2)
-            _ = await ItemIconLoader.shared.load(.thumbnail(file.path), points: BoardLargeFilesPicture.frame, scale: 2)
-            if file.isCopy { _ = await ItemIconLoader.shared.load(file.frameSource, points: BoardLargeFilesPicture.frame, scale: 2) }
+            for source in BoardLargeFilesPicture.sources(of: file) {
+                _ = await ItemIconLoader.shared.load(source, points: FilePictureView.size(of: source), scale: 2)
+            }
         }
         if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk, .boardLargeFilesRescanning].contains(scene) {
             for file in files.found.filter({ !$0.isElsewhere }).prefix(3) { files.toggle(file.id) }

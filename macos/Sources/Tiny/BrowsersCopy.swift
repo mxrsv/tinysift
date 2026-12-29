@@ -41,6 +41,17 @@ enum BrowsersCopy {
     static let accessTitle = "Full Disk Access needed"
     static let accessDetail = "macOS keeps this browser’s data private until you allow it."
     static let accessAction = "Open Settings"
+    /// The sheet's one sentence when macOS let it read no browser: every name up to three, then the first two and how many more.
+    static func accessDetail(_ browsers: [String]) -> String {
+        let named = browsers.count > 3 ? browsers.prefix(2) + ["\(browsers.count - 2) more"] : browsers[...]
+        let list = named.count < 2 ? named.joined() : "\(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")"
+        return "macOS keeps \(list) private until you allow it."
+    }
+    /// The same place once macOS grants the access, before the scan that uses it.
+    static let accessAllowedTitle = "Full Disk Access allowed"
+    static let accessAllowedDetail = "Scan again to read your browsers."
+    /// What stands for a private profile: the access it needs, or that the list is from before the access was granted.
+    static func lockedWords(allowed: Bool) -> String { allowed ? "Not read yet" : accessTitle }
     static let aiModelTitle = "On-device AI model"
     static let aiModelDetail = "Turn off On-device AI in Chrome’s settings. Chrome then deletes the model and does not download it again."
     static let aiModelAction = "Open Chrome Settings"

@@ -89,7 +89,8 @@ extension Main {
         }
         for group in page.groups {
             guard let keeper = group.keeperMember?.path else { continue }
-            _ = await ItemIconLoader.shared.load(.file(keeper), points: BoardDuplicatesSheetView.icon, scale: 2)
+            let source = FilePicture.source(keeper)
+            _ = await ItemIconLoader.shared.load(source, points: FilePictureView.size(of: source), scale: 2)
         }
         let narrow = scene == .boardDuplicatesMore
         let listed = NavigationSections.listed
