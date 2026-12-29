@@ -16,6 +16,9 @@ enum InterruptedRuns {
     /// A folder the run was in the middle of is still at its path, so its row cannot promise that nothing in it went.
     static let partly = "A folder that is still there may be partly removed, or made again by its app."
 
+    /// Where a path would show its folder. It says how the item is cleaned, never that it was.
+    static let byItsTool = "Cleaned only by its own tool"
+
     enum Place: Equatable {
         case there, gone
         /// macOS does not let TinySift look, or the path does not say what happened to the item.
@@ -48,13 +51,17 @@ enum InterruptedRuns {
         let names = CleanCopy.runtimeNames(categories)
         return preview.items.map { item in
             let category = byID[item.categoryId]
-            let byTool = switch category?.desktopAction {
-            case .emptyTrash?, .requestRemoval?, .removeWithTool?: true
-            default: item.permanent && category?.prunes == true
-            }
-            let name = names[item.candidateId] ?? (category?.desktopAction == .emptyTrash || !item.path.hasPrefix("/") ? category?.label : nil)
-            return PlannedRemoval(path: item.path, bytes: item.sizeBytes, toTrash: !item.permanent, name: name, pathTells: !byTool)
+            let isTrash = category?.desktopAction == .emptyTrash
+            let name = names[item.candidateId] ?? (isTrash ? category?.label : item.path.hasPrefix("/") ? nil : placeholderName(item.path))
+            return PlannedRemoval(path: item.path, bytes: item.sizeBytes, toTrash: !item.permanent, name: name,
+                                  pathTells: !isTrash && !(item.permanent && category?.prunes == true))
         }
+    }
+
+    /// `<docker:build-cache>` as "Docker build cache".
+    static func placeholderName(_ path: String) -> String {
+        let words = path.trimmingCharacters(in: CharacterSet(charactersIn: "<>")).replacing(":", with: " ").replacing("-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     /// Looks for every item once. It touches the disk, so it runs off the main actor, and only once the person opened the sheet: looking
@@ -71,7 +78,7 @@ enum InterruptedRuns {
                 }
                 let url = URL(fileURLWithPath: item.path)
                 return (bytes: item.bytes ?? 0, row: Row(id: "\(run.id)-\(index)", name: item.name ?? (onDisk ? url.lastPathComponent : item.path),
-                                                         folder: onDisk ? short(url.deletingLastPathComponent().path, home: home) : "Removed by its own tool",
+                                                         folder: onDisk ? short(url.deletingLastPathComponent().path, home: home) : byItsTool,
                                                          path: item.path, place: place, state: state(place, toTrash: item.toTrash),
                                                          size: item.bytes.map(CleanCopy.bytes) ?? "–"))
             }

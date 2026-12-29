@@ -148,6 +148,8 @@ import TinyEngine
         let rows = InterruptedRuns.sections([run], home: "/Users/alice") { $0.hasSuffix(".Trash") }[0].rows
         try check(rows.map(\.name) == ["Old versions and downloads", "Trash", "uv"], "their names: \(rows.map(\.name))")
         try check(rows.map(\.state) == ["Can’t check", "Can’t check", "Removed"], "neither is guessed at: \(rows.map(\.state))")
+        try check(rows[0].folder == InterruptedRuns.byItsTool && InterruptedRuns.placeholderName("<docker:build-cache>") == "Docker build cache",
+                  "a placeholder has a name and no folder")
         try check(rows.map(\.opens) == [false, true, false], "a placeholder is not offered in Finder")
     }
 

@@ -23,7 +23,7 @@ covered: a local Time Machine snapshot can hold on to the reserve's blocks after
 items to `ActionState.beginTracked`, which saves them beside the marker before the first one is touched. Saving that list is best
 effort and never stops a run. At the next launch the notice offers `Show Items`: the
 [Interrupted sheet](../../macos/Sources/Tiny/BoardInterruptedSheetView.swift) looks for each path again and says which are gone and
-which are still there. For Homebrew, Docker, simulator runtimes, the Trash and a pruned cache the path does not say, so their row
+which are still there. For Homebrew, Docker, simulator runtimes, the Trash and a cache its tool prunes the path does not say, so their row
 reads "Can’t check". It looks only when opened, since reading inside Documents or Desktop at launch would make macOS ask for them.
 Closing the notice deletes the list; nothing is repeated or put back.
 
