@@ -354,9 +354,10 @@ final class CleanState {
         trashesRebuiltChanged(on)
     }
 
-    /// A project folder was removed. The figures go as `idleDaysSettingChanged` says, unless this session's result was found without it.
+    /// A project folder was removed. The figures go as `idleDaysSettingChanged` says, unless this session's whole result was found
+    /// without it.
     func projectFolderRemoved() {
-        if phase == .ready, discovery != nil, removedFolderIDs.isEmpty { idleDaysChanged() } else { idleDaysSettingChanged() }
+        if phase == .ready, lastScanFollowsSelection, removedFolderIDs.isEmpty { idleDaysChanged() } else { idleDaysSettingChanged() }
     }
 
     /// CA1: the chosen number really changed (`AppState` compares it), so a last-scan figure computed under the old one goes, held result
@@ -434,7 +435,7 @@ final class CleanState {
     /// run in progress is answered when it ends (`finish`), since the row is off then and only `Reset…` can still move the number.
     func idleDaysChanged() {
         guard phase == .ready, discovery != nil else { return }
-        if !removedFolderIDs.isEmpty {
+        if discardedForFolder || !removedFolderIDs.isEmpty {
             discardedForFolder = true
             return discardResult(ProjectFolders.changed)
         }

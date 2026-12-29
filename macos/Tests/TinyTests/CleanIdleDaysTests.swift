@@ -111,6 +111,9 @@ import TinyEngine
         folders = ["/u/Desktop/work", "/u/other"]
         clean.idleDaysChanged()
         try check(clean.error?.needsRescan == true && clean.selection.isEmpty, "adding it back does not undo that")
+        clean.toggle(category: "user-caches")
+        clean.idleDaysChanged()
+        try check(!clean.canReview && clean.selection.isEmpty, "nor does the end of a scan that failed")
         await clean.scan(categoryIDs: ["user-caches"])?.value
         try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads everything again without it")
         try check(clean.selection == started, "and starts every group anew, none as if the person cleared it: \(clean.selection.sorted())")
@@ -122,6 +125,19 @@ import TinyEngine
         folders = []
         clean.projectFolderRemoved()
         try check(clean.lastScan == nil, "the kept figure held it too")
+        let (partly, _, end) = await make()
+        defer { end() }
+        await partly.scan()?.value
+        let kept = partly.lastScan
+        try check(kept != nil, "a scan of an earlier session")
+        let name = "tinysift-removed-folder-" + UUID().uuidString, defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        kept?.save(to: defaults)
+        let later = CleanState(engine: FakeCleanEngine(), actions: partly.actions, defaults: defaults, now: { now })
+        await later.scan(categoryIDs: ["user-logs"])?.value
+        try check(later.lastScan != nil, "a scan of one category keeps it")
+        later.projectFolderRemoved()
+        try check(later.lastScan == nil, "it may count the folder, whatever this session scanned")
     }
 
     /// CA1: a result sorted by another number is never cleanable, whichever way the number moves.
