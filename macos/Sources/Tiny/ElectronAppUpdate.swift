@@ -21,6 +21,8 @@ struct ElectronAppUpdate: Sendable {
         /// Why the new bundle may not take the installed one's place: another developer, refused by macOS, not for this Mac.
         var refusal: @Sendable (_ new: URL, _ installed: URL) async -> String?
         var move: @Sendable (_ from: URL, _ to: URL) throws -> Void = ElectronAppUpdate.rename
+        /// Opens Finder on a bundle the person has to move back.
+        var show: @MainActor @Sendable (_ bundle: URL) -> Void
         /// macOS is told of the new bundle and has a moment to list an app opened just now.
         var settle: @Sendable (_ app: URL) async -> Void
     }
@@ -84,7 +86,10 @@ struct ElectronAppUpdate: Sendable {
             try services.move(app, old)
         } catch { return (.failed(problem(error)), false) }
         do { try services.move(new, app) } catch {
-            do { try services.move(old, app) } catch { return (.failed(AppReleasesCopy.leftIn(old.path)), true) }
+            do { try services.move(old, app) } catch {
+                await services.show(old)
+                return (.failed(AppReleasesCopy.leftIn(old.path)), true)
+            }
             return (.failed(problem(error)), false)
         }
         await services.settle(app)

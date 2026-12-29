@@ -270,8 +270,8 @@ enum AppReleasesCopy {
     static let noRoom = "There is not enough free space for the download."
     static let notUnpacked = "The download could not be unpacked. Check that the disk has free space."
     static let unsigned = "It has no Developer ID signature to hold a new version to. Open the app to update it."
-    static let damaged = "The new version’s signature is damaged."
-    static func leftIn(_ path: String) -> String { "The new version could not be put in place, nor the old one put back. The old one is at \(path)" }
+    static let unverified = "The new version’s signature could not be verified."
+    static func leftIn(_ path: String) -> String { "The new version could not be put in place, nor the old one put back. Move the old one out of its temporary folder now, before macOS empties it. It is at \(path)" }
     static let otherSigner = "The new version is not signed by this app’s developer."
     static let notNotarized = "macOS does not accept the new version: Apple has not checked it."
     static let otherMac = "The new version does not run on this Mac."

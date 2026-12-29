@@ -79,6 +79,7 @@ import Foundation
         let root: URL, app: URL
         var open: [Bool] = []
         var stages: [CaskStage] = []
+        var shown: [String] = []
         init() throws {
             root = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-electron-update-\(UUID().uuidString)")
             app = root.appendingPathComponent("Applications/A.app")
@@ -105,7 +106,7 @@ import Foundation
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder
         }, space: { _ in 1_000 }, download: { _, file in try Data("zip".utf8).write(to: file) }, sha512: { _ in hash },
-        unpack: { _, folder in try World.bundle(folder.appendingPathComponent("Other Name.app"), "1.1.0") }, isSigned: { _ in true }, refusal: { _, _ in nil }, settle: { _ in })
+        unpack: { _, folder in try World.bundle(folder.appendingPathComponent("Other Name.app"), "1.1.0") }, isSigned: { _ in true }, refusal: { _, _ in nil }, show: { world.shown.append($0.path) }, settle: { _ in })
     }
 
     private static func update(_ world: World, _ services: ElectronAppUpdate.Services, size: Int64? = 42) -> ElectronAppUpdate {
@@ -177,7 +178,7 @@ import Foundation
         }
         let kept = await update(world, taken).run()
         guard case .failed(let why) = kept, let old = why.components(separatedBy: " is at ").last else { throw CheckFailure(message: "\(kept)") }
-        try check(world.version == "7.0.0" && AppBundleFacts.read(path: old, name: "A")?.version == "1.0.0", "the old app is where the result says: \(why)")
+        try check(world.version == "7.0.0" && AppBundleFacts.read(path: old, name: "A")?.version == "1.0.0" && world.shown == [old], "the old app is where the result says, and Finder shows it: \(why)")
         try FileManager.default.removeItem(at: app)
         var unsaid = Self.services(world)
         unsaid.space = { _ in 0 }

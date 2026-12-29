@@ -10,7 +10,7 @@ extension ElectronAppUpdate.Services {
              space: { try? $0.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage },
              download: ElectronAppFiles.download, sha512: ElectronAppFiles.sha512, unpack: ElectronAppFiles.unpack,
              isSigned: { ElectronAppSignature.requirement(ofInstalled: $0) != nil }, refusal: ElectronAppSignature.refusal,
-             settle: ElectronAppFiles.settle)
+             show: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }, settle: ElectronAppFiles.settle)
     }
 }
 
@@ -88,7 +88,7 @@ private enum ElectronAppSignature {
         switch code(new).map({ SecStaticCodeCheckValidity($0, whole, requirement) }) {
         case errSecSuccess: break
         case errSecCSReqFailed: return AppReleasesCopy.otherSigner
-        default: return AppReleasesCopy.damaged
+        default: return AppReleasesCopy.unverified
         }
         guard await ElectronAppFiles.exits(cleanly: "/usr/sbin/spctl", ["--assess", "--type", "execute", new.path]) else {
             return AppReleasesCopy.notNotarized
