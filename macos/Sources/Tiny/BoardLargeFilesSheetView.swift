@@ -206,7 +206,8 @@ struct BoardLargeFilesSheetView: View {
             if !open, !hidden.isEmpty {
                 let picked = hidden.filter { files.isPicked($0.id) }.count
                 BoardToolMoreLine(title: "Show \(hidden.count) more · \(LargeFilesFigure(files: hidden).text)",
-                                  selected: picked > 0 ? "\(picked) selected" : nil) { expanded.insert(group) }
+                                  selected: picked > 0 ? "\(picked) selected" : nil,
+                                  pictureWidth: BoardLayout.sheetFilePicture.width) { expanded.insert(group) }
                     .accessibilityHint("Shows the rest of \(group.title)")
             }
         }
@@ -274,7 +275,9 @@ struct BoardLargeFilesSheetView: View {
             tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.ticksLocked) { files.toggle(file.id) }
         }
         return BoardToolRow(id: file.id, name: file.title, reason: reason(file), size: figure.text, sizeSpoken: figure.spoken,
-                            sizeQuiet: !picked, tick: tick, open: open, focus: $focus,
+                            sizeQuiet: !picked, tick: tick, open: open, pictureWidth: BoardLayout.sheetFilePicture.width,
+                            detailsInset: BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: BoardLayout.sheetFilePicture.width),
+                            focus: $focus,
                             quickLook: { QuickLookPanel.shared.show(file.quickLookPath) }, actions: rowActions,
                             disclose: { if open { files.closeDetails() } else { files.openDetails(file.id) } },
                             picture: { BoardLargeFilesPicture(file: file) },
@@ -431,26 +434,26 @@ struct BoardLargeFilesLeftOutView: View {
     }
 }
 
-/// A file's picture at the row's 18 pt (D90): a video's frame, an installer's app, the system's icon, and for group 5 the owning app at
-/// the picture's corner. The same pictures the page draws (`LookRecognitionSlot.picture(of:)`).
+/// A file's picture (D90, D333): a photo, a video or a PDF as itself, an installer's app, the system's icon for the rest, and for group 5
+/// the owning app at the picture's corner (`LookRecognitionSlot.picture(of:)`).
 struct BoardLargeFilesPicture: View {
     let file: FfiLargeFile
 
-    static var icon: CGSize { CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture) }
-    /// A video's frame keeps the page's 52 by 32 shape in the same square.
-    static var frame: CGSize { CGSize(width: BoardLayout.sheetPicture, height: (BoardLayout.sheetPicture * 32 / 52).rounded()) }
-
     var body: some View {
         switch LookRecognitionSlot.picture(of: file.slotIcon) {
-        case .frame(let source, _): ItemIcon(source: source, size: Self.frame)
-        case .app(let source), .system(let source): ItemIcon(source: source, size: Self.icon)
+        case .frame(let source, _), .app(let source), .system(let source): FilePictureView(source: source)
         case .marked(let source, let owner):
-            ItemIcon(source: source, size: Self.icon).overlay(alignment: .bottomTrailing) {
-                ItemIcon(source: owner, size: CGSize(width: BoardLayout.sheetOwnerMark, height: BoardLayout.sheetOwnerMark))
-                    .offset(LookLargeFilesMetrics.markOffset)
-            }
+            FilePictureView(source: source, owner: owner)
         case .kit: ListIconView(icon: file.slotIcon)
         case .none: EmptyView()
+        }
+    }
+
+    /// What the row loads, for a scene to load first.
+    static func sources(of file: FfiLargeFile) -> [ItemIconSource] {
+        switch LookRecognitionSlot.picture(of: file.slotIcon) {
+        case .frame(let source, _), .app(let source), .system(let source), .marked(let source, _): [source]
+        case .kit, .none: []
         }
     }
 }
@@ -470,7 +473,7 @@ struct BoardLargeFilesSheetHost: View {
                                          finder: permissions?.observation(.finderAutomation) ?? .checking,
                                          asksAccess: permissions?.asksBeforeScan == true && files.root == nil,
                                          folderHeld: state.largeFilesFolderHeldReason, trail: state.boardCrumb(now: context.date),
-                                         saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.largeFiles.rawValue], now: context.date),
+                                         saved: state.foundTotals[AppState.Screen.largeFiles.rawValue],
                                          freed: state.trashFreedLine(on: .largeFiles),
                                          kept: state.keptList(.largeFiles, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,

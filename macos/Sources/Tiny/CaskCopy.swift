@@ -156,7 +156,7 @@ enum CaskCopy {
     static let closeAndRefresh = "Close and Refresh"
     static let checkingUpdates = "Checking the updates with Homebrew…"
 
-    static func selected(_ chosen: Int, of total: Int) -> String { "\(chosen) of \(total) apps selected" }
+    static func selected(_ chosen: Int, of total: Int) -> String { "\(chosen) of \(total) \(total == 1 ? "app" : "apps") selected" }
 
     static func updateForward(_ chosen: Int) -> String {
         chosen == 0 ? "Update" : "Update \(chosen) \(chosen == 1 ? "app" : "apps")"
@@ -214,12 +214,4 @@ enum CaskCopy {
     /// Reading a list asks Homebrew and the Mac and changes neither.
     static let listLoadingCaption = "Nothing is changed."
     static let tryAgain = "Try Again"
-
-    // MARK: No Homebrew
-
-    static let missingTitle = BoardApps.noHomebrew
-    static let missingText = "TinySift installs and updates apps with Homebrew. It never installs Homebrew itself."
-    static let checkAgain = "Check Again"
-    static let openBrewSite = "Open brew.sh"
-    static let missingCaption = "Uninstall and Quit work without it."
 }

@@ -39,7 +39,8 @@ extension Main {
             let hold = scene == .boardWaitingFooter ? BoardHold(job: updates, show: {}, cancel: {}) : BoardHold(job: measuring, stop: {}, cancel: {})
             for group in page.groups {
                 guard let keeper = group.keeperMember?.path else { continue }
-                _ = await ItemIconLoader.shared.load(.file(keeper), points: BoardDuplicatesSheetView.icon, scale: 2)
+                let source = FilePicture.source(keeper)
+                _ = await ItemIconLoader.shared.load(source, points: FilePictureView.size(of: source), scale: 2)
             }
             sheet = AnyView(BoardDuplicatesSheetView(page: page, now: Date().addingTimeInterval(60), finder: .observed("read")).boardHold(hold))
         default:

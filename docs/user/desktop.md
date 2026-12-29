@@ -249,7 +249,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **APPS** and **AGENTS** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
   figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
-  7 days, or *scan stopped*; click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
+  7 days, *scan stopped*, or *needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
   repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
@@ -265,17 +265,25 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - **…** › **Edit Board** reorders tiles within their strip, hides or shows them, and reorders strips.
 
 In development and canary builds only ([switch](../../macos/Sources/Tiny/BoardPages.swift)), the board is three tabs beside **Settings**, with
-larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile for Homebrew's, and MANAGE, with **Leftovers** while that
+larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Updates** tile, and MANAGE, with **Leftovers** while that
 list is offered) and **Monitor** (SYSTEM, AGENTS and ACTIVITY). [Monitor](../../macos/Sources/Tiny/BoardMonitor.swift) adds **Battery**, **Heat**, **Network** and **Ports**;
 of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
 arranges the tab it is opened on.
 
 ### Sheets
 
-Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and Homebrew updates), Agents, Login Items and the full
+Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and updates), Agents, Login Items and the full
 process list open as sheets over the board; so does Docker, in development and canary builds only
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
+
+**Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
+**Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
+through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app; for many of those the version comes from the app's own GitHub releases
+([rules](../../macos/Sources/Tiny/ElectronFeed.swift)). An
+open app is not updated. An app with no known source has no **Update**
+([sources](../../macos/Sources/Tiny/AppReleases.swift)). **Uninstall…** on a Homebrew app moves it to the Trash, then has Homebrew take
+it off its list. When Homebrew needs your password or would remove more than the app, nothing moves and the sheet gives the command.
 
 A sheet that has to wait shows what runs, how far it is and a button to it, such as **Show
 Updates**. **Scan When Done** leaves its scan to start by itself once that ends; **Cancel Scan** takes it back, and quitting TinySift
@@ -312,11 +320,16 @@ the places it leaves out.
 
 The first time TinySift opens on a Mac, a few [cards](../../macos/Sources/Tiny/GuidedClean.swift) show how a scan and a Clean go, ask
 whether to share anonymous usage, and offer Full Disk Access. They scan and remove nothing; **Skip** closes them, and **Show Welcome** in the
-**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan
+**…** menu brings them back. If you do not allow access there, TinySift asks once more at the first Smart Clean scan,
+and says that without it macOS asks about places such as Desktop, Documents and Downloads one by one
 ([state](../../macos/Sources/Tiny/PermissionState.swift), [guides](../../macos/Sources/Tiny/PermissionSheets.swift)).
 Choose **Allow Full Disk Access** at that scan and the scan you pressed runs by itself once TinySift reads the access, within 30 minutes:
 when you come back from System Settings, with the guide still open or already closed, or after macOS quits and reopens TinySift.
 A guide opened from Settings never starts a scan.
+
+Without access macOS can keep Chrome's and Safari's data private. When a scan finds nothing in the browsers it could read, the **Browsers**
+tile then says **needs access**; its sheet names the browsers it could not read, or marks them in the list, and
+offers the way to allow it ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:
 

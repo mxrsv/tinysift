@@ -16,7 +16,7 @@ import TinyEngine
 //   BrowsersFixture.processes()               a running Chrome's processes for the head's memory and CPU
 
 enum BrowsersFixture {
-    enum State: Equatable { case normal, running, perm, empty, worst }
+    enum State: Equatable { case normal, running, perm, locked, empty, worst }
 
     struct Profile {
         let id: String
@@ -99,9 +99,9 @@ enum BrowsersFixture {
 
     static func report(_ state: State, generation: UInt64 = 1) -> FfiBrowsersReport {
         FfiBrowsersReport(generation: generation, browsers: browsers(state).map { browser in
-            FfiBrowser(kind: browser.kind, name: browser.name, bundleId: browser.bundleID, running: browser.running, profiles: browser.profiles.map { profile in
+            FfiBrowser(kind: browser.kind, name: browser.name, bundleId: browser.bundleID, running: browser.running, profiles: (state == .locked && browser.kind != .safari ? [] : browser.profiles).map { profile in
                 let safari = browser.kind == .safari
-                let denied = safari && state == .perm
+                let denied = safari && (state == .perm || state == .locked)
                 let privacy = FfiProfilePrivacy(
                     supported: !safari, issue: safari ? FfiBrowserIssue(kind: denied ? .permissionDenied : .notSupported, path: nil, detail: "fixture") : nil,
                     trackers: state == .empty ? 0 : profile.trackers, old: state == .empty ? 0 : profile.old, kept: profile.kept + (state == .empty ? profile.trackers : 0),
@@ -115,14 +115,15 @@ enum BrowsersFixture {
                                                                otherBytes: profile.space[2] * mb, offlineBytes: profile.space[3] * mb),
                                          privacy: privacy, extensions: profile.extensions,
                                          extensionsIssue: nil)
-            }, aiModelBytes: browser.aiModel * mb, issue: nil)
+            }, aiModelBytes: state == .locked ? 0 : browser.aiModel * mb,
+               issue: state == .locked && browser.kind != .safari ? FfiBrowserIssue(kind: .permissionDenied, path: nil, detail: "fixture") : nil)
         })
     }
 
     /// The two Clean categories, each profile's folders filed under it as core files them. A running browser's folders are left out,
     /// as core's provider leaves them out; in `perm` Safari's are unread.
     static func categories(_ state: State) -> [FfiCleanCategory] {
-        guard state != .empty else { return [] }
+        guard state != .empty, state != .locked else { return [] }
         var caches: [FfiCleanCandidate] = [], offline: [FfiCleanCandidate] = []
         for browser in browsers(state) where !browser.running && !(browser.kind == .safari && state == .perm) {
             for profile in browser.profiles {

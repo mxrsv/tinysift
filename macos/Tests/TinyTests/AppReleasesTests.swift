@@ -6,8 +6,6 @@ import TinyEngine
 /// over them. Files, network and updates are fakes: nothing is fetched or replaced.
 @MainActor enum AppReleasesTests {
     static func run() async throws {
-        defer { AnyAppUpdatesSwitch.override = nil }
-        AnyAppUpdatesSwitch.override = true
         try onlyPlainNumbersCompare()
         try aFeedGivesItsNewestReleaseForThisMac()
         try onlyAnHTTPSFeedIsRead()
@@ -15,6 +13,10 @@ import TinyEngine
         try theAppStoreAnswersForMacAppsAlone()
         try anAppIsKnownByNameAndIdentifier()
         try await eachAppIsLookedForInOnePlace()
+        try electronVersionsAreOrdered()
+        try onlyAPublicElectronSourceIsRead()
+        try await anElectronAppIsReadAsItsOwnUpdaterReadsIt()
+        try await anElectronAppFallsBackToHomebrewsList()
         try await theReviewTicksWhatCanBeReplacedNow()
         try await aRunReplacesOneAppAfterAnotherAndSaysHowItEnded()
         try await stopLeavesTheRest()
@@ -22,8 +24,7 @@ import TinyEngine
         try await stopDuringHomebrewStartsNothingElse()
         try await aLateAnswerKeepsWhatIsTrueNow()
         try await aMacWithoutHomebrewStillUpdates()
-        try await withTheSwitchOffNothingIsAsked()
-        print("PASS: 15 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part said in the result, a late answer, no Homebrew, the switch off)")
+        print("PASS: 18 app release checks (versions compared as numbers alone, a feed's newest release for this Mac with betas and installers left out, https feeds only, a bundle's own facts, the App Store's Mac apps, an app matched by name and identifier, one source for each app, an Electron app's versions, source, channel and fallback, the review's ticks, a run app by app with its result, Stop, Homebrew first with a refusal keeping the review, Stop during Homebrew's part said in the result, a late answer, no Homebrew)")
     }
 
     // MARK: Sources
@@ -118,6 +119,10 @@ import TinyEngine
         let again = AppBundleFacts.read(path: path, name: "A")
         try check(again?.fromAppStore == true && again?.version == "1.1", "read from the file again, not kept from before the update")
         try check(AppBundleFacts.read(path: folder.path, name: "none") == nil, "no Info.plist, no facts")
+        let link = folder.appendingPathComponent("B.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: path))
+        let linked = AppBundleFacts.read(path: link.path, name: "B")
+        try check(linked?.identifier == "com.example.a" && linked?.replaceable == false, "a link to an app is not replaced")
         try check(AppBundleFacts.mayGive(owner: getuid(), group: getgid()) && !AppBundleFacts.mayGive(owner: getuid() + 1, group: getgid())
             && !AppBundleFacts.mayGive(owner: getuid(), group: 54_321) && !AppBundleFacts.mayGive(owner: nil, group: nil), "another owner or group needs a password")
     }
@@ -181,7 +186,7 @@ import TinyEngine
         func fetch(_ url: URL) async throws -> Data {
             asked.append(url.host ?? "")
             while holding { try await Task.sleep(for: .milliseconds(5)) }
-            guard let data = answers[url.host ?? ""] else { throw URLError(.notConnectedToInternet) }
+            guard let data = answers[url.absoluteString] ?? answers[url.host ?? ""] else { throw URLError(.notConnectedToInternet) }
             return data
         }
     }
@@ -213,13 +218,131 @@ import TinyEngine
         try check(dead.offline && dead.incomplete && dead.releases.isEmpty && dead.unanswered.count == 5, "nobody answered")
         let part = await AppReleaseCheck.run(apps, with: Web(["fed.example": newer("11", "1.1"), "formulae.brew.sh": list]), country: "US", system: "15.1")
         try check(!part.offline && part.incomplete && part.unanswered == [xcode.path], "one source missing is not everything up to date")
-        let silent = await AppReleaseCheck.run([fed, plain("Claude", "com.example.claude")], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
-        try check(silent.incomplete && !silent.offline, "no feed answered")
         let other = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1", build: "1", feed: URL(string: "https://dead.example/b.xml"))
         let dying = await AppReleaseCheck.run([fed, other], with: Web(["fed.example": newer("11", "1.1")]), country: "US", system: "15.1")
         try check(!dying.incomplete && dying.unanswered == [other.path], "one dead feed does not fail every check")
+        let claude = plain("Claude", "com.example.claude")
+        let silent = await AppReleaseCheck.run([fed, other, claude], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(silent.incomplete && !silent.offline, "no feed answered")
+        let only = await AppReleaseCheck.run([other, claude], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(!only.incomplete && only.unanswered == [other.path], "nor when it is the only feed")
         let none = await AppReleaseCheck.run([], with: Web([:]), country: "US", system: "15.1")
         try check(!none.offline, "nothing to ask is not offline")
+    }
+
+    // MARK: Electron apps
+
+    private static func electronVersionsAreOrdered() throws {
+        let ordered = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.1-nightly.9", "1.0.1", "1.10.0"]
+        let versions = ordered.compactMap(SemanticVersion.init)
+        try check(versions.count == ordered.count && zip(versions, versions.dropFirst()).allSatisfy { $0 < $1 }, "semver's order")
+        try check(SemanticVersion("v1.2.3+7")?.numbers == [1, 2, 3] && SemanticVersion("v1.2.3+7")?.channel == nil, "a tag with a build number")
+        for text in ["1.2", "1.2.3.4", "latest", "", "1.2.x", "1..3", "1.2.3-", "1.2.3-a..b", "1.2.-3", "1.02.3", "1.2.3-a.01", "9.0.0+ Call 555 now", "9.0.0+é",
+                     "9.0.0-" + String(repeating: "a", count: 80)] {
+            try check(SemanticVersion(text) == nil, "\(text) is no version")
+        }
+    }
+
+    private static func onlyAPublicElectronSourceIsRead() throws {
+        let hub = ElectronFeed("owner: some-one\nrepo: 'app.x' # ours\nprovider: github\nupdaterCacheDirName: app-updater\npublisherName:\n  - provider: s3\n")
+        try check(hub?.place == .github(owner: "some-one", repo: "app.x") && hub?.channel == "latest", "a repository: \(String(describing: hub))")
+        let folder = ElectronFeed("provider: generic\r\nurl: \"https://a.example/up\"\r\nchannel: beta\r\n")
+        try check(folder?.place == .folder(URL(string: "https://a.example/up/")!) && folder?.channel == "beta", "a folder: \(String(describing: folder))")
+        for (what, text) in [("a private repository", "provider: github\nowner: a\nrepo: b\nprivate: true"), ("a login", "provider: github\nowner: a\nrepo: b\ntoken: x"),
+                             ("another host", "provider: github\nowner: a\nrepo: b\nhost: git.example"), ("a step up", "provider: github\nowner: ..\nrepo: b"),
+                             ("a path in a name", "provider: github\nowner: a\nrepo: b/c"), ("a plain http folder", "provider: generic\nurl: http://a.example/"),
+                             ("an address with a question", "provider: generic\nurl: https://a.example/?k=1"),
+                             ("a path in a channel", "provider: generic\nurl: https://a.example/\nchannel: ../x"), ("another server", "provider: s3\nbucket: b"),
+                             ("no provider", "owner: a\nrepo: b"), ("nothing", "")] {
+            try check(ElectronFeed(text) == nil, "\(what) is not read")
+        }
+    }
+
+    private static let releases = "https://github.com/a/b/releases"
+
+    private static func atom(_ tags: String...) -> Data {
+        let entries = tags.map { "<entry><link rel=\"alternate\" href=\"\(releases)/tag/\($0)\"/><content>&lt;a href=\"\(releases)/tag/v9.9.9\"&gt;</content></entry>" }
+        return Data("<?xml version=\"1.0\"?><feed xmlns=\"http://www.w3.org/2005/Atom\"><link href=\"\(releases)/tag/v8.8.8\"/>\(entries.joined())</feed>".utf8)
+    }
+
+    private static func anElectronAppIsReadAsItsOwnUpdaterReadsIt() async throws {
+        let hub = ElectronFeed("provider: github\nowner: a\nrepo: b")!, folder = ElectronFeed("provider: generic\nurl: https://a.example/up")!
+        /// nil: not heard.
+        func expect(_ expected: String?, _ feed: ElectronFeed, _ installed: String, _ answers: [String: String], list: Data? = nil, _ why: String) async throws {
+            var data = answers.mapValues { Data($0.utf8) }
+            data["\(releases).atom"] = list
+            let found: String?
+            do {
+                found = switch try await feed.answer(for: SemanticVersion(installed)!, Web(data), darwin: "24.1.0") {
+                case .newer(let version): version
+                case .newest: "newest"
+                case .useless: "useless"
+                }
+            } catch { found = nil }
+            try check(found == expected, "\(why): \(found ?? "nil")")
+        }
+        let latest = "\(releases)/latest/download/latest-mac.yml", file = "version: 1.4.324\nfiles:\n  - url: a.zip\n    version: 9.0.0\nreleaseDate: '2026-12-01T00:00:00.000Z'\n"
+        try await expect("1.4.324", hub, "1.4.284", [latest: file], "the newest release")
+        try await expect("newest", hub, "1.4.324", [latest: file], "installed already")
+        try await expect("1.1.0", folder, "1.0.0", ["https://a.example/up/latest-mac.yml": "version: '1.1.0'"], "from a folder")
+        try await expect("newest", hub, "1.0.0", [latest: file + "stagingPercentage: 20"], "one still rolling out is the app's to offer")
+        try await expect("1.4.324", hub, "1.0.0", [latest: file + "stagingPercentage: 100"], "one that has rolled out")
+        try await expect("newest", hub, "1.0.0", [latest: file + "minimumSystemVersion: 25.0.0"], "one for a newer macOS")
+        try await expect("1.4.324", hub, "1.0.0", [latest: file + "stagingPercentage: soon\nminimumSystemVersion: '>=12'"], "what cannot be read holds nothing back")
+        try await expect("1.1.0", folder, "1.0.0", ["https://a.example/up/latest-mac.yml": "version: 1.1.0+77"], "a build number is not shown")
+        try await expect("useless", hub, "1.5.0", [latest: file], "a source older than the app was left behind")
+        try await expect("useless", hub, "1.0.0", [latest: "<html>"], "a page says nothing")
+        try await expect(nil, hub, "1.0.0", [:], "silence")
+
+        let list = atom("v0.4.0", "nightly", "v0.3.1-nightly.20", "v0.3.0-beta.2", "v0.3.1-nightly.19")
+        let night = "\(releases)/download/v0.3.1-nightly.20/"
+        try await expect("0.3.1-nightly.20", hub, "0.3.1-nightly.9", [night + "nightly-mac.yml": "version: 0.3.1-nightly.20"], list: list, "a nightly follows nightlies")
+        try await expect("0.3.1-nightly.20", hub, "0.3.1-nightly.9", [night + "latest-mac.yml": "version: 0.3.1-nightly.20"], list: list, "under the usual name too")
+        try await expect("0.4.0", hub, "0.3.0-beta.1", ["\(releases)/download/v0.4.0/latest-mac.yml": "version: 0.4.0"], list: list, "a beta takes the release")
+        let beta = ElectronFeed("provider: github\nowner: a\nrepo: b\nchannel: beta")!
+        try await expect("0.4.0", beta, "0.3.0-beta.1", ["\(releases)/download/v0.4.0/latest-mac.yml": "version: 0.4.0"], list: list, "a release with the usual file alone")
+        try await expect("useless", hub, "0.3.0-canary.1", [:], list: list, "a channel with no release")
+        try check(ElectronFeed.tag(in: ["v2.0.0-alpha.1", "v1.9.0-beta.1"], following: "beta") == "v1.9.0-beta.1"
+            && ElectronFeed.tag(in: ["v2.0.0-beta.1"], following: "alpha") == "v2.0.0-beta.1", "a beta never goes back to an alpha")
+        try check(!ElectronFeed.darwin.isEmpty && ElectronFeed.darwin.first?.isNumber == true, "the kernel's version: \(ElectronFeed.darwin)")
+    }
+
+    private static func anElectronAppFallsBackToHomebrewsList() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-electron-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        try Data("provider: github\nowner: a\nrepo: b\n".utf8).write(to: folder.appendingPathComponent("Resources/app-update.yml"))
+        let source = ElectronFeed.read(contents: folder)
+        try check(source?.place == .github(owner: "a", repo: "b"), "read from the bundle")
+        let app = AppBundleFacts(path: "/Applications/Claude.app", name: "Claude", identifier: "com.example.claude", version: "1.0.0", build: "1.0.0", electron: source)
+        func answer(_ answers: [String: Data]) async -> AppReleaseCheck.Answer {
+            await AppReleaseCheck.run([app], with: Web(answers), country: "US", system: "15.1")
+        }
+        let own = Data("version: 1.5.0".utf8), current = Data("version: 1.0.0".utf8)
+        let both = await answer(["github.com": own, "formulae.brew.sh": list])
+        try check(both.releases.map(\.to) == ["1.5.0"] && both.releases[0].way == .itself, "its own source comes first: \(both)")
+        let newest = await answer(["github.com": current, "formulae.brew.sh": list]), silent = await answer(["formulae.brew.sh": list])
+        try check(newest.releases.isEmpty, "and is believed when it has nothing newer")
+        try check(silent.releases.map(\.to) == ["2.1"], "Homebrew's list answers when it is silent")
+        let unlisted = await answer(["github.com": own])
+        try check(unlisted.releases.count == 1 && !unlisted.incomplete && unlisted.unanswered.isEmpty, "a silent list is no matter to an app that was heard")
+        let left = await answer(["github.com": Data("version: 0.9.0".utf8), "formulae.brew.sh": list])
+        try check(left.releases.map(\.to) == ["2.1"] && left.unanswered.isEmpty, "a source left behind does not silence Homebrew's list")
+        let unknown = await answer(["formulae.brew.sh": Data("[]".utf8)])
+        try check(unknown.releases.isEmpty && unknown.unanswered == [app.path] && !unknown.incomplete, "silent and not listed: what was known stands")
+        let listed = AppBundleFacts(path: app.path, name: app.name, identifier: app.identifier, version: "2.1.0", build: "2.1.0", electron: source)
+        let latest = await AppReleaseCheck.run([listed], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(latest.releases.isEmpty && latest.unanswered.isEmpty, "silent, and Homebrew's list knows it is current: nothing is kept")
+        let pulled = await answer(["github.com": Data("version: 0.9.0".utf8), "formulae.brew.sh": Data("[]".utf8)])
+        try check(pulled.releases.isEmpty && pulled.unanswered.isEmpty && !pulled.incomplete, "a source that went back keeps no old offer")
+        let other = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1.0.0", build: "1", electron: source)
+        let all = await AppReleaseCheck.run([app, other], with: Web(["formulae.brew.sh": list]), country: "US", system: "15.1")
+        try check(all.incomplete && !all.offline && all.releases.count == 1 && all.unanswered == [other.path], "every one of several silent is asked again soon")
+        let dead = await answer([:])
+        try check(dead.offline && dead.unanswered == [app.path], "nobody answered")
+        let odd = AppBundleFacts(path: "/Applications/B.app", name: "B", identifier: "b", version: "1.2", build: "1", electron: source)
+        let unasked = await AppReleaseCheck.run([odd], with: Web([:]), country: "US", system: "15.1")
+        try check(unasked.offline && unasked.incomplete, "an app whose source is not asked does not make the Mac online")
     }
 
     // MARK: The sheet
@@ -402,6 +525,10 @@ import TinyEngine
         rig.world.time += AppReleasesState.retry + 1
         try check(rig.releases.checkIfNeeded(rig.sheet.uninstall.apps) != nil, "but long before six hours")
         try check(rig.releases.offered(in: rig.sheet.uninstall.apps.filter { $0.name != "Two" }).count == 2, "an app that is gone does not count")
+        let cask = CaskUpdate(id: "two-app", name: "Two", from: "1.0", to: "1.1", isRunning: false, appPath: "/Applications/Two.app")
+        try check(rig.releases.offered(in: rig.sheet.uninstall.apps, besides: [cask]).map(\.name) == ["Claude", "Three"], "Homebrew's update is not offered twice")
+        try check(rig.releases.found(in: rig.sheet.uninstall.apps, besides: [cask]) == 2 && rig.releases.found(in: [], besides: [cask]) == 2,
+                  "the board's count stands while the list is read again")
     }
 
     private static func aMacWithoutHomebrewStillUpdates() async throws {
@@ -411,19 +538,11 @@ import TinyEngine
         let offline = AppReleasesState(services: .init(fetcher: Web([:]), facts: { path, name in
             AppBundleFacts(path: path, name: name, identifier: "x", version: "1", build: "1")
         }, isOpen: { _ in false }, replace: { _, _ in .replaced }, country: "US", system: "15.1", own: ""), actions: rig.actions)
+        try check(offline.found(in: rig.sheet.uninstall.apps, besides: []) == nil, "no count before the first check")
         await offline.check(rig.sheet.uninstall.apps)?.value
         try check(offline.offline && offline.releases.isEmpty, "a check that reached nobody says so")
         let retried = offline.checkIfNeeded(rig.sheet.uninstall.apps)
         try check(retried != nil, "and the next visit tries again")
         await retried?.value
-    }
-
-    private static func withTheSwitchOffNothingIsAsked() async throws {
-        AnyAppUpdatesSwitch.override = false
-        defer { AnyAppUpdatesSwitch.override = true }
-        let rig = await make()
-        defer { rig.cleanup() }
-        let asked = await rig.web.asked
-        try check(asked.isEmpty && rig.sheet.releases == nil && rig.sheet.newer.isEmpty && rig.sheet.updateCount == rig.sheet.updates.count, "Homebrew alone, as before")
     }
 }
