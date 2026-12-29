@@ -292,7 +292,7 @@ and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/T
 
 Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
-be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container has files you may have made, or only a folder's name is known. Those can be opened in Finder,
+be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container holds something you may have made, or only a folder's name is known. Those can be opened in Finder,
 never moved. Tick an app and **Move to Trash…** moves the files found for it,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
 only with Full Disk Access, and without it nothing can be moved. Folders that apps share (group containers) are left out. An app on a drive that is not connected can be listed too.
