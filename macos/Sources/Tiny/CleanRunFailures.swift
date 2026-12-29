@@ -22,7 +22,10 @@ struct CleanFailureGroup: Equatable, Identifiable {
         /// answered with a command: `sudo rm -rf` deletes for good what the person agreed to move somewhere they can take it
         /// back from.
         case leftForAdministrator
-        case protectedByMacos, changedSinceScan, alreadyGone, other
+        case protectedByMacos, changedSinceScan, alreadyGone
+        /// Not even a move to the Trash fits: macOS refuses it on a full volume, while deleting still works.
+        case diskFull
+        case other
     }
 
     enum Action: Equatable {
@@ -77,6 +80,7 @@ struct CleanFailureGroup: Equatable, Identifiable {
         case .protectedByMacos: "\(size) is protected by macOS, so it stays."
         case .changedSinceScan: "\(size) changed since the scan, so TinySift left it alone."
         case .alreadyGone: "\(size) was already gone."
+        case .diskFull: "\(size) stayed because the disk is full. Empty the Trash, then clean again."
         case .other: "\(size) couldn’t be removed."
         }
     }
@@ -85,7 +89,7 @@ struct CleanFailureGroup: Equatable, Identifiable {
         switch kind {
         case .noPermission: .allowAccess
         case .automation: .automationSettings
-        case .inUse, .changedSinceScan: .scanAgain
+        case .inUse, .changedSinceScan, .diskFull: .scanAgain
         case .needsAdministrator: .copyCommand(SmartCleanManual.adminCommand(paths: paths))
         case .leftForAdministrator, .protectedByMacos, .other: paths.first.map(Action.reveal)
         case .alreadyGone: nil
@@ -136,6 +140,7 @@ struct CleanFailureGroup: Equatable, Identifiable {
         case .protectedByMacos: .protectedByMacos
         case .changedSinceScan: .changedSinceScan
         case .alreadyGone: .alreadyGone
+        case .diskFull: .diskFull
         case .other: .other
         }
     }
@@ -173,6 +178,7 @@ extension CleanCopy {
         case .protectedByMacos: "Protected by macOS."
         case .changedSinceScan: "Changed since the scan. Scan again."
         case .alreadyGone: "Already gone."
+        case .diskFull: "The disk is full. Empty the Trash, then clean again."
         case .other: "Couldn’t be removed."
         }
         return partly + why

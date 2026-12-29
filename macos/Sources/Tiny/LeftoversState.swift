@@ -213,7 +213,8 @@ final class LeftoversState {
 
     private func move(_ found: FfiGoneApps, _ chosen: [FfiGoneApp]) -> Task<Void, Never>? {
         let summary = LeftoversCopy.summary(chosen), marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = chosen.flatMap(\.paths).map { PlannedRemoval(path: $0) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             message = actions.notice?.text ?? UninstallCopy.busy
             return nil
         }
