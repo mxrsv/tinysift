@@ -282,7 +282,7 @@ toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppSt
 **Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
 through Homebrew. An Electron app that updates from its developer's public GitHub releases or web folder, such as T3 Code or Orca, is
 replaced too: TinySift takes the file the app's own updater would ([rules](../../macos/Sources/Tiny/ElectronFeed.swift)) and installs it only
-when its hash matches, the same developer signed it and macOS accepts it as notarized
+when its hash matches, the same developer signed it and macOS's Gatekeeper accepts it
 ([checks](../../macos/Sources/Tiny/ElectronAppUpdateLive.swift)). For an app from the App Store, or any other that updates itself, it shows
 the new version and opens the store or the app. An
 open app is not updated. An app with no known source has no **Update**

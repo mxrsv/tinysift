@@ -268,7 +268,10 @@ enum AppReleasesCopy {
     static let notTheFile = "The download is not the file its developer listed. Check for updates again."
     static let notTheApp = "The download is not this app’s new version."
     static let noRoom = "There is not enough free space for the download."
-    static let unsigned = "Its signature could not be read, so TinySift can’t tell who made the new version. Open the app to update it."
+    static let notUnpacked = "The download could not be unpacked. Check that the disk has free space."
+    static let unsigned = "It has no Developer ID signature to hold a new version to. Open the app to update it."
+    static let damaged = "The new version’s signature is damaged."
+    static func leftIn(_ path: String) -> String { "The new version could not be put in place, nor the old one put back. The old one is at \(path)" }
     static let otherSigner = "The new version is not signed by this app’s developer."
     static let notNotarized = "macOS does not accept the new version: Apple has not checked it."
     static let otherMac = "The new version does not run on this Mac."

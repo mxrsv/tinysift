@@ -9,7 +9,8 @@ extension ElectronAppUpdate.Services {
              folder: { try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: $0, create: true) },
              space: { try? $0.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage },
              download: ElectronAppFiles.download, sha512: ElectronAppFiles.sha512, unpack: ElectronAppFiles.unpack,
-             refusal: ElectronAppSignature.refusal, swap: ElectronAppFiles.swap)
+             isSigned: { ElectronAppSignature.requirement(ofInstalled: $0) != nil }, refusal: ElectronAppSignature.refusal,
+             settle: ElectronAppFiles.settle)
     }
 }
 
@@ -52,12 +53,12 @@ private enum ElectronAppFiles {
         guard await exits(cleanly: "/usr/bin/ditto", ["-x", "-k", zip.path, folder.path]) else { throw CocoaError(.fileReadCorruptFile) }
     }
 
-    /// The two bundles change places in one step, so no moment is left without the app.
-    static func swap(_ new: URL, _ installed: URL) throws {
-        guard renamex_np(new.path, installed.path, UInt32(RENAME_SWAP)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        // Finder and the Dock read the app's icon and version again.
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: installed.path)
-        LSRegisterURL(installed as CFURL, true)
+    /// Finder and the Dock read the app's icon and version again.
+    static func settle(_ app: URL) async {
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: app.path)
+        LSRegisterURL(app as CFURL, true)
+        // Also after Stop, which would end a sleep of this task at once.
+        await Task.detached { try? await Task.sleep(for: .seconds(1)) }.value
     }
 
     static func exits(cleanly tool: String, _ arguments: [String]) async -> Bool {
@@ -79,15 +80,16 @@ private enum ElectronAppFiles {
 
 /// Whether a downloaded app may take an installed one's place.
 private enum ElectronAppSignature {
-    /// nil when the new app is whole, signed with a Developer ID of the installed app's team under the same identifier, accepted by macOS
-    /// (notarized) and made for this Mac.
+    /// nil when the new app is whole, signed with a Developer ID of the installed app's team under the same identifier, accepted by
+    /// Gatekeeper (notarized, unless the person turned Gatekeeper off) and made for this Mac.
     @Sendable static func refusal(new: URL, installed: URL) async -> String? {
-        guard let old = code(installed), let requirement = requirement(of: old),
-              SecStaticCodeCheckValidity(old, SecCSFlags(rawValue: kSecCSBasicValidateOnly), requirement) == errSecSuccess else {
-            return AppReleasesCopy.unsigned
-        }
+        guard let requirement = requirement(ofInstalled: installed) else { return AppReleasesCopy.unsigned }
         let whole = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate | kSecCSRestrictSymlinks)
-        guard let fresh = code(new), SecStaticCodeCheckValidity(fresh, whole, requirement) == errSecSuccess else { return AppReleasesCopy.otherSigner }
+        switch code(new).map({ SecStaticCodeCheckValidity($0, whole, requirement) }) {
+        case errSecSuccess: break
+        case errSecCSReqFailed: return AppReleasesCopy.otherSigner
+        default: return AppReleasesCopy.damaged
+        }
         guard await ElectronAppFiles.exits(cleanly: "/usr/sbin/spctl", ["--assess", "--type", "execute", new.path]) else {
             return AppReleasesCopy.notNotarized
         }
@@ -99,7 +101,14 @@ private enum ElectronAppSignature {
         return SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess ? code : nil
     }
 
-    /// The installed app's identifier and team, under Apple's Developer ID.
+    /// What a new version must meet, when the installed app meets it too.
+    static func requirement(ofInstalled app: URL) -> SecRequirement? {
+        guard let code = code(app), let requirement = requirement(of: code),
+              SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSBasicValidateOnly), requirement) == errSecSuccess else { return nil }
+        return requirement
+    }
+
+    /// The app's identifier and team, under Apple's Developer ID.
     private static func requirement(of code: SecStaticCode) -> SecRequirement? {
         var read: CFDictionary?
         guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &read) == errSecSuccess,

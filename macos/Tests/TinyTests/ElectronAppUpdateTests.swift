@@ -11,8 +11,8 @@ import Foundation
         try await aCheckedAppTakesTheOldOnesPlace()
         try await anythingOffLeavesTheAppAlone()
         try await stopLeavesTheAppAlone()
-        try await anAppOpenedDuringTheSwapKeepsItsOldFiles()
-        print("PASS: 7 Electron update checks (the zip for this Mac, only with its hash, who installs, a checked app swapped in, every refusal and Stop leaving the app alone, an app opened during the swap)")
+        try await anAppOpenedMeanwhileKeepsItsOldFiles()
+        print("PASS: 7 Electron update checks (the zip for this Mac, only with its hash, who installs, a checked app moved in, every refusal, failed move and Stop leaving the app or saying where it is, an app opened meanwhile)")
     }
 
     // MARK: The file
@@ -45,7 +45,7 @@ import Foundation
     private static func aFileThatCannotBeHeldToItsHashIsNotTaken() throws {
         let good = hash.base64EncodedString()
         for (what, url, sum) in [("no hash", "App.zip", ""), ("a short hash", "App.zip", "AAAA"), ("not base64", "App.zip", "?"), ("a disk image", "App.dmg", good),
-                                 ("a step up", "../App.zip", good), ("a path", "x/App.zip", good), ("plain http", "http://a.example/App.zip", good),
+                                 ("another host", "https://a.example/App.zip", good), ("a step up", "../App.zip", good), ("a path", "x/App.zip", good), ("plain http", "http://a.example/App.zip", good),
                                  ("a login", "https://me:secret@a.example/App.zip", good), ("a question", "App?x=.zip", good)] {
             let text = "version: 1.1.0\nfiles:\n  - url: \(url)\n    sha512: \(sum)\n"
             try check(ElectronFeed.download(in: text, beside: folder, appleSilicon: true) == nil, "\(what) is not taken")
@@ -73,7 +73,7 @@ import Foundation
         try check(bare?.way == .itself, "the app, when no file is named")
     }
 
-    // MARK: The swap
+    // MARK: The moves
 
     @MainActor private final class World {
         let root: URL, app: URL
@@ -105,12 +105,7 @@ import Foundation
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder
         }, space: { _ in 1_000 }, download: { _, file in try Data("zip".utf8).write(to: file) }, sha512: { _ in hash },
-        unpack: { _, folder in try World.bundle(folder.appendingPathComponent("Other Name.app"), "1.1.0") }, refusal: { _, _ in nil }, swap: { new, installed in
-            let aside = new.deletingLastPathComponent().appendingPathComponent("aside")
-            try FileManager.default.moveItem(at: installed, to: aside)
-            try FileManager.default.moveItem(at: new, to: installed)
-            try FileManager.default.moveItem(at: aside, to: new)
-        })
+        unpack: { _, folder in try World.bundle(folder.appendingPathComponent("Other Name.app"), "1.1.0") }, isSigned: { _ in true }, refusal: { _, _ in nil }, settle: { _ in })
     }
 
     private static func update(_ world: World, _ services: ElectronAppUpdate.Services, size: Int64? = 42) -> ElectronAppUpdate {
@@ -148,7 +143,15 @@ import Foundation
             }),
             ("open", .open, { _, world in world.open = [true] }),
             ("opened during the download", .open, { _, world in world.open = [false, true] }),
-            ("macOS refuses the swap", .failed(AppReleasesCopy.notAllowed("A")), { services, _ in services.swap = { _, _ in throw POSIXError(.EPERM) } }),
+            ("no one's signature", .failed(AppReleasesCopy.unsigned), { services, _ in services.isSigned = { _ in false } }),
+            ("a zip that does not unpack", .failed(AppReleasesCopy.notUnpacked), unpacked { _ in throw POSIXError(.ENOSPC) }),
+            ("macOS refuses to move the app", .failed(AppReleasesCopy.notAllowed("A")), { services, _ in services.move = { _, _ in throw POSIXError(.EPERM) } }),
+            ("the new app cannot go in", .failed(AppReleasesCopy.notAllowed("A")), { services, _ in
+                services.move = { from, to in
+                    if from.path.contains("/unpacked/") { throw POSIXError(.EPERM) }
+                    try ElectronAppUpdate.rename(from, to)
+                }
+            }),
         ]
         for (what, expected, change) in cases {
             let world = try World()
@@ -165,6 +168,17 @@ import Foundation
         services.refusal = { _, _ in try? World.bundle(app, "1.2.0"); return nil }
         let outcome = await update(world, services).run()
         try check(outcome == .failed(AppReleasesCopy.changed) && world.version == "1.2.0", "a newer app is not put back: \(outcome)")
+        // Another app took the place between the two moves: nothing is written over, and the old bundle is kept.
+        try World.bundle(app, "1.0.0")
+        var taken = Self.services(world)
+        taken.move = { from, to in
+            try ElectronAppUpdate.rename(from, to)
+            if from.path == app.path { try World.bundle(app, "7.0.0") }
+        }
+        let kept = await update(world, taken).run()
+        guard case .failed(let why) = kept, let old = why.components(separatedBy: " is at ").last else { throw CheckFailure(message: "\(kept)") }
+        try check(world.version == "7.0.0" && AppBundleFacts.read(path: old, name: "A")?.version == "1.0.0", "the old app is where the result says: \(why)")
+        try FileManager.default.removeItem(at: app)
         var unsaid = Self.services(world)
         unsaid.space = { _ in 0 }
         try World.bundle(app, "1.0.0")
@@ -184,7 +198,7 @@ import Foundation
         try check(outcome == .stopped && world.version == "1.0.0" && world.left.isEmpty, "Stop during the download: \(outcome)")
     }
 
-    private static func anAppOpenedDuringTheSwapKeepsItsOldFiles() async throws {
+    private static func anAppOpenedMeanwhileKeepsItsOldFiles() async throws {
         let world = try World()
         defer { try? FileManager.default.removeItem(at: world.root) }
         world.open = [false, false, true]

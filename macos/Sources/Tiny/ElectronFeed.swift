@@ -152,11 +152,13 @@ struct ElectronFeed: Equatable, Sendable {
         guard let file = fitting.first(where: { $0["url"]?.lowercased().hasSuffix(".zip") == true }), let name = file["url"],
               let hash = file["sha512"].flatMap({ Data(base64Encoded: $0) }), hash.count == 64 else { return nil }
         let url: URL?
+        let onGitHub = folder.host == "github.com"
         if name.contains("://") {
-            url = AppBundleFacts.feed(name)
+            // A release's files are all beside its list.
+            url = onGitHub ? nil : AppBundleFacts.feed(name)
         } else {
             // GitHub keeps a file's spaces as hyphens.
-            let plain = folder.host == "github.com" ? name.replacingOccurrences(of: " ", with: "-") : name
+            let plain = onGitHub ? name.replacingOccurrences(of: " ", with: "-") : name
             url = isName(plain.replacingOccurrences(of: " ", with: "-")) ? folder.appendingPathComponent(plain) : nil
         }
         return url.map { ElectronDownload(url: $0, sha512: hash, size: file["size"].flatMap { Int64($0) }) }
