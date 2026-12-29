@@ -1,6 +1,7 @@
 name: Release TinySift app
 # Builds, signs, notarizes and publishes the app on GitHub's Macs with scripts/release-app.sh, the script a release from the
-# maintainer's Mac uses. Manual only, on main only. `try` opens the finished DMG on a clean Mac before anyone is asked. Setup, secrets and how to start it: docs/operations/release.md#release-on-github.
+# maintainer's Mac uses. Manual only, on main only. `try` opens the finished DMG on a clean Mac before anyone is asked.
+# Setup, secrets and how to start it: docs/operations/release.md#release-on-github.
 # `publish` waits for the maintainer's approval: the `release-publish` environment names them as required reviewer, and GitHub hands
 # that job its secrets only after the approval. Nothing here restores a cache, which other workflow runs can write.
 on:
@@ -14,12 +15,14 @@ on:
         description: Release notes in Markdown, items 1 to 4 of the release guide (easier with `gh workflow run -F notes=@notes.md`)
         type: string
         required: true
+      skip_ci:
+        description: Release without a green CI run on main. Only on the maintainer's word for this version; the Rust checks still run here
+        type: boolean
+        default: false
 permissions: {}
 env:
   # The same Rust as ci.yml, which checked the commit (scripts/test-release-safety.py compares them).
   RUST_TOOLCHAIN: "1.99.0"
-  # The Xcode the releases from the maintainer's Mac were built with: the SDK decides how macOS draws the app.
-  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 concurrency:
   group: release
   cancel-in-progress: false
@@ -54,17 +57,56 @@ jobs:
         run: python3 scripts/release-policy.py environments
       # Without both, release-app.sh would run the checks itself, for half an hour on the Mac that holds the certificate.
       - name: Require a green full CI run on main for this commit
+        if: ${{ !inputs.skip_ci }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/release-policy.py core-ci "$GITHUB_SHA"
           python3 scripts/release-policy.py app-ci . "$GITHUB_SHA"
 
+      # An approver who skips CI still sees a run that failed on this commit.
+      - name: Say what CI found, when it is skipped
+        if: inputs.skip_ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion,url \
+            --jq '.[] | "- \(.conclusion | if . == "" then "not finished" else . end): \(.url)"')"
+          {
+            printf '**CI was skipped for this version.** Only its Rust checks are required, in the `rust` job. CI runs on this commit (a quick run shows as success too, and never checks the packaged app or the scenes):\n\n'
+            printf '%s\n' "${runs:-- none, so the native macOS checks and scene renders did not run}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Stands in for CI's Rust job, the deletion tests among them, when the maintainer skips CI for a version. It holds no secret, so the
+  # crates' tests never run beside the certificate, and `publish` waits for it.
+  rust:
+    needs: check
+    if: inputs.skip_ci
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - run: python3 scripts/check-deletion-calls.py --self-test && python3 scripts/check-deletion-calls.py
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --all-targets --locked
+
   build:
     needs: check
     runs-on: xcode-27
     timeout-minutes: 90
     environment: release-signing
+    env:
+      # The Xcode the releases from the maintainer's Mac were built with: the SDK decides how macOS draws the app.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     permissions:
       contents: read
       actions: read
@@ -111,13 +153,14 @@ jobs:
           NOTES: ${{ inputs.notes }}
           TINY_RELEASE_COMMIT: ${{ github.sha }}
           TINY_LIVE_FEED: "1"
+          TINY_SKIP_CI: ${{ inputs.skip_ci && '1' || '' }}
           TINY_NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           TINY_NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
           export TINY_NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
           mkdir -p "$HOME/.tinysift-release/$VERSION"
           printf '%s\n' "$NOTES" > "$HOME/.tinysift-release/$VERSION/notes.md"
-          scripts/release-app.sh prepare "$VERSION"
+          scripts/release-app.sh prepare "$VERSION" ${TINY_SKIP_CI:+--skip-checks}
       - name: Remove the certificate and notary key
         if: always()
         run: |
@@ -134,7 +177,7 @@ jobs:
           sha="$(shasum -a 256 "$RUNNER_TEMP/release/TinySift-$VERSION.dmg" | cut -d' ' -f1)"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"
           {
-            printf '## TinySift %s is ready to publish\n\n' "$VERSION"
+            printf '## TinySift %s is built and signed\n\n' "$VERSION"
             printf 'Commit `%s`, SHA-256 `%s`. The signed DMG is in this run'"'"'s `release` artifact.\n\n' "$GITHUB_SHA" "$sha"
             printf 'Approving `publish` puts it on GitHub Releases, the update feed, the website and Homebrew.\n\n### Release notes\n\n'
             cat "$work/notes.md"
@@ -185,14 +228,18 @@ jobs:
   # Waits for the maintainer. A failed run is safe to start again with "Re-run failed jobs" and a second approval: the script finds
   # what is already published and does the rest.
   publish:
-    needs: [build, try]
+    needs: [build, rust, try]
+    # `rust` is skipped in a release with CI, and a skipped job would skip this one too.
     # A tour that failed is shown on the run's page and does not stop the release: that is the maintainer's call.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && !inputs.skip_ci)) }}
     runs-on: xcode-27
     timeout-minutes: 45
     environment:
       name: release-publish
       url: https://github.com/mxrsv/tinysift/releases/tag/app-v${{ inputs.version }}
+    env:
+      # The same Xcode as in `build`.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     permissions:
       contents: read
       actions: read
@@ -234,6 +281,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           TINY_SITE_PATH: ${{ github.workspace }}/website/site
+          TINY_SKIP_CI: ${{ inputs.skip_ci && '1' || '' }}
           VERSION: ${{ inputs.version }}
         run: |
           [ -n "$SPARKLE_PRIVATE_KEY" ] || { echo "::error::Secret SPARKLE_PRIVATE_KEY is missing from the release-publish environment."; exit 1; }

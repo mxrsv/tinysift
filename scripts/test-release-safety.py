@@ -452,6 +452,28 @@ cmd_{command} 0.1.4 {args}
         self.assert_blocked(result)
         self.assertIn('no green full CI run on main', result.stderr)
 
+    def test_only_github_may_skip_ci_and_only_when_asked(self):
+        self.state['ci'] = 'failure'
+        extra = 'cargo() { echo cargo >> "$RELEASE_FIXTURE/writes"; return 1; }\nworktree_clean_at() { :; }\nsleep() { :; }\n'
+        extra += 'prepare_on_mac() { echo "mac $*" >> "$RELEASE_FIXTURE/writes"; }'
+        self.env.update(GITHUB_ACTIONS='true', TINY_SKIP_CI='1')
+        result = self.run_shell('prepare', extra=extra, args='--skip-checks')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.writes()), 1, self.writes())
+        self.assertTrue(self.writes()[0].endswith(' --skip-checks'), self.writes())
+        result = self.run_shell()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
+        self.state['released'] = False
+        self.env['TINY_SKIP_CI'] = ''
+        self.assert_blocked(self.run_shell('prepare', extra=extra))
+        # On the signing Mac the variable changes nothing: the Rust checks run there, and here they fail.
+        self.env['TINY_SKIP_CI'] = '1'
+        del self.env['GITHUB_ACTIONS']
+        result = self.run_shell('prepare', extra=extra, args='--skip-checks')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('the Rust checks failed', result.stderr)
+
     def test_packaging_notarizes_with_the_api_key_file_before_the_profile(self):
         text = (ROOT / 'scripts/package-dmg.sh').read_text()
         login = text[text.index('NOTARY_LOGIN=()'):text.index('if [ "${#NOTARY_LOGIN[@]}"')]
@@ -511,19 +533,26 @@ cmd_{command} 0.1.4 {args}
         tour = (ROOT / '.github/workflows/try-app.yml').read_text()
         self.assertEqual(pinned.search(text)[0], pinned.search(tour)[0])
         xcode = re.compile(r'DEVELOPER_DIR: (.*)')
-        self.assertEqual(xcode.findall(text), xcode.findall(tour))
+        self.assertEqual(set(xcode.findall(text)), set(xcode.findall(tour)))
         jobs = dict(re.findall(r'^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)', text[text.index('\njobs:'):], re.M | re.S))
-        self.assertEqual(sorted(jobs), ['build', 'check', 'publish', 'try'])
+        self.assertEqual(sorted(jobs), ['build', 'check', 'publish', 'rust', 'try'])
         used = {name: set(re.findall(r'secrets\.(\w+)', body)) for name, body in jobs.items()}
         self.assertEqual(used['check'], set())
+        self.assertEqual(used['rust'], set())
         self.assertEqual(used['build'], {'DEVELOPER_ID_P12', 'DEVELOPER_ID_P12_PASSWORD', 'NOTARY_KEY_P8', 'NOTARY_KEY_ID', 'NOTARY_ISSUER_ID'})
         self.assertEqual(used['publish'], {'RELEASE_TOKEN', 'SPARKLE_PRIVATE_KEY'})
         self.assertIn('    needs: check\n', jobs['build'])
         self.assertIn('    environment: release-signing\n', jobs['build'])
         # The app tour gets no secret, not even through `secrets: inherit`, and publish runs only on a DMG that was built.
         self.assertNotIn('secrets', jobs['try'] + tour)
-        self.assertIn('    needs: [build, try]\n', jobs['publish'])
-        self.assertIn("    if: ${{ !cancelled() && needs.build.result == 'success' }}\n", jobs['publish'])
+        self.assertIn('    needs: [build, rust, try]\n', jobs['publish'])
+        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['publish'], re.M),
+                         ["${{ !cancelled() && needs.build.result == 'success' && (needs.rust.result == 'success' || "
+                          "(needs.rust.result == 'skipped' && !inputs.skip_ci)) }}"])
+        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['rust'], re.M), ['inputs.skip_ci'])
+        # A release that skips CI still runs every command of CI's Rust job.
+        rust = ci[ci.index('\n  rust:\n'):ci.index('\n  messages:\n')]
+        self.assertEqual(re.findall(r'^      - run: (.*)$', jobs['rust'], re.M), re.findall(r'^      - run: (.*)$', rust, re.M))
         self.assertIn('    environment:\n      name: release-publish\n', jobs['publish'])
         # Another workflow run can write a cache, and an input pasted into a script would run as code.
         self.assertNotRegex(text, r'uses: (actions/cache|Swatinem/rust-cache)')
