@@ -5,7 +5,7 @@ import FoundationXML
 
 // Where an app built with electron-builder looks for its own updates (D322): `app-update.yml` in its bundle names a GitHub repository or
 // a folder on the web, and a small file there (`latest-mac.yml`) names the newest version. Read by the rules of the app's own updater,
-// electron-updater, so TinySift offers what the app would. Only the version is read: the app installs the update itself.
+// electron-updater, so TinySift offers what the app would, and downloads the file the app would (`ElectronAppUpdate`).
 
 /// A version as semver.org has it: `1.4.2`, `v0.3.0-nightly.12`. electron-updater reads no other.
 struct SemanticVersion: Comparable {
@@ -57,6 +57,13 @@ struct SemanticVersion: Comparable {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         return parts.allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } } ? parts : nil
     }
+}
+
+/// The zip the app's own updater would download, and what its file must hash to.
+struct ElectronDownload: Equatable, Sendable {
+    let url: URL
+    let sha512: Data
+    var size: Int64?
 }
 
 /// What `app-update.yml` says. A private repository, another host and every other kind of server are left out: they need a login or rules
@@ -117,39 +124,86 @@ struct ElectronFeed: Equatable, Sendable {
         !text.isEmpty && !text.allSatisfy { $0 == "." } && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.+".contains($0)) }
     }
 
+    // MARK: The file to download
+
+    /// The `files:` list of a `latest-mac.yml`: each item's `key: value` lines. Older files name one file at the top level instead.
+    static func files(_ text: String) -> [[String: String]] {
+        var files: [[String: String]] = [], inside = false
+        for line in text.split(whereSeparator: \.isNewline) {
+            let plain = line.drop { $0 == " " }
+            if plain.count == line.count, !plain.hasPrefix("-") { inside = line.hasPrefix("files:"); continue }
+            guard inside else { continue }
+            if plain.hasPrefix("- ") { files.append([:]) }
+            guard !files.isEmpty else { continue }
+            files[files.count - 1].merge(values(String(plain.hasPrefix("- ") ? plain.dropFirst(2).drop { $0 == " " } : plain))) { first, _ in first }
+        }
+        if files.isEmpty {
+            let top = values(text)
+            if let path = top["path"] { files = [["url": path, "sha512": top["sha512"] ?? ""]] }
+        }
+        return files
+    }
+
+    /// The zip electron-updater takes on this Mac: one named for Apple silicon there, else one that is not. nil when it is not named plainly
+    /// or has no hash to hold it to; then the app updates itself.
+    static func download(in text: String, beside folder: URL, appleSilicon: Bool = Self.appleSilicon) -> ElectronDownload? {
+        let files = files(text), named = files.filter { $0["url"]?.contains("arm64") == true }
+        let fitting = appleSilicon && !named.isEmpty ? named : files.filter { $0["url"]?.contains("arm64") != true }
+        guard let file = fitting.first(where: { $0["url"]?.lowercased().hasSuffix(".zip") == true }), let name = file["url"],
+              let hash = file["sha512"].flatMap({ Data(base64Encoded: $0) }), hash.count == 64 else { return nil }
+        let url: URL?
+        if name.contains("://") {
+            url = AppBundleFacts.feed(name)
+        } else {
+            // GitHub keeps a file's spaces as hyphens.
+            let plain = folder.host == "github.com" ? name.replacingOccurrences(of: " ", with: "-") : name
+            url = isName(plain.replacingOccurrences(of: " ", with: "-")) ? folder.appendingPathComponent(plain) : nil
+        }
+        return url.map { ElectronDownload(url: $0, sha512: hash, size: file["size"].flatMap { Int64($0) }) }
+    }
+
+    private static var appleSilicon: Bool {
+        #if arch(arm64)
+        true
+        #else
+        false
+        #endif
+    }
+
     // MARK: Asking
 
     enum Answer: Equatable, Sendable {
-        case newer(String), newest
+        /// Without a download only the app itself can install it.
+        case newer(String, ElectronDownload?), newest
         /// No version there, or one older than the app: a source its developer left behind. It says nothing of the app.
         case useless
     }
 
     /// The newest version this app would find, read as the app's own updater reads it. Throws only when the source did not answer.
     func answer(for installed: SemanticVersion, _ fetcher: any ReleaseFetching, darwin: String = Self.darwin) async throws -> Answer {
-        guard let file = try await file(for: installed, fetcher) else { return .useless }
-        let values = Self.values(String(decoding: file, as: UTF8.self))
+        guard let (file, folder) = try await file(for: installed, fetcher) else { return .useless }
+        let text = String(decoding: file, as: UTF8.self), values = Self.values(text)
         guard let version = values["version"].flatMap({ SemanticVersion($0) }), version >= installed else { return .useless }
         // An update still rolling out may not reach this Mac yet, and only the app knows.
         if let part = values["stagingPercentage"].flatMap({ Int($0.prefix { $0.isNumber }) }), part < 100 { return .newest }
         // Like the app's updater, a system it cannot read holds nothing back.
         if let least = values["minimumSystemVersion"].flatMap({ SemanticVersion($0) }), let system = SemanticVersion(darwin), system < least { return .newest }
-        return version > installed ? .newer(version.text) : .newest
+        return version > installed ? .newer(version.text, Self.download(in: text, beside: folder)) : .newest
     }
 
-    /// nil when the list has no release for this app.
-    private func file(for installed: SemanticVersion, _ fetcher: any ReleaseFetching) async throws -> Data? {
+    /// The file, and the folder its downloads are in. nil when the list has no release for this app.
+    private func file(for installed: SemanticVersion, _ fetcher: any ReleaseFetching) async throws -> (Data, URL)? {
         switch place {
-        case .folder(let folder): return try await fetcher.fetch(folder.appendingPathComponent("\(channel)-mac.yml"))
+        case .folder(let folder): return (try await fetcher.fetch(folder.appendingPathComponent("\(channel)-mac.yml")), folder)
         case .github(let owner, let repo):
             let releases = "https://github.com/\(owner)/\(repo)/releases"
-            func fetch(_ address: String) async throws -> Data {
+            func fetch(_ address: String) async throws -> (Data, URL) {
                 guard let url = URL(string: releases + address) else { throw URLError(.badURL) }
-                return try await fetcher.fetch(url)
+                return (try await fetcher.fetch(url), url.deletingLastPathComponent())
             }
             // An app on a release looks at the newest release alone; one on a beta or a nightly follows its channel in the list.
             guard let follows = installed.channel else { return try await fetch("/latest/download/\(channel)-mac.yml") }
-            guard let tag = Self.tag(in: ReleaseTags.read(try await fetch(".atom")), following: follows) else { return nil }
+            guard let tag = Self.tag(in: ReleaseTags.read(try await fetch(".atom").0), following: follows) else { return nil }
             let own = SemanticVersion(tag)?.channel ?? channel
             guard own != "latest" else { return try await fetch("/download/\(tag)/latest-mac.yml") }
             do { return try await fetch("/download/\(tag)/\(own)-mac.yml") } catch { return try await fetch("/download/\(tag)/latest-mac.yml") }

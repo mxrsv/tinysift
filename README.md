@@ -183,7 +183,7 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
   Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
   looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
-  from its developer or its public GitHub releases, asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
+  from its developer or its public GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
   from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).

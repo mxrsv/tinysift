@@ -289,6 +289,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
   "$ROOT/macos/Sources/Tiny/AppReleases.swift"
   "$ROOT/macos/Sources/Tiny/ElectronFeed.swift"
+  "$ROOT/macos/Sources/Tiny/ElectronAppUpdate.swift"
   "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"
@@ -672,6 +673,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FakeCaskEngine.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppReleasesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ElectronAppUpdateTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppUpdatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTabsTests.swift" \

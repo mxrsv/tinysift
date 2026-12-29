@@ -280,8 +280,11 @@ toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppSt
 
 **Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
 **Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
-through Homebrew. For an app from the App Store, or one that updates itself, it shows the new version and opens the store or the app; for many of those the version comes from the app's own GitHub releases
-([rules](../../macos/Sources/Tiny/ElectronFeed.swift)). An
+through Homebrew. An Electron app that updates from its developer's public GitHub releases or web folder, such as T3 Code or Orca, is
+replaced too: TinySift takes the file the app's own updater would ([rules](../../macos/Sources/Tiny/ElectronFeed.swift)) and installs it only
+when its hash matches, the same developer signed it and macOS accepts it as notarized
+([checks](../../macos/Sources/Tiny/ElectronAppUpdateLive.swift)). For an app from the App Store, or any other that updates itself, it shows
+the new version and opens the store or the app. An
 open app is not updated. An app with no known source has no **Update**
 ([sources](../../macos/Sources/Tiny/AppReleases.swift)). **Uninstall…** on a Homebrew app moves it to the Trash, then has Homebrew take
 it off its list. When Homebrew needs your password or would remove more than the app, nothing moves and the sheet gives the command.

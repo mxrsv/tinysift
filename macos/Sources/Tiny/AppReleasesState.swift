@@ -119,7 +119,7 @@ final class AppReleasesState {
 
     /// Leaves out apps that are gone, that Homebrew took over, or whose bundle changed since they were read.
     private func prune(_ apps: [FfiInstalledApp]) {
-        releases = offered(in: apps).filter { services.facts($0.path, $0.name)?.build == $0.build }
+        releases = offered(in: apps).filter { release in services.facts(release.path, release.name).map(release.isInstalledOver) ?? false }
     }
 
     /// The newer versions of these listed apps: what the sheet and the board both count. An app Homebrew has an update for goes through
@@ -211,7 +211,7 @@ final class AppReleasesState {
             stage = .working
             let outcome = await services.replace(app) { [weak self] in self?.stage = $0 }
             // The version in the bundle decides, not what the updater said.
-            if let now = services.facts(app.path, app.name), now.build != app.build {
+            if let now = services.facts(app.path, app.name), !app.isInstalledOver(now) {
                 done.updated.append(app)
                 continue
             }
@@ -263,6 +263,18 @@ enum AppReleasesCopy {
     static func versions(_ release: AppRelease) -> String { "\(release.from) → \(release.to)" }
     static func spoken(_ release: AppRelease) -> String { "Update \(release.name), from \(release.from) to \(release.to)" }
     static func quitFirst(_ name: String) -> String { "\(name) is open. Quit it, then update it." }
+    static let anotherVersion = "Its developer offers another version now. Check for updates again."
+    static let changed = "The app changed since the check. Check for updates again."
+    static let notTheFile = "The download is not the file its developer listed. Check for updates again."
+    static let notTheApp = "The download is not this app’s new version."
+    static let noRoom = "There is not enough free space for the download."
+    static let unsigned = "Its signature could not be read, so TinySift can’t tell who made the new version. Open the app to update it."
+    static let otherSigner = "The new version is not signed by this app’s developer."
+    static let notNotarized = "macOS does not accept the new version: Apple has not checked it."
+    static let otherMac = "The new version does not run on this Mac."
+    static func notAllowed(_ name: String) -> String {
+        "macOS did not let TinySift change \(name). Allow TinySift under App Management in System Settings, Privacy & Security, then update again."
+    }
     static let stopped = "Stopped. This version was not installed."
     static func unconfirmed(_ release: AppRelease) -> String { "It is still on \(release.from)." }
 
