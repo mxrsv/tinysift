@@ -198,8 +198,12 @@ struct BoardResultSheetView: View {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
-                        BoardRowButton(title: title) { act(row, action) }
-                            .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                        if case .reveal = action {
+                            BoardFinderButton { act(row, action) }
+                        } else {
+                            BoardRowButton(title: title) { act(row, action) }
+                                .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                        }
                     }
                 }
             }
@@ -425,9 +429,7 @@ private struct BoardStayedItemRow: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, !gone {
-                BoardSheetButton(symbol: "folder", label: CleanFailureGroup.Action.reveal(item.path).title, size: BoardLayout.rowButton,
-                                 action: reveal)
-                    .help(CleanFailureGroup.Action.reveal(item.path).title).accessibilityHidden(true)
+                BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
             if let size = item.size {
                 Text(verbatim: size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
