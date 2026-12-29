@@ -115,6 +115,10 @@ import TinyEngine
         let again = AppBundleFacts.read(path: path, name: "A")
         try check(again?.fromAppStore == true && again?.version == "1.1", "read from the file again, not kept from before the update")
         try check(AppBundleFacts.read(path: folder.path, name: "none") == nil, "no Info.plist, no facts")
+        let link = folder.appendingPathComponent("B.app")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: path))
+        let linked = AppBundleFacts.read(path: link.path, name: "B")
+        try check(linked?.identifier == "com.example.a" && linked?.replaceable == false, "a link to an app is not replaced")
         try check(AppBundleFacts.mayGive(owner: getuid(), group: getgid()) && !AppBundleFacts.mayGive(owner: getuid() + 1, group: getgid())
             && !AppBundleFacts.mayGive(owner: getuid(), group: 54_321) && !AppBundleFacts.mayGive(owner: nil, group: nil), "another owner or group needs a password")
     }
