@@ -33,7 +33,7 @@ released, and the owner decides when each switch is on for release.
 | L3 | A folder with a plain name joins the one gone app its identifier names so: `Paint` and `com.acme.Paint`, `Notion` and `notion.id`, `Figma` and `com.figma.Desktop`, whose last word names only a kind of app. | Moves with its app, when nothing on the Mac goes by the name and no program is inside the folder. A name another gone app's identifier holds too joins none. Steam's folder never joins: it holds the games. |
 | L4 | A folder in `Application Support` that nothing on the Mac goes by and no gone app explains, 10 MB or larger. | Shown, never moved. |
 | L5 | A row is titled with the app's name when its container's record or its folder says it. | — |
-| L6 | A gone app whose container has something in `Documents` or another folder that stands for the home's own is shown with that reason: the person may have made it (added 2026-12-29 after the first look at a real list). | Shown, never moved. |
+| L6 | A gone app whose container has something in `Documents`, or anywhere a person would see it if the container were their home, or a document never saved, is shown with that reason: the person may have made it (added 2026-12-29 after the first look at a real list). | Shown, never moved. |
 
 Everything in U1 to U4 applies only where names are looked up: always in `sift`, in the app while `NamedLeftoversSwitch` is on. L1 to L6
 are part of the Leftovers list, on for release since 2026-12-27 (owner). **So `sift uninstall` changes for everyone with the next CLI

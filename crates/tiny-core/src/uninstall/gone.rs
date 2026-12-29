@@ -289,7 +289,8 @@ pub fn present_apps(
         }
         // Spotlight has no identifier for some builds that name themselves, and
         // one it cannot tell would lock the whole list: their files say.
-        if !may_be_app(path) {
+        // One that is not there may be on its way back, from an updater say.
+        if fs::symlink_metadata(path).is_ok() && !may_be_app(path) {
             return false;
         }
         let (inside, told) = ids_of_app(path, None);
@@ -1029,20 +1030,16 @@ fn former_app(container: &Path) -> Option<PathBuf> {
         .filter(|app| app.is_absolute() && app.extension() == Some(OsStr::new("app")))
 }
 
-/// The folders of a container that stand for the home's own. macOS makes all but
-/// `Documents` links to those.
-const DOCUMENT_DIRS: [&str; 6] = [
-    "Documents",
-    "Desktop",
-    "Downloads",
-    "Movies",
-    "Music",
-    "Pictures",
-];
+/// What macOS makes in every container's `Data`, which stands for the home. The
+/// other folders it makes there are links to the home's own, or `Documents`.
+const CONTAINER_PARTS: [&str; 3] = ["Library", "SystemData", "tmp"];
+/// Where macOS keeps documents a person never saved.
+const UNSAVED_DOCUMENTS: &str = "Library/Autosave Information";
 
-/// Whether `container`, one in [`CONTAINERS`], has something a person can see in a
-/// folder for documents: a drawing, a recording, a virtual machine. One that
-/// cannot be read may have.
+/// Whether `container`, one in [`CONTAINERS`], has something a person can see where
+/// they would see it in their home: a drawing, a recording, a virtual machine. One
+/// that cannot be read may have. What an app keeps below `Library` cannot be told
+/// from its own data.
 fn holds_documents(container: &Path) -> bool {
     if !container
         .parent()
@@ -1050,14 +1047,33 @@ fn holds_documents(container: &Path) -> bool {
     {
         return false;
     }
-    let is_hidden = |entry: io::Result<fs::DirEntry>| {
-        entry.is_ok_and(|entry| entry.file_name().as_encoded_bytes().starts_with(b"."))
-    };
-    DOCUMENT_DIRS
-        .iter()
-        .map(|dir| container.join("Data").join(dir))
-        .filter(|dir| is_dir_safe(dir))
-        .any(|dir| fs::read_dir(dir).map_or(true, |mut entries| !entries.all(is_hidden)))
+    let data = container.join("Data");
+    has_visible(&data.join(UNSAVED_DOCUMENTS), &|_| true)
+        || has_visible(&data, &|entry| {
+            let is_part = CONTAINER_PARTS
+                .iter()
+                .any(|part| entry.file_name() == *part);
+            !is_part
+                && entry.file_type().map_or(true, |kind| {
+                    !kind.is_symlink() && (!kind.is_dir() || has_visible(&entry.path(), &|_| true))
+                })
+        })
+}
+
+/// Whether `folder` has an entry that is not hidden and that `counts`, or cannot be
+/// read to tell. A link or a missing folder has none.
+fn has_visible(folder: &Path, counts: &dyn Fn(&fs::DirEntry) -> bool) -> bool {
+    if fs::symlink_metadata(folder).is_ok_and(|meta| !meta.is_dir()) {
+        return false;
+    }
+    match fs::read_dir(folder) {
+        Ok(mut entries) => entries.any(|entry| {
+            entry.map_or(true, |entry| {
+                !entry.file_name().as_encoded_bytes().starts_with(b".") && counts(&entry)
+            })
+        }),
+        Err(e) => e.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 /// The label that names the vendor of `id`: `adobe` in `com.adobe.xd`.
@@ -1280,8 +1296,12 @@ mod tests {
     #[test]
     fn a_gone_app_is_one_row_with_everything_it_left() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 9_000, OLD);
-        home.file("Containers/org.acme.Paint.Widget/Data/b", 10, OLD + 5);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 9_000, OLD);
+        home.file(
+            "Containers/org.acme.Paint.Widget/Data/Library/b",
+            10,
+            OLD + 5,
+        );
         home.file("Preferences/org.acme.paint.plist", 10, OLD);
         home.file("HTTPStorages/org.acme.Paint.binarycookies", 10, OLD);
         let scan = home.scan(&["com.other.App"]);
@@ -1298,7 +1318,7 @@ mod tests {
     #[test]
     fn anything_present_from_the_same_vendor_keeps_an_app_off_the_list() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         for present in [
             "org.acme.Paint",
             "ORG.ACME.PAINT",
@@ -1316,12 +1336,12 @@ mod tests {
     #[test]
     fn a_gone_app_whose_vendor_is_still_here_is_only_shown() {
         let home = Home::new();
-        home.file("Containers/com.acme.Draw/Data/a", 9_000, OLD);
+        home.file("Containers/com.acme.Draw/Data/Library/a", 9_000, OLD);
         home.file("Caches/com.acme.Draw.Share/a", 10, OLD);
-        home.file("Containers/com.acme.Fresh/Data/a", 10, NOW);
+        home.file("Containers/com.acme.Fresh/Data/Library/a", 10, NOW);
         // Nothing proves these an app.
         home.file("Caches/com.acme.updater/a", 10, OLD);
-        home.file("Containers/com.acme.Paint.Share/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint.Share/Data/Library/a", 10, OLD);
         let scan = home.scan(&["com.acme.Paint"]);
         assert!(scan.apps.is_empty());
         assert_eq!(scan.unsure.len(), 1, "{:?}", scan.unsure);
@@ -1349,7 +1369,7 @@ mod tests {
             ),
         ] {
             let home = Home::new();
-            home.file(&format!("Containers/{gone}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{gone}/Data/Library/a"), 10, OLD);
             assert_eq!(home.ids(&[other]), [gone]);
             assert!(home.ids(&[same]).is_empty(), "{same}");
         }
@@ -1384,10 +1404,10 @@ mod tests {
     #[test]
     fn a_folder_two_apps_or_a_kind_of_app_could_name_joins_none() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
-        home.file("Containers/org.acme.Draw/Data/a", 10, OLD);
-        home.file("Containers/net.site.Desktop/Data/a", 10, OLD);
-        home.file("Containers/com.kept.Zoomer/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
+        home.file("Containers/org.acme.Draw/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Desktop/Data/Library/a", 10, OLD);
+        home.file("Containers/com.kept.Zoomer/Data/Library/a", 10, OLD);
         for folder in ["Acme", "Desktop", "Zoomer"] {
             home.file(&format!("Application Support/{folder}/a"), 10, OLD);
         }
@@ -1409,7 +1429,7 @@ mod tests {
             ("com.github.Beta", "Beta", false),
         ] {
             let home = Home::new();
-            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{id}/Data/Library/a"), 10, OLD);
             home.file(&format!("Application Support/{folder}/a"), 10, OLD);
             let scan = home.scan(&["net.other.App"]);
             assert_eq!(scan.apps.len(), 1, "{id}");
@@ -1417,7 +1437,7 @@ mod tests {
         }
         // The first label of what is here counts as a name too.
         let home = Home::new();
-        home.file("Containers/net.syncthing.gui/Data/a", 10, OLD);
+        home.file("Containers/net.syncthing.gui/Data/Library/a", 10, OLD);
         home.file("Application Support/Syncthing/a", 10, OLD);
         assert_eq!(home.scan(&["net.other.App"]).apps[0].items.len(), 2);
         assert_eq!(home.scan(&["syncthing.agent"]).apps[0].items.len(), 1);
@@ -1432,7 +1452,7 @@ mod tests {
             OLD,
         );
         home.file("Application Support/Steam/steamapps/common/G/data", 10, OLD);
-        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Application Support/Paint/bin/tool", 10, OLD);
         let mut present = PresentApps::from_ids(["net.other.App"]);
         let scan = |present: &PresentApps| {
@@ -1458,10 +1478,10 @@ mod tests {
     #[test]
     fn an_app_kept_for_a_program_inside_keeps_what_it_would_have_kept() {
         let home = Home::new();
-        home.file("Containers/com.acme.Tool/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Tool/Data/Library/a", 10, OLD);
         home.file("Application Support/com.acme.Tool/bin/tool", 10, OLD);
-        home.file("Containers/com.acme.Paint/Data/a", 10, OLD);
-        home.file("Containers/org.other.Tool/Data/a", 10, OLD);
+        home.file("Containers/com.acme.Paint/Data/Library/a", 10, OLD);
+        home.file("Containers/org.other.Tool/Data/Library/a", 10, OLD);
         home.file("Application Support/Tool/a", 10, OLD);
         let mut present = PresentApps::from_ids(["net.third.App"]);
         let program = home.path("Application Support/com.acme.Tool/bin/tool");
@@ -1491,9 +1511,9 @@ mod tests {
             home.file(&format!("Application Support/{id}/a"), 10, OLD);
             home.file(&format!("Preferences/{id}.plist"), 10, OLD);
         }
-        home.file("Containers/org.acme.Gone/Data/a", 10, OLD);
-        home.file("Containers/com.github.wharf/Data/a", 10, OLD);
-        home.file("Containers/uk.far.away/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Gone/Data/Library/a", 10, OLD);
+        home.file("Containers/com.github.wharf/Data/Library/a", 10, OLD);
+        home.file("Containers/uk.far.away/Data/Library/a", 10, OLD);
         // The folder of a temporary directory is behind a link on macOS.
         let root = fs::canonicalize(home.0.path()).unwrap();
         let bin = root.join(".local/bin");
@@ -1553,7 +1573,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     fn a_container_names_its_app_and_tells_when_that_is_still_there() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         let app = home.0.path().join("Tools/Paint Pro.app");
         let record =
             home.path("Containers/org.acme.Paint/.com.apple.containermanagerd.metadata.plist");
@@ -1595,8 +1615,14 @@ mod tests {
         .unwrap();
         assert_eq!(home.ids(&["com.other.App"]), ["org.acme.Paint"]);
 
-        for folder in ["Documents", "Movies"] {
-            let made = format!("Containers/org.acme.Paint/Data/{folder}/Mine.drawing/a");
+        for folder in [
+            "Documents/Mine.drawing",
+            "Movies/Mine",
+            "Drawings/Mine",
+            "Mine.drawing",
+            "Library/Autosave Information/Unsaved.drawing",
+        ] {
+            let made = format!("Containers/org.acme.Paint/Data/{folder}/a");
             home.file(&made, 1_000, OLD);
             let scan = home.scan(&["com.other.App"]);
             assert!(scan.apps.is_empty(), "{folder}");
@@ -1606,7 +1632,7 @@ mod tests {
             assert_eq!(shown.why, UnsureWhy::HoldsDocuments);
             assert_eq!(shown.bundle_id.as_deref(), Some("org.acme.Paint"));
             assert_eq!(shown.items.len(), 2);
-            fs::remove_dir_all(home.path(&made).ancestors().nth(2).unwrap()).unwrap();
+            fs::remove_dir_all(home.path(&made).parent().unwrap()).unwrap();
         }
 
         // One of its vendor in use says it may not be gone.
@@ -1625,7 +1651,7 @@ mod tests {
             "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
             "org.acme.My App",
         ] {
-            home.file(&format!("Containers/{name}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{name}/Data/Library/a"), 10, OLD);
         }
         home.file("Group Containers/org.acme.Shared/a", 10, OLD);
         // A file where the place holds folders, and the reverse.
@@ -1660,7 +1686,7 @@ mod tests {
     fn a_recent_change_anywhere_keeps_an_app_off_the_list() {
         let home = Home::new();
         let edge = NOW - IDLE_DAYS * SECONDS_PER_DAY;
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Preferences/org.acme.Paint.plist", 10, edge + 1);
         assert!(home.ids(&["com.other.App"]).is_empty());
         home.file("Preferences/org.acme.Paint.plist", 10, edge);
@@ -1670,9 +1696,9 @@ mod tests {
     #[test]
     fn an_app_that_may_be_in_use_keeps_its_vendors_other_parts_off_the_list() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, NOW);
-        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, NOW);
+        home.file("Containers/org.acme.PaintHelper/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         assert_eq!(home.ids(&["com.other.App"]), ["net.site.Draw"]);
     }
 
@@ -1680,7 +1706,7 @@ mod tests {
     fn a_recent_change_in_data_that_proves_no_app_still_keeps_its_vendor_off_the_list() {
         for recent in ["org.acme.paint.core", "org.acme.Other"] {
             let home = Home::new();
-            home.file("Containers/org.acme.paint.Share/Data/a", 10, OLD);
+            home.file("Containers/org.acme.paint.Share/Data/Library/a", 10, OLD);
             assert_eq!(home.ids(&["com.other.App"]), ["org.acme.paint.Share"]);
             home.file(&format!("Caches/{recent}/a"), 10, NOW);
             assert!(home.ids(&["com.other.App"]).is_empty(), "{recent}");
@@ -1706,7 +1732,7 @@ mod tests {
             "uk.co.maker.One",
             "uk.co.maker.Two",
         ] {
-            home.file(&format!("Containers/{id}/Data/a"), 10, OLD);
+            home.file(&format!("Containers/{id}/Data/Library/a"), 10, OLD);
         }
         let mut ids = home.ids(&["com.other.App"]);
         ids.sort();
@@ -1727,7 +1753,7 @@ mod tests {
     #[test]
     fn containers_are_read_only_when_allowed() {
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         assert!(home.scan_with(&["com.other.App"], false).apps.is_empty());
     }
 
@@ -1751,7 +1777,7 @@ mod tests {
         let home = Home::new();
         home.file("Caches/net.site.Draw/a", 10, OLD);
         home.file("Preferences/net.site.Draw.plist", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, NOW);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, NOW);
         let containers = home.path("Containers");
         let mode =
             |bits| fs::set_permissions(&containers, fs::Permissions::from_mode(bits)).unwrap();
@@ -1764,7 +1790,7 @@ mod tests {
         assert_eq!(scan.unread_places, [containers]);
 
         let home = Home::new();
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         assert!(!home.scan(&["com.other.App"]).unlisted);
         symlink(home.path("Elsewhere"), home.path("Caches")).unwrap();
         assert!(home.scan(&["com.other.App"]).unlisted);
@@ -1982,10 +2008,10 @@ mod tests {
     fn an_app_that_cannot_be_read_in_full_is_left_out() {
         use std::os::unix::fs::PermissionsExt;
         let home = Home::new();
-        home.file("Containers/org.acme.Paint/Data/a", 10, OLD);
+        home.file("Containers/org.acme.Paint/Data/Library/a", 10, OLD);
         home.file("Containers/org.acme.Paint/Closed/b", 10, NOW);
-        home.file("Containers/org.acme.PaintHelper/Data/a", 10, OLD);
-        home.file("Containers/net.site.Draw/Data/a", 10, OLD);
+        home.file("Containers/org.acme.PaintHelper/Data/Library/a", 10, OLD);
+        home.file("Containers/net.site.Draw/Data/Library/a", 10, OLD);
         let closed = home.path("Containers/org.acme.Paint/Closed");
         let mode = |bits| fs::set_permissions(&closed, fs::Permissions::from_mode(bits)).unwrap();
         mode(0o000);
@@ -2208,7 +2234,17 @@ mod tests {
         let odd = app_at(home.0.path().join("builds/Zqnone.app"), "");
         let only_named = home.0.path().join("builds/Zqnotes.app");
         fs::create_dir_all(only_named.join("text")).unwrap();
-        for path in [&known, &pad, &nameless, &data, &build, &odd, &only_named] {
+        let missing = home.0.path().join("builds/Zqupdating.app");
+        for path in [
+            &known,
+            &pad,
+            &nameless,
+            &data,
+            &build,
+            &odd,
+            &only_named,
+            &missing,
+        ] {
             spotlight += &format!("{}   kMDItemCFBundleIdentifier = (null)\n", path.display());
         }
         let runner = MockRunner::new().with_exit(
@@ -2228,11 +2264,14 @@ mod tests {
             paths
         };
         assert!(present.claims("com.zqbuild.App"));
-        assert_eq!(unread_here(&present), [nameless, odd.clone()]);
+        assert_eq!(
+            unread_here(&present),
+            [nameless, odd.clone(), missing.clone()]
+        );
         // Without it nothing there is opened.
         let asked = present_apps(home.0.path(), &[], &runner, false, None).unwrap();
         assert!(!asked.claims("com.zqsketch.App"));
         assert!(!asked.claims("com.zqbuild.App"));
-        assert_eq!(unread_here(&asked), [build, odd, only_named]);
+        assert_eq!(unread_here(&asked), [build, odd, only_named, missing]);
     }
 }
