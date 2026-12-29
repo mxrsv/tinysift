@@ -177,11 +177,11 @@ import TinyEngine
         let row = { (limits: [BoardAgents.Limit], sessions: [BoardAgents.Session]) in board(limits: limits, sessions: sessions).rows[2] }
         let both = row([codex, claude], [working, session("b", cpu: 1), BoardAgents.Session(id: "c", tool: .codex, label: "c", cpu: 1)])
         try check(both.map(\.id) == ["limit-codex", "limit-claudeCode"] && both.map(\.width) == [.two, .two], "both limits: \(both.map(\.id))")
-        try check(both[1].sessions == .init(words: "1 working", working: true) && both[0].sessions == .init(words: "1 idle", working: false),
+        try check(both[1].sessions == .init(count: 1, working: true) && both[0].sessions == .init(count: 1, working: false),
                   "each names its own tool's sessions: \(both.map(\.sessions))")
         try check(both[1].captionText == "of 5-hour limit left" && both[1].resetMark == "18:10" && both[0].resetMark == nil,
                   "the reset stands apart from the caption: \(both[1])")
-        try check(both[1].spoken.contains("resets 18:10") && both[1].spoken.contains("1 working sessions"), "VoiceOver says both: \(both[1].spoken)")
+        try check(both[1].spoken.contains("resets 18:10") && both[1].spoken.contains("1 session working"), "VoiceOver says both: \(both[1].spoken)")
         var out = claude
         out.runsOut = "13:50"
         var stale = codex
@@ -245,6 +245,12 @@ import TinyEngine
         try check(key(group("Editor")) == PopoverProcessKey(pid: 40, startTime: 10), "an app's row is held by its lead process")
         try check(key(group("Guard", refusal: .protected(name: "Guard"))) == nil, "a refused app has no Quit")
         try check(key(group("tool", bundle: false)) == nil, "a lone process has no Quit")
+        // Held, the rows keep their places under the pointer while their figures move.
+        let before = board(list: apps(3)).apps ?? [], after = Array((board(list: apps(4)).apps ?? []).reversed().prefix(2))
+        let held = MenuBarBoardHold.rows(before, now: after)
+        try check(held.map(\.id) == before.map(\.id) && held[2] == after.first { $0.id == "app-2" } && held[0] == before[0],
+                  "held rows stay, with fresh figures where there are any: \(held.map(\.cpu))")
+        try check(MenuBarBoardHold.rows(nil, now: after) == after, "nothing held, the list as it is")
     }
 
     /// The width puts the tiles' edges at 20 and 450; five rows make 640 pt, under the 660 cap; a short screen shows fewer whole rows.

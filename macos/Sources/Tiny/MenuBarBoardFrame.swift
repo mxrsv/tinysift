@@ -36,7 +36,8 @@ struct MenuBarBoardFrame<Results: View>: View {
                 } else {
                     VStack(spacing: MenuBarBoardSize.gap) {
                         strip
-                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp, quit: PopoverRefreshSwitch.isOn ? actions.quitRow : nil, pointed: pointedApp)
+                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp, quit: PopoverRefreshSwitch.isOn ? actions.quitRow : nil,
+                                 quitHeld: actions.quitHeld, visit: visit, pointed: pointedApp)
                             .padding(.horizontal, MenuBarBoardSize.edge)
                     }
                 }
@@ -90,7 +91,18 @@ private struct MenuBarBoardApps: View {
     let open: (String) -> Void
     /// A row's Quit (M34); nil draws none.
     let quit: ((PopoverProcessRow) -> Void)?
+    let quitHeld: String?
+    let visit: Int
     let pointed: String?
+    @State private var held: [PopoverProcessRow]?
+    @State private var hovering = false
+    @State private var focused: String?
+
+    /// Holds the rows as they stand while the pointer or the keyboard is on the list, and lets them move once both have left.
+    private func hold() {
+        guard quit != nil, hovering || focused != nil else { return held = nil }
+        if held == nil { held = apps.map { Array($0.prefix(rows)) } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MenuBarBoardSize.rowGap) {
@@ -105,8 +117,12 @@ private struct MenuBarBoardApps: View {
             .foregroundStyle(Theme.Look.Board.caption)
             .frame(height: MenuBarBoardSize.listTitle)
             if let apps {
-                ForEach(apps.prefix(rows)) { row in
-                    MenuBarBoardAppRow(row: row, quit: row.quitKey == nil ? nil : quit.map { quit in { quit(row) } }, pointed: row.id == pointed) {
+                ForEach(MenuBarBoardHold.rows(held, now: Array(apps.prefix(rows)))) { row in
+                    MenuBarBoardAppRow(row: row, quit: row.quitKey == nil ? nil : quit.map { quit in { quit(row) } }, quitHeld: quitHeld,
+                                       pointed: row.id == pointed, focus: { on in
+                        if on { focused = row.id } else if focused == row.id { focused = nil }
+                        hold()
+                    }) {
                         open(row.id)
                     }
                 }
@@ -118,6 +134,16 @@ private struct MenuBarBoardApps: View {
             }
         }
         .frame(height: MenuBarBoardSize.list(rows: rows), alignment: .top)
+        .onHover { on in
+            hovering = on
+            hold()
+        }
+        // The popover can close under the pointer, with no exit: every open starts with the list as it is.
+        .onChange(of: visit) {
+            hovering = false
+            focused = nil
+            held = nil
+        }
         .accessibilityElement(children: .contain).accessibilityLabel("Top apps")
     }
 }
@@ -138,13 +164,18 @@ private func columns<Name: View, CPU: View, Memory: View>(@ViewBuilder name: () 
 private struct MenuBarBoardAppRow: View {
     let row: PopoverProcessRow
     let quit: (() -> Void)?
-    var pointed = false
+    /// Why Quit cannot act now; it dims and says so.
+    let quitHeld: String?
+    let pointed: Bool
+    /// The keyboard focus came to the row or its Quit, or left both.
+    let focus: (Bool) -> Void
     let open: () -> Void
     @State private var hovering = false
+    @State private var rowFocused = false
     @State private var quitFocused = false
 
     private var lit: Bool { hovering || pointed }
-    private var showsQuit: Bool { quit != nil && (lit || quitFocused) }
+    private var showsQuit: Bool { quit != nil && (lit || rowFocused || quitFocused) }
 
     var body: some View {
         columns {
@@ -166,15 +197,16 @@ private struct MenuBarBoardAppRow: View {
         .help(row.name)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(row.name), CPU \(row.cpu), memory \(row.memory)")
         .accessibilityActions {
-            if let quit { Button(AppQuitLabel.spoken(for: row.name), action: quit) }
+            if let quit, quitHeld == nil { Button(AppQuitLabel.spoken(for: row.name), action: quit) }
         }
-        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
+        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusShown: { rowFocused = $0 }) { open() }
         .handCursor()
         // Over the row's own click, so Quit never opens the window as well.
         .overlay(alignment: .trailing) {
             if let quit { quitButton(quit) }
         }
         .onHover { hovering = $0 }
+        .onChange(of: rowFocused || quitFocused) { _, on in focus(on) }
     }
 
     private func quitButton(_ quit: @escaping () -> Void) -> some View {
@@ -184,8 +216,11 @@ private struct MenuBarBoardAppRow: View {
             .contentShape(Capsule())
             .statsActivatable(cornerRadius: MenuBarBoardSize.row / 2, focusShown: { quitFocused = $0 }, action: quit)
             .handCursor()
-            .help(AppQuitLabel.spoken(for: row.name))
-            .opacity(showsQuit ? 1 : 0)
+            .disabled(quitHeld != nil)
+            .help(quitHeld ?? AppQuitLabel.spoken(for: row.name))
+            // Held, it still takes the click, so a press on it never opens the row under it.
+            .overlay { if quitHeld != nil { Color.clear.contentShape(Capsule()).onTapGesture {} } }
+            .opacity(showsQuit ? (quitHeld == nil ? 1 : Theme.Look.Board.dimmedFigure) : 0)
             .accessibilityHidden(true)
             .padding(.trailing, MenuBarBoardSize.cpuColumn + MenuBarBoardSize.memoryColumn + 2 * Theme.Space.s2)
     }

@@ -139,8 +139,11 @@ struct BoardTileContent: Equatable, Identifiable {
 
     /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.
     struct SessionsMark: Equatable {
-        let words: String
+        let count: Int
         let working: Bool
+
+        var words: String { "\(count) \(working ? "working" : "idle")" }
+        var spoken: String { "\(count) \(count == 1 ? "session" : "sessions") \(working ? "working" : "idle")" }
     }
 
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
@@ -201,7 +204,7 @@ struct BoardTileContent: Equatable, Identifiable {
         if let captionText { parts.append(captionText) }
         if let diskBar { parts += diskBar.spoken }
         if let resetMark { parts.append("resets \(resetMark)") }
-        if let sessions { parts.append("\(sessions.words) sessions") }
+        if let sessions { parts.append(sessions.spoken) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if low { parts.append(BoardTileContent.warning) }

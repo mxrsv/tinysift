@@ -54,7 +54,9 @@ extension Main {
                          cleanable: ready, now: BoardFixture.now)
         let codex = BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72, resets: "15:30")
         let claude = BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 41, share: 0.41, resets: "18:10")
-        let limits = firstOpen ? [] : warning ? [codex] : [codex, claude]
+        // The longest reset beside a caption.
+        let weekly = BoardAgents.Limit(tool: .codex, window: "Weekly", percentLeft: 72, share: 0.72, resets: "Wed 12:59 PM")
+        let limits = firstOpen ? [] : warning ? [weekly] : [codex, claude]
         let two = [BoardAgents.Session(id: "a", tool: .claudeCode, label: "website", cpu: 130, working: true),
                    BoardAgents.Session(id: "b", tool: .codex, label: "api-server", cpu: 40)]
         let more = [BoardAgents.Session(id: "c", tool: .claudeCode, label: "notes", cpu: 12),

@@ -13,6 +13,8 @@ struct PopoverActions {
     var quitApp: (AppGroup) -> Void = { _ in }
     /// A Top apps row's Quit (M34), asked the same way.
     var quitRow: (PopoverProcessRow) -> Void = { _ in }
+    /// Why no row can quit now (`ActionState.blocker`): Quit dims and its tooltip says it.
+    var quitHeld: String?
     /// The footer's Settings button (UR-P1): the popover has no scene environment, so the app opens Settings for it.
     var openSettings: () -> Void = {}
     /// A tile (menu bar spec M10): the window on what its board tile opens (`AppState.openFromPopoverBoard`).
@@ -48,10 +50,20 @@ struct MenuBarPopover: View {
         let model = state.menuBarBoard(readings: readings, recorder: recorder)
         let searching = !PopoverSearch.text(search).isEmpty
         var actions = actions
-        // The app as it runs now: one that left, or started again, since the row was drawn is not asked about.
         actions.quitRow = { [quit = actions.quitApp] row in
-            if let group = state.groups.first(where: { $0.id == row.id && $0.popoverLead == row.quitKey }) { quit(group) }
+            // The click took the keyboard focus, as a result's does: the field has it back.
+            searchFocus &+= 1
+            // The app as it runs now: one that left, or started again, since the row was drawn is not asked about.
+            guard let group = state.groups.first(where: { $0.id == row.id && $0.popoverLead == row.quitKey }) else {
+                let gone = PopoverAppQuit.gone(row.name)
+                state.actions.post(gone)
+                state.popoverQuit = PopoverQuitAsk(visit: state.popoverVisit, line: gone)
+                return
+            }
+            quit(group)
         }
+        // While one quit runs or a question waits, a second would only cover the first one's outcome.
+        actions.quitHeld = state.actions.blocker?.text
         return MenuBarBoardFrame(board: model, search: $search, searchFocus: searchFocus, pending: searching && readings.searchList == nil,
                                  visit: readings.visit, actions: actions, height: placement.height) {
             PopoverSearchPage(query: search, readings: readings, open: { actions.openApp($0.id) }, clear: { search = "" },
