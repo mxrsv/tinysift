@@ -285,7 +285,7 @@ struct BoardDuplicatesSheetView: View {
 }
 
 /// One copy of an open group (D112): its tick under the group's symbol, its Keep radio at the name's edge, its path with its date and
-/// note, and what it frees. Quick Look and Reveal in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
+/// note, and what it frees. Quick Look and Show in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
 private struct BoardDuplicatesCopyLine: View {
     let copy: BoardDuplicatesSheet.Copy
     let editable: Bool
@@ -331,8 +331,8 @@ private struct BoardDuplicatesCopyLine: View {
                 }
             }
             if hovering || focused {
-                BoardRowButton(title: BoardDuplicatesSheet.quickLook, action: look)
-                BoardRowButton(title: BoardDuplicatesSheet.reveal) { Finder.reveal(copy.path) }
+                // Hidden from VoiceOver: the line itself offers both as actions.
+                BoardFilePeek(quickLook: look) { Finder.reveal(copy.path) }.accessibilityHidden(true)
             }
             if let figure = copy.figure {
                 Text(verbatim: figure).font(copy.isKeeper ? .scaled(.body) : .scaled(.body, .value)).numerals().lineLimit(1).fixedSize()

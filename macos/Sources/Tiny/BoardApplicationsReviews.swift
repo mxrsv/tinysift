@@ -81,7 +81,7 @@ struct BoardApplicationsGroupTitle: View {
     }
 }
 
-/// One row's face in a review or the report: the board's row fill, 28 pt or as tall as its words.
+/// One row's face in a review or the report: the board's row fill, 32 pt or as tall as its words.
 extension View {
     func boardApplicationsRow() -> some View {
         padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s1)

@@ -266,8 +266,7 @@ struct BoardLargeFilesSheetView: View {
         let figure = LargeFilesFigure(files: [file])
         let open = files.detailsID == file.id
         let owner = file.isElsewhere ? LargeFilesElsewhereCopy.openTitle(file) : nil
-        var rowActions = [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(file.path) }]
-        if let owner { rowActions.append(BoardToolRowAction(title: owner) { LargeFilesPageActions.openOwner(file) }) }
+        let rowActions = owner.map { [BoardToolRowAction(title: $0) { LargeFilesPageActions.openOwner(file) }] } ?? []
         var tick: BoardToolTick?
         if !file.isElsewhere {
             tick = BoardToolTick(mark: picked ? .on : .off, label: file.title, locked: files.ticksLocked) { files.toggle(file.id) }
@@ -276,7 +275,8 @@ struct BoardLargeFilesSheetView: View {
                             sizeQuiet: !picked, tick: tick, open: open, pictureWidth: BoardLayout.sheetFilePicture.width,
                             detailsInset: BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: BoardLayout.sheetFilePicture.width),
                             focus: $focus,
-                            quickLook: { QuickLookPanel.shared.show(file.quickLookPath) }, actions: rowActions,
+                            quickLook: { QuickLookPanel.shared.show(file.quickLookPath) }, reveal: { Finder.reveal(file.path) },
+                            actions: rowActions,
                             disclose: { if open { files.closeDetails() } else { files.openDetails(file.id) } },
                             picture: { BoardLargeFilesPicture(file: file) },
                             hover: {
@@ -295,8 +295,8 @@ struct BoardLargeFilesSheetView: View {
         return "\(file.displayReason) · \(length)"
     }
 
-    /// An open row (D91, D107): what it is, what removing it does, where it is and what it takes on disk, then Quick Look and Show in
-    /// Finder. It has no Move to Trash of its own: a file moves by its tick and the footer's button.
+    /// An open row (D91, D107): what it is, what removing it does, where it is and what it takes on disk, then the app that owns
+    /// it. Quick Look and Show in Finder stand on the row. It has no Move to Trash of its own: a file moves by its tick and the footer's button.
     private func details(_ file: FfiLargeFile) -> some View {
         let details = LargeFilesDetails(file: file, modified: modifiedAt(file.path), now: now)
         return VStack(alignment: .leading, spacing: Theme.Space.s2) {
@@ -315,14 +315,10 @@ struct BoardLargeFilesSheetView: View {
                 fact("Where", details.folder, cutsHead: true)
                 if file.isElsewhere, file.appRunning, let app = file.appName { fact("Status", "\(app) is running") }
             }
-            HStack(spacing: Theme.Space.s2) {
-                BoardRowButton(title: "Quick Look") { QuickLookPanel.shared.show(file.quickLookPath) }
-                BoardRowButton(title: "Show in Finder") { Finder.reveal(file.path) }
-                if let title = details.openTitle {
-                    BoardRowButton(title: title, symbol: LookLargeFilesCopy.openSymbol) { LargeFilesPageActions.openOwner(file) }
-                }
+            if let title = details.openTitle {
+                BoardRowButton(title: title, symbol: LookLargeFilesCopy.openSymbol) { LargeFilesPageActions.openOwner(file) }
+                    .padding(.top, Theme.Space.s1)
             }
-            .padding(.top, Theme.Space.s1)
         }
     }
 

@@ -306,7 +306,7 @@ private struct AgentsRepoRow: View {
             .padding(.vertical, Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetRow)
             .contentShape(Rectangle())
-            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
+            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, onDoubleClick: {}, action: toggle)
             .handCursor()
             .accessibilityElement(children: .combine)
             .accessibilityLabel(AgentsSheetModel.spoken(row))

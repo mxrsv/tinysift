@@ -754,8 +754,10 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   (`up to 2.1 MB`). Smart Clean's value ends in `found`, as Disk's ends in `free`, and its caption is the scan's age.
 - One word per action on every board surface (owner, 2026-12-17): `Scan Again`, `Allow Full Disk Access` (wherever the
   guide opens), `Show in Finder`, `Copy Command`, `Copy Path`; a button's words are in title case. `Check Again` (a permission)
-  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` holds in the
-  Processes sheet and the right-click menus too, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
+  and `Measure Again` (the disk) are other actions. An icon-only button has its name as its tooltip. `Show in Finder` as a
+  button is always Finder's own icon, its words the tooltip, with no circle until the pointer is on it: 20 pt in a row, 28 pt in a footer
+  ([`BoardFinderButton`](macos/Sources/Tiny/BoardFinderButton.swift), spec D334; `Show in Trash` too). A file's row puts Quick Look's eye before it, also with no circle at rest
+  (`BoardFilePeek`). Only menus and Search spell the words out, over D225's `Reveal in Finder`; a sheet's first scan is `Scan`, never `Start Scan`;
   a button that asks before acting ends in `…`, `Empty Trash…` included; a tooltip and a held reason say `select`, never `tick`
   (owner, 2026-12-19).
 - A held control says why in words on the sheet (spec D152): a tool sheet's footer puts the hold before `Nothing selected`, since
@@ -865,14 +867,16 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   (spec D157) and is centred on the 28 pt line of its header's buttons, its caption under both (`BoardSheetHeading`, D229); a summary
   card's sides take the rows' 12 pt inset, and a group's heading inside a list starts on it (D229).
   Every sheet is dense, so its list shows as many rows as it can (owner, 2026-12-28, spec D298; `BoardLayout.sheet*`): 20 pt from the
-  sheet's edge to its parts, 28 pt rows that stand on each other as one block with the row radius at its ends and a 1 pt rim line
+  sheet's edge to its parts, 32 pt rows (owner, 2026-12-29, spec D352) that stand on each other as one block with the row radius at its ends and a 1 pt rim line
   between them ([`BoardRows`](macos/Sources/Tiny/BoardSheetRow.swift), `boardRowFace`), 8 pt between blocks. A row is one line: a 14 pt tick, a picture
   of at most 18 pt (a disk item's tile, 20 pt, spec D331; a file's, 30 by 22 pt: a photo, a video or a PDF shows itself, whole and in its own shape, any other file the icon
   Finder shows; `FilePictureView`, spec D333), the name at `body`, then what is said about it at `caption` in the same line. A name, a path or a fact cut off there is
   whole in the text's tooltip or the row's details; a sentence that asks for a decision is never cut and wraps under the name instead
   (`BoardRowSentence`, `reasonWraps`). A list that never grows is roomier (spec D330): the Startup disk sheet's groups and Scan Everything's tools
-  stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group keeps 28 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
-  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 26 pt, a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  stand 40 pt tall (`BoardLayout.sheetGroupRow`), name and size at `label`; what opens under a group is 32 pt. The Agents sheet keeps its own list: a rounded tile per repo, a warning under its name. The first-run guide
+  shares the 28 pt buttons and the 20 pt inset. Lines inside an open row are 28 pt, with no room above or below where there is nothing else (Projects, Processes), a round button or a capsule in a row 20 pt, and a chevron has no fill at rest.
+  A click anywhere on the line of a row that opens does what its chevron does, under a hand and the hover fill; its tick and its buttons keep their own click
+  (owner, 2026-12-29, spec D351; `boardRowOpens`). The chevron stays the control for the keys and VoiceOver, with the name in a tool sheet.
   A level opens in place with a
   crumb and Back, never a second sheet (D31); a row's hover lights its part of the summary bar and the reverse. A sheet opened
   from another sheet takes its place the same way (spec D154, D158; `AppState.boardFollow`): the one it came from waits behind it,
@@ -887,7 +891,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   a scene render shows it settled. A new focus inside the open Review sheet moves no sheet. It still needs the Motion review.
   The Review sheet (step 4, D29, D30; inferred from the render "Sift — Review Sheet" where the spec is silent): `Smart Clean`
   over `scanned <age>`, the schedule's button (`Auto: Off`, `Auto: Weekly`: a calendar, the words, a chevron, opening
-  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 28 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
+  the steps and `More in Settings…`; owner, 2026-12-22; none in a folder's Smart Clean), Scan Again (⌘R; Stop while a scan runs) and Close; one flat list of 32 pt rows (the tick box, the group's symbol, its name, its catalogue pill in
   caption gray or `Can’t undo` in red, the figure white when ticked and gray when not, `of <whole>` when partly ticked, a
   round chevron that opens the group's items inside its row); `TinySift can’t remove these for you`
   (a size and one action, no tick) and the groups with nothing to clean below them; a footer over a 1 pt rim with
@@ -923,8 +927,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   segment (spec D267): only the header, the crumb, a run's result line, a failure's line and the footer stay, so no number of warnings squeezes a list.
   A scan the person stopped is said in the header's caption (`Scan stopped · scanned 16 minutes ago`), with no triangle.
   The footer counts groups (`2 of 2 groups selected`). What the scan could not read in full is
-  one 28 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
-  1 pt rule and a 26 pt line per group (symbol, name, reason ending where the figures do) at
+  one 32 pt row at the head of the list in the Stayed recipe, the triangle in the tick column, with one action and a round chevron; open, a
+  1 pt rule and a 28 pt line per group (symbol, name, reason ending where the figures do) at
   the head of the list. A group TinySift cannot remove has a `lock` in the tick column, its group's symbol, its name with its
   sentence after it (under it where the two do not fit), its action, then its size in caption gray at the figures' right edge. The groups with nothing to clean are a grid of
   names (24 pt lines, columns of at least 200 pt, so three across) under one heading per reason; a group whose own line already says it
@@ -933,10 +937,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
-  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 26 pt items whose tick sits
+  time, the chevron turned down: a 1 pt rule at the sheet's rim colour under the group's line, then 28 pt items whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
   caption (the tool first when the group spans several categories, the fact, the folder when the items do not share one),
-  orange when an app or a process holds the item; Show in Finder and `Always keep…` as 20 pt round buttons before the size on
+  orange when an app or a process holds the item; `Always keep…` as a 20 pt round button and Show in Finder before the size on
   hover or keyboard focus; ten items, then `Show N more · <size>` in white with a chevron (D85), which lists the rest and ends in
   `Show fewer`. A group's items slide open below its line, or away, within `base` (at once under Reduce Motion). What was clicked
   stays under the pointer: opening a group below the open one fades that one's items out in place within `quick`, closes it while
@@ -945,7 +949,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   The tool sheets (track B, D90 to D94, D104 to D111; first built: Large Files, [`BoardLargeFilesSheet.swift`](macos/Sources/Tiny/BoardLargeFilesSheet.swift) on the shared blocks
   of [`BoardToolSheet.swift`](macos/Sources/Tiny/BoardToolSheet.swift)): the header's title over `<scope> · scanned <age>`, Scan Again (⌘R; Stop while a scan runs) and Close; a summary card with the figure, `<size> selected` and one bar; a row of chips
   (`All` with no count, only kinds that have files, the size floor's menu pinned last, wrapping rather than scrolling); one flat list of
-  28 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
+  32 pt rows whose details open inside the row (one at a time); ten rows, then `Show N more · <size>`; the result line under the header with no ×; while a scan runs again
   (spec D291), the list dimmed and locked under a card with a spinner and `Scanning again · 41,203 checked`; a footer
   over a 1 pt rim with `N of M selected` and the blue button naming its size (scenes `board-large-files*`). Rows that belong to a
   row (a project's worktrees, [`BoardProjectsSheetView.swift`](macos/Sources/Tiny/BoardProjectsSheetView.swift)) show only while it is open, in its details after its folders:
@@ -973,7 +977,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   is on, with one bar in board shades (white, `diskShades[3]`, the free fill) and a dotted legend; the line under the header keeps Undo
   with no × until Refresh or the next switch (Login Items, spec D242 to D247, no render (D201);
   [`BoardLoginItemsSheetView.swift`](macos/Sources/Tiny/BoardLoginItemsSheetView.swift), scenes `board-login-items*`).
-  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 28 pt rows, but a
+  The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 32 pt rows, but a
   `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
   open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit
   on System Blue, neither ending in `…` (scenes `board-processes*`).
@@ -984,7 +988,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
-  rule, then 26 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
+  rule, then 28 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
   they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and

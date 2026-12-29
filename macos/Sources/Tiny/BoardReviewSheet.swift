@@ -612,10 +612,11 @@ private struct BoardReviewRowView<Items: View>: View {
     /// Opens or closes the items; nil when the row has none to show.
     let disclose: (() -> Void)?
     @ViewBuilder let items: () -> Items
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
+            line.boardRowOpens(disclose).onHover { hovering = $0 }.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
             ForEach(row.locked) { cache in
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
@@ -636,7 +637,7 @@ private struct BoardReviewRowView<Items: View>: View {
             }
         }
         .clipped()
-        .boardRowFace()
+        .boardRowFace(hovering && disclose != nil ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }
