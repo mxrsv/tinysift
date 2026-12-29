@@ -434,7 +434,8 @@ final class UninstallState {
         let chosen = selectedItems
         let summary = UninstallCopy.summary(app: app.name, count: chosen.count, bytes: selectedBytes)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = chosen.map { PlannedRemoval(path: $0.path, bytes: $0.sizeBytes) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             setMessage(ActionNotice(tone: .warning, text: actions.notice?.text ?? UninstallCopy.busy))
             return nil
         }

@@ -73,17 +73,18 @@ enum LargeFilesLens: String, CaseIterable, Sendable {
     }
 
     /// The one kind that lives in "Remove these elsewhere": its chip lists group 5's rows too, which are not in the total.
-    static let listedOnlyNote = "listed only, \(notInTotal)"
     static let notInTotal = "not in the total"
 }
 
 extension FfiLargeFile {
     var lensKind: LargeFilesLens { LargeFilesLens(file: self) }
+    /// Core's group; nil for one this build does not know.
+    var groupKind: LargeFilesGroup? { LargeFilesGroup(rawValue: group) }
     /// The bytes the size filter compares (LV-L5); nil for a row it never hides. Groups 3 and 4 by what they free, and a file that frees
     /// nothing the home walk handed over (core's `followsSizeFilter`, FN1) by the size it shares: the walk hands those over from the
     /// groups 3 and 4 minimum, so a scan at core's floor shows no more of them at 500 MB than a scan at 500 MB did.
     var sizeFilterBytes: UInt64? {
-        if group == LargeFilesGroup.onlyCopy.rawValue || group == LargeFilesGroup.otherLarge.rawValue { return freesBytes }
+        if groupKind == .onlyCopy || groupKind == .otherLarge { return freesBytes }
         return followsSizeFilter ? sharedBytes ?? freesBytes : nil
     }
 }

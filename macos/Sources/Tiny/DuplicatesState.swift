@@ -623,7 +623,8 @@ final class DuplicatesState {
         if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
         let copies = Set(preview.items.map { "\($0.groupId)/\($0.memberId)" }).count
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: "Move \(DuplicatesCopy.copies(copies)) to the Trash") else {
+        let planned = preview.items.flatMap { [$0.path] + $0.otherLinks }.map { PlannedRemoval(path: $0) }
+        guard actions.beginTracked(marker, summary: "Move \(DuplicatesCopy.copies(copies)) to the Trash", items: planned) else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
             return nil
         }

@@ -94,7 +94,7 @@ import TinyEngine
         try check(chips.first?.title == "All" && chips.first?.count == nil && chips.first?.selected == true, "All has no count")
         try check(chips.map(\.title) == ["All", "Video", "Disk images", "Archives", "Virtual machines", "Audio"], "only kinds with files: \(chips.map(\.title))")
         let machines = chips.first { $0.id == "virtual_machine" }
-        try check(machines?.note == LargeFilesLens.listedOnlyNote && machines?.count == 1, "Virtual machines says its rows are listed only")
+        try check(machines?.note?.hasSuffix(LargeFilesLens.notInTotal) == true && machines?.count == 1, "Virtual machines says its rows are listed only")
         try check(chips.first { $0.id == "video" }?.count == 1, "a kind's count is the rows it shows")
         state.showKind(.audio)
         try check(BoardLargeFilesSheet.chips(state).filter(\.selected).map(\.id) == ["audio"], "the picked kind is the selected chip")
@@ -137,7 +137,7 @@ import TinyEngine
         try check(BoardLargeFilesSheet.Result.of(state, finder: .observed("read")) == nil, "the next scan ends it")
     }
 
-    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, and not a stale or empty one.
+    /// After a relaunch the tile shows the saved total with its age: the caption dates the same scan, one past 7 days too (D251).
     private static func aSavedScanDatesTheCaptionAfterARelaunch() async throws {
         let (state, _, folder) = await make()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -146,12 +146,12 @@ import TinyEngine
             CleanLastScan(bytes: bytes, isLowerBound: false, finishedAt: now.addingTimeInterval(-ago))
         }
         func caption(_ kept: CleanLastScan?, folder name: String? = nil) -> String {
-            let fresh = BoardLargeFilesSheet.savedScan(kept, now: now)
-            return BoardLargeFilesSheet.make(files: state, folder: name, now: now, saved: fresh).caption
+            BoardLargeFilesSheet.make(files: state, folder: name, now: now, saved: kept).caption
         }
         try check(caption(saved(2 * 86_400)) == "Home folder · scanned 2 days ago", "a saved scan dates the caption: \(caption(saved(2 * 86_400)))")
-        try check(caption(saved(9 * 86_400)) == "Home folder · not scanned yet", "a stale one is the tile's gray Scan: \(caption(saved(9 * 86_400)))")
-        try check(caption(saved(86_400, bytes: 0)) == "Home folder · not scanned yet", "a saved scan that found nothing shows no figure on the tile")
+        try check(caption(saved(9 * 86_400)) == "Home folder · scanned 9 days ago", "one past 7 days is dated as on the tile: \(caption(saved(9 * 86_400)))")
+        try check(caption(saved(86_400, bytes: 0)) == "Home folder · scanned 1 day ago",
+                  "a saved scan that found nothing dates it too, as its tile says Nothing to clean: \(caption(saved(86_400, bytes: 0)))")
         try check(caption(nil) == "Home folder · not scanned yet", "no saved scan")
         try check(caption(saved(86_400), folder: "~/Movies") == "~/Movies · not scanned yet", "a folder never takes the home's saved scan")
         await state.scan()?.value

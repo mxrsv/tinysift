@@ -136,9 +136,8 @@ import TinyEngine
         for whole in ["36%", "142", "Up to date", "Nominal"] { try check(BoardFigure.split(whole) == nil, "\(whole) is one figure") }
     }
 
-    private static func apps(installed: BoardApps.Count = .count(60), updates: Int? = 10, outdated: BoardApps.Updates = .count(10),
-                             leftovers: Bool = true) -> BoardApps {
-        BoardApps(installed: installed, updates: updates, loginItemsOn: .count(55), outdated: outdated, leftovers: leftovers)
+    private static func apps(installed: BoardApps.Count = .count(60), updates: Int? = 10, outdated: BoardApps.Updates = .count(10)) -> BoardApps {
+        BoardApps(installed: installed, updates: updates, loginItemsOn: .count(55), outdated: outdated)
     }
 
     private static func theAppsTabHasItsTiles() throws {
@@ -153,7 +152,7 @@ import TinyEngine
         try check(partly[1].spoken.contains("at least 8 ready") && !partly[1].spoken.contains("+"), "VoiceOver: \(partly[1].spoken)")
         try check(BoardFigure.split("8+ ready")?.number == "8+", "the mark stays with its number")
         try check(apps(outdated: .failed).tiles[1].state == .unavailable, "a failed check has no figure")
-        try check(apps().manage.map(\.target) == [.leftovers] && apps(leftovers: false).manage.isEmpty, "MANAGE goes with the Leftovers list")
+        try check(apps().manage.map(\.target) == [.leftovers], "MANAGE holds the Leftovers list")
     }
 
     private static func theMonitorTilesSayTheirReadings() throws {

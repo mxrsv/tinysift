@@ -118,7 +118,7 @@ impl From<ActivitySource> for FfiActivitySource {
 
 impl From<Project> for FfiProject {
     fn from(project: Project) -> Self {
-        let text = |path: PathBuf| path.to_string_lossy().into_owned();
+        let text = |path: PathBuf| crate::lossy(&path);
         Self {
             root: text(project.root),
             name: project.name,

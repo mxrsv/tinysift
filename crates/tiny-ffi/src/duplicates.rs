@@ -912,6 +912,7 @@ impl TinySession {
             roots: &roots,
             trash,
             open_files,
+            repos: None,
             cancel: Some(token.flag()),
             progress: Some(&on_progress),
             policy: &policy,

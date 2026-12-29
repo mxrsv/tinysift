@@ -15,11 +15,6 @@ import TinyEngine
 
     // MARK: Fixtures
 
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     private static func process(_ pid: UInt32, _ name: String, cpu: Float? = nil, memory: UInt64 = 1_000, path: String? = nil) -> FfiProcessInfo {
         FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: 1, startTime: 1_000 + UInt64(pid),
                        cpuPercent: cpu, cpuMeasured: cpu != nil, memoryBytes: memory, executablePath: path, refusal: nil)

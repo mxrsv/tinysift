@@ -342,9 +342,6 @@ enum UninstallCopy {
 
     // MARK: Hero
 
-    static let appsRules = "Uninstall moves an app and the files it alone owns to the Trash. You choose every file that holds your data; shared files are shown but never moved."
-
-    static func inApps(_ count: Int) -> String { "in \(count) \(count == 1 ? "app" : "apps")" }
     static func runningCount(_ count: Int) -> String { "\(count) running" }
     static func others(_ count: Int) -> String { "\(count) \(count == 1 ? "other" : "others")" }
 

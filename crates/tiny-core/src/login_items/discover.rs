@@ -487,7 +487,7 @@ pub fn discover(env: &Env) -> LoginItemsReport {
             .map(|e| e.flatten().map(|e| e.path()).collect::<Vec<_>>())
             .unwrap_or_default();
         for helper in helpers {
-            if helper.extension().is_some_and(|e| e == "app") {
+            if crate::uninstall::has_app_extension(&helper) {
                 items.extend(reader.helper_item(app, &helper));
             }
         }

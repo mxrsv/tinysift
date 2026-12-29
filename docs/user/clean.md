@@ -49,7 +49,8 @@ The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
 
 `app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
-other apps' containers, so macOS may ask whether your terminal may access data from other apps.
+other apps' containers, so macOS may ask whether your terminal may access data from other apps. The desktop app lists all three, the last two
+only while it has Full Disk Access.
 
 ## Choosing what to clean
 
@@ -283,7 +284,8 @@ private-looking downloads and never ticks them for you.
   purge. These are permanent
   whichever action you choose, and `sift` warns you when you pick Move to Trash. These are
   Review for that reason, so plain `sift clean` leaves them unticked. `pnpm` used to move its
-  store to the Trash, so a script with `--category pnpm` now prunes instead.
+  store to the Trash, so a script with `--category pnpm` now prunes instead. The desktop app also finds the stores of older pnpm versions and
+  what headless Chrome runs left, and shows each one it cannot clean safely now with the reason.
 - **`simulator-runtime-images` is report only.** Without Xcode, `sift` lists the simulator
   runtimes it finds but refuses to remove them; use System Settings → General → Storage.
 - **Local AI models are listed one per model.** `huggingface` lists each downloaded

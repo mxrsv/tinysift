@@ -368,8 +368,6 @@ import TinyEngine
 
     /// A group that found something and could not read a folder: Smart Clean's own sheet warns, so this one does.
     private static func smartCleansUnreadFolderIsSaid() async throws {
-        SandboxAndWebCachesSwitch.override = true
-        defer { SandboxAndWebCachesSwitch.override = nil }
         let rig = make(fullDisk: .observed("read")), state = rig.state
         defer { rig.end() }
         let read = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
@@ -377,14 +375,27 @@ import TinyEngine
         partly.unreadable = [FfiUnreadablePath(path: "/x", entries: 1, detail: "denied")]
         let refused = FfiRefusedPath(path: "/Users/alice/Library/Group Containers/group.net.acme/Library/Caches", reason: "it could not be read (denied)")
         let leftOut = CleanTests.category("group-caches", refused: [refused])
+        let sandboxed = CleanTests.candidate("sb-1", risk: .review, size: 100, path: "/Users/alice/Library/Containers/com.acme.a/Data/Library/Caches/a")
+        let mixed = CleanTests.category("sandbox-caches", candidates: [sandboxed],
+                                        refused: [FfiRefusedPath(path: "/Users/alice/Library/Containers/com.acme.b/Data/Library/Caches", reason: "no process list")])
+        var unsure = read, recent = read
+        unsure.locked = [FfiLockedCache(path: "/c/store", reason: .unknown(detail: "no list"), sizeBytes: 50)]
+        recent.locked = [FfiLockedCache(path: "/c/store", reason: .usedRecently, sizeBytes: 50)]
         let cases: [(String, [FfiCleanCategory], Bool, Bool)] = [
+            ("a cache's safety check gave no answer", [unsure], true, true), ("a cache was used a moment ago", [recent], true, false),
             ("all of it was read", [read], true, false), ("a folder in it was not", [partly], true, true),
-            ("an app's data was left out", [read, leftOut], true, true), ("sandboxed apps were not scanned", [read], false, true)]
+            ("an app's data was left out", [read, leftOut], true, true), ("an app's data was left out of a group with rows", [mixed], true, true),
+            ("sandboxed apps were not scanned", [read], false, true)]
         for (what, categories, containers, unread) in cases {
             state.clean.readsContainers = { containers }
             await rig.clean.useCategories(categories)
             await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
             try check(state.everythingFound(.smartClean, items: false)?.unread == unread, what)
+        }
+        for unchecked in [[], ["/Users/alice/film"]] {
+            await rig.largeFiles.leaveUnchecked(unchecked)
+            await state.largeFiles.scan(in: nil)?.value
+            try check(state.everythingFound(.largeFiles, items: false)?.unread == !unchecked.isEmpty, "projects git could not check: \(unchecked)")
         }
     }
 
@@ -395,7 +406,10 @@ import TinyEngine
         let read = CleanTests.category("user-caches", candidates: [CleanTests.candidate("uc-1", size: 100, path: "/c/uc-1")])
         var partly = read
         partly.held = [FfiHeldCache(path: "/c/chrome", process: "Google Chrome", sizeBytes: 50)]
+        var headless = read
+        headless.locked = [FfiLockedCache(path: "/c/headless", reason: .headlessChromeRunning, sizeBytes: 50)]
         for (what, category, skips) in [("nothing is open", read, false), ("an app holds a folder", partly, true),
+                                        ("headless Chrome runs over its folder", headless, true),
                                         ("an app holds the group", CleanTests.category("user-caches", status: .appRunning(app: "Google Chrome")), true)] {
             await rig.clean.useCategories([category])
             await state.clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value

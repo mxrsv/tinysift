@@ -34,12 +34,3 @@ extension PrimitiveButtonStyle where Self == HandButtonStyle<PlainButtonStyle> {
     static var handPlain: Self { HandButtonStyle(base: .plain) }
 }
 
-extension PrimitiveButtonStyle where Self == HandButtonStyle<BorderlessButtonStyle> {
-}
-
-extension PrimitiveButtonStyle where Self == HandButtonStyle<BorderedButtonStyle> {
-}
-
-extension PrimitiveButtonStyle where Self == HandButtonStyle<BorderedProminentButtonStyle> {
-    static var handProminent: Self { HandButtonStyle(base: .borderedProminent) }
-}

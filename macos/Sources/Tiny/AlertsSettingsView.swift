@@ -27,7 +27,7 @@ struct AlertsSettingsView: View {
         SettingsPage(title: "Alerts") {
             if let alerts {
                 if alerts.permission == .turnedOff { TurnedOffLine(alerts: alerts) }
-                if MenuBarToastSwitch.isOn { ToastsRow(alerts: alerts) }
+                ToastsRow(alerts: alerts)
                 AlertsList(alerts: alerts)
             }
         }

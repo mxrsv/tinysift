@@ -36,20 +36,7 @@ enum LookFrame {
     static let side = Theme.Space.s5
     static let bottom = Theme.Space.s5
     static let gap = Theme.Space.gap
-    /// Under the top row (the mock's 15.5) and between the lower columns (13).
-    static let underTop = Theme.Space.s4
     static let columns = Theme.Space.gap
-    /// The widest the chart pages' content grows between its side margins (Overview, CPU, Memory, Network; the owner's pick of
-    /// 2026-11-24 `rule=page`, `cap=1100`, `align=center`). A lane's chart is a
-    /// fixed height, so in a window as wide as the screen it was 20 times as wide as tall and every peak a low hill.
-    static let contentCap: CGFloat = 1100
-}
-
-extension View {
-    /// A chart page's padded content, and its toolbar with it, no wider than `LookFrame.contentCap` and centred in a wider window.
-    func lookContentCap() -> some View {
-        frame(maxWidth: LookFrame.contentCap + 2 * LookFrame.side).frame(maxWidth: .infinity)
-    }
 }
 
 /// A segmented control in the new look: the quiet capsule with no edge; the picked step is a neutral capsule (`pickStep`), never

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 
 use crate::cli::CleanOpts;
-use crate::util::format_bytes;
+use crate::util::{format_bytes, plural};
 
 mod cli_validate;
 mod discover;
@@ -160,19 +160,12 @@ fn decide_action(
 fn print_exec_report(report: &types::ExecReport) {
     println!();
     let removed = report.removed_paths.len();
-    let total_size: u64 = 0; // size is not retained per-path; summary by count only
-    let _ = total_size;
-    println!(
-        "✓ removed {} path{}",
-        removed,
-        if removed == 1 { "" } else { "s" }
-    );
+    println!("✓ removed {}", plural(removed, "path"));
     let requested = report.removal_requested.len();
     if requested > 0 {
         println!(
-            "↻ requested removal of {} item{}; the tool finishes it in the background",
-            requested,
-            if requested == 1 { "" } else { "s" }
+            "↻ requested removal of {}; the tool finishes it in the background",
+            plural(requested, "item")
         );
     }
     let partly = report.partly_removed.len();
