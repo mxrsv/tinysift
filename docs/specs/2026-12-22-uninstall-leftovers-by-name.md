@@ -64,6 +64,7 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 | A command-line tool can share an app's name and core cannot see it (`Logs/mole`). D3 and the group's words are the only guard. | Measurement, 2026-12-22 |
 | `sift uninstall` lists named folders as kept, with the reason. Its menu takes everything selectable in one answer (`MENU_CONSENT`, [`model.rs`](../../crates/tiny/src/tui/pages/uninstall/model.rs)), so there is no per-folder consent to rely on; `-y` and `--hard` never take them. | Code read; follows D3 |
 | In the review they form their own group after Your data. Title `Under this app’s name`; subtitle `Matched by name only. Kept unless you check them.`; tag `NAME`. A locked one sits under Shown, never moved, with `<other app> uses this name too.` | Agent's proposal |
+| The confirmation shows the path of each ticked folder found by name, six at most, then how many more, and says they were matched by name only: it is the last look at the one part of the move that may be another tool's. | Agent's proposal, 2026-12-28 |
 | After an uninstall the result line also says how much of the person's data is still on the Mac, whatever kept it (unticked, held by an Always keep rule, or asked to move and still in place), without a folder another app may own: `1.6 GB of its data left`. Show Details lists the ones not asked to move with their paths; before, the report only counted them (`UninstallCopy.notSelected`). | Agent's proposal: the review is often skimmed. Amended during the build (2026-12-22): counting only what was unticked read `4 KB left` after a ticked 1.5 GB folder failed to move |
 | Homebrew's record is each cask's `Caskroom/<token>/.metadata/INSTALL_RECEIPT.json`: all 38 casks on the owner's Mac have one, and all are read in 3 ms against about 1 s for `brew info`. The file is not a documented interface, so today's folder-name check stays as a second source: an app either one names is blocked. It is still needed for a cask that installs a package (Cloudflare WARP). | Measurement, 2026-12-22 |
 | D5 turns `Uninstall…` off for apps that have it today (iTerm and AltTab on the owner's Mac), with the existing Homebrew reason. | Follows D5 and widget-board D211 |
@@ -125,8 +126,11 @@ The owner approved the direction as a whole on 2026-12-22, after seeing the meas
 
 ## Status
 
-- Next: Build order step 4 (Homebrew's record), in its own pull request. Then the owner looks at the review in the real window and
-  says whether the switch `namedLeftovers` is on for release; the cut-over deletes the switch.
+- On for release: the owner chose it for the release after 0.17 on 2026-12-26, on condition that the review is
+  checked on a real Mac before the merge. The cut-over deletes the switch `namedLeftovers`: every review looks by name.
+- Next: the review and the result line looked at in the real window (AC6). The switch also
+  turned on U1 to U4 of [2026-12-25-uninstall-general-rules](2026-12-25-uninstall-general-rules.md), so that spec's AC5 comes before the merge
+  too: it starts an updater's `Caches/<id>.ShipIt` and the caches of helpers inside the app ticked. Step 4 (Homebrew's record) shipped with #390.
 - Issues: this spec → MXR-251. Steps 1 to 3 → MXR-253. Step 4 → MXR-254.
 - Checkout / branch / PR: steps 1 to 3 on `feat/uninstall-leftovers-by-name`, see the PR.
 - Checks run (2026-12-22): AC1, AC2, AC4, AC8 and AC3's command half by the Rust tests and checks, the app build included; AC7 with

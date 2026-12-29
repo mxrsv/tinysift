@@ -10,8 +10,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
-    /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
-    case namedLeftovers = "TinyDevNamedLeftovers"
     /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
@@ -26,7 +24,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .dockerPage: "Docker Page"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
-        case .namedLeftovers: "Leftovers by Name"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"

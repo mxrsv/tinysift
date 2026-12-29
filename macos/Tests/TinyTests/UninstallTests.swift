@@ -25,12 +25,12 @@ import TinyEngine
         try heroBarFollowsThePointer()
         try await payoffIsRetainedUntilDone()
         try await aFolderFoundByNameIsThePersonsChoice()
-        try await theSwitchDecidesWhetherNamesAreSearched()
+        try await everyReviewLooksByName()
         try await aHomebrewAppIsReviewedLikeAnyOther()
         try await homebrewIsTriedAgainAlone()
         try await appScreenUsesItsEngineAndHidesTheInspector()
         print(
-            "PASS: 22 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, the switch, Homebrew apps by their switch, Homebrew tried again alone, loading arc lists what core lists)"
+            "PASS: 22 uninstall checks (explicit read-only listing, preselection, app required, running/unknown, expiry, confirm once, refusal re-preview, unspent refusals, preview errors, cancel/stop, partial outcomes, unknown outcome, overlap guard, interrupted relaunch, late preview, copy, hero figures, hero bar pointer, retained payoff, a folder found by name unticked and counted as the person's data, every review looks by name, Homebrew apps by their switch, Homebrew tried again alone, loading arc lists what core lists)"
         )
     }
 
@@ -441,9 +441,6 @@ import TinyEngine
     /// A folder found by the app's name (spec 2026-12-22-uninstall-leftovers-by-name): never ticked ahead, counted as the person's data
     /// once ticked, and said after the run when it stayed.
     private static func aFolderFoundByNameIsThePersonsChoice() async throws {
-        let before = NamedLeftoversSwitch.override
-        defer { NamedLeftoversSwitch.override = before }
-        NamedLeftoversSwitch.override = true
         let locked = item("taken", .reportOnly(reason: "iTerm uses this name too"))
         let review = preview(items: [item("app", .app), item("cache", .cache), item("data", .data, size: 30), item("named", .named, size: 1_600),
                                      item("held", .data, heldBy: .kept(ruleId: "r", rulePath: "/x")), locked])
@@ -470,6 +467,12 @@ import TinyEngine
         try check(second.selection == ["app", "cache", "named"], "it takes a tick; a locked one does not")
         let asked = second.requestMove()
         try check(asked?.message.contains("including 1 with your data") == true, "the confirmation counts it as the person's data")
+        try check(asked?.paths == review.items.filter { $0.itemId == "named" }.map(\.path) && asked?.note?.hasPrefix("Matched by name only.") == true,
+                  "and names the folder matched by name, not the other items")
+        let many = UninstallCopy.confirmation(app: "Slack", names: ["Slack"], bytes: 1, dataCount: 8, named: (1...8).map { "/x/\($0)" })
+        let none = UninstallCopy.confirmation(app: "Slack", names: ["Slack"], bytes: 1, dataCount: 0)
+        try check(many.paths.count == 6 && many.pathsMore == "and 2 more", "a long list says how many it leaves out")
+        try check(none.paths.isEmpty && none.note == nil, "nothing matched by name, nothing said")
         await secondEngine.useReport(report([("app", .movedToTrash), ("cache", .movedToTrash),
                                              ("named", .skipped(reason: .heldByProcess, detail: nil))], stopped: nil))
         if let id = second.pendingConfirmation { await second.finishConfirmation(true, previewId: id)?.value }
@@ -495,21 +498,13 @@ import TinyEngine
                   "a refusal names the app and the folder")
     }
 
-    /// Off, core is not asked to look by name and the result line reads as before.
-    private static func theSwitchDecidesWhetherNamesAreSearched() async throws {
-        let before = NamedLeftoversSwitch.override
-        defer { NamedLeftoversSwitch.override = before }
-        for on in [true, false] {
-            NamedLeftoversSwitch.override = on
-            let (state, engine, _, cleanup) = await opened()
-            defer { cleanup() }
-            let asked = await engine.askedByName
-            try check(asked == [on], "the preview asks core by the switch")
-            await execute(state)
-            guard let payoff = state.payoff, let figures = payoff.figures else { throw failure("payoff") }
-            let line = UninstallCopy.movedLine(payoff, figures: figures)
-            try check(payoff.left.isEmpty != on && line.contains("left") == on, "only a build with the switch on says what was left")
-        }
+    /// The first preview and a fresh one both ask core to look by name.
+    private static func everyReviewLooksByName() async throws {
+        let (state, engine, _, cleanup) = await opened()
+        defer { cleanup() }
+        await state.requestPreview()?.value
+        let asked = await engine.askedByName
+        try check(asked == [true, true], "every preview asks core to look by name: \(asked)")
     }
 
     /// D321. A cask core refuses by its name for `sift` opens its review here, unless only Terminal removes it.

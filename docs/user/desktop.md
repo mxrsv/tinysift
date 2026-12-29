@@ -291,6 +291,11 @@ Updates**. **Scan When Done** leaves its scan to start by itself once that ends;
 drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects
 and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
 
+**Uninstall** in Applications opens a review of the app and what it keeps in `~/Library`. Folders found only by the app's name have a group of
+their own, **Under this app’s name**, and start unticked: look at one yourself in Finder before you tick it. The confirmation names
+those you ticked, six at most, then how many more. One that another app uses too is under **Shown, never moved**. The result line says how much of your data was left
+([rules](../internals/clean.md#the-desktops-checked-uninstall)).
+
 Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
 be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container holds something you may have made, or only a folder's name is known. Those can be opened in Finder,
