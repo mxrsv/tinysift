@@ -394,8 +394,10 @@ struct BoardMonitorDetailHost: View {
                 // Energy is read only while someone looks at it (R9): `ProcessesView` follows `batteryWindowWanted`.
                 .onAppear {
                     // Ranked from this opening on, never the order of an earlier one.
+                    state.stopBatteryWindow()
                     state.batteryWindowKept = nil
                     state.boardBatteryOpen = opening
+                    state.syncBatteryWindow()
                     state.refreshBatteryHealth()
                 }
                 .onDisappear { if state.boardBatteryOpen == opening { state.boardBatteryOpen = nil } }

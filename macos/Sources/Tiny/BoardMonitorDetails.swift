@@ -205,7 +205,7 @@ struct BoardPortsDetail: Equatable {
     }
 
     /// The row's process quit or changed since the list was read.
-    static let gone = ActionNotice(tone: .info, text: "That port closed or changed hands since this list was read. Nothing was sent.")
+    static let gone = ActionNotice(tone: .info, text: "That port changed since this list was read. Nothing was sent.")
 
     /// A port two processes hold is one open port.
     static func count(_ ports: PortsDisplay) -> Int {
@@ -357,8 +357,8 @@ struct BoardClaudeWaitDetail: Equatable {
     var sessions: [BoardAgents.Session] = []
 
     static let explanation = "Claude Code shares them when it replies in a terminal, not in its desktop app."
-    /// In place of the button once the setting is on: the request runs by itself, and a tile still empty means no answer came.
-    static let asking = "Anthropic is asked every few minutes too. No answer yet."
+    /// In place of the button once the setting is on. True whether nothing was sent (no sign-in), nothing came back or a refusal did.
+    static let asking = "TinySift tries Anthropic too. No limits from it yet."
     static let askTitle = "Ask Anthropic instead"
     static let ask = "Ask Anthropic"
     static let settings = "Agents Settings"

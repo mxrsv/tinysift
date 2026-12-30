@@ -156,6 +156,9 @@ import TinyEngine
         let asked = BoardPortsDetail.quitRequest("3001:10", in: ports, groups: [dev], sessions: [])
         try check(asked?.title == "Quit “node” on port 3001?" && asked?.target == .process(process(10, "node", memory: 400 << 20), .graceful), "\(String(describing: asked))")
         try check(asked?.message == "PID 10 holds ports 3000 and 3001. It is part of Dev. Unsaved work in it may be lost.", asked?.message ?? "none")
+        let many = PortsDisplay.rows((3000..<3006).map { PortRow(port: UInt16($0), pid: 10, addresses: [], process: process(10, "node"), blockedReason: nil) }, caveat: "")
+        let six = BoardPortsDetail.quitRequest("3002:10", in: many, groups: [], sessions: [])
+        try check(six?.message == "PID 10 holds ports 3000, 3001, 3002, 3003 and 2 more. Unsaved work in it may be lost.", six?.message ?? "none")
         try check(BoardPortsDetail.quitRequest("5000:11", in: ports, groups: [], sessions: []) == nil, "a refused process is never asked")
         try check(BoardPortsDetail.quitRequest("9999:10", in: ports, groups: [], sessions: []) == nil
             && BoardPortsDetail.quitRequest("3001:10", in: .loading, groups: [], sessions: []) == nil, "a row that left the list asks nothing")
