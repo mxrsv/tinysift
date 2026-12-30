@@ -33,13 +33,16 @@ loses anything that does not come back by itself.
 | L6 | The level is free space in GB: 20 to start with, 5 to 500. | The row's stepper. | owner saw 20 in the drawing; range by agent |
 | L7 | One dip is answered once. It is answered again after the disk was back over the level (L7a) and dropped again, or after 7 days still below it. | A disk that cleaning cannot help is not cleaned over and over. | owner saw it with the drawing |
 | L7a | The dip ends once free space is 10% over the level, so a disk that hovers at it is not cleaned every day. | `LowSpaceRule.isOver`. | agent, after review |
-| L8 | The disk has to stay below the level for 5 minutes; two scans are never closer than 24 hours; a scan waits until nobody is using the app, and for the person's own first scan. A gap between checks (the Mac slept) starts the 5 minutes again. A new step starts all of it afresh; a new level keeps the 24 hours, and a scan running then asks instead of cleaning. | `LowSpaceRule`. | agent |
+| L8 | The disk has to stay below the level for 5 minutes; two scans are never closer than 24 hours; a scan waits until nobody is using the app, and for the person's own first scan. A gap between checks (the Mac slept) starts the 5 minutes again. A new step starts all of it afresh; a new level keeps the 24 hours, and a scan running then asks instead of cleaning, also when the level is back where it was. | `LowSpaceRule`. | agent |
 | L9 | Free space is read again after the scan. If it is back at the level, nothing is cleaned or said. | As stated. | agent |
 | L10 | Behind `DevFlag.lowSpaceClean` (`LowSpaceSwitch`), off for release until the owner says so. | A distribution build has no such group. | AGENTS.md |
 | L11 | Someone back in the app before the run starts is asked instead. Leaving `Clean for me` ends its run before the next item; `Off` also ends its scan. | No item goes after the one under way. | agent |
-| L12 | A run says what it freed, in a notification and in the app until dismissed. Still low, read again once the disk has settled: it says so, and the click opens Large Files. Where macOS shows no notification, the app shows every notice. | One notice per run. | owner saw the words; the in-app line by agent |
+| L12 | A run says what it freed, in a notification and in the app until dismissed. Still low, read again once the disk has settled: it says so, and the click opens Large Files. Where macOS shows no notification, or the alerts are paused or in quiet hours, the app shows every notice. | One notice per run. | owner saw the words; the in-app line by agent |
 | L14 | Raising the level asks nothing again: what may go does not change, only when. | The stepper. | agent, for the owner to confirm before release |
 | L15 | A scan for low space is not the schedule's: the schedule counts from the scan before it. | `ScheduledScan.lastFinished`. | agent, after review |
+| L16 | A group turned off in Smart Clean and a folder to leave alone hold here as for the schedule. Until core has the folders, it asks. | `cleanUnattended`, `leftOutFoldersStand`. | contract |
+| L17 | Scan Everything comes first: nothing starts or cleans by itself while it runs, and a scan it finds running counts with the ticks of a hand scan. This holds for the schedule too. | `isQuietForScheduledScan`. | agent, after review |
+| L18 | The choice and its level are in no settings file: `Clean for me` is agreed to on each Mac. | `SettingsFile.left`. | contract |
 | L13 | The confirmation's button is red, as every deletion for good in the app is; the drawing had it blue. | `isDestructive`. | agent, from the app's own rule |
 
 **Before it is on for release**, two promises change with it, and the owner approves the words: `PRODUCT.md` ("Clean changes nothing until
@@ -61,6 +64,8 @@ guide gains the group then.
 - 2026-12-27, High review (find and break, then check, each by a fresh agent). No path to a wrong deletion was found. Fixed: notices that
   said "nothing to clean", "Still low" or "Nothing was removed" when that was not so; a run core refused read as a find; its scans put off
   the schedule; a disk hovering at the level was cleaned daily; Xcode's preview builds went although the confirmation keeps build output.
+- 2026-12-30: merged with `main` at `fa2e9e0d` (the new Settings options). Added L16 to L18, and a level moved and put back during the scan
+  now asks. The same Linux checks pass; this commit is not built on macOS yet, and no real Clean has run.
 - Known limit: a disk that ends a run just over the level and then fills up is silent for the rest of the 7 days (L7, L7a). The
   startup disk alert still speaks. A quit in the 30 seconds after a run that left the disk low loses that run's notice.
 - Known limit: a click on a notice after the app was reopened opens Review, since a run's result is not kept across launches.

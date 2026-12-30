@@ -64,6 +64,8 @@ struct LowSpaceStore {
     private var running: Task<Void, Never>?
     /// The choice changed during the running scan: that scan answers nothing, and the new choice starts afresh.
     private var changedSinceStart = false
+    /// The level moved during the running scan, also when it is back where it was: that scan asks and never cleans.
+    private var levelMovedSinceStart = false
     /// The level it started under.
     private var startLevelGB = 0
     private var timer: Task<Void, Never>?
@@ -106,6 +108,7 @@ struct LowSpaceStore {
         let started = now(), before = state.clean.lastScan?.finishedAt
         store.memory.triedAt = started
         changedSinceStart = false
+        levelMovedSinceStart = false
         startLevelGB = settings.lowSpaceLevelGB
         let task = Task { [weak self] in
             await scan.value
@@ -130,7 +133,7 @@ struct LowSpaceStore {
         let isPartial = found.isLowerBound || state.clean.protection.status != .available
         let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
                                                       needsALook: needsALook, isPartial: isPartial,
-                                                      asksOnly: settings.lowSpaceLevelGB != startLevelGB))
+                                                      asksOnly: levelMovedSinceStart || settings.lowSpaceLevelGB != startLevelGB))
         if !answered { store.memory.handledAt = nil }
     }
 
@@ -177,6 +180,7 @@ struct LowSpaceStore {
         guard action != self.action || levelGB != self.levelGB else { return syncTimer() }
         // A new level alone lets a running scan answer: what follows it reads the level then.
         if action != self.action { changedSinceStart = true }
+        if levelGB != self.levelGB { levelMovedSinceStart = true }
         store.memory = LowSpaceMemory(triedAt: action == self.action ? store.memory.triedAt : nil)
         self.action = action
         self.levelGB = levelGB
@@ -210,13 +214,16 @@ extension AppState {
     func lowSpaceScanFinished(_ found: LowSpaceFound, say: @escaping (LowSpaceNotice) async -> Bool) async -> Bool {
         let action = { LowSpaceSwitch.isOn ? self.settings.lowSpaceAction : .off }
         let isQuiet = { self.isQuietForScheduledScan }
+        // A level moved while core builds the preview, or folders to leave alone that core does not have yet: asked instead.
+        let level = settings.lowSpaceLevelGB
+        let stands = { action() == .clean && self.settings.lowSpaceLevelGB == level && self.leftOutFoldersStand }
         return await LowSpaceFlow(
             action: action,
             levelGB: { self.settings.lowSpaceLevelGB },
             isQuiet: isQuiet,
             free: { await self.readFreeSpace() },
             clean: {
-                let outcome = await self.clean.cleanUnattended(for: .lowSpace, stillWanted: { action() == .clean && isQuiet() })
+                let outcome = await self.clean.cleanUnattended(for: .lowSpace, stillWanted: { stands() && isQuiet() })
                 self.showDeferredStartIfOpen()
                 return switch outcome {
                 case .nothing: .nothing

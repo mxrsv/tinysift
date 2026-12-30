@@ -300,13 +300,14 @@ extension AppState {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
             && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
             && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
-            && !asleep && !importsSettings
+            && !asleep && !importsSettings && everything.phase != .running
     }
 
     /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
-        if windowReads, screen.isCleanSurface || boardSheet?.kind == .review { clean.applyDeferredStart() }
+        // Scan Everything takes a scan it found running as its own, and the person pressed that one.
+        if everything.phase == .running || (windowReads && (screen.isCleanSurface || boardSheet?.kind == .review)) { clean.applyDeferredStart() }
     }
 
     /// What follows a finished scheduled scan: the schedule's own Clean when the person turned it on, then one notice. A Clean's words are

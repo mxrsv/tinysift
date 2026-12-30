@@ -26,7 +26,13 @@ import TinyEngine
         try await itsScanIsNotTheSchedules()
         try await timeAsleepIsNotTimeLow()
         try await aNewLevelLetsTheScanAnswer()
-        print("PASS: 21 low space checks")
+        try await aLevelMovedAndPutBackAsks()
+        try await aLevelMovedWhileCoreAnswersAsks()
+        try await foldersCoreDoesNotHaveYetAreAsked()
+        try await scanEverythingComesFirst()
+        try searchKnowsItOnlyWhileItIsOffered()
+        try await aPausedAlertIsSaidInTheApp()
+        print("PASS: 27 low space checks")
     }
 
     typealias T = CleanTests
@@ -406,6 +412,91 @@ import TinyEngine
             await task?.value
             let executed = await launch.engine.executed
             try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks and never cleans at a level passed on the way, got \(launch.said)")
+        }
+    }
+
+    private static func aLevelMovedAndPutBackAsks() async throws {
+        try await with(.clean) { launch in
+            await launch.engine.holdDiscovery()
+            let task = launch.lookOnce()
+            for level in [21, 20] {
+                launch.settings.lowSpaceLevelGB = level
+                launch.watch.changed()
+            }
+            await launch.engine.releaseDiscovery()
+            await task?.value
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.map(\.place) == [.review], "20, 21 and 20 again asks too, got \(launch.said)")
+        }
+    }
+
+    private static func aLevelMovedWhileCoreAnswersAsks() async throws {
+        try await with(.clean) { launch in
+            await launch.engine.holdPreviews()
+            let task = launch.lookOnce()
+            try await wait("core is asked") { await launch.engine.heldPreviewCount == 1 }
+            launch.settings.lowSpaceLevelGB = 19
+            await launch.engine.releasePreviews()
+            await task?.value
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks, got \(launch.said)")
+        }
+    }
+
+    /// The scan may hold a folder the person asked to leave alone: nothing of it goes for good unseen.
+    private static func foldersCoreDoesNotHaveYetAreAsked() async throws {
+        try await with(.clean) { launch in
+            launch.state.appliedLeftOutFolders = ["/u/another"]
+            _ = await launch.look()
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks, got \(launch.said)")
+        }
+    }
+
+    /// Scan Everything was pressed meanwhile: a run would refuse its next tools their scans. It gets the ticks a hand scan has.
+    private static func scanEverythingComesFirst() async throws {
+        try await with(.clean) { launch in
+            await launch.engine.holdPreviews()
+            let task = launch.lookOnce()
+            try await wait("core is asked") { await launch.engine.heldPreviewCount == 1 }
+            try check(launch.state.clean.selection.isEmpty, "a scan nobody asked for ticks nothing")
+            var scans = true
+            let everything = launch.state.everything.start([.smartClean: ScanEverythingState.Source(
+                isScanning: { scans }, start: { nil }, cancel: {}, finished: { true })])
+            await launch.engine.releasePreviews()
+            await task?.value
+            let executed = await launch.engine.executed
+            try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks, got \(launch.said)")
+            try check(!launch.state.clean.selection.isEmpty, "and Scan Everything counts what a hand scan ticks")
+            try check(!launch.state.isQuietForScheduledScan, "nothing starts by itself meanwhile")
+            scans = false
+            await everything?.value
+        }
+    }
+
+    /// Paused or quiet, nothing notifies: the monitor says so, and the app then says it (`withNoNotificationTheAppSaysIt`).
+    private static func aPausedAlertIsSaidInTheApp() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let settings = AppSettings(defaults: defaults), notifier = FakeNotifier(status: .allowed)
+        let alerts = AlertMonitor(settings: settings, notifier: notifier, now: { start })
+        let shown = await alerts.lowSpaceNoticed(LowSpaceCopy.stoppedEarly)
+        try check(shown && notifier.posted.count == 1, "a notification goes out")
+        settings.alertsPaused = true
+        let paused = await alerts.lowSpaceNoticed(LowSpaceCopy.stoppedEarly)
+        settings.alertsPaused = false
+        settings.quietHoursOn = true
+        let hour = Calendar.current.component(.hour, from: start)
+        settings.quietHours = AlertMute.Hours(from: hour, to: (hour + 1) % 24)
+        let quiet = await alerts.lowSpaceNoticed(LowSpaceCopy.stoppedEarly)
+        try check(!paused && !quiet && notifier.posted.count == 1, "neither goes out, and neither counts as shown")
+    }
+
+    private static func searchKnowsItOnlyWhileItIsOffered() throws {
+        defer { LowSpaceSwitch.override = nil }
+        for offered in [true, false] {
+            LowSpaceSwitch.override = offered
+            try check(SearchWords.settings.contains { $0.title == LowSpaceCopy.title } == offered, "search lists it when Settings does")
         }
     }
 

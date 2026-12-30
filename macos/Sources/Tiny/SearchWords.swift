@@ -62,7 +62,13 @@ enum SearchWords {
 
     /// The titles are the rows' and sections' own (`GeneralSettingsView`, `CleanSettingsView`, ...): a renamed row is renamed here too. A row
     /// only some Macs show (`Look`) is left out.
-    static let settings: [Setting] = [
+    static var settings: [Setting] {
+        LowSpaceSwitch.isOn ? always + [lowSpace] : always
+    }
+
+    private static let lowSpace = Setting(title: LowSpaceCopy.title, section: .clean, words: ["disk full", "free space", "auto clean", "clean automatically"])
+
+    private static let always: [Setting] = [
         Setting(title: "Open at login", section: .general, words: ["start at login", "launch at login", "startup", "autostart"]),
         Setting(title: "Global shortcut", section: .general, words: ["hotkey", "keyboard shortcut"]),
         Setting(title: UsageSharingCopy.settingTitle, section: .general, words: ["analytics", "telemetry", "usage data"]),

@@ -17,6 +17,7 @@ struct LowSpaceSettings: View {
                               note: LowSpaceCopy.note(settings.lowSpaceAction, waitsForFirstScan: waitsForFirstScan),
                               values: LowSpaceAction.allCases, label: \.title,
                               selection: Binding(get: { settings.lowSpaceAction }, set: { pick($0) }))
+                .settingsFoundMark(LowSpaceCopy.title)
             if settings.lowSpaceAction != .off {
                 SettingsRow(icon: .symbol("gauge.with.dots.needle.33percent"), title: LowSpaceCopy.level,
                             note: free().map { LowSpaceCopy.freeNow(ResourceFormat.diskSize($0)) }) {
