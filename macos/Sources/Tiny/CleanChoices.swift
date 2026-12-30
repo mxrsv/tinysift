@@ -8,7 +8,7 @@ import Foundation
 //   LeftOutFolders                           the folder list's rules: what may be added, which folder is gone
 //   AppState.setSmartCleanGroup(_:on:)       one group's switch, from Settings or a group's menu on the Review sheet
 //   AppState.changeLeftOutFolders(_:)        the new list, to core first; false, with a notice, while core or a page holds it
-//   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, the Develop menu)
+//   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, an import)
 
 enum SmartCleanGroups {
     /// Every group that can be off, in catalogue order. Recent Projects is Project Output's second row and follows it;
@@ -50,7 +50,7 @@ enum SmartCleanGroups {
     }
 
     static let title = "Smart Clean groups"
-    static let intro = "Smart Clean doesn’t list, select or clean a group that is off, by hand or on a schedule."
+    static let intro = "Smart Clean doesn’t list, select or clean a group that is off."
     static let lastOne = "Smart Clean needs at least one group."
     static let leaveOut = "Leave Out of Smart Clean"
     static func leftOut(_ name: String) -> String { "Smart Clean leaves out \(name). Turn it on again in Settings › Clean." }
@@ -85,10 +85,8 @@ enum LeftOutFolders {
 }
 
 extension AppSettings {
-    /// The cards Smart Clean leaves out now: none while the feature is off.
-    var hiddenSmartCleanCards: Set<String> { CleanChoicesSwitch.isOn ? SmartCleanGroups.hiddenCards(smartCleanGroupsOff) : [] }
-    /// The folders core is given now: none while the feature is off.
-    var appliedLeftOutFolders: [String] { CleanChoicesSwitch.isOn ? leftOutFolders : [] }
+    /// The cards Smart Clean leaves out now.
+    var hiddenSmartCleanCards: Set<String> { SmartCleanGroups.hiddenCards(smartCleanGroupsOff) }
 }
 
 extension AppState {
@@ -125,9 +123,9 @@ extension AppState {
             appliedHiddenCards = hidden
             clean.hiddenCardsChanged(turnedOff: turnedOff)
         }
-        // Only the Develop menu can change this while core or a page holds the list: until core has it, no scheduled Clean runs
-        // (`leftOutFoldersStand`).
-        guard !giveCoreLeftOutFolders(settings.appliedLeftOutFolders), leftOutRetry == nil else { return }
+        // `changeLeftOutFolders` stores a list only once core has it, so this asks again only when core refused the list at launch. Until core
+        // has it, no scheduled Clean runs (`leftOutFoldersStand`).
+        guard !giveCoreLeftOutFolders(settings.leftOutFolders), leftOutRetry == nil else { return }
         leftOutRetry = Task { [weak self] in
             try? await Task.sleep(for: LeftOutFolders.retryPause)
             self?.leftOutRetry = nil
@@ -136,7 +134,7 @@ extension AppState {
     }
 
     /// Core has the folders the person chose.
-    var leftOutFoldersStand: Bool { appliedLeftOutFolders == settings.appliedLeftOutFolders }
+    var leftOutFoldersStand: Bool { appliedLeftOutFolders == settings.leftOutFolders }
 
     /// A page reads or writes, or has yet to take what core answered (Projects groups its folders after core's scan): it could then not drop
     /// what the old list had found.

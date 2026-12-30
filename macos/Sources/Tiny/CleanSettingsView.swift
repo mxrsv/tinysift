@@ -16,8 +16,8 @@ struct CleanSettingsView: View {
         SettingsPage(title: "Clean") {
             ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
             SettingsGroup("Scanning") {
-                if CleanChoicesSwitch.isOn { choices }
-                if DeeperSettingsSwitch.isOn { projectFolders }
+                choices
+                projectFolders
                 SettingsChoiceRow(icon: .symbol("clock"), title: "Build output is idle after",
                                   note: clean.canChangeIdleDays ? nil : Self.busyReason,
                                   values: AppSettings.buildOutputIdleDaysChoices, label: { "\($0) days" },

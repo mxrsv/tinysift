@@ -708,7 +708,7 @@ final class AppState {
         for state in pageCleanStates { nameTrashedWorktrees(in: state) }
         clean.hiddenCards = { [settings = self.settings] in settings.hiddenSmartCleanCards }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
-        clean.projectFolders = { [settings = self.settings] in settings.appliedProjectFolders }
+        clean.projectFolders = { [settings = self.settings] in settings.projectFolders }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
         // The pages' own states follow the same switches.
@@ -723,12 +723,12 @@ final class AppState {
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
-        appliedProjectFolders = self.settings.appliedProjectFolders
-        CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.appliedWarningLevels)
-        SizeUnit.apply(self.settings.appliedSizeUnit)
+        appliedProjectFolders = self.settings.projectFolders
+        CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.warningLevels)
+        SizeUnit.apply(self.settings.sizeUnit)
         // Before anything can scan: core is idle here, so it always takes the list.
         appliedHiddenCards = self.settings.hiddenSmartCleanCards
-        let leftOut = self.settings.appliedLeftOutFolders
+        let leftOut = self.settings.leftOutFolders
         if !leftOut.isEmpty, (try? clean.useLeftOutFolders(leftOut)) != nil { appliedLeftOutFolders = leftOut }
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
@@ -1171,14 +1171,14 @@ final class AppState {
             _ = settings.hiddenSidebarPages
             _ = settings.buildOutputIdleDays
             _ = settings.hiddenSmartCleanCards
-            _ = settings.appliedLeftOutFolders
-            _ = settings.appliedProjectFolders
+            _ = settings.leftOutFolders
+            _ = settings.projectFolders
             _ = settings.menuBarStyle
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder
             _ = settings.alertLevels
-            _ = settings.appliedWarningLevels
-            _ = settings.appliedSizeUnit
+            _ = settings.warningLevels
+            _ = settings.sizeUnit
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.settingsChanged()
@@ -1194,8 +1194,8 @@ final class AppState {
     /// MO3: a page switched off while it is on screen yields to Overview; only a change does this, so `Open` from the popover or a
     /// warning line still reaches a page the sidebar leaves out.
     func settingsChanged() {
-        CriticalLevels.apply(settings.alertLevels, warnings: settings.appliedWarningLevels)
-        SizeUnit.apply(settings.appliedSizeUnit)
+        CriticalLevels.apply(settings.alertLevels, warnings: settings.warningLevels)
+        SizeUnit.apply(settings.sizeUnit)
         let interval = settings.refreshInterval
         if interval != appliedInterval {
             appliedInterval = interval
@@ -1210,7 +1210,7 @@ final class AppState {
         let idleDays = settings.buildOutputIdleDays
         let idleDaysMoved = idleDays != appliedIdleDays
         appliedIdleDays = idleDays
-        let folders = settings.appliedProjectFolders
+        let folders = settings.projectFolders
         let folderRemoved = !Set(folders).isSuperset(of: appliedProjectFolders)
         appliedProjectFolders = folders
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole

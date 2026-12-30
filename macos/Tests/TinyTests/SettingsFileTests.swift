@@ -4,11 +4,7 @@ import TinyEngine
 /// Settings › General › Export and Import (Settings spec S4, S14, S15, AC5). Fakes and suites of their own only: no file is written and no folder read.
 @MainActor enum SettingsFileTests {
     static func run() async throws {
-        DeeperSettingsSwitch.override = true
-        CleanChoicesSwitch.override = true
         defer {
-            DeeperSettingsSwitch.override = nil
-            CleanChoicesSwitch.override = nil
             CriticalLevels.apply([:])
             SizeUnit.apply(.gb)
         }

@@ -6,9 +6,7 @@ import Observation
 enum ScanSchedule: String, CaseIterable, Sendable {
     case off, daily, weekly, biweekly, monthly
 
-    /// The steps Settings › Clean offers (S3).
-    static var offered: [ScanSchedule] { DeeperSettingsSwitch.isOn ? allCases : quick }
-    /// The steps Smart Clean's own button offers (S24).
+    /// The steps Smart Clean's own button offers (S24); Settings › Clean offers every one (S3).
     static let quick: [ScanSchedule] = [.off, .weekly, .monthly]
 
     var title: String {

@@ -314,7 +314,7 @@ final class AppSettings {
         set { withMutation(keyPath: \.alertToasts) { defaults.set(newValue, forKey: Key.alertToasts) } }
     }
 
-    // MARK: Alert tuning (S6). Each reads as stored; `alertTuning`, `alertMute` and `appliedWarningLevels` are what applies.
+    // MARK: Alert tuning (S6). `alertTuning` and `alertMute` are what the alerts read.
 
     /// Pause all alerts (S23).
     var alertsPaused: Bool {
@@ -401,18 +401,14 @@ final class AppSettings {
         }
     }
 
-    /// The tuning the alert rules use: today's with the switch off.
+    /// The tuning the alert rules use.
     var alertTuning: AlertTuning {
-        guard DeeperSettingsSwitch.isOn else { return .standard }
-        return AlertTuning(cpuMinutes: alertCPUMinutes, againMinutes: alertAgainMinutes, memoryAtWarning: alertMemoryAtWarning)
+        AlertTuning(cpuMinutes: alertCPUMinutes, againMinutes: alertAgainMinutes, memoryAtWarning: alertMemoryAtWarning)
     }
 
     var alertMute: AlertMute {
-        guard DeeperSettingsSwitch.isOn else { return AlertMute() }
-        return AlertMute(paused: alertsPaused, quiet: quietHoursOn ? quietHours : nil)
+        AlertMute(paused: alertsPaused, quiet: quietHoursOn ? quietHours : nil)
     }
-
-    var appliedWarningLevels: WarningLevels { DeeperSettingsSwitch.isOn ? warningLevels : .standard }
 
     // MARK: Sizes and the process list (S7)
 
@@ -424,8 +420,6 @@ final class AppSettings {
         set { withMutation(keyPath: \.sizeUnit) { defaults.set(newValue.rawValue, forKey: Key.sizeUnit) } }
     }
 
-    var appliedSizeUnit: SizeUnit { DeeperSettingsSwitch.isOn ? sizeUnit : .gb }
-
     var processOrder: ProcessOrder {
         get {
             access(keyPath: \.processOrder)
@@ -435,7 +429,7 @@ final class AppSettings {
     }
 
     /// The order the process list opens in.
-    var openingProcessSort: LookTableSort { DeeperSettingsSwitch.isOn ? processOrder.sort : .main }
+    var openingProcessSort: LookTableSort { processOrder.sort }
 
     // MARK: Clean (CA1)
 
@@ -483,8 +477,6 @@ final class AppSettings {
         set { withMutation(keyPath: \.projectFolders) { defaults.set(newValue, forKey: Key.projectFolders) } }
     }
 
-    var appliedProjectFolders: [String] { DeeperSettingsSwitch.isOn ? projectFolders : [] }
-
     /// After each Clean, a release build adds the bytes it freed to the total on tinysift.app (`CleanStatsReporter`). On by
     /// default (owner, 2026-11-18); `reset()` leaves it, because sharing is the person's choice, not a layout preference.
     var addsToCleanedTotal: Bool {
@@ -521,13 +513,12 @@ final class AppSettings {
         set { withMutation(keyPath: \.startsDeletingForGood) { defaults.set(newValue, forKey: Key.startsDeletingForGood) } }
     }
 
-    /// CA2: Off (the default) or how often; a step this build does not offer (`ScanSchedule.offered`) reads as Off. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
+    /// CA2: Off (the default) or how often (`ScanSchedule`). The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
     /// not a setting, so Reset leaves it.
     var scanSchedule: ScanSchedule {
         get {
             access(keyPath: \.scanSchedule)
-            let schedule = stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
-            return ScanSchedule.offered.contains(schedule) ? schedule : Default.scanSchedule
+            return stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
         }
         set { withMutation(keyPath: \.scanSchedule) { defaults.set(newValue.rawValue, forKey: Key.scanSchedule) } }
     }
@@ -605,11 +596,10 @@ final class AppSettings {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, " + (DeeperSettingsSwitch.isOn ? "quiet hours, alert timing and warning levels, the process list’s order, GB or GiB, " : "")
-                + "the update rate, the network unit, agents, Clean’s idle days, "
-                + (CleanChoicesSwitch.isOn ? "which groups Smart Clean leaves out, " : "")
+                + "pages, every alert and its level, quiet hours, alert timing and warning levels, the process list’s order, GB or GiB, "
+                + "the update rate, the network unit, agents, Clean’s idle days, which groups Smart Clean leaves out, "
                 + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
-                + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + (DeeperSettingsSwitch.isOn ? "folders to search for projects, " : "") + "permissions, Open at login, "
+                + "folders to leave alone, folders to search for projects, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

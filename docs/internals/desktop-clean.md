@@ -78,8 +78,7 @@ state makes every other state with results read the shared rules again. A schedu
 on any of them (`CleanState.holdsUser`). Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
-**Groups and folders the person leaves out** ([`CleanChoices`](../../macos/Sources/Tiny/CleanChoices.swift), off for release behind
-`CleanChoicesSwitch`). Groups are Swift's: `CleanState.hiddenCards` takes them out of `smartCards`, and every full Smart Clean scan asks for
+**Groups and folders the person leaves out** ([`CleanChoices`](../../macos/Sources/Tiny/CleanChoices.swift)). Groups are Swift's: `CleanState.hiddenCards` takes them out of `smartCards`, and every full Smart Clean scan asks for
 `CleanState.smartScanIDs`, never `SmartCleanPlaces.scanIDs`. A category of a hidden group is still read, at every scan, when a listed one overlaps it, so that
 core can keep the folder around it; it is then not listed, ticked, summed or cleaned, and a scheduled Clean names it in `skipping`. Folders are
 core's ([contract](clean.md#folders-to-leave-alone)): `AppState.changeLeftOutFolders` gives core the list first and stores it only when core took

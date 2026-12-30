@@ -1,15 +1,11 @@
 import Foundation
 import TinyEngine
 
-/// The options behind `DeeperSettingsSwitch` (Settings spec S3, S6, S7, S18, S23): what they store, what they change and what the switch off
-/// leaves as it was. Fakes only: nothing notifies macOS and nothing is scanned.
+/// The options for alerts, scans and the process list (Settings spec S3, S6, S7, S18, S23): what they store and
+/// what they change. Fakes only: nothing notifies macOS and nothing is scanned.
 @MainActor enum DeeperSettingsTests {
     static func run() async throws {
-        DeeperSettingsSwitch.override = true
-        defer {
-            DeeperSettingsSwitch.override = nil
-            CriticalLevels.apply([:])
-        }
+        defer { CriticalLevels.apply([:]) }
         try theStoreKeepsOnlyWhatIsOffered()
         try aWarningStaysUnderItsAlert()
         try theLevelsReachTheColors()
@@ -19,11 +15,10 @@ import TinyEngine
         try quietHoursCrossMidnight()
         try await pausedOrQuietSaysNothingAndKeepsTheEpisode()
         try theScheduleHasADayAndTwoWeeks()
-        try offTheFeatureAppliesNothing()
-        print("PASS: 10 deeper settings checks (values no picker offers read as the default, a warning level stays under its alert's and the alert's over it, "
+        print("PASS: 9 deeper settings checks (values no picker offers read as the default, a warning level stays under its alert's and the alert's over it, "
               + "both reach the colors, CPU waits 1 or 15 minutes and its notice says so, an episode ends after the chosen normal time, memory alerts at "
               + "warning and steps up at critical, quiet hours cross midnight, paused or quiet drops the notice and the toast and never brings them later, "
-              + "a daily and a 2-week schedule in calendar days, the switch off applies nothing)")
+              + "a daily and a 2-week schedule in calendar days)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -38,7 +33,7 @@ import TinyEngine
     private static func theStoreKeepsOnlyWhatIsOffered() throws {
         let (settings, defaults, cleanup) = suite()
         defer { cleanup() }
-        try check(settings.alertTuning == .standard && settings.alertMute == AlertMute() && settings.appliedWarningLevels == .standard
+        try check(settings.alertTuning == .standard && settings.alertMute == AlertMute() && settings.warningLevels == .standard
                   && settings.openingProcessSort == .main, "a fresh store is today's behaviour")
         settings.alertCPUMinutes = 3
         settings.alertAgainMinutes = 0
@@ -60,7 +55,7 @@ import TinyEngine
         let second = AppSettings(defaults: defaults)
         try check(second.alertTuning == AlertTuning(cpuMinutes: 1, againMinutes: 60, memoryAtWarning: true)
                   && second.alertMute == AlertMute(paused: true, quiet: AlertMute.Hours(from: 22, to: 9))
-                  && second.appliedWarningLevels == WarningLevels(cpu: 60, disk: 75) && second.scanSchedule == .biweekly, "every choice is kept")
+                  && second.warningLevels == WarningLevels(cpu: 60, disk: 75) && second.scanSchedule == .biweekly, "every choice is kept")
         try check(second.openingProcessSort == LookTableSort(key: .name, ascending: true), "the list opens A to Z")
         settings.reset()
         try check(settings.alertTuning == .standard && settings.alertMute == AlertMute() && settings.quietHours.to == 7 && settings.warningLevels == .standard
@@ -199,7 +194,7 @@ import TinyEngine
 
     private static func theScheduleHasADayAndTwoWeeks() throws {
         typealias Rule = ScheduledScanRule
-        try check(ScanSchedule.offered == [.off, .daily, .weekly, .biweekly, .monthly], "five steps")
+        try check(ScanSchedule.allCases == [.off, .daily, .weekly, .biweekly, .monthly], "five steps")
         let day: TimeInterval = 24 * 3_600
         try check(Rule.nextDue(schedule: .daily, lastFinished: base, now: base + 1) == base + day, "a day after the last scan")
         try check(Rule.nextDue(schedule: .biweekly, lastFinished: base, now: base + 1) == base + 14 * day, "two weeks after it")
@@ -221,22 +216,5 @@ import TinyEngine
         try check(menu.filter(\.checked).map(\.title) == ["Every day"], "Smart Clean's button checks the step in use")
         try check(ScanScheduleCopy.menu(.weekly, pick: { _ in }, settings: {}).map(\.title) == ["Off", "Every week", "Every month", ScanScheduleCopy.moreInSettings],
                   "and offers no more than before")
-    }
-
-    private static func offTheFeatureAppliesNothing() throws {
-        let (settings, _, cleanup) = suite()
-        defer { cleanup() }
-        settings.alertsPaused = true
-        settings.quietHoursOn = true
-        settings.alertCPUMinutes = 1
-        settings.warningLevels = WarningLevels(cpu: 50, disk: 70)
-        settings.processOrder = .name
-        settings.scanSchedule = .daily
-        DeeperSettingsSwitch.override = false
-        defer { DeeperSettingsSwitch.override = true }
-        try check(settings.alertTuning == .standard && settings.alertMute == AlertMute() && settings.appliedWarningLevels == .standard, "alerts are as before")
-        try check(settings.openingProcessSort == .main && settings.scanSchedule == .off, "so are the list and the schedule")
-        try check(ScanSchedule.offered == [.off, .weekly, .monthly], "three steps")
-        try check(!AppSettings.resetCopy(namesLook: false).message.contains("quiet hours"), "Reset names nothing the page does not show")
     }
 }

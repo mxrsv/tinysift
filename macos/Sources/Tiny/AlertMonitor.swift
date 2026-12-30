@@ -106,7 +106,7 @@ final class AlertMonitor {
     }
 
     /// An alert's level and its limits: over its warning (S6).
-    func levelSpec(_ kind: AlertKind) -> AlertLevel? { settings.appliedWarningLevels.alertSpec(for: kind) }
+    func levelSpec(_ kind: AlertKind) -> AlertLevel? { settings.warningLevels.alertSpec(for: kind) }
 
     func setLevel(_ kind: AlertKind, _ value: Int) {
         guard let spec = levelSpec(kind) else { return }
