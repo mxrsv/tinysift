@@ -207,6 +207,9 @@ import TinyEngine
         let packages = [place("~/Library/pnpm", 1_300), place("~/.cargo", 6_000, inside: [("registry", 6_000)])]
         let merged = try growth(entry(0, [place("~/Library/pnpm", 1_000), place("~/.cargo", 1_000, inside: [("registry", 1_000)])]), entry(1, packages))
         try check(merged.grew.first?.tool == .smartClean(category: "cargo"), "a row of several places opens the tool of the one that changed most: \(merged.grew)")
+        let mixed = try growth(entry(0, [place("~/Library/pnpm", 4_000), place("~/.npm", 1_000), place("~/.bun", 1_000)]),
+                               entry(1, [place("~/Library/pnpm", 1_000), place("~/.npm", 3_500), place("~/.bun", 3_000)]))
+        try check(mixed.grew.first?.tool == .smartClean(category: "npm"), "never the one that went the other way: \(mixed.grew)")
         inputs.history = history
         let gone = try unwrap(sheet.shrank.first)
         try check(gone.name == "com.example.gone" && gone.reveal == nil, "what is gone is not offered in Finder")

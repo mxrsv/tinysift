@@ -113,7 +113,7 @@ import TinyEngine
         let listing = rig.sheet.uninstall.listing
         try check(BoardApplicationsSheet.caption(listing: listing, sizing: nil) == "2 apps", "the loaded count")
         let tile = BoardApps(installed: .count(rig.sheet.uninstall.apps.count), updates: nil, loginItemsOn: .reading).tiles[0]
-        try check(tile.state == .value("2") && tile.caption == "apps", "the tile gives the same count")
+        try check(tile.state == .value("2 apps"), "the tile gives the same count")
         try check(BoardApplicationsSheet.caption(listing: .loaded(Array(rig.sheet.uninstall.apps.prefix(1))), sizing: nil) == "1 app", "one app")
         try check(BoardApplicationsSheet.caption(listing: .loading, sizing: rig.sheet.uninstall.apps) == "2 apps", "names are in while sizes load")
         for state: UninstallState.Listing in [.idle, .loading, .waiting(nil), .failed("no")] {

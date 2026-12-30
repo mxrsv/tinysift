@@ -58,11 +58,11 @@ struct DiskRecord: Equatable, Sendable {
         return samples.filter { $0.at >= cutoff }
     }
 
-    /// The change over the last day, or `nil` with less than `minimumSpan` of samples to compare.
+    /// The change over the last day on this disk (another size is another Mac's), or `nil` with less than `minimumSpan` of samples to compare.
     var change: DiskChange? {
         guard let newest = latest else { return nil }
         let cutoff = newest.at.addingTimeInterval(-Self.changeWindow)
-        guard let oldest = samples.first(where: { $0.at >= cutoff }) else { return nil }
+        guard let oldest = samples.first(where: { $0.at >= cutoff && $0.total == newest.total }) else { return nil }
         let span = newest.at.timeIntervalSince(oldest.at)
         guard span >= Self.minimumSpan else { return nil }
         // Free space is unsigned and falls as often as it grows, so subtract after converting.
