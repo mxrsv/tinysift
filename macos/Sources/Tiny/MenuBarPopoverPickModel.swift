@@ -62,6 +62,11 @@ struct PopoverActionRowModel: Equatable {
 /// The popover's Quit (UG-PO8): the window's request and confirmation copy, through the shared `ActionState`, marked as the popover's so
 /// the window does not show it too.
 @MainActor enum PopoverAppQuit {
+    /// What a Top apps row's Quit says when its app closed or started again since the row was drawn (menu bar spec M34).
+    static func gone(_ name: String) -> ActionNotice {
+        ActionNotice(tone: .info, text: "\(name) closed or restarted since this list was read. Nothing was sent.")
+    }
+
     /// The request to confirm, or `nil` when none opens: a refusal found at the click is posted as the window posts it, and another
     /// action running or another question waiting posts its line; nothing is sent either way.
     static func ask(_ resolution: AppQuit.Resolution, actions: ActionState) -> ActionRequest? {

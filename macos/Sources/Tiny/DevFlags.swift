@@ -26,6 +26,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case diskGrowth = "TinyDevDiskGrowth"
     /// Figures from before this launch in gray with their age, and Scan Again beside them (`LastScanSwitch`).
     case lastScanLook = "TinyDevLastScanLook"
+    /// The menu bar popover with the board's Smart Clean, both limits and Quit on Top apps (`PopoverRefreshSwitch`).
+    case popoverRefresh = "TinyDevPopoverRefresh"
 
     var id: String { rawValue }
 
@@ -42,6 +44,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .boardSizes: "Tiles in Three Sizes"
         case .diskGrowth: "Where the Disk Grew"
         case .lastScanLook: "Last Scan in Gray"
+        case .popoverRefresh: "Menu Bar Popover Refresh"
         }
     }
 }

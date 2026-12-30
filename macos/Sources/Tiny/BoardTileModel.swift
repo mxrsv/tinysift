@@ -95,7 +95,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var caption: String?
     var graphic: Graphic?
     var valueTone: Tone = .plain
-    /// Only the board's Smart Clean tile sets it; the menu bar popover's stays `none`.
+    /// Only Smart Clean's tile sets it; the menu bar popover's stays `none` unless `PopoverRefreshSwitch` is on.
     var emphasis: Emphasis = .none
     /// How much of Smart Clean's blue a tool's tile takes for what its scan found (D292); nil for the plain tile.
     var foundFill: Double?
@@ -129,6 +129,10 @@ struct BoardTileContent: Equatable, Identifiable {
     /// the label. Only the menu bar popover sets it; the board's tiles use `low`.
     var severity = Severity.normal
     var limit: BoardAgents.Limit?
+    /// The menu bar popover's limit tiles only (M32): the tool's sessions at the end of the label's row, and the limit's reset time at the
+    /// end of the caption's.
+    var sessions: SessionsMark?
+    var resetMark: String?
     /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. Its figure is orange and a small
     /// triangle follows its label, on the board and in the Agents sheet.
     var low = false
@@ -139,6 +143,15 @@ struct BoardTileContent: Equatable, Identifiable {
     var tall = false
     var detail: Detail?
     var largeWords: LargeWords?
+
+    /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.
+    struct SessionsMark: Equatable {
+        let count: Int
+        let working: Bool
+
+        var words: String { "\(count) \(working ? "working" : "idle")" }
+        var spoken: String { "\(count) \(count == 1 ? "session" : "sessions") \(working ? "working" : "idle")" }
+    }
 
     /// Only the round button takes a click (D265): a stray click on a running scan or clean must not end it. Return, Space and VoiceOver
     /// still act on the tile, which is one control named Stop. With a `faceTarget` the rest of the tile opens that instead (D280).
@@ -198,6 +211,8 @@ struct BoardTileContent: Equatable, Identifiable {
         if let captionText { parts.append(captionText) }
         if let spokenDetail { parts.append(spokenDetail) }
         if let diskBar { parts += diskBar.spoken }
+        if let resetMark { parts.append("resets \(resetMark)") }
+        if let sessions { parts.append(sessions.spoken) }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if low { parts.append(BoardTileContent.warning) }

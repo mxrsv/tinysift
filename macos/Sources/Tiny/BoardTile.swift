@@ -196,7 +196,15 @@ struct BoardTile: View {
             HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: captionGap * scale) {
                     valueSlot
-                    captionLine
+                    if let time = content.resetMark {
+                        HStack(alignment: .lastTextBaseline, spacing: BoardLayout.gap * scale) {
+                            captionLine
+                            Spacer(minLength: 0)
+                            resetMark(time)
+                        }
+                    } else {
+                        captionLine
+                    }
                 }
                 // The bar's lane; an arrow or a Stop keeps the bottom inset, its foot level with the bar's.
                 .padding(.bottom, lane ? BoardLayout.barLane * scale : 0)
@@ -327,7 +335,36 @@ struct BoardTile: View {
                 Image(systemName: content.severity.symbol).font(.icon(.micro, by: scale)).foregroundStyle(content.severity.lookInk)
                     .accessibilityHidden(true)
             }
+            if let sessions = content.sessions {
+                Spacer(minLength: 0)
+                sessionsMark(sessions)
+            }
         }
+    }
+
+    /// `1 working` beside a green dot, `2 idle` beside an empty one (M32).
+    private func sessionsMark(_ mark: BoardTileContent.SessionsMark) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            Group {
+                if mark.working {
+                    Circle().fill(Theme.Look.Board.cleanable)
+                } else {
+                    Circle().strokeBorder(Theme.Look.Board.caption, lineWidth: 1)
+                }
+            }
+            .frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
+            Text(mark.words).font(.scaled(.micro, by: scale)).foregroundStyle(Theme.Look.Board.label).fixedSize()
+        }
+    }
+
+    /// A limit's reset at the end of its caption's line (M32): the arrow stands for "resets", which its tooltip and VoiceOver say.
+    private func resetMark(_ time: String) -> some View {
+        HStack(spacing: Theme.Space.s1) {
+            Image(systemName: "arrow.clockwise").font(.icon(.micro, by: scale))
+            Text(time).font(.scaled(.micro, by: scale)).monospacedDigit()
+        }
+        .foregroundStyle(quietInk).fixedSize()
+        .help("Resets \(time)")
     }
 
     private var labelText: some View {
