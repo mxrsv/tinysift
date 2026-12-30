@@ -61,10 +61,11 @@ import TinyEngine
         try check(system.disk.graphic == .dots(used: 43), "one dot per 2% of the disk, from the same reading: \(String(describing: system.disk.graphic))")
         try check(BoardLayout.usedDots(used: 1, total: 494_384_795_648) == 1 && BoardLayout.usedDots(used: 0, total: 10) == 0,
                   "any space used shows a dot; none shows none")
-        // D259: the disk's figure turns orange from the level the menu bar's Disk warns at.
+        // D259: the disk warns from the level the menu bar's Disk warns at, with its triangle alone (D366).
         let total = 494_384_795_648.0
         func low(_ used: Double) -> BoardTileContent { BoardSystem.disk(disk(free: UInt64(total * (1 - used))), missing: .warming) }
         try check(system.disk.low && system.disk.lead && !low(0.84).low && low(0.86).low, "low from 85% used, and the board's lead figure")
+        try check(!low(0.95).lowFigure, "its figure stays white")
         try check(low(0.95).spoken.hasSuffix(", warning"), "VoiceOver says so: \(low(0.95).spoken)")
     }
 

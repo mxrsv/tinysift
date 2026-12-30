@@ -66,6 +66,8 @@ import TinyEngine
         let battery = BoardMonitor.battery(.reading(BatteryReading(percent: 9, state: .low, minutes: 12)))
         try check(battery?.figure == "9%" && battery?.low == true && battery?.caption?.contains("12") == true, "low: \(String(describing: battery))")
         try check(!BoardMonitor.heat(.fair).low && BoardMonitor.heat(.serious).low, "heat asks for a look from serious")
+        try check(battery?.lowFigure == true && BoardMonitor.heat(.serious).lowFigure && !BoardMonitor.heat(.fair).lowFigure,
+                  "each in an orange figure (D312)")
         try check(BoardMonitor.network(nil, unit: .bytes, line: .empty, sampling: true).state == .warming, "the first sample is awaited")
         try check(BoardMonitor.network(nil, unit: .bytes, line: .empty, sampling: false).state == .unavailable, "and a missing one is said")
         try check(BoardMonitor.ports(.empty(caveat: "")).figure == "0 open" && BoardMonitor.ports(.failed("x")).state == .unavailable, "ports")
