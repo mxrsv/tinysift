@@ -99,7 +99,7 @@ struct BoardWindow: View {
             ZStack {
                 ForEach(state.boardTrail + (state.boardSheet.map { [$0] } ?? []), id: \.kind) { sheet in
                     // On the Settings tab the open sheet waits like one of the trail: hidden and inert, its level and scroll kept (D282).
-                    // So does one a clean's dots fly under (D340).
+                    // So does one a clean's dots fly under (D360).
                     let shown = sheet.kind == state.boardSheet?.kind && !onSettings && !state.boardSheetAside
                     sheetHost(sheet)
                         .environment(\.sheetIsAside, state.boardSheetAside)

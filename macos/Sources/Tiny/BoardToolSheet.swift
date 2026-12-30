@@ -13,7 +13,7 @@ import SwiftUI
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
 //   BoardToolRow(...)                          one 28 pt row; its details open inside it, one row at a time
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
-//   BoardToolResult(mark:title:detail:actions:)   the result line in the summary card, or under the header (D92, D104, D341): a × only without Undo, so Undo is never dropped
+//   BoardToolResult(mark:title:detail:actions:)   the result line in the summary card, or under the header (D92, D104, D361): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
 //   BoardToolFooter(words:...)                 the selection's words and the System Blue button that names its action and size
 //   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
@@ -126,7 +126,7 @@ struct BoardToolSummary: View {
     var note: String?
     /// The whole card for VoiceOver, since its pieces are one reading.
     let spoken: String
-    /// The result lines at the card's foot (D341); nil with none.
+    /// The result lines at the card's foot (D361); nil with none.
     var results: AnyView?
 
     var body: some View {
@@ -775,14 +775,14 @@ struct BoardToolMoreLine: View {
 private struct BoardResultInCardKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// The result line stands at the foot of the summary card (D341), under a hairline and in the card's own fill.
+    /// The result line stands at the foot of the summary card (D361), under a hairline and in the card's own fill.
     var boardResultInCard: Bool {
         get { self[BoardResultInCardKey.self] }
         set { self[BoardResultInCardKey.self] = newValue }
     }
 }
 
-/// The result line (D92, D104, D341): the figures and the actions the code has, and a × only when it carries no Undo. It is the last line of
+/// The result line (D92, D104, D361): the figures and the actions the code has, and a × only when it carries no Undo. It is the last line of
 /// the summary card where the sheet shows one, and a card of its own under the header elsewhere. It wraps, never cuts.
 struct BoardToolResult: View {
     struct Action: Identifiable {

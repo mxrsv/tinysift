@@ -22,7 +22,7 @@ struct LookSmartCleanFreeSpace: Equatable {
     /// `Free now 251 GB · was 248 GB`.
     var line: String { "Free now \(Self.text(now)) · was \(Self.text(before))" }
 
-    /// `40.0 GB free now, was 39.0 GB`, beside the words it follows (D341).
+    /// `40.0 GB free now, was 39.0 GB`, beside the words it follows (D361).
     var aside: String { "\(Self.text(now)) free now, was \(Self.text(before))" }
 
     /// What the free space rose by; zero when macOS still holds it.

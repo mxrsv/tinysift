@@ -42,7 +42,7 @@ struct BoardDockerSheetView: View {
                             scanAgain: scan, stop: {}, close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
             switch sheet.body {
             case .list(let list):
-                // At the foot of the summary card (D341), or over a dimmed one.
+                // At the foot of the summary card (D361), or over a dimmed one.
                 if docker.keepsList, let result = list.result { resultLine(result) }
                 if let rescan = docker.rescan { BoardToolRescan(rescan: rescan) }
                 if let problem = list.problem {

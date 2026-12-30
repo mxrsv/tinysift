@@ -67,7 +67,7 @@ struct BoardProjectsSheetView: View {
                 }
             }
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
-            // At the foot of the summary card (D341), or under the header where the sheet shows no card, or a dimmed one.
+            // At the foot of the summary card (D361), or under the header where the sheet shows no card, or a dimmed one.
             let inCard = listed && !projects.keepsList
             if !inCard { resultLines(result) }
             if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }

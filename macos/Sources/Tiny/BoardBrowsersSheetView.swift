@@ -158,7 +158,7 @@ struct BoardBrowsersSheetView: View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
-        // At the foot of the summary card (D341), which then stays in view too; under the header while the card is dimmed or not shown.
+        // At the foot of the summary card (D361), which then stays in view too; under the header while the card is dimmed or not shown.
         let results = freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
         let inCard = results != nil && !browsers.keepsList && !page.needsAccess
         if inCard { summary(sheet, results: results) } else { resultLines(result) }
