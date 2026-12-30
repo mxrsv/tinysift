@@ -20,6 +20,10 @@ struct BoardContent: Equatable {
     var cleanTiles: [BoardTileContent] { BoardClean.strip(smart: clean.smart, tools: tools.tiles) }
     /// ACTIVITY's, on the Monitor tab (D312).
     var activity: [BoardTileContent] = []
+    /// What the large tiles show beyond the strips' own values (D350): CPU's last hour, every limit window, the largest apps' bundles.
+    var cpuLine = LookLine.empty
+    var windows: [BoardAgents.Limit] = []
+    var appIcons: [String] = []
     /// The tabs a scene marks with a dot.
     var attention: Set<BoardPage> = []
 
@@ -34,6 +38,9 @@ struct BoardContent: Equatable {
         case .system: system.tiles
         case .agents: agents.tiles
         case .activity: activity
+        case .cleanPage: BoardGrid.clean(storage: system.storage, smart: clean.smart, tools: tools.tiles)
+        case .appsPage: BoardGrid.apps(apps, icons: appIcons)
+        case .monitorPage: BoardGrid.monitor(system: system.tiles, limits: agents.tiles, activity: activity, cpuLine: cpuLine, windows: windows)
         }
     }
     /// The top bar's warning chip (D45); nil when no alert stands.
@@ -86,6 +93,7 @@ struct BoardWindow: View {
                 case .system: BoardSystemHost(state: state, open: open)
                 case .agents: BoardAgentsHost(state: state, open: open)
                 case .activity: BoardActivityHost(state: state, open: open)
+                case .cleanPage, .appsPage, .monitorPage: BoardGridHost(state: state, strip: strip, open: open)
                 }
             },
             tray: { BoardTrayHost(state: state, page: boardPage) },
@@ -245,25 +253,36 @@ private struct BoardSystemHost: View {
 
     var body: some View {
         BoardSystemStrip(tiles: state.boardSystem.tiles, open: open, asked: Bindable(state).boardPopoverAsked) { kind, close in
-            let actions = BoardPopoverActions(
-                close: close,
-                // The Processes sheet on this popover's measure, as a new trail (D99, D154).
-                showAll: {
-                    close()
-                    state.openProcessesSheet(kind)
-                },
-                activityMonitor: {
-                    close()
-                    LookActivityMonitor.open()
-                },
-                quit: { row in
-                    close()
-                    Task { _ = await BoardPopoverQuit.quit(row.id, groups: state.groups, actions: state.actions) }
-                })
-            switch kind {
-            case .cpu: BoardCPUPopoverHost(state: state, actions: actions)
-            case .memory: BoardMemoryPopoverHost(state: state, actions: actions)
-            }
+            BoardReadingPopover(state: state, kind: kind, close: close)
+        }
+    }
+}
+
+/// CPU's or Memory's popover with what its rows and buttons do.
+private struct BoardReadingPopover: View {
+    let state: AppState
+    let kind: BoardPopoverKind
+    let close: () -> Void
+
+    var body: some View {
+        let actions = BoardPopoverActions(
+            close: close,
+            // The Processes sheet on this popover's measure, as a new trail (D99, D154).
+            showAll: {
+                close()
+                state.openProcessesSheet(kind)
+            },
+            activityMonitor: {
+                close()
+                LookActivityMonitor.open()
+            },
+            quit: { row in
+                close()
+                Task { _ = await BoardPopoverQuit.quit(row.id, groups: state.groups, actions: state.actions) }
+            })
+        switch kind {
+        case .cpu: BoardCPUPopoverHost(state: state, actions: actions)
+        case .memory: BoardMemoryPopoverHost(state: state, actions: actions)
         }
     }
 }
@@ -347,9 +366,40 @@ private struct BoardAgentsHost: View {
 
     var body: some View {
         BoardTilesStrip(strip: .agents, tiles: state.boardAgentTiles, open: open) { tile, close in
-            if let limit = tile.limit {
-                AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) },
-                                   settings: { state.showSettings(.agents) })
+            if let limit = tile.limit { limitPopover(state, limit, close) }
+        }
+    }
+}
+
+@MainActor private func limitPopover(_ state: AppState, _ limit: BoardAgents.Limit, _ close: @escaping () -> Void) -> some View {
+    AgentsLimitPopover(limit: limit, close: close, act: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents) })
+}
+
+/// A tab's one strip while its tiles are in three sizes (D350). Once the disk is read, Clean reads no live sample, so a tick redraws only Monitor.
+private struct BoardGridHost: View {
+    let state: AppState
+    let strip: BoardStripID
+    let open: (BoardTarget) -> Void
+
+    var body: some View {
+        if strip == .cleanPage {
+            // The clock of `BoardCleanHost`: a running Clean's level follows it.
+            TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { grid(now: $0.date) }
+        } else {
+            grid(now: Date())
+                // The Updates tile's list, read once as the Apps tab comes up (`BoardAppsHost`).
+                .task { if strip == .appsPage, state.cask.outdated == .idle { state.cask.loadOutdated(quietBusy: true) } }
+        }
+    }
+
+    private func grid(now: Date) -> some View {
+        BoardGridStrip(strip: strip, tiles: state.boardTiles(strip, now: now), open: open, asked: Bindable(state).boardPopoverAsked) { tile, close in
+            if case .popover(let kind)? = tile.target {
+                BoardReadingPopover(state: state, kind: kind, close: close)
+            } else if let limit = tile.limit {
+                limitPopover(state, limit, close)
+            } else {
+                BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
     }
@@ -408,6 +458,29 @@ extension AppState {
                     measuring: boardMeasuring)
     }
 
+    /// STORAGE's tiles with no live sample read, so the Clean tab does not redraw with each one.
+    private var boardStorage: [BoardTileContent] {
+        var tiles = BoardSystem(usage: nil, capacity: storage.diskCapacity ?? machine?.disk, sampling: false, awaitsDisk: awaitsDiskReading,
+                                trash: BoardTrash.tile(trash.phase, press: trash.press), measuring: boardMeasuring).storage
+        // As beside SYSTEM's extras: no value moves when a measurement's bar comes.
+        for index in tiles.indices where tiles[index].id == "disk" { tiles[index].barLane = true }
+        return tiles
+    }
+
+    /// The largest installed apps' bundles, once their sizes are read.
+    private var boardAppIcons: [String] {
+        guard case .loaded(let apps) = uninstall.listing else { return [] }
+        return apps.sorted { ($1.sizeBytes, $0.path) < ($0.sizeBytes, $1.path) }.prefix(BoardGrid.detailApps).map(\.path)
+    }
+
+    /// Every window of each tool's limits, as the Agents sheet lists them.
+    private var boardLimitWindows: [BoardAgents.Limit] {
+        guard readsAgents else { return [] }
+        let now = Date()
+        return BoardAgents.Limit.readings(agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError),
+                                          history: statsFacts.limits.history, now: now, locale: .autoupdatingCurrent, tab: true)
+    }
+
     /// A strip's tiles as derived.
     fileprivate func boardTiles(_ strip: BoardStripID, now: Date) -> [BoardTileContent] {
         switch strip {
@@ -419,6 +492,12 @@ extension AppState {
         case .system: boardSystem.tiles
         case .agents: boardAgentTiles
         case .activity: boardActivityTiles
+        case .cleanPage:
+            BoardGrid.clean(storage: boardStorage, smart: marked(boardClean(now: now).smart, for: .clean), tools: marked(boardTools(now: now).tiles))
+        case .appsPage: BoardGrid.apps(boardApps, icons: boardAppIcons)
+        case .monitorPage:
+            BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
+                              cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows)
         }
     }
 
@@ -696,6 +775,8 @@ extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
             case .system: AnyView(BoardSystemStrip(tiles: tiles, open: open, inline: inline) { _, _ in EmptyView() })
             case .apps, .manage, .agents, .activity:
                 AnyView(BoardTilesStrip(strip: strip, tiles: tiles, open: open, inline: inline) { _, _ in EmptyView() })
+            case .cleanPage, .appsPage, .monitorPage:
+                AnyView(BoardGridStrip(strip: strip, tiles: tiles, open: open, inline: inline) { _, _ in EmptyView() })
             }
         }
     }

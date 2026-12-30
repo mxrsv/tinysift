@@ -66,8 +66,8 @@ struct BoardTile: View {
 
     /// The value group stands `BoardLayout.barLane` higher: in a strip that can show a bar, or on a tile that can (the HIDDEN tray).
     private var lane: Bool {
-        stripLane || content.barLane || content.progress != nil || !(content.segments ?? []).isEmpty
-            || (content.barShare != nil && BoardLayout.limitCaptionUnder)
+        !content.tall && (stripLane || content.barLane || content.progress != nil || !(content.segments ?? []).isEmpty
+            || (content.barShare != nil && BoardLayout.limitCaptionUnder))
     }
 
     /// The brighter rim says the whole tile takes a click, so a tile that opens nothing, or takes clicks on Stop alone, keeps its own.
@@ -78,14 +78,22 @@ struct BoardTile: View {
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
     private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : quietInk }
-    /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311).
-    private var quietInk: Color { size == .large ? Theme.Look.Board.label : Theme.Look.Board.caption }
+    /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311), but not under a figure two
+    /// rows high, which stands alone (D350).
+    private var quietInk: Color { size == .large && !(content.tall && content.figure != nil) ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
 
     /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap and its largest step (D311).
     private var tight: Bool { size == .large && content.lead && lane }
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
-    private var captionSteps: [TypeScale.Step] { tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps }
+    private var captionSteps: [TypeScale.Step] {
+        // A run's words change with every place or app, so they keep one size. With no figure over it a tall tile's state is what it says.
+        if content.tall {
+            if content.progress != nil { return [.micro] }
+            return content.figure == nil ? [.title, .subfigure, .body] : [.caption, .micro]
+        }
+        return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
+    }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous) }
 
@@ -132,11 +140,12 @@ struct BoardTile: View {
 
     private var face: some View {
         Group {
-            if content.state == .neverScanned { door } else { reading }
+            if content.state == .neverScanned { door } else if content.tall { tallReading } else { reading }
         }
-        .padding(.vertical, BoardLayout.tileInset * scale)
-        .padding(.horizontal, BoardLayout.tileSideInset * scale)
-        .frame(width: content.width.points * scale, height: BoardLayout.tileHeight * scale, alignment: .leading)
+        .padding(.vertical, footInset * scale)
+        .padding(.horizontal, sideInset * scale)
+        .frame(width: content.width.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
+        .background(alignment: .bottom) { tallChart }
         .overlay(alignment: .bottomLeading) {
             // A running scan's white bar (D34) on the bottom inset, in the lane its strip keeps under every value (D231), ending
             // before the Stop, its foot level with the Stop's.
@@ -145,17 +154,17 @@ struct BoardTile: View {
             Group {
                 if let progress = content.progress {
                     BoardBar(share: progress)
-                } else if let segments = content.segments, !segments.isEmpty {
+                } else if let segments = content.segments, !segments.isEmpty, !content.tall {
                     BoardSegmentBar(shares: segments, solid: content.solidSegments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
                 }
             }
-            .padding(.leading, BoardLayout.tileSideInset * scale)
+            .padding(.leading, sideInset * scale)
             // A tile with no round button (a tool at work, D290) gives its bar the whole width.
-            .padding(.trailing, (BoardLayout.tileSideInset + (content.hasRoundButton ? BoardLayout.goButton + BoardLayout.gap : 0)) * scale)
-            .padding(.bottom, BoardLayout.tileInset * scale)
+            .padding(.trailing, (sideInset + (content.hasRoundButton && !content.tall ? BoardLayout.goButton + BoardLayout.gap : 0)) * scale)
+            .padding(.bottom, footInset * scale)
         }
         .overlay(alignment: .bottomLeading) {
-            if let share = content.barShare, BoardLayout.limitCaptionUnder {
+            if let share = content.barShare, BoardLayout.limitCaptionUnder, !content.tall {
                 BoardBar(share: share, projected: content.limit?.runsOut != nil)
                     .padding(.horizontal, BoardLayout.tileSideInset * scale)
                     .padding(.bottom, BoardLayout.tileInset * scale)
@@ -197,6 +206,57 @@ struct BoardTile: View {
                         .padding(.bottom, lane && graphic.isDots ? BoardLayout.barLane * scale : 0)
                 }
             }
+        }
+    }
+
+    private var sideInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileSideInset }
+    private var footInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileInset }
+
+    /// A reading two rows high (D350): the context row, the figure's row and one caption from the top, then what stands behind the figure along
+    /// the foot.
+    private var tallReading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            contextRow.frame(height: BoardLayout.tallHeader * scale)
+            tallFigure.padding(.top, BoardLayout.tallHeaderGap * scale)
+            if content.figure != nil { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
+            Spacer(minLength: 0)
+            tallFoot
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The figure's row, which ends in Smart Clean's round button. With no figure (a first scan, a failed one) the row says the state.
+    private var tallFigure: some View {
+        HStack(spacing: BoardLayout.gap * scale) {
+            Group {
+                if content.figure != nil { valueSlot } else { captionLine }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let graphic = content.graphic, content.hasRoundButton { BoardTileGraphic(graphic: graphic, emphasis: content.emphasis) }
+        }
+        .frame(height: BoardLayout.tallFigure * scale)
+    }
+
+    @ViewBuilder private var tallFoot: some View {
+        // A figure kept from before has nothing to stand on until the scan ends.
+        if let detail = content.detail, !content.dimmed {
+            BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label, quiet: captionInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // Over a running measurement's or update's bar.
+                .padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
+        }
+    }
+
+    /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
+    @ViewBuilder private var tallChart: some View {
+        if content.tall, case .chart(let line)? = content.detail, !content.dimmed {
+            LookLineChart(line: line, color: Theme.Look.Board.cpu, format: { _ in "" }, showsLiveDot: false)
+                // The chart keeps room for its live dot, which is not drawn here.
+                .padding(.trailing, -LookLiveDot.size / 2)
+                .frame(height: BoardLayout.tallChart * scale)
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: Theme.Look.Board.tileRadius * scale,
+                                                  bottomTrailingRadius: Theme.Look.Board.tileRadius * scale, style: .continuous))
+                .allowsHitTesting(false)
         }
     }
 
@@ -252,8 +312,9 @@ struct BoardTile: View {
 
     /// The value, or the `Scan` pill; a hidden figure keeps the slot's height when there is neither.
     private var valueSlot: some View {
-        ZStack(alignment: .bottomLeading) {
-            Text(verbatim: "0").font(figureFont).hidden()
+        // On a tall tile a figure at any step is centred on its row, as the round button is.
+        ZStack(alignment: content.tall ? .leading : .bottomLeading) {
+            Text(verbatim: "0").font(content.tall ? .scaled(BoardFigure.leadStep, .title, by: scale) : figureFont).hidden()
             if let figure = content.figure, content.barShare != nil, !BoardLayout.limitCaptionUnder {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
                 fitting { step, _ in
@@ -322,10 +383,12 @@ struct BoardTile: View {
     /// natural width, so the first that fits is the largest.
     private func fitting<Value: View>(@ViewBuilder _ value: @escaping (TypeScale.Step, String?) -> Value) -> some View {
         ViewThatFits(in: .horizontal) {
-            if content.lead { value(BoardFigure.leadStep, nil).fixedSize() }
+            if content.lead || content.tall { value(BoardFigure.leadStep, nil).fixedSize() }
             value(BoardFigure.steps[0], nil).fixedSize()
             value(BoardFigure.steps[1], nil).fixedSize()
             value(BoardFigure.steps[2], nil).fixedSize()
+            // `Nothing to clean` beside the round button.
+            if content.tall, content.hasRoundButton { value(.heading, nil).fixedSize() }
             if let compact = content.compactFigure { value(BoardFigure.steps[2], compact).fixedSize() }
         }
     }
@@ -441,6 +504,102 @@ struct BoardRingGlyph: View {
     }
 }
 
+/// What stands behind a tall tile's figure (D350): decoration to VoiceOver, which hears it in the tile's own words (`spokenDetail`).
+private struct BoardTileDetail: View {
+    let detail: BoardTileContent.Detail
+    /// The words' ink, and the symbols': white on the blue tile.
+    let ink: Color
+    let quiet: Color
+    @Environment(\.boardTileSize) private var size
+
+    private var scale: CGFloat { size.scale }
+
+    var body: some View {
+        switch detail {
+        case .rows(let rows):
+            // Every row takes the smaller step, then the narrower gaps, where one does not fit: a row wider than the tile would push the round
+            // button and the sizes past its inset. A name is cut only when nothing else is left to give.
+            ViewThatFits(in: .horizontal) {
+                list(rows, step: .caption, gap: BoardLayout.tallRowGap)
+                list(rows, step: .micro, gap: BoardLayout.tallRowGap)
+                list(rows, step: .micro, gap: BoardLayout.barGap)
+                list(rows, step: .micro, gap: BoardLayout.barGap, cuts: true)
+            }
+        case .dots(let used):
+            BoardDotGrid(used: used, columns: BoardLayout.tallDotColumns, fills: true)
+        case .limits(let limits):
+            VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
+                ForEach(Array(limits.enumerated()), id: \.offset) { index, limit in
+                    VStack(spacing: BoardLayout.barGap * scale) {
+                        HStack(spacing: Theme.Space.s2) {
+                            Text(limit.window ?? "")
+                            Spacer(minLength: 0)
+                            // The first limit's share is the tile's figure, so its row says when it resets. The figure's caption says that
+                            // every share here is what is left.
+                            if index > 0 {
+                                Text("\(limit.percentLeft)%").numerals().fixedSize().help(["\(limit.percentLeft)% left", limit.runsOut.map { "out ~\($0)" }].compactMap { $0 }.joined(separator: ", "))
+                            } else {
+                                time(limit)
+                            }
+                        }
+                        // The first limit's warning is the figure's own (D259).
+                        .font(.scaled(.micro, by: scale)).foregroundStyle(index > 0 && limit.isLow ? Theme.Look.Board.warning : ink).lineLimit(1)
+                        BoardBar(share: limit.share, projected: limit.runsOut != nil)
+                    }
+                }
+            }
+        case .apps(let paths):
+            VStack(alignment: .leading, spacing: BoardLayout.tallIconGap * scale) {
+                ForEach(Array(stride(from: 0, to: paths.count, by: BoardLayout.tallIconColumns)), id: \.self) { start in
+                    let line = Array(paths[start..<min(start + BoardLayout.tallIconColumns, paths.count)])
+                    HStack(spacing: 0) {
+                        // Empty places keep a short line's icons in their columns.
+                        ForEach(0..<BoardLayout.tallIconColumns, id: \.self) { column in
+                            Group {
+                                if column < line.count { Image(nsImage: InstalledAppIcons.icon(for: line[column])).resizable().interpolation(.high) } else { Color.clear }
+                            }
+                            .frame(width: BoardLayout.tallIcon * scale, height: BoardLayout.tallIcon * scale)
+                            if column < BoardLayout.tallIconColumns - 1 { Spacer(minLength: 0) }
+                        }
+                    }
+                }
+            }
+        case .chart:
+            // Drawn behind the words (`tallChart`).
+            EmptyView()
+        }
+    }
+
+    /// The reset as its symbol and the clock time; a projected run-out, the rarer and worse news, keeps its word.
+    @ViewBuilder private func time(_ limit: BoardAgents.Limit) -> some View {
+        if limit.runsOut == nil, let resets = limit.resets {
+            HStack(spacing: BoardLayout.barGap * scale) {
+                Image(systemName: "arrow.clockwise").font(.icon(.micro, by: scale)).foregroundStyle(quiet)
+                Text(resets).numerals().fixedSize()
+            }
+            .help("Resets \(resets)")
+        } else if let time = limit.time {
+            Text(time).numerals().fixedSize()
+        }
+    }
+
+    private func list(_ rows: [BoardTileContent.Row], step: TypeScale.Step, gap: CGFloat, cuts: Bool = false) -> some View {
+        VStack(spacing: BoardLayout.tallRowGap * scale) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 0) {
+                    Image(systemName: row.symbol).font(.icon(.small, by: scale)).foregroundStyle(quiet)
+                        .frame(width: BoardLayout.glyph * scale, height: BoardLayout.glyph * scale)
+                        .padding(.trailing, gap * scale)
+                    Text(row.name).font(.scaled(step, by: scale)).fixedSize(horizontal: !cuts, vertical: true).mayCutOff()
+                    Spacer(minLength: gap * scale)
+                    Text(row.amount).font(.scaled(step, .value, by: scale)).numerals().fixedSize()
+                }
+                .foregroundStyle(ink).lineLimit(1)
+            }
+        }
+    }
+}
+
 /// A tile's one graphic, trailing its value group.
 private struct BoardTileGraphic: View {
     let graphic: BoardTileContent.Graphic
@@ -543,19 +702,23 @@ private struct BoardDotGrid: View {
     let used: Int
     var dot = BoardLayout.dot
     var gap = BoardLayout.dotGap
+    var columns = BoardLayout.dotColumns
+    /// The columns spread over the room there is, and the rows keep their gap.
+    var fills = false
     @Environment(\.boardTileSize) private var size
 
     var body: some View {
-        let columns = BoardLayout.dotColumns, rows = BoardLayout.dotRows
+        let rows = BoardLayout.dotRows
         let dot = dot * size.scale, gap = gap * size.scale
         let step = dot + gap
-        Canvas { context, _ in
+        Canvas { context, room in
+            let across = fills ? (room.width - dot) / CGFloat(columns - 1) : step
             for index in 0..<(columns * rows) {
-                let rect = CGRect(x: CGFloat(index % columns) * step, y: CGFloat(index / columns) * step, width: dot, height: dot)
+                let rect = CGRect(x: CGFloat(index % columns) * across, y: CGFloat(index / columns) * step, width: dot, height: dot)
                 context.fill(Path(ellipseIn: rect), with: .color(index < used ? Theme.Look.Board.usedDot : Theme.Look.Board.freeDot))
             }
         }
-        .frame(width: CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
+        .frame(width: fills ? nil : CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
         .accessibilityHidden(true)
     }
 }
@@ -566,6 +729,8 @@ struct BoardStrip<Tiles: View>: View {
     /// Nil for the menu bar popover's one strip, which has no label and holds several rows (menu bar spec M10): the caller passes the
     /// rows as one view.
     let label: String?
+    /// `tiles` is one `BoardGridTiles`, which places them itself.
+    var grid = false
     @ViewBuilder let tiles: Tiles
     @Environment(\.boardTileSize) private var size
 
@@ -581,7 +746,7 @@ struct BoardStrip<Tiles: View>: View {
                     .padding(.leading, BoardLayout.stripPadding * scale)
                     .accessibilityAddTraits(.isHeader)
             }
-            BoardTileLine { tiles }
+            Group { if grid { tiles } else { BoardTileLine { tiles } } }
                 .padding(BoardLayout.stripPadding * scale)
                 .boardStripSurface(scale: scale)
         }
@@ -600,6 +765,35 @@ struct BoardTileLine<Tiles: View>: View {
             BoardTileFlow(size: size) { tiles }
         } else {
             HStack(alignment: .top, spacing: BoardLayout.gap) { tiles }
+        }
+    }
+}
+
+/// A page's tiles where `BoardGrid.place` put them (D350): `tile` draws each at its size, with its line's lane for a bar.
+struct BoardGridTiles<Tile: View>: View {
+    let placed: [BoardGrid.Placed]
+    @ViewBuilder let tile: (BoardTileContent) -> Tile
+    @Environment(\.boardTileSize) private var size
+
+    var body: some View {
+        BoardGridLayout(frames: placed.map(\.frame), scale: size.scale) {
+            ForEach(placed) { place in tile(place.tile).environment(\.boardBarLane, place.lane) }
+        }
+    }
+}
+
+private struct BoardGridLayout: Layout {
+    let frames: [CGRect]
+    let scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = frames.reduce(CGRect.zero) { $0.union($1) }
+        return CGSize(width: all.width * scale, height: all.height * scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX * scale, y: bounds.minY + frame.minY * scale), proposal: .unspecified)
         }
     }
 }

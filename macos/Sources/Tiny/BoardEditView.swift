@@ -41,7 +41,7 @@ struct BoardArranged<Content: View>: View {
         }
         // Every strip keeps a bar's lane under its values, editing or not, so the board's rows read alike (D231, D295). With the tabs only a
         // strip that can show a bar does: a large caption takes the room of the others' (D311).
-        .environment(\.boardBarLane, !BoardTabsSwitch.isOn || tiles.contains(where: \.barLane))
+        .environment(\.boardBarLane, !strip.isGrid && (!BoardTabsSwitch.isOn || tiles.contains(where: \.barLane)))
     }
 }
 
@@ -56,24 +56,15 @@ private struct BoardEditStrip: View {
         let scale = size.scale
         let shown = editor.arrangement.arranged(tiles, in: strip).shown
         let dragging = editor.drag.map { drag in shown.contains { $0.id == drag.tileID } } ?? false
+        let grid = strip.isGrid && !shown.isEmpty
         VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
-            label
-            BoardTileLine {
-                if shown.isEmpty {
-                    // Says what the empty slot is, as the HIDDEN tray does, not only to VoiceOver.
-                    RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous)
-                        .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
-                        .frame(width: BoardLayout.Width.one.points * scale, height: BoardLayout.tileHeight * scale)
-                        .overlay {
-                            Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                                .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(BoardEditCopy.emptyStrip)
-                }
-                ForEach(shown) { tile in
-                    BoardEditTile(tile: tile, strip: strip, tiles: tiles, editor: editor)
-                        .zIndex(editor.drag?.tileID == tile.id ? 1 : 0)
+            // The tab names a grid, which has no other row to move past.
+            if !strip.isGrid { label }
+            Group {
+                if grid {
+                    BoardGridTiles(placed: BoardGrid.place(shown)) { editTile($0) }
+                } else {
+                    BoardTileLine { line(shown) }
                 }
             }
             .coordinateSpace(name: BoardEditTile.space)
@@ -87,6 +78,30 @@ private struct BoardEditStrip: View {
         .onAppear { editor.draws(strip, true) }
         .onDisappear { editor.draws(strip, false) }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func line(_ shown: [BoardTileContent]) -> some View {
+        let scale = size.scale
+        if shown.isEmpty {
+            // Says what the empty slot is, as the HIDDEN tray does, not only to VoiceOver.
+            RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous)
+                .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
+                .frame(width: BoardLayout.Width.one.points * scale, height: BoardLayout.tileHeight * scale)
+                .overlay {
+                    Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                        .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(BoardEditCopy.emptyStrip)
+        }
+        ForEach(shown) { tile in
+            editTile(tile)
+        }
+    }
+
+    private func editTile(_ tile: BoardTileContent) -> some View {
+        BoardEditTile(tile: tile, strip: strip, tiles: tiles, editor: editor)
+            .zIndex(editor.drag?.tileID == tile.id ? 1 : 0)
     }
 
     private var label: some View {
@@ -139,7 +154,15 @@ private struct BoardEditStrip: View {
 
     @ViewBuilder private func insertionLine(_ shown: [BoardTileContent]) -> some View {
         let movable = shown.filter { !BoardArrangement.isLocked($0.id) }
-        if let drag = editor.drag, let from = movable.firstIndex(where: { $0.id == drag.tileID }),
+        if strip.isGrid {
+            if let line = editor.gridDrop(in: strip, tiles: tiles)?.line {
+                Capsule().fill(Theme.Look.Board.action)
+                    .frame(width: BoardLayout.Edit.line, height: line.height * size.scale)
+                    .offset(x: line.midX * size.scale - BoardLayout.Edit.line / 2, y: line.minY * size.scale)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        } else if let drag = editor.drag, let from = movable.firstIndex(where: { $0.id == drag.tileID }),
            let target = editor.dropTarget(in: strip, tiles: tiles),
            let place = BoardDragMath.line(frames: BoardDragMath.frames(ofMovable: shown), from: from, target: target) {
             Capsule().fill(Theme.Look.Board.action)

@@ -307,6 +307,11 @@ larger tiles: **Clean** (STORAGE, CLEAN and TOOLS), **Apps** (APPS, with an **Up
 of these only Heat opens anything, CPU's popover. **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the disk, the battery, the heat or an agent's limit. **Edit Board**
 arranges the tab it is opened on.
 
+In the same builds ([switch](../../macos/Sources/Tiny/BoardGrid.swift)) each tab is one grid with no strip names, and its tiles come in three sizes. The large ones show more:
+**Smart Clean** its three largest groups, **Disk** a dot for each percent used, **Applications** the icons of the eight largest apps, **CPU** its last
+hour, and the first agent limit a second window. **Edit Board** moves a tile anywhere in its tab; the others close up, so no gap is left. Its
+order is kept apart from the strips'; a hidden tile is hidden in both.
+
 ### Sheets
 
 Large Files, Duplicates, Projects, Browsers, Applications (with Uninstall and updates), Agents, Login Items and the full

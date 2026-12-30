@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case boardTabs = "TinyDevBoardTabs"
     /// The board's search field, and commands and details in Search (`SearchCommandsSwitch`).
     case searchCommands = "TinyDevSearchCommands"
+    /// The tabs' tiles in three sizes on one grid (`BoardSizesSwitch`).
+    case boardSizes = "TinyDevBoardSizes"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .foundFill: "Tile Blue by Size Found"
         case .boardTabs: "Clean, Apps and Monitor Tabs"
         case .searchCommands: "Search Field and Commands"
+        case .boardSizes: "Tiles in Three Sizes"
         }
     }
 }
