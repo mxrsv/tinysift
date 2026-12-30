@@ -23,7 +23,7 @@ struct DiskGrowth: Equatable {
         var change: Int64
         /// Its size in the newer measurement.
         var now: UInt64
-        let tool: Tool?
+        var tool: Tool?
         /// Where it is, for Show in Finder; nil when it is several places or a volume.
         let path: String?
         /// The bundle of the installed app it is or belongs to, for its icon.
@@ -51,25 +51,28 @@ struct DiskGrowth: Equatable {
         total = Self.difference(new.used, old.used)
 
         var rows: [String: Row] = [:]
-        /// The largest change in each row: where one row stands for several places, its tool is that place's.
-        var largest: [String: UInt64] = [:]
+        /// Where one row stands for several places, its tool is the one's that changed most the way the row did.
+        var parts: [String: [Row]] = [:]
         let before = Dictionary(old.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let after = Dictionary(new.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in Set(before.keys).union(after.keys).sorted() {
             guard let place = after[id] ?? before[id] else { continue }
             for part in Self.parts(of: place, from: before[id], to: after[id]) {
                 let row = DiskGrowthNames.row(for: place, folder: part.folder, change: part.change, now: part.now, apps: apps)
-                let leads = row.change.magnitude > largest[row.id] ?? 0
-                if leads { largest[row.id] = row.change.magnitude }
+                parts[row.id, default: []].append(row)
                 if var held = rows[row.id] {
                     held.change += row.change
                     held.now += row.now
-                    rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: leads ? row.tool : held.tool,
+                    rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: held.tool,
                                        path: held.path == row.path ? held.path : nil, app: held.app ?? row.app, mark: held.mark)
                 } else {
                     rows[row.id] = row
                 }
             }
+        }
+        for (id, places) in parts where places.count > 1 {
+            let shrank = (rows[id]?.change ?? 0) < 0
+            rows[id]?.tool = places.max { shrank ? $0.change > $1.change : $0.change < $1.change }?.tool
         }
         rows["not-measured"] = Row(id: "not-measured", name: "Not measured", detail: "Folders TinySift could not read",
                                    change: Self.difference(new.notMeasured, old.notMeasured), now: new.notMeasured, tool: nil, path: nil, app: nil, mark: nil)

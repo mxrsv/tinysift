@@ -123,8 +123,12 @@ extension AppState {
         case .scanEverything:
             // The button's first press scans; asked for by name it scans again as well.
             // A move that can still be undone keeps its list, as in one tool's scan below: the last results open, or the sheet with that Undo.
-            let undo = [AppState.Screen.largeFiles, .duplicates].first(where: undoStands), again = everything.phase == .ended
+            // A scan that already runs there ends that Undo by itself.
+            let undo: AppState.Screen? = undoStands(.largeFiles) && !largeFiles.isScanning ? .largeFiles
+                : undoStands(.duplicates) && !duplicates.isScanning ? .duplicates : nil
+            let again = everything.phase == .ended
             if let undo, everything.phase == .idle {
+                _ = leaveFolderList(undo)
                 openOnBoard(undo)
             } else {
                 openEverything()
