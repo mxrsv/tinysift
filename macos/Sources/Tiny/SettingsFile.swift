@@ -223,7 +223,7 @@ struct SettingsFile: Codable, Equatable, Sendable {
     static let exportTitle = "Export settings"
     static let importTitle = "Import settings"
     static let fileName = "TinySift Settings.json"
-    static let note = "Settings, folders and kept paths. Not the global shortcut, permissions, what you share or automatic cleaning."
+    static let note = "Settings, folders and kept paths. Not the global shortcut, permissions or what you share."
     static let same = "Nothing to import: this Mac already has these settings."
     static let busy = "Wait for the current operation to finish before importing."
     static let imported = "Settings imported."

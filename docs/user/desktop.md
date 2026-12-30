@@ -72,10 +72,9 @@ smaller window sizes.
   **Settings file** has **Export…** and
   **Import…** ([file](../../macos/Sources/Tiny/SettingsFile.swift)). Export writes one JSON file with your settings, the folders you listed and your
   kept paths, whose folder names anyone you give the file to can read. The global shortcut, permissions, **Open at login**, what you share,
-  **Ask Anthropic for Claude Code limits**, cleaning on a schedule and the Trash switch are not in it. Import first lists every change, then
+  **Ask Anthropic for Claude Code limits** and the Trash switch are not in it. Import first lists every change, then
   applies them once you press **Import**: folders and kept paths are added, never removed, a value TinySift does not offer is skipped and named,
   and a file from a newer version is refused.
-  An import that turns scans on leaves cleaning on a schedule off.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
@@ -86,8 +85,9 @@ smaller window sizes.
   bound are not sent. Development builds never send either.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style, readings and their order, the sidebar pages, the global shortcut, the update
-  rate, the network unit, the alerts, the agent switches, Clean's idle days, **Delete your files for good too** and automatic scans to their defaults. Your
-  Kept paths, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Share anonymous usage**, **Add to the total cleaned on
+  rate, the network unit, the process list's order, GB or GiB, the alerts with their timing, quiet hours and warning levels, the agent switches,
+  Clean's idle days, the Smart Clean groups, **Delete your files for good too** and automatic scans to their defaults. Your
+  Kept paths, **Folders to leave alone**, **Search for projects in**, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Share anonymous usage**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
 - [**Menu Bar**](../../macos/Sources/Tiny/MenuBarSettingsView.swift) is one column, with a **Preview** pinned under the title that
@@ -168,7 +168,7 @@ smaller window sizes.
   clean or another action runs.
   The page also has **Smart Clean groups**
   and **Folders to leave alone** ([panels](../../macos/Sources/Tiny/CleanChoicesPanels.swift)). A group that is off is not listed, selected,
-  counted or cleaned by Smart Clean, by hand or on a schedule; one group always stays on. **App Caches** takes **Caches of unknown apps** with it. **Leave Out of Smart Clean** in a group's right-click
+  counted or cleaned by Smart Clean; one group always stays on. **App Caches** takes **Caches of unknown apps** with it. **Leave Out of Smart Clean** in a group's right-click
   menu on Smart Clean's sheet turns it off too, and the sheet then says how many are off, with a way back. Nothing in a folder on the second list
   is listed by Smart Clean, Projects, Browsers, Large Files or Duplicates. Changing that list discards what those pages found, so each asks for a new scan.
   Storage still counts the folders, uninstalling an app does not read the list, and your home folder or one above it cannot be added.

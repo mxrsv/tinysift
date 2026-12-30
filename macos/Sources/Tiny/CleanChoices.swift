@@ -8,7 +8,7 @@ import Foundation
 //   LeftOutFolders                           the folder list's rules: what may be added, which folder is gone
 //   AppState.setSmartCleanGroup(_:on:)       one group's switch, from Settings or a group's menu on the Review sheet
 //   AppState.changeLeftOutFolders(_:)        the new list, to core first; false, with a notice, while core or a page holds it
-//   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, the Develop menu)
+//   AppState.applyCleanChoices()             what is stored now, after any other change (Reset, an import)
 
 enum SmartCleanGroups {
     /// Every group that can be off, in catalogue order. Recent Projects is Project Output's second row and follows it;
@@ -50,7 +50,7 @@ enum SmartCleanGroups {
     }
 
     static let title = "Smart Clean groups"
-    static let intro = "Smart Clean doesn’t list, select or clean a group that is off, by hand or on a schedule."
+    static let intro = "Smart Clean doesn’t list, select or clean a group that is off."
     static let lastOne = "Smart Clean needs at least one group."
     static let leaveOut = "Leave Out of Smart Clean"
     static func leftOut(_ name: String) -> String { "Smart Clean leaves out \(name). Turn it on again in Settings › Clean." }
@@ -123,8 +123,8 @@ extension AppState {
             appliedHiddenCards = hidden
             clean.hiddenCardsChanged(turnedOff: turnedOff)
         }
-        // Only the Develop menu can change this while core or a page holds the list: until core has it, no scheduled Clean runs
-        // (`leftOutFoldersStand`).
+        // `changeLeftOutFolders` stores a list only once core has it, so this asks again only when core refused the list at launch. Until core
+        // has it, no scheduled Clean runs (`leftOutFoldersStand`).
         guard !giveCoreLeftOutFolders(settings.leftOutFolders), leftOutRetry == nil else { return }
         leftOutRetry = Task { [weak self] in
             try? await Task.sleep(for: LeftOutFolders.retryPause)
