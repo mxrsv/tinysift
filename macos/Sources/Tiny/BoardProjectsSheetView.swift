@@ -68,12 +68,14 @@ struct BoardProjectsSheetView: View {
                 }
             }
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
-            if let freed { freed }
-            if let result { resultLine(result) }
+            // At the foot of the summary card (D361), or under the header where the sheet shows no card, or a dimmed one.
+            let inCard = listed && !projects.keepsList
+            if !inCard { resultLines(result) }
             if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
-                    BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
+                    BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken,
+                                     results: inCard ? cardResults(result) : nil)
                     BoardToolChips(chips: sheet.chips, select: { projects.setFilter(BoardProjectsSheet.filter(chip: $0)) },
                                    note: ProjectsModel.Hub.filterNote)
                 }
@@ -115,6 +117,15 @@ struct BoardProjectsSheetView: View {
     }
 
     // MARK: Result line
+
+    @ViewBuilder private func resultLines(_ result: BoardProjectsSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
+
+    private func cardResults(_ result: BoardProjectsSheet.Result?) -> AnyView? {
+        freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+    }
 
     private func resultLine(_ result: BoardProjectsSheet.Result) -> some View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in

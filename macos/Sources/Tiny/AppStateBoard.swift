@@ -759,17 +759,29 @@ extension AppState {
             return
         }
         guard boardFlight != nil else { return showCleanEnd(mark) }
-        showCleanEndAfterFlight(mark)
+        // The Review sheet that stepped aside showed the run: the result takes its place, as it does with no flight.
+        showCleanEndAfterFlight(mark, overReview: boardSheetAside && boardSheet?.kind == .review)
     }
 
-    /// The Result sheet of the run `mark`, once the flight that plays over the board has landed.
-    func showCleanEndAfterFlight(_ mark: UUID) {
+    /// The Result sheet of the run `mark`, once the flight that plays over the board has landed. `overReview`: the run ended under the
+    /// Review sheet, which it replaces.
+    func showCleanEndAfterFlight(_ mark: UUID, overReview: Bool) {
         let flight = boardFlight == nil ? nil : boardFlightTask
+        boardResultFollows = true
         Task { [weak self] in
             await flight?.value
+            // Opened or not, no sheet stays out of sight.
+            defer {
+                self?.boardResultFollows = false
+                self?.boardSheetReturns()
+            }
             // A scan or another run started meanwhile took the report with it. A sheet opened meanwhile (the disk's waits its turn) or a
             // press on the Trash tile is what the person wants now: the Review sheet's head still opens the result.
-            guard let self, clean.reportRun == mark, boardSheet == nil || boardSheet?.kind == .disk, trash.press == .none,
+            // The Review sheet brought back by a click and in use again stays too.
+            guard let self, clean.reportRun == mark,
+                  boardSheet == nil || boardSheet?.kind == .disk
+                    || overReview && boardSheet?.kind == .review && (boardSheetAside || !usesSheet()),
+                  trash.press == .none,
                   !boardCleanAsks.contains(where: { $0.ask.isWaiting }), ConfirmDialog.isFree else { return }
             showCleanEnd(mark)
         }
