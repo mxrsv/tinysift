@@ -103,8 +103,8 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
-| `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
-| `gh workflow run release.yml --ref main -f version=<version> -F notes=@notes.md` | The same release on GitHub's Macs, only on the maintainer's word; `publish` waits for their approval ([guide](docs/operations/release.md#release-on-github)) |
+| `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | The app release, every step on the maintainer's Mac ([guide](docs/operations/release.md)) |
+| `gh workflow run release.yml --ref main -f version=<version> -F notes=@notes.md` | The same release on GitHub's Macs, when the maintainer's Mac cannot; only on the maintainer's word; `publish` waits for their approval ([guide](docs/operations/release.md#release-on-github)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
 
 Generated bindings (`macos/Generated/`, `macos/Sources/TinyEngine/tiny_ffi.swift`) are gitignored.
@@ -254,14 +254,15 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
 - When asked, run it on the final commit: a new run cancels the branch's running one. Verify both native jobs passed on the current
   inputs; a quick run alone misses packaging and scenes.
-- [release.yml](.github/workflows/release.yml) releases the app from GitHub. Start it only when the maintainer asks to release that version.
+- App releases run wholly on the maintainer's Mac with `scripts/release-app.sh ship`, then `publish` on their word for that version, in under 10 minutes
+  of machine time ([guide](docs/operations/release.md#release-on-the-maintainers-mac)). Never propose GitHub for one while that Mac can do it (owner, 2026-12-30).
+- [release.yml](.github/workflows/release.yml) releases the app from GitHub instead. Start it only when the maintainer asks to release that version.
   Never approve or bypass its `release-publish` environment, and never change either release environment or its secrets: the approval is
   the maintainer's alone ([guide](docs/operations/release.md#release-on-github)). Why: a run holds the Developer ID certificate, and an
   agent's `gh` on the maintainer's Mac can do all of that. Doc only: GitHub cannot tell the two apart.
-- A release needs the native checks passed on its exact commit ([release policy](scripts/release-policy.py)): run
-  `scripts/release-app.sh check` on the maintainer's Mac once the list is merged. A green full CI run on `main` also counts, but never ask for one.
-  The Rust checks run beside the build, in `release.yml`'s `rust` job, or on the Mac when it builds the release.
-  Only when the maintainer says to skip the native checks for a version, start `release.yml` with `-f skip_ci=true`; that word never carries
+- A release needs the native checks passed on its exact commit ([release policy](scripts/release-policy.py)). `prepare` runs them and the Rust checks beside the
+  build; before a release on GitHub, run `scripts/release-app.sh check` on the maintainer's Mac. A green full CI run on `main` also counts, but never ask for one.
+  Only when the maintainer says to skip the native checks for a version, use `--skip-checks`, or `-f skip_ci=true` with `release.yml`; that word never carries
   over to the next version. Never bypass any other check.
 - Before a release, try in the real app only the screens it changed, and none when no screen changed (owner, 2026-12-30)
   ([what to try](docs/operations/release.md#try-the-screens-that-changed)).

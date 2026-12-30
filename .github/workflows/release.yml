@@ -202,7 +202,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/symbols"
           [ ! -f "$work/build.log" ] || cp "$work/build.log" "$RUNNER_TEMP/symbols/"
           for processor in arm64 x86_64; do
-            symbols="$work/src/macos/.build/symbols/$processor"
+            symbols="$work/symbols/$processor"
             if [ -d "$symbols" ]; then ditto "$symbols" "$RUNNER_TEMP/symbols/$processor"
             else echo "::warning::No debug symbols for $processor: crash reports from those Macs cannot be read."; fi
           done

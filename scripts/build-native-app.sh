@@ -87,18 +87,36 @@ build_swift() { # [swift build options]
   swift build --package-path "$ROOT/macos" -c "$CONFIG" ${SMOKE_FLAGS[@]+"${SMOKE_FLAGS[@]}"} ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
 }
 EXECUTABLES="$(mktemp -d)"
-trap 'rm -rf "$EXECUTABLES"' EXIT
+INTEL_BUILD=""
+# A background job ignores Ctrl-C, so a build that stops takes the Intel half with it.
+trap '[ -z "$INTEL_BUILD" ] || { pkill -P "$INTEL_BUILD" || true; kill "$INTEL_BUILD" 2>/dev/null || true; }; rm -rf "$EXECUTABLES"' EXIT
 if [ "$TINY_UNIVERSAL" = 1 ]; then
-  # One processor at a time, each copied away before the next: both builds may use the same products folder.
+  # Side by side on a Mac with the cores and memory for two (a release build of one takes about 2.5 min), one after the other on
+  # GitHub's small runners. Intel has a scratch folder of its own: both builds may otherwise use the same products folder.
   # The debug symbols go to macos/.build/symbols/<processor>: a crash report of a release cannot be read without them.
   SYMBOLS="$ROOT/macos/.build/symbols"
   rm -rf "$SYMBOLS"
-  for ARCH in x86_64 arm64; do
-    build_swift --arch "$ARCH"
-    PRODUCTS="$(build_swift --arch "$ARCH" --show-bin-path)"
-    cp "$PRODUCTS/Tiny" "$EXECUTABLES/$ARCH"
-    if [ -d "$PRODUCTS/Tiny.dSYM" ]; then mkdir -p "$SYMBOLS/$ARCH"; ditto "$PRODUCTS/Tiny.dSYM" "$SYMBOLS/$ARCH/Tiny.dSYM"; fi
-  done
+  build_processor() { # <processor> <scratch folder>
+    local products
+    build_swift --arch "$1" --scratch-path "$2" || return 1
+    products="$(build_swift --arch "$1" --scratch-path "$2" --show-bin-path)" || return 1
+    cp "$products/Tiny" "$EXECUTABLES/$1" || return 1
+    if [ -d "$products/Tiny.dSYM" ]; then mkdir -p "$SYMBOLS/$1" && ditto "$products/Tiny.dSYM" "$SYMBOLS/$1/Tiny.dSYM"; fi
+  }
+  INTEL_SCRATCH="$ROOT/macos/.build/intel"
+  if [ "$(sysctl -n hw.ncpu)" -ge 8 ] && [ "$(sysctl -n hw.memsize)" -ge 17179869184 ]; then
+    build_processor x86_64 "$INTEL_SCRATCH" > "$EXECUTABLES/intel.log" 2>&1 &
+    INTEL_BUILD=$!
+    build_processor arm64 "$ROOT/macos/.build"
+    INTEL_RESULT=0
+    wait "$INTEL_BUILD" || INTEL_RESULT=$?
+    INTEL_BUILD=""
+    cat "$EXECUTABLES/intel.log"
+    [ "$INTEL_RESULT" = 0 ] || { printf 'The Intel build failed (above).\n' >&2; exit 1; }
+  else
+    build_processor x86_64 "$INTEL_SCRATCH"
+    build_processor arm64 "$ROOT/macos/.build"
+  fi
   lipo -create "$EXECUTABLES/arm64" "$EXECUTABLES/x86_64" -output "$EXECUTABLES/Tiny"
   # One processor per call: the lipo in Xcode 27.3 reads a second name as another input file and fails.
   lipo "$EXECUTABLES/Tiny" -verify_arch arm64
