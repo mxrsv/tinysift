@@ -306,8 +306,9 @@ extension AppState {
     /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
-        // Scan Everything takes a scan it found running as its own, and the person pressed that one.
-        if everything.phase == .running || (windowReads && (screen.isCleanSurface || boardSheet?.kind == .review)) { clean.applyDeferredStart() }
+        // Scan Everything takes a scan it found running as its own, and the person pressed that one; its sheet counts it also after a Stop.
+        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything
+        if everything.phase == .running || (windowReads && shows) { clean.applyDeferredStart() }
     }
 
     /// What follows a finished scheduled scan: the schedule's own Clean when the person turned it on, then one notice. A Clean's words are

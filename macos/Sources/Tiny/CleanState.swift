@@ -1076,7 +1076,10 @@ final class CleanState {
     /// for core: the person may have turned it off, or opened something the run would disturb.
     func cleanUnattended(for owner: UnattendedClean, stillWanted: () -> Bool) async -> ScheduledCleanFlow.Outcome {
         let mode: FfiDeleteMode = owner == .lowSpace ? .permanent : .trash
-        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended(mode: mode, skipping: hiddenCategories.sorted()) else { return .nothing }
+        let skipped = hiddenCategories
+        guard phase == .ready, !isBusy, let preview = try? await engine.cleanPreviewUnattended(mode: mode, skipping: skipped.sorted()) else { return .nothing }
+        // A group turned off while core answered is still in its preview.
+        guard hiddenCategories == skipped else { return .nothing }
         guard phase == .ready, !isBusy, pendingConfirmation == nil, stillWanted(), let run = execute(preview) else { return .nothing }
         let id = operation
         unattendedRun = id.map { ($0, owner) }

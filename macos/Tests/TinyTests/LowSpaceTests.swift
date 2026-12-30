@@ -29,10 +29,11 @@ import TinyEngine
         try await aLevelMovedAndPutBackAsks()
         try await aLevelMovedWhileCoreAnswersAsks()
         try await foldersCoreDoesNotHaveYetAreAsked()
+        try await aGroupTurnedOffWhileCoreAnswersIsAsked()
         try await scanEverythingComesFirst()
         try searchKnowsItOnlyWhileItIsOffered()
         try await aPausedAlertIsSaidInTheApp()
-        print("PASS: 27 low space checks")
+        print("PASS: 28 low space checks")
     }
 
     typealias T = CleanTests
@@ -450,6 +451,20 @@ import TinyEngine
             _ = await launch.look()
             let executed = await launch.engine.executed
             try check(executed.isEmpty && launch.said.map(\.place) == [.review], "it asks, got \(launch.said)")
+        }
+    }
+
+    /// Core built its preview before the group was off, so the run would still take that group's items.
+    private static func aGroupTurnedOffWhileCoreAnswersIsAsked() async throws {
+        try await with(.clean) { launch in
+            await launch.engine.holdPreviews()
+            let task = launch.lookOnce()
+            try await wait("core is asked") { await launch.engine.heldPreviewCount == 1 }
+            let turnedOff = launch.state.setSmartCleanGroup("browser-caches", on: false)
+            await launch.engine.releasePreviews()
+            await task?.value
+            let executed = await launch.engine.executed
+            try check(turnedOff && executed.isEmpty && launch.said.map(\.place) == [.review], "it asks, got \(launch.said)")
         }
     }
 

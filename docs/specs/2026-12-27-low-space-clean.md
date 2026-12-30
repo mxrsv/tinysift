@@ -40,7 +40,7 @@ loses anything that does not come back by itself.
 | L12 | A run says what it freed, in a notification and in the app until dismissed. Still low, read again once the disk has settled: it says so, and the click opens Large Files. Where macOS shows no notification, or the alerts are paused or in quiet hours, the app shows every notice. | One notice per run. | owner saw the words; the in-app line by agent |
 | L14 | Raising the level asks nothing again: what may go does not change, only when. | The stepper. | agent, for the owner to confirm before release |
 | L15 | A scan for low space is not the schedule's: the schedule counts from the scan before it. | `ScheduledScan.lastFinished`. | agent, after review |
-| L16 | A group turned off in Smart Clean and a folder to leave alone hold here as for the schedule. Until core has the folders, it asks. | `cleanUnattended`, `leftOutFoldersStand`. | contract |
+| L16 | A group turned off in Smart Clean and a folder to leave alone hold here as for the schedule. Until core has the folders, or when a group is turned off while core answers, it asks. | `cleanUnattended`, `leftOutFoldersStand`. | contract |
 | L17 | Scan Everything comes first: nothing starts or cleans by itself while it runs, and a scan it finds running counts with the ticks of a hand scan. This holds for the schedule too. | `isQuietForScheduledScan`. | agent, after review |
 | L18 | The choice and its level are in no settings file: `Clean for me` is agreed to on each Mac. | `SettingsFile.left`. | contract |
 | L13 | The confirmation's button is red, as every deletion for good in the app is; the drawing had it blue. | `isDestructive`. | agent, from the app's own rule |
