@@ -739,6 +739,11 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
 - A figure from a scan before this launch is gray, its caption `Last scan 2 days ago` after a clock, and Smart Clean's round button scans
   again; a sheet's gray list stands under a banner with the age and Scan Again (owner, 2026-12-29, spec D353; behind `lastScanLook`).
+- A figure not read yet is a gray shape in its place and at its size, never `Collecting…` (owner, 2026-12-30, spec D356; behind
+  `loadingShapes`): `LoadingFigure` for a value and its caption, a large tile's icons, limits or chart line along its foot, `LoadingRow`
+  for a list. The shapes (`Board.loading`, 17% white) breathe slowly and stand still under Reduce Motion; VoiceOver keeps the words. One
+  figure of a row being measured is a mini spinner. A state that will not change by itself (`Unavailable`) and a scan that says how far
+  it is keep their words.
 - A tool's tile in CLEAN with no figure is a door, not a reading (owner, 2026-12-21, spec D251): its own glyph centred at `.icon(.large)` (an
   app's icon in a 24 pt box, `BoardLayout.doorIcon`), its label under it, then where it stands, in the sheets' words: `not scanned yet`,
   `scanned 9 days ago` for a scan kept past 7 days (its age alone when that does not fit), `scan stopped`, or `needs access` (Browsers, D332). It has no `Scan` pill and

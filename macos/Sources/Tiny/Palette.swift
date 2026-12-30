@@ -1139,6 +1139,9 @@ extension Theme.Look {
         static let hatch = Color.white.opacity(0.30)
         /// What is free on a sheet's bar: 14% white on `sheet` (the tile's free dots take `tileTrack`).
         static let free = Color.white.opacity(0.14)
+        /// What stands in for a figure not read yet (D356), and how far it fades as it breathes.
+        static let loading = Color.white.opacity(0.17)
+        static let loadingFaded = 0.45
     }
 }
 // End of the widget board.

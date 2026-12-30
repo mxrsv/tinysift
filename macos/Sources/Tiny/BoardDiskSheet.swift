@@ -316,7 +316,12 @@ struct BoardDiskSheetView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(sheet.free ?? sheet.missing).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                if sheet.free == nil, LoadingShapes.replaces(sheet.missing) {
+                    LoadingFigure(step: .title, width: BoardLayout.Loading.tallFigure)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(LookRegionStatus.collecting)
+                } else {
+                    Text(sheet.free ?? sheet.missing).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                }
                 if let total = sheet.total {
                     Text(total).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                 }

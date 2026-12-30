@@ -306,7 +306,8 @@ struct BoardProjectsSheetView: View {
         }
         let lock = worktree.locked ? worktree.lockReason : nil
         return BoardToolRow(id: BoardProjectsSheet.focusID(worktree), name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
-                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked, tick: tick, lockReason: lock, open: open,
+                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked,
+                            sizing: LoadingShapesSwitch.isOn && worktree.bytes == nil && !worktree.unmeasurable, tick: tick, lockReason: lock, open: open,
                             // The facts' symbols hang before the name's edge, so their words start under the name as Large Files' do.
                             columns: columns(state: worktree.status, detailsLeading: Self.factsLeading),
                             focus: $focus,

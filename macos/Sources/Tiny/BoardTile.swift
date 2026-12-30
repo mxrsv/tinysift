@@ -90,7 +90,7 @@ struct BoardTile: View {
         // A run's words change with every place or app, so they keep one size. With no figure over it a tall tile's state is what it says.
         if content.tall {
             if content.progress != nil { return [.micro] }
-            return content.figure == nil ? [.title, .subfigure, .body] : [.caption, .micro]
+            return content.figure == nil && !content.loads ? [.title, .subfigure, .body] : [.caption, .micro]
         }
         return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
     }
@@ -227,7 +227,7 @@ struct BoardTile: View {
         VStack(alignment: .leading, spacing: 0) {
             contextRow.frame(height: BoardLayout.tallHeader * scale)
             tallFigure.padding(.top, BoardLayout.tallHeaderGap * scale)
-            if content.figure != nil { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
+            if content.figure != nil || content.loads { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
             Spacer(minLength: 0)
             // The Disk's coloured bar in place of its dots (D323).
             if let bar = content.diskBar { BoardDiskBarView(bar: bar, ink: quietInk, paired: true) } else { tallFoot }
@@ -239,7 +239,7 @@ struct BoardTile: View {
     private var tallFigure: some View {
         HStack(spacing: BoardLayout.gap * scale) {
             Group {
-                if content.figure != nil { valueSlot } else { captionLine }
+                if content.figure != nil || content.loads { valueSlot } else { captionLine }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let graphic = content.graphic, content.hasRoundButton { BoardTileGraphic(graphic: graphic, emphasis: content.emphasis) }
@@ -249,7 +249,9 @@ struct BoardTile: View {
 
     @ViewBuilder private var tallFoot: some View {
         // A figure kept while a scan runs or after one failed has nothing to stand on; one from before this launch is gray with its rows (D353).
-        if let detail = content.detail, !content.dimmed || content.fromLastScan {
+        if let foot = content.loadingFoot {
+            BoardTileLoadingFoot(foot: foot)
+        } else if let detail = content.detail, !content.dimmed || content.fromLastScan {
             BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label, quiet: captionInk)
                 .opacity(content.fromLastScan ? Theme.Look.Board.dimmedFigure : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -378,6 +380,10 @@ struct BoardTile: View {
         // On a tall tile a figure at any step is centred on its row, as the round button is.
         ZStack(alignment: content.tall ? .leading : .bottomLeading) {
             Text(verbatim: "0").font(content.tall ? .scaled(BoardFigure.leadStep, .title, by: scale) : figureFont).hidden()
+            if content.loads {
+                LoadingFigure(step: content.tall ? BoardFigure.leadStep : .figure, scale: scale,
+                              width: content.tall ? BoardLayout.Loading.tallFigure : BoardLayout.Loading.figure)
+            }
             if let figure = content.figure, content.barShare != nil, !BoardLayout.limitCaptionUnder {
                 // A limit: the caption follows the value on its baseline, and the bar takes the caption's line.
                 fitting { step, _ in
@@ -407,7 +413,9 @@ struct BoardTile: View {
     private var captionLine: some View {
         ZStack(alignment: .leading) {
             Text(verbatim: " ").font(.scaled(captionSteps[0], by: scale)).hidden()
-            if let share = content.barShare, !BoardLayout.limitCaptionUnder {
+            if content.loads {
+                LoadingFigure(step: captionSteps[0], scale: scale, width: content.tall ? BoardLayout.Loading.tallCaption : BoardLayout.Loading.caption)
+            } else if let share = content.barShare, !BoardLayout.limitCaptionUnder {
                 BoardBar(share: share)
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.

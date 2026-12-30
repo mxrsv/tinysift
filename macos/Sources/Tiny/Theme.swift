@@ -133,6 +133,8 @@ extension Theme {
         static let quick = ease(0.2)
         static let base = ease(0.35)
         static let slow = ease(0.6)
+        /// A shape in place of a figure not read yet, fading and coming back for as long as it stands (D356).
+        static let breath = Animation.easeInOut(duration: 0.8).repeatForever(autoreverses: true)
         /// A panel entering or leaving: `slow`, or a `base` crossfade when the system asks for reduced motion.
         static func panel(reduceMotion: Bool) -> Animation { reduceMotion ? base : slow }
         /// Largest translate, in points.

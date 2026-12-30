@@ -28,6 +28,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lastScanLook = "TinyDevLastScanLook"
     /// The menu bar popover with the board's Smart Clean, both limits and Quit on Top apps (`PopoverRefreshSwitch`).
     case popoverRefresh = "TinyDevPopoverRefresh"
+    /// Gray shapes in place of `Collecting…` (`LoadingShapesSwitch`).
+    case loadingShapes = "TinyDevLoadingShapes"
 
     var id: String { rawValue }
 
@@ -45,6 +47,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .diskGrowth: "Where the Disk Grew"
         case .lastScanLook: "Last Scan in Gray"
         case .popoverRefresh: "Menu Bar Popover Refresh"
+        case .loadingShapes: "Shapes While Loading"
         }
     }
 }
