@@ -15,7 +15,9 @@ import TinyEngine
         try await anItemAProcessHoldsWarns()
         try await theTrashListsItsFiveLargestWithNoTick()
         try await aGroupThatNeedsADecisionSaysWhatFollows()
-        print("PASS: 7 board Review item checks (a group that needs a decision says what follows from cleaning it and no other does, a child opens its group and a kept scan opens nothing, the ten largest across categories "
+        try await anAppsCacheIsCalledByTheApp()
+        try await cachesNoAppClaimsKeepTheirNames()
+        print("PASS: 9 board Review item checks (an app's cache is called by its app with where it goes said once for the group, a cache no app claims keeps its name, a group that needs a decision says what follows from cleaning it and no other does, a child opens its group and a kept scan opens nothing, the ten largest across categories "
               + "then Show N more for exactly the rest, report only last with no tick and why, an item's tick moves only its ID, an item a "
               + "process holds warns, the Trash's five largest with no tick)")
     }
@@ -183,7 +185,7 @@ import TinyEngine
         let models = try items("models", in: clean)
         try check(models.items.map(\.id) == ["hf-1", "ol-1"], "the tickable model before Ollama's larger report-only one: \(models.items.map(\.id))")
         try check(models.items[0].tickable && !models.items[1].tickable, "Ollama's model has no tick")
-        try check(models.showsTool, "a group of several categories names each line's tool")
+        try check(models.items.allSatisfy { $0.face.note.hasPrefix($0.row.tool ?? "?") }, "a group of several categories names each line's tool: \(models.items.map(\.face.note))")
         let notes = models.notes(expanded: false)
         try check(!notes.isEmpty && Set(notes).count == notes.count, "why it has no tick, once: \(notes)")
     }
@@ -212,6 +214,78 @@ import TinyEngine
         defer { cleanup() }
         let caches = try items("user-caches", in: clean)
         try check(caches.items.filter(\.warns).map(\.id) == ["uc-3"], "only Slack's item warns: \(caches.items.filter(\.warns).map(\.id))")
+    }
+
+    /// D367: a cache is called by the app it belongs to; where all of them go is said on the group's line, once; the folder tells two of one app
+    /// apart, and the path is the tooltip. VoiceOver keeps what the eye reads elsewhere.
+    private static func anAppsCacheIsCalledByTheApp() async throws {
+        let now = Int64(Date().timeIntervalSince1970), day: Int64 = 86_400
+        func cache(_ id: String, _ size: UInt64, _ path: String, _ app: String, _ days: Int64) -> FfiCleanCandidate {
+            T.candidate(id, size: size, path: "/u/Library/\(path)", evidence: [.owningApp(name: app), .modified(at: now - days * day)])
+        }
+        var held = cache("held", 40, "Caches/com.acme.chat", "Chat", 0)
+        held.inUseBy = "tail"
+        let (clean, cleanup) = await scanned([
+            T.category("user-caches", candidates: [
+                cache("music", 900, "Caches/com.acme.music", "Music Box", 0), cache("paint", 800, "Caches/com.acme.paint", "Paint", 12),
+                cache("paint-beta", 700, "Caches/com.acme.paint.beta", "Paint", 1), held,
+                cache("headless", 30, "Caches/Google/Chrome-headless", "Google Chrome", 3)]),
+            // Core names no owner here: the folder is the app's own.
+            T.category("electron-app-caches", risk: .review, candidates: [("code-1", 300, "Code/CachedData"), ("code-2", 200, "Code/GPUCache"), ("slack", 100, "Slack/Cache")].map {
+                T.candidate($0.0, size: $0.1, path: "/u/Library/Application Support/\($0.2)", evidence: [.modified(at: now)])
+            }),
+        ])
+        defer { cleanup() }
+        clean.setTrashesRebuilt(false)
+        let caches = try items("user-caches", in: clean)
+        let faces = Dictionary(uniqueKeysWithValues: caches.items.map { ($0.id, $0.face) })
+        try check(caches.listsApps && caches.items.map(\.face.title) == ["Music Box", "Paint", "Paint", "Visual Studio Code", "Slack", "Chat", "Headless Chrome leftovers"],
+                  "each row is its app: \(caches.items.map(\.face.title))")
+        try check(faces["music"]?.note == "Today" && faces["paint"]?.note == "com.acme.paint · 12 days ago" && faces["paint-beta"]?.note == "com.acme.paint.beta · Yesterday",
+                  "its age, and its folder where two share a name: \(faces.values.map(\.note))")
+        try check(faces["slack"]?.note == "Today" && faces["headless"]?.note == "From finished background runs · 3 days ago" && faces["headless"]?.app?.name == "Google Chrome",
+                  "an app's own folder is claimed, and leftovers are not called by the browser that is open: \(String(describing: faces["headless"]))")
+        try check(faces["code-1"]?.note == "2 items" && faces["held"]?.note == "In use by tail · Today", "one row per app, and why one is not plain: \(faces.values.map(\.note))")
+        try check(faces["music"]?.tip == "~/Library/Caches/com.acme.music" && faces["music"]?.spoken == "Deleted for good · Modified today",
+                  "the path is the tooltip: \(String(describing: faces["music"]))")
+        try check(faces["code-1"]?.app?.bundleIDs == ["com.microsoft.VSCode"] && faces["paint"]?.app?.bundleIDs.first == "com.acme.paint", "what finds its icon")
+        let row = try require(BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows.first { $0.id == "user-caches" }, "App Caches")
+        try check(row.route == .forGood && row.note == "Rebuilds itself · deleted for good" && row.about != nil, "the group says where they go: \(row.note)")
+        clean.setTrashesRebuilt(true)
+        let moved = try require(BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent).rows.first { $0.id == "user-caches" }, "App Caches")
+        try check(moved.note == "Rebuilds itself · moves to the Trash", "and follows the setting: \(moved.note)")
+        // Items that part ways each say their own.
+        let split = BoardReviewItems.faces(caches.items.prefix(2).enumerated().map { index, item in
+            (item.id, item.row, .init(owner: "App \(index)", folder: "f", route: index == 0 ? .forGood : .trash))
+        }, route: nil, known: true, home: "/u")
+        try check(Set(split.values.map(\.note)) == ["Deleted for good", "To Trash"], "\(split.values.map(\.note))")
+        // An item with no tick is not said to go anywhere.
+        let kept = BoardReviewItems.faces([(caches.items[0].id, caches.items[0].row, .init(owner: "Paint", folder: "f", fact: "Kept", route: nil))], route: nil, known: true, home: "/u")
+        try check(kept.values.map(\.spoken) == ["Kept"] && kept.values.map(\.note) == ["Kept"], "\(kept.values.map(\.spoken))")
+        let twins = BoardReviewItems.faces(["GPUCache", "Code Cache"].map { name in
+            (name, .init(id: name, name: name, fact: "Kept", folder: nil, size: "1 MB", path: "/u/Library/Application Support/Notion/\(name)", showsCheckbox: false,
+                         icon: caches.items[0].row.icon), .init(owner: "Notion", folder: "Notion", fact: "Kept", route: nil))
+        }, route: nil, known: true, home: "/u")
+        try check(twins["GPUCache"]?.note == "Kept · GPUCache" && twins["Code Cache"]?.note == "Kept · Code Cache", "two rows in one app's folder: \(twins.values.map(\.note))")
+        let shared = BoardReviewItems.Owner(name: "Paint", folders: ["group.com.acme.paint"])
+        try check(shared.bundleIDs == ["group.com.acme.paint", "com.acme.paint"], "a shared folder's app: \(shared.bundleIDs)")
+    }
+
+    /// The group's name says that no app claims them, so no row repeats it, and nothing is guessed from a folder's name.
+    private static func cachesNoAppClaimsKeepTheirNames() async throws {
+        let (clean, cleanup) = await scanned([T.category("user-caches", candidates: [
+            T.candidate("known", size: 900, path: "/u/Library/Caches/com.acme.music", evidence: [.owningApp(name: "Music Box")]),
+            T.candidate("old", size: 500, path: "/u/Library/Caches/com.old.helper", evidence: [.owningAppUnknown, .modified(at: 0)]),
+        ])])
+        defer { cleanup() }
+        let unknown = try items(FoundMore.unknownID, in: clean)
+        let face = try require(unknown.items.first?.face, "the cache")
+        try check(unknown.items.count == 1 && face.title == "com.old.helper" && !face.note.contains("claims") && !face.note.contains("Trash"), "\(face)")
+        try check(face.spoken.contains("To Trash"), "VoiceOver says where it goes: \(face.spoken)")
+        let review = BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent)
+        let ready = try require(review.rows.first { $0.id == "user-caches" }, "App Caches"), rest = try require(review.rows.first { $0.id == FoundMore.unknownID }, "unknown")
+        try check(!ready.saysAbout && ready.about != nil && rest.saysAbout, "only a group a scan leaves to you says what it is")
+        try check(rest.note == "Review first · moves to the Trash · TinySift can’t tell which app they belong to", rest.note)
     }
 
     /// RP10: the Trash lists its five largest and the rest in one line, with no tick: it empties whole.

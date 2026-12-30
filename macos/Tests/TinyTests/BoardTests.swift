@@ -94,8 +94,8 @@ import TinyEngine
         try check(failed.dimmed && failed.captionText == BoardTileContent.scanFailed && failed.spoken == "Browsers, last 4, Scan failed",
                   "a failed scan keeps its last figure, dimmed: \(failed.spoken)")
         var never = BoardTileContent(id: "d", label: "Duplicates", glyph: .symbol("doc.on.doc"), width: .one, state: .neverScanned)
-        never.caption = BoardTools.notScannedYet
-        try check(never.figure == nil && never.spoken == "Duplicates, not scanned yet",
+        never.caption = BoardTools.door(BoardTools.notScannedYet)
+        try check(never.figure == nil && never.spoken == "Duplicates, Not scanned yet",
                   "a door says its name and its caption, never Scan (D251): \(never.spoken)")
     }
 

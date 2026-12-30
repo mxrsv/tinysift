@@ -33,7 +33,7 @@ import TinyEngine
 
     private static func smartCleanScansAgainFromItsButton() throws {
         let tile = clean().smart
-        try check(tile.fromLastScan && tile.dimmed && tile.captionDates && tile.caption == "Last scan 2 days ago" && tile.shortCaption == "2 days ago", "gray and dated: \(tile)")
+        try check(tile.fromLastScan && tile.dimmed && tile.captionDates && tile.caption == "2 days ago", "gray and dated: \(tile)")
         try check(tile.segments != nil && tile.solidSegments == nil, "the bar is one gray, with no part ready: \(tile)")
         try check(tile.graphic == .rescan && tile.target == .smartCleanScan && tile.faceTarget == .smartClean && !tile.clicksOnButton,
                   "the button scans, the rest of the tile opens the list: \(tile)")
@@ -58,8 +58,8 @@ import TinyEngine
 
     private static func aToolLeadsWithTheAge() throws {
         let kept = tool(BoardTools.Found(page: .notScanned, kept: scan(48_300_000_000)))
-        try check(kept?.dimmed == true && kept?.caption == "Last scan 2 days ago" && kept?.shortCaption == "2 days ago" && kept?.foundFill == nil,
-                  "a narrow tile drops words, never the age: \(String(describing: kept))")
+        try check(kept?.dimmed == true && kept?.caption == "2 days ago" && kept?.captionDates == true && kept?.foundFill == nil,
+                  "the clock says that it is its age: \(String(describing: kept))")
         let own = tool(BoardTools.Found(page: .found(FoundTotal(bytes: 48_300_000_000, mark: .exact)), kept: scan(48_300_000_000)))
         try check(own?.dimmed == false && own?.caption == "over 100 MB · 2 days ago", "this launch's scan stays: \(String(describing: own))")
         var running = kept
@@ -69,12 +69,12 @@ import TinyEngine
 
     private static func aKeptEmptyScanIsADoor() throws {
         let empty = tool(BoardTools.Found(page: .notScanned, kept: scan(0)))
-        try check(empty?.state == .neverScanned && empty?.caption == "scanned 2 days ago", "never Nothing to clean from days ago: \(String(describing: empty))")
+        try check(empty?.state == .neverScanned && empty?.caption == "Scanned 2 days ago", "never Nothing to clean from days ago: \(String(describing: empty))")
     }
 
     private static func theMenuBarFollows() throws {
         let tile = MenuBarBoard.smartClean(clean())
-        try check(tile.figure == clean().smart.figure && tile.dimmed && tile.caption == "Last scan 2 days ago", "gray there too: \(tile)")
+        try check(tile.figure == clean().smart.figure && tile.dimmed && tile.caption == "2 days ago", "gray there too: \(tile)")
         try check(tile.captionDates && tile.graphic == .rescan && tile.target == .smartCleanScan && tile.faceTarget == .smartClean,
                   "and its button scans again (menu bar spec M35): \(tile)")
     }

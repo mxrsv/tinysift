@@ -53,9 +53,10 @@ enum BoardLayout {
     static let windowButtons: CGFloat = 84
     /// The close button's leading edge once the three stand on the top bar's middle (D262, `MainWindowButtons`).
     static let windowButtonInset: CGFloat = 19
-    /// A tile's inset: the board's 10 pt unit at the top and bottom, 8 pt at the sides (84 pt of room in a 1x tile).
+    /// Every tile's one inset (D366), so labels, figures and captions start on the same line down the board. The words of a 1x tile, which
+    /// has nothing at its trailing edge, may run past it to `wordsInset`: 84 pt of room.
     static let tileInset: CGFloat = 10
-    static let tileSideInset: CGFloat = 8
+    static let wordsInset: CGFloat = 6
     /// The context row's glyph box: an SF Symbol, a ring or an app icon, one size for all (D12).
     static let glyph: CGFloat = 14
     /// What a ring or an agent's logo draws across inside that box: a `small` SF Symbol's optical size, so CPU's and Memory's rings and the
@@ -67,8 +68,9 @@ enum BoardLayout {
     static let ringLine: CGFloat = 2
     /// A CLEAN group's cleanable dot before its caption (D8; DESIGN.md "Colour roles": 6 pt).
     static let captionDot: CGFloat = 6
-    /// A door's app icon (D251): the large symbol's box, as the 14 pt glyph box holds an app's icon beside a small symbol (D228).
-    static let doorIcon: CGFloat = 24
+    /// An app's or a file's icon at the end of a figure's line (D366), and between two of them: the art has a margin of its own.
+    static let mark: CGFloat = 28
+    static let markGap: CGFloat = 4
     /// Smart Clean's round arrow.
     static let goButton: CGFloat = 40
 
@@ -77,15 +79,14 @@ enum BoardLayout {
     /// click here is Stop and the rest of the tile takes none (D265).
     static func buttonFrame(in size: CGSize) -> CGRect {
         let tall = size.height > tileHeight + 1
-        let x = size.width - (tall ? tallInset : tileSideInset) - goButton
-        let y = tall ? tallInset + tallHeader + tallHeaderGap + (tallFigure - goButton) / 2 : size.height - tileInset - goButton
+        let x = size.width - tileInset - goButton
+        let y = tall ? tileInset + tallHeader + tallHeaderGap + (tallFigure - goButton) / 2 : size.height - tileInset - goButton
         return CGRect(x: x, y: y, width: goButton, height: goButton)
     }
 
-    /// A tile two rows high (D350): one inset on every side; the context row, the figure's row and its one caption from the top, each at a
+    /// A tile two rows high (D350): the context row, level with a small tile's, the figure's row and its one caption from the top, each at a
     /// fixed height, so every large tile keeps one rhythm; then its chart, its rows or its app icons along the foot.
-    static let tallInset: CGFloat = 12
-    static let tallHeader: CGFloat = 16
+    static let tallHeader: CGFloat = glyph
     static let tallHeaderGap: CGFloat = 8
     static let tallFigure: CGFloat = 40
     static let tallCaptionGap: CGFloat = 5
@@ -235,8 +236,11 @@ enum BoardLayout {
         screen == .projects || screen == .largeFiles && !listed.contains(.docker) ? .two : .one
     }
 
+    /// Where a tile's words end.
+    static func trailingInset(_ width: Width) -> CGFloat { width == .one ? wordsInset : tileInset }
+
     /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
-    static func labelRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset - glyph - glyphGap }
+    static func labelRoom(_ width: Width) -> CGFloat { valueRoom(width) - glyph - glyphGap }
 
     /// A tile label's weight: the title weight (semibold) on the board (spec D69), the value weight (medium) in the released menu bar
     /// popover until the board is on for release.
@@ -268,7 +272,7 @@ enum BoardLayout {
     }
 
     /// The room a tile's value has: the tile's width inside its insets (84 pt in a 1x tile).
-    static func valueRoom(_ width: Width) -> CGFloat { width.points - 2 * tileSideInset }
+    static func valueRoom(_ width: Width) -> CGFloat { width.points - tileInset - trailingInset(width) }
 
     /// A strip's label line: the `caption` step's line height in the label's weight, rounded up.
     static var labelLine: CGFloat { labelLine(.standard) }
@@ -391,6 +395,10 @@ enum BoardLayout {
     /// The Smart Clean sheet's groups with nothing to clean (D256): 24 pt lines, a name's column at least 200 pt wide, so the sheet's 760 pt
     /// holds three and a narrow window two.
     static let sheetNameRow: CGFloat = 24
+    /// Where the quiet words of a Smart Clean group and of its apps start, from the row's edge (D367): one column down the list.
+    static let sheetNoteColumn: CGFloat = 256
+    /// Where they start for a group's files and folders, whose names are longer.
+    static let sheetFileNoteColumn: CGFloat = 320
     static let sheetNameColumn: CGFloat = 200
     /// A tool sheet's filter chip (24 pt) and the picture in its rows (18 pt; render "TinySift — Large Files Sheet").
     static let sheetChip: CGFloat = 24
@@ -408,12 +416,15 @@ enum BoardLayout {
     /// The Browsers sheet: a browser's icon on its group line, and the slot an extension row keeps for `Remove in <browser>`.
     static let sheetGroupIcon: CGFloat = 14
     static let sheetExtensionControl: CGFloat = 196
-    /// The Applications sheet's fixed columns (render "TinySift — Applications Sheet"): Kind, Last Used, Size, and the slot its row
-    /// actions keep whether they show or not; the uninstall review's tag column.
+    /// The Login Items sheet's two columns (D364): when an item starts, and the dot and word of what runs.
+    static let loginStarts: CGFloat = 96
+    static let loginRunning: CGFloat = 68
+    /// The Applications sheet's fixed columns (D365): Kind and Last Used, whose 172 pt a row's actions take under the pointer, Size, and
+    /// Update, wide enough for `Updating…` with its spinner; the uninstall review's tag column.
     static let appsKind: CGFloat = 84
-    static let appsLastUsed: CGFloat = 58
+    static let appsLastUsed: CGFloat = 80
     static let appsSize: CGFloat = 72
-    static let appsActions: CGFloat = 128
+    static let appsUpdate: CGFloat = 80
     static let appsTag: CGFloat = 48
     /// The summary's bar: 10 pt tall, its parts 1 pt apart.
     static let sheetBar: CGFloat = 10

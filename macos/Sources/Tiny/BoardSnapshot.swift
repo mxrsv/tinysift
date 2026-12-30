@@ -227,12 +227,16 @@ extension BoardFixture {
                               pills: pills, cleanable: true, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
-                              docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3)),
+                              docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", marks: marks, now: now),
+            apps: BoardApps(installed: .count(142), updates: 18, loginItemsOn: .count(9), outdated: .count(18),
+                            updateMarks: BoardTileMarks(marks: apps.prefix(BoardTileMarks.shown).map { .app($0) }, total: 18)),
             agents: BoardAgents(limits: limits),
             activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
             appIcons: apps, chip: nil)
     }
+
+    /// What Large Files' last scan found, as the icons beside its figure (D366).
+    static let marks: [AppState.Screen: BoardTileMarks] = [.largeFiles: BoardTileMarks(marks: [.file("dmg"), .file("zip"), .file("mov")])]
 
     /// macOS's own apps, on every Mac that renders the scenes.
     static let apps = ["Books", "Music", "Maps", "Photos", "Mail", "Notes", "Calendar", "Podcasts"].map { "/System/Applications/\($0).app" }
@@ -279,7 +283,7 @@ extension BoardFixture {
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept(48_300_000_000)),
                                                      .duplicates: BoardTools.Found(page: .scanning, kept: nil),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
-                              docker: .scanning, largeFilesFloor: "100 MB", now: now),
+                              docker: .scanning, largeFilesFloor: "100 MB", marks: marks, now: now),
             apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0)),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]),
             chip: nil)
@@ -295,7 +299,7 @@ extension BoardFixture {
                                                            .duplicates: BoardTools.Found(page: .notScanned, kept: kept(0)),
                                                            .projects: BoardTools.Found(page: .notScanned, kept: kept(8_400_000_000)),
                                                            .browsers: BoardTools.Found(page: .notScanned, kept: kept(2_600_000_000))],
-                                   docker: .idle, largeFilesFloor: "100 MB", now: now)
+                                   docker: .idle, largeFilesFloor: "100 MB", marks: marks, now: now)
         return content
     }
 
@@ -320,7 +324,7 @@ extension BoardFixture {
                                                           .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
                                    runs: [.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .duplicates: .puttingBack,
-                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], now: now)
+                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], marks: marks, now: now)
         return content
     }
 

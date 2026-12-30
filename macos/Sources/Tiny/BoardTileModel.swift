@@ -26,8 +26,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case warming
         /// A live reading that could not be read (D38).
         case unavailable
-        /// A scan-backed tile with no figure to show: a door (D251), its glyph large and centred over its label and where it stands
-        /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`), never a reading.
+        /// A scan-backed tile with no figure to show: a door (D251), which says where it stands on the caption's line (`Not scanned yet`,
+        /// `Scanned 9 days ago`, `Scan stopped`), never a reading.
         case neverScanned
         /// Its scan is running and there is no figure to keep.
         case scanning
@@ -89,8 +89,12 @@ struct BoardTileContent: Equatable, Identifiable {
     var soFar = false
     /// The figure is of a scan from before this launch (D353): gray.
     var fromLastScan = false
-    /// The caption is that scan's age, after a clock.
+    /// The caption is that scan's age, after a clock; VoiceOver hears `Last scan` before it.
     var captionDates = false
+    /// The apps or files the figure stands for (D366).
+    var marks: BoardTileMarks?
+    /// The tile whose own figure this caption is: where the board shows that one, this tile does not repeat it (D366).
+    var captionSaidBy: String?
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
@@ -133,8 +137,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// end of the caption's.
     var sessions: SessionsMark?
     var resetMark: String?
-    /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. Its figure is orange and a small
-    /// triangle follows its label, on the board and in the Agents sheet.
+    /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. A small orange triangle follows
+    /// its label, on the board and in the Agents sheet, and a limit's figure is orange too.
     var low = false
     /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
     var lead = false
@@ -210,7 +214,7 @@ struct BoardTileContent: Equatable, Identifiable {
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
         // With a face of its own, Stop is the tile's named action instead.
         if clicksOnButton { parts.append(BoardTileContent.stop) }
-        if let captionText { parts.append(captionText) }
+        if let captionText { parts.append(captionDates ? LastScanLook.caption(captionText) : captionText) }
         if let spokenDetail { parts.append(spokenDetail) }
         if let diskBar { parts += diskBar.spoken }
         if let resetMark { parts.append("resets \(resetMark)") }

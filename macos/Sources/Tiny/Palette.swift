@@ -975,10 +975,9 @@ extension Theme.Look {
         static let stripShadowY: CGFloat = 24
         /// SwiftUI's shadow radius is about half a CSS blur: Stitch's 60.
         static let stripShadowRadius: CGFloat = 30
-        /// A tile: the lightest layer, a 1 pt rim at 12% white (`border`, which Increase Contrast raises) and a 1 pt top highlight.
+        /// A tile: the lightest layer. Its 1 pt rim at 12% white (`border`, which Increase Contrast raises) shows only with that setting (D366).
         static let tile = Color(hex: 0x2A2A2C)
         static let tileRim = Theme.Look.border
-        static let tileHighlight = Color.white.opacity(0.06)
         /// A sheet's and a popover's fill (later steps).
         static let sheet = Color(hex: 0x161618)
         /// A tile's track: the free dots, the unfilled bar and the ring's track, a gray at 3.2:1 on `tile` so every part of a mark reaches
@@ -996,6 +995,8 @@ extension Theme.Look {
         static let memory = Color(hex: 0xAF52DE)
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
+        /// The dot of what runs now (an app, a login item) and its part of a bar (D364): never a figure or words.
+        static let running = Color(nsColor: .systemGreen)
         /// The app's action blue, so a sheet's button, its picked segment and Smart Clean's tile are one blue and white on it holds
         /// 4.76:1 (D296).
         static let action = Theme.Look.action
