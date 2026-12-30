@@ -212,6 +212,12 @@ enum ProtectionPanel: Equatable {
     case none
     /// The saved rules: inspect and remove.
     case rules
+    /// Smart Clean's groups, each with a switch.
+    case groups
+    /// The folders to leave alone.
+    case folders
+    /// The folders to look for projects in.
+    case projectFolders
     /// Scope confirmation before "Always keep" for a discovered candidate.
     case keep(candidateID: String)
 }

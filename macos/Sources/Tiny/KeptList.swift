@@ -62,7 +62,7 @@ struct KeptList: Codable, Equatable, Sendable {
 
     static func size(_ row: Row) -> String { row.mark.write(amount(row)) }
     /// A row that frees nothing reads `0 MB`, as on the Large Files sheet, the one list that has such rows.
-    private static func amount(_ row: Row) -> String { row.bytes == 0 ? "0 MB" : CleanFigure.sizeText(row.bytes) }
+    private static func amount(_ row: Row) -> String { row.bytes == 0 ? "0 \(ResourceFormat.mb)" : CleanFigure.sizeText(row.bytes) }
     static func spokenSize(_ row: Row) -> String {
         [row.mark.spokenLead, amount(row)].filter { !$0.isEmpty }.joined(separator: " ")
     }

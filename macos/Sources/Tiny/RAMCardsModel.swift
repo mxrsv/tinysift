@@ -22,7 +22,7 @@ enum RAMRules {
     /// `4.1` and `GB`, or `780` and `MB`.
     static func sizeParts(_ bytes: UInt64) -> (number: String, unit: String) {
         let value = Double(bytes)
-        return value >= gigabyteFloor ? (ResourceFormat.decimal(value / gibibyte, digits: 1), "GB") : (String(megabytes(value)), "MB")
+        return value >= gigabyteFloor ? (ResourceFormat.decimal(value / gibibyte, digits: 1), ResourceFormat.gb) : (String(megabytes(value)), ResourceFormat.mb)
     }
 
     static func size(_ bytes: UInt64) -> String {

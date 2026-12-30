@@ -5,6 +5,8 @@ import SwiftUI
 /// alone; Return or leaving it commits once (`AlertLevelEntry`), and a text that is no number snaps back. Up and Down arrows step.
 struct SettingsLevelStepper: View {
     let title: String
+    /// What the number is, said before the title.
+    var role = "Alert at"
     let spec: AlertLevel
     let value: Int
     let set: (Int) -> Void
@@ -44,7 +46,7 @@ struct SettingsLevelStepper: View {
             .overlay(shape.strokeBorder(Theme.Look.border))
             // Over the fill, which is opaque, and never in the way of a click.
             .overlay { if focused { shape.fill(Theme.Look.focus(.solid)).allowsHitTesting(false) } }
-            .accessibilityLabel("Alert at, \(title)")
+            .accessibilityLabel("\(role), \(title)")
             .accessibilityValue(spec.text(value))
             .accessibilityHint("Type a number, or press the up or down arrow to change it.")
             .accessibilityAdjustableAction { direction in

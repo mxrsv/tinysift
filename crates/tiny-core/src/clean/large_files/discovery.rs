@@ -43,6 +43,7 @@ use rayon::prelude::*;
 
 use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::left_out::LeftOutFolders;
 use crate::clean::no_download::NoDownloads;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::providers::{ai_models, ollama_models};
@@ -308,6 +309,8 @@ pub struct HomeWalk<'a> {
     /// `Limits::other_min_age_days` is not used. `None` keeps the rules
     /// without them.
     pub repos: Option<&'a dyn RepoFiles>,
+    /// Folders nothing is listed in.
+    pub left_out: &'a LeftOutFolders,
     /// With `repos`: list the Photos, Music and TV libraries too. macOS asks
     /// the person before an app without Full Disk Access reads one, so the
     /// app sets it only with that access; `false` never looks inside one.
@@ -374,6 +377,7 @@ pub(super) fn scan_home_on(
             ignore: None,
             models_in_hidden: true,
             wide: walk.repos.is_some(),
+            left_out: walk.left_out,
             media_libraries: walk.media_libraries,
         },
         cancel,
@@ -453,6 +457,8 @@ pub(crate) struct HomeWalker<'a> {
     /// worktrees, skip a build folder only on evidence, report document
     /// packages and media libraries. Duplicates leaves it off.
     pub wide: bool,
+    /// Folders never entered nor listed.
+    pub left_out: &'a LeftOutFolders,
     /// With `wide`: report the media libraries macOS guards
     /// (`HomeWalk::media_libraries`).
     pub media_libraries: bool,
@@ -542,6 +548,9 @@ pub(crate) fn walk_home_files(
     on_file: &mut dyn FnMut(&Found),
 ) -> WalkOutcome {
     let mut outcome = WalkOutcome::default();
+    if walker.left_out.covers(walker.start) {
+        return outcome;
+    }
     // Listing a folder must not download it from iCloud, and the policy that
     // stops it holds per thread. Without a pool the calling thread reads.
     let pool = rayon::ThreadPoolBuilder::new()
@@ -713,7 +722,8 @@ fn read_folder(
             continue;
         };
         if meta.is_dir() {
-            if meta.dev() != walker.device || is_dataless(&meta) {
+            if meta.dev() != walker.device || is_dataless(&meta) || walker.left_out.stops_at(&path)
+            {
                 continue;
             }
             // The cheap name test runs before the package lookup.
@@ -823,6 +833,7 @@ fn may_enter_worktree(walker: &HomeWalker<'_>, tree: &Path) -> bool {
                 )
         });
     !kept_apart
+        && !walker.left_out.covers(tree)
         && ancestors_are_real_dirs(tree)
         && fs::symlink_metadata(tree)
             .is_ok_and(|m| m.is_dir() && m.dev() == walker.device && !is_dataless(&m))

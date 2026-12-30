@@ -102,6 +102,7 @@ fn the_desktop_option_reaches_core_options() {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
         used_simulator_runtimes: false,
         npx_packages: false,
     };
@@ -130,6 +131,7 @@ fn the_safe_days_reach_core_options_and_fewer_than_7_are_refused() {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
         used_simulator_runtimes: false,
         npx_packages: false,
     };

@@ -197,6 +197,7 @@ enum UsageSharingCopy {
     static let cardPromise = "Anonymous. Turn it off any time in Settings."
     static let share = "Share Anonymous Usage"
 
+    static let cleanedTotalTitle = "Add to the total cleaned on tinysift.app"
     static let settingTitle = "Share anonymous usage"
     static let settingNote = "Tells us if TinySift gets used, with no name, path or Mac ID."
     static let details = "See What Is Sent"

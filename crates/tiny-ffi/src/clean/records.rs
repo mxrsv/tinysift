@@ -75,6 +75,11 @@ pub struct FfiCleanOptions {
     /// open Chrome does not hold it.
     #[uniffi(default = false)]
     pub headless_chrome: bool,
+    /// Folders of the home to look for projects in besides the home's own
+    /// project folders, as absolute paths. One a scan may not walk is
+    /// skipped (`check_project_folders` says why).
+    #[uniffi(default = [])]
+    pub project_folders: Vec<String>,
     /// Also list the simulator runtimes a simulator uses, as Review
     /// candidates (`simulator-runtimes`).
     #[uniffi(default = false)]
@@ -717,6 +722,11 @@ impl From<FfiCleanOptions> for CleanOptions {
             app_containers: options.app_containers,
             every_pnpm_store: options.every_pnpm_store,
             headless_chrome: options.headless_chrome,
+            project_folders: options
+                .project_folders
+                .into_iter()
+                .map(Into::into)
+                .collect(),
             used_simulator_runtimes: options.used_simulator_runtimes,
             npx_packages: options.npx_packages,
             // Only `clean_discover_in` sets a folder, once it checked it.

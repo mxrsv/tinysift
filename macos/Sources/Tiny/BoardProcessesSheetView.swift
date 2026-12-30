@@ -17,7 +17,8 @@ import TinyEngine
 struct BoardProcessesInitial {
     var query = ""
     var tab: StatsCategory?
-    var sort = LookTableSort.main
+    /// Nil opens in the order chosen in Settings › Monitor.
+    var sort: LookTableSort?
     /// The row (`LookTableRow.id`) whose level is open when the sheet appears.
     var open: String?
     var openGroups: Set<ProcessKindGroup.Key> = []
@@ -450,7 +451,7 @@ struct BoardProcessesSheetHost: View {
         self.measure = measure
         _query = State(initialValue: initial.query)
         _tab = State(initialValue: initial.tab)
-        _sort = State(initialValue: initial.sort)
+        _sort = State(initialValue: initial.sort ?? state.settings.openingProcessSort)
         _opens = State(initialValue: initial.open)
         _openGroups = State(initialValue: initial.openGroups)
     }

@@ -76,7 +76,7 @@ enum AgentsFormat {
     /// Short enough for Table B's column: "0.6 GB" rather than "614.4 MB", and whole megabytes below a tenth of a gigabyte.
     static func memory(_ bytes: UInt64) -> String {
         let megabytes = Double(bytes) / 1_048_576
-        return megabytes < 102.4 ? "\(ResourceFormat.decimal(megabytes, digits: 0)) MB" : "\(ResourceFormat.decimal(megabytes / 1024, digits: 1)) GB"
+        return megabytes < 102.4 ? "\(ResourceFormat.decimal(megabytes, digits: 0)) \(ResourceFormat.mb)" : "\(ResourceFormat.decimal(megabytes / 1024, digits: 1)) \(ResourceFormat.gb)"
     }
 
     /// A bar is a share of one core until a row passes that, then of the busiest row.

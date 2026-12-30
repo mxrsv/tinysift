@@ -30,8 +30,8 @@ enum AppLook: String, CaseIterable, Sendable {
 /// defaults sees every change. Defaults are today's behaviour, except `menuBarOnlyAtLogin` (SW3).
 @MainActor @Observable
 final class AppSettings {
-    /// One stored key per setting. `reset()` removes exactly these but `look`, `pickedLook`, `addsToCleanedTotal`, `sharesUsage` and
-    /// `asksClaudeServer`, and no other key (SW4, Settings spec S21).
+    /// One stored key per setting. `reset()` removes exactly these but `look`, `pickedLook`, `addsToCleanedTotal`, `sharesUsage`,
+    /// `asksClaudeServer`, `leftOutFolders` and `projectFolders`, and no other key (SW4, Settings spec S21).
     enum Key {
         static let menuBarOnlyAtLogin = "settings.menuBarOnlyAtLogin"
         /// What versions before D336 stored, at every first launch on macOS 26 with nobody asked, so it is not a person's choice. Only
@@ -59,6 +59,18 @@ final class AppSettings {
         static let scanHour = "settings.scanHour"
         static let scanNeedsPower = "settings.scanNeedsPower"
         static let scanAlsoCleans = "settings.scanAlsoCleans"
+        static let smartCleanGroupsOff = "settings.smartCleanGroupsOff"
+        static let leftOutFolders = "settings.leftOutFolders"
+        static let alertsPaused = "settings.alertsPaused"
+        static let quietHoursOn = "settings.quietHoursOn"
+        static let quietHours = "settings.quietHours"
+        static let alertCPUMinutes = "settings.alertCPUMinutes"
+        static let alertAgainMinutes = "settings.alertAgainMinutes"
+        static let alertMemoryAtWarning = "settings.alertMemoryAtWarning"
+        static let warningLevels = "settings.warningLevels"
+        static let processOrder = "settings.processOrder"
+        static let sizeUnit = "settings.sizeUnit"
+        static let projectFolders = "settings.projectFolders"
     }
 
     /// One default per setting.
@@ -302,6 +314,129 @@ final class AppSettings {
         set { withMutation(keyPath: \.alertToasts) { defaults.set(newValue, forKey: Key.alertToasts) } }
     }
 
+    // MARK: Alert tuning (S6). Each reads as stored; `alertTuning`, `alertMute` and `appliedWarningLevels` are what applies.
+
+    /// Pause all alerts (S23).
+    var alertsPaused: Bool {
+        get {
+            access(keyPath: \.alertsPaused)
+            return defaults.object(forKey: Key.alertsPaused) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.alertsPaused) { defaults.set(newValue, forKey: Key.alertsPaused) } }
+    }
+
+    var quietHoursOn: Bool {
+        get {
+            access(keyPath: \.quietHoursOn)
+            return defaults.object(forKey: Key.quietHoursOn) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.quietHoursOn) { defaults.set(newValue, forKey: Key.quietHoursOn) } }
+    }
+
+    /// The hours kept while the switch is off too. Two equal hours, or one outside the day, read as the standard pair and are not stored.
+    var quietHours: AlertMute.Hours {
+        get {
+            access(keyPath: \.quietHours)
+            let stored = defaults.object(forKey: Key.quietHours) as? [String: Int] ?? [:]
+            guard let from = stored["from"], let to = stored["to"], Self.areHours(from, to) else {
+                return AlertMute.Hours(from: AlertMute.standardFrom, to: AlertMute.standardTo)
+            }
+            return AlertMute.Hours(from: from, to: to)
+        }
+        set {
+            guard Self.areHours(newValue.from, newValue.to) else { return }
+            withMutation(keyPath: \.quietHours) { defaults.set(["from": newValue.from, "to": newValue.to], forKey: Key.quietHours) }
+        }
+    }
+
+    private static func areHours(_ from: Int, _ to: Int) -> Bool { from != to && (0...23).contains(from) && (0...23).contains(to) }
+
+    /// Minutes CPU stays at its level before the alert: 1, 5 or 15.
+    var alertCPUMinutes: Int {
+        get {
+            access(keyPath: \.alertCPUMinutes)
+            return stored(Key.alertCPUMinutes, AlertTuning.cpuMinutesChoices) ?? AlertTuning.standard.cpuMinutes
+        }
+        set {
+            guard AlertTuning.cpuMinutesChoices.contains(newValue) else { return }
+            withMutation(keyPath: \.alertCPUMinutes) { defaults.set(newValue, forKey: Key.alertCPUMinutes) }
+        }
+    }
+
+    /// Minutes a reading stays normal before its alert may come again: 10, 30 or 60.
+    var alertAgainMinutes: Int {
+        get {
+            access(keyPath: \.alertAgainMinutes)
+            return stored(Key.alertAgainMinutes, AlertTuning.againMinutesChoices) ?? AlertTuning.standard.againMinutes
+        }
+        set {
+            guard AlertTuning.againMinutesChoices.contains(newValue) else { return }
+            withMutation(keyPath: \.alertAgainMinutes) { defaults.set(newValue, forKey: Key.alertAgainMinutes) }
+        }
+    }
+
+    /// The memory alert comes at macOS's "warning" pressure already, not only at "critical".
+    var alertMemoryAtWarning: Bool {
+        get {
+            access(keyPath: \.alertMemoryAtWarning)
+            return defaults.object(forKey: Key.alertMemoryAtWarning) as? Bool ?? false
+        }
+        set { withMutation(keyPath: \.alertMemoryAtWarning) { defaults.set(newValue, forKey: Key.alertMemoryAtWarning) } }
+    }
+
+    /// Where CPU and the startup disk turn amber; a stored number outside its range, or at its alert's level or over it, reads as the nearest that fits.
+    var warningLevels: WarningLevels {
+        get {
+            access(keyPath: \.warningLevels)
+            let stored = defaults.object(forKey: Key.warningLevels) as? [String: Int] ?? [:], levels = alertLevels
+            func value(_ kind: AlertKind, _ standard: Int) -> Int {
+                WarningLevels.spec(for: kind, under: levels[kind] ?? 100)?.clamped(stored[kind.rawValue] ?? standard) ?? standard
+            }
+            return WarningLevels(cpu: value(.cpuMaxed, WarningLevels.standard.cpu), disk: value(.diskFull, WarningLevels.standard.disk))
+        }
+        set {
+            withMutation(keyPath: \.warningLevels) {
+                defaults.set([AlertKind.cpuMaxed.rawValue: newValue.cpu, AlertKind.diskFull.rawValue: newValue.disk], forKey: Key.warningLevels)
+            }
+        }
+    }
+
+    /// The tuning the alert rules use: today's with the switch off.
+    var alertTuning: AlertTuning {
+        guard DeeperSettingsSwitch.isOn else { return .standard }
+        return AlertTuning(cpuMinutes: alertCPUMinutes, againMinutes: alertAgainMinutes, memoryAtWarning: alertMemoryAtWarning)
+    }
+
+    var alertMute: AlertMute {
+        guard DeeperSettingsSwitch.isOn else { return AlertMute() }
+        return AlertMute(paused: alertsPaused, quiet: quietHoursOn ? quietHours : nil)
+    }
+
+    var appliedWarningLevels: WarningLevels { DeeperSettingsSwitch.isOn ? warningLevels : .standard }
+
+    // MARK: Sizes and the process list (S7)
+
+    var sizeUnit: SizeUnit {
+        get {
+            access(keyPath: \.sizeUnit)
+            return stored(Key.sizeUnit, SizeUnit.init(rawValue:)) ?? .gb
+        }
+        set { withMutation(keyPath: \.sizeUnit) { defaults.set(newValue.rawValue, forKey: Key.sizeUnit) } }
+    }
+
+    var appliedSizeUnit: SizeUnit { DeeperSettingsSwitch.isOn ? sizeUnit : .gb }
+
+    var processOrder: ProcessOrder {
+        get {
+            access(keyPath: \.processOrder)
+            return stored(Key.processOrder, ProcessOrder.init(rawValue:)) ?? .use
+        }
+        set { withMutation(keyPath: \.processOrder) { defaults.set(newValue.rawValue, forKey: Key.processOrder) } }
+    }
+
+    /// The order the process list opens in.
+    var openingProcessSort: LookTableSort { DeeperSettingsSwitch.isOn ? processOrder.sort : .main }
+
     // MARK: Clean (CA1)
 
     /// Days after which a project's build output counts as idle: 7, 14 or 30.
@@ -315,6 +450,40 @@ final class AppSettings {
             withMutation(keyPath: \.buildOutputIdleDays) { defaults.set(newValue, forKey: Key.buildOutputIdleDays) }
         }
     }
+
+    /// S25: the Smart Clean groups switched off, by card ID. An ID no group has, and a list of them all, count for nothing
+    /// (`SmartCleanGroups.valid`); what applies is `hiddenSmartCleanCards`.
+    var smartCleanGroupsOff: Set<String> {
+        get {
+            access(keyPath: \.smartCleanGroupsOff)
+            return SmartCleanGroups.valid(Set(strings(Key.smartCleanGroupsOff) ?? []))
+        }
+        set { withMutation(keyPath: \.smartCleanGroupsOff) { defaults.set(newValue.sorted(), forKey: Key.smartCleanGroupsOff) } }
+    }
+
+    /// S26: the folders Smart Clean, Projects, Large Files and Duplicates leave alone, in the order they were added. `reset()` leaves them, like
+    /// Kept paths: a reset never lets a scan into a folder the person closed. Write it through `AppState.changeLeftOutFolders`.
+    var leftOutFolders: [String] {
+        get {
+            access(keyPath: \.leftOutFolders)
+            var seen = Set<String>()
+            return (strings(Key.leftOutFolders) ?? []).filter { $0.hasPrefix("/") && $0 != "/" && seen.insert($0).inserted }
+        }
+        set { withMutation(keyPath: \.leftOutFolders) { defaults.set(newValue, forKey: Key.leftOutFolders) } }
+    }
+
+    /// S8: folders of the home where scans look for projects too, in the order they were added. `reset()` leaves them, like `leftOutFolders`.
+    /// Core checks each on every scan (`ProjectFolders`).
+    var projectFolders: [String] {
+        get {
+            access(keyPath: \.projectFolders)
+            var seen = Set<String>()
+            return (strings(Key.projectFolders) ?? []).filter { $0.hasPrefix("/") && $0 != "/" && seen.insert($0).inserted }
+        }
+        set { withMutation(keyPath: \.projectFolders) { defaults.set(newValue, forKey: Key.projectFolders) } }
+    }
+
+    var appliedProjectFolders: [String] { DeeperSettingsSwitch.isOn ? projectFolders : [] }
 
     /// After each Clean, a release build adds the bytes it freed to the total on tinysift.app (`CleanStatsReporter`). On by
     /// default (owner, 2026-11-18); `reset()` leaves it, because sharing is the person's choice, not a layout preference.
@@ -352,12 +521,13 @@ final class AppSettings {
         set { withMutation(keyPath: \.startsDeletingForGood) { defaults.set(newValue, forKey: Key.startsDeletingForGood) } }
     }
 
-    /// CA2: Off (the default), Every week or Every month. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
+    /// CA2: Off (the default) or how often; a step this build does not offer (`ScanSchedule.offered`) reads as Off. The last scan time it runs by is kept apart (`ScheduledScanStore`): it is a fact,
     /// not a setting, so Reset leaves it.
     var scanSchedule: ScanSchedule {
         get {
             access(keyPath: \.scanSchedule)
-            return stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
+            let schedule = stored(Key.scanSchedule, ScanSchedule.init(rawValue:)) ?? Default.scanSchedule
+            return ScanSchedule.offered.contains(schedule) ? schedule : Default.scanSchedule
         }
         set { withMutation(keyPath: \.scanSchedule) { defaults.set(newValue.rawValue, forKey: Key.scanSchedule) } }
     }
@@ -417,6 +587,16 @@ final class AppSettings {
         forget(\.scanHour, Key.scanHour)
         forget(\.scanNeedsPower, Key.scanNeedsPower)
         forget(\.scanAlsoCleans, Key.scanAlsoCleans)
+        forget(\.smartCleanGroupsOff, Key.smartCleanGroupsOff)
+        forget(\.alertsPaused, Key.alertsPaused)
+        forget(\.quietHoursOn, Key.quietHoursOn)
+        forget(\.quietHours, Key.quietHours)
+        forget(\.alertCPUMinutes, Key.alertCPUMinutes)
+        forget(\.alertAgainMinutes, Key.alertAgainMinutes)
+        forget(\.alertMemoryAtWarning, Key.alertMemoryAtWarning)
+        forget(\.warningLevels, Key.warningLevels)
+        forget(\.processOrder, Key.processOrder)
+        forget(\.sizeUnit, Key.sizeUnit)
     }
 
     /// SW4: Reset's question, what returns to its default and what stays. Nothing resets before the user confirms. The look is named
@@ -425,8 +605,11 @@ final class AppSettings {
         ConfirmationCopy(
             title: "Reset all settings?",
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
-                + "pages, every alert and its level, the update rate, the network unit, agents, Clean’s idle days, "
-                + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, permissions, Open at login, "
+                + "pages, every alert and its level, " + (DeeperSettingsSwitch.isOn ? "quiet hours, alert timing and warning levels, the process list’s order, GB or GiB, " : "")
+                + "the update rate, the network unit, agents, Clean’s idle days, "
+                + (CleanChoicesSwitch.isOn ? "which groups Smart Clean leaves out, " : "")
+                + "deleting your files for good and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
+                + (CleanChoicesSwitch.isOn ? "folders to leave alone, " : "") + (DeeperSettingsSwitch.isOn ? "folders to search for projects, " : "") + "permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",
             confirmLabel: "Reset", isDestructive: false)

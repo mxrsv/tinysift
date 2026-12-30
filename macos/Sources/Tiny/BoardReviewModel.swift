@@ -169,6 +169,12 @@ struct BoardReview: Equatable {
         guard body == .nothing || body == .groups && (!scanTicks || rows.allSatisfy(\.heldOnly)) else { return [] }
         return openApps
     }
+    /// How many groups the person turned off (`SmartCleanGroups`); 0 for a folder's Smart Clean, which reads by its own list.
+    var groupsOff = 0
+    /// The groups a row's menu may turn off now.
+    var canLeaveOut: Set<String> = []
+    /// The places a scan names now.
+    var places = SmartCleanPlaces.placeCount
     /// The groups under `Ready to clean` and `Also found, not selected`, in `rows`' order; nil draws them as one list.
     var sections: FoundMoreSections?
     /// `Adding Browser Caches`: a held app closes, or what it held is scanned, and Clean waits.
@@ -276,6 +282,12 @@ struct BoardReview: Equatable {
         // `Scan Without It` answers its question for good, so it waits while its scan could not start.
         if folder == nil, review.body == .never || review.body == .kept, !queues { review.locked = clean.scanBlockedReason }
         if folder == nil { review.age = clean.lastScan.map { "scanned \($0.age(at: now))" } }
+        if folder == nil {
+            let on = clean.smartCards.filter { $0.part == .idle }.map(\.card.id)
+            review.groupsOff = SmartCleanGroups.all.count - on.count
+            review.canLeaveOut = CleanChoicesSwitch.isOn && clean.canChangeIdleDays && adding == nil && on.count > 1 ? Set(on) : []
+            review.places = clean.smartScanIDs.count
+        }
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }
         review.stopped = clean.stoppedScanSaid
         review.notice = review.stopped ? nil : clean.error?.message

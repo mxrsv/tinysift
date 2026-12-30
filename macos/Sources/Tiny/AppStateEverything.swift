@@ -23,7 +23,7 @@ extension AppState {
     private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
         [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
                                   cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead },
-                                  scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: SmartCleanPlaces.scanSet) }),
+                                  scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: $0.clean.smartScanSet) }),
          .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
                                 cancel: { $0.projects.cancel() }, result: { $0.projects.scannedAt }),
          .largeFiles: Self.source(self, isScanning: { $0.largeFiles.isScanning }, start: { $0.largeFiles.scan(in: nil) },
@@ -88,13 +88,13 @@ extension AppState {
         // Before `scanBlocked`, which counts the folder's scan until it has ended.
         guard smartCleanFolderLeaving?.phase == .scanning, let settling = folderDiscard else {
             guard !clean.scanBlocked, !clean.reviewing else { return nil }
-            return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+            return clean.scan(categoryIDs: clean.smartScanIDs)
         }
         return Task { [weak self] in
             await settling.value
             // Stop pressed while the folder's scan was ending had no scan here to cancel.
             guard let self, smartCleanFolder == nil, !everything.stopping else { return }
-            await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+            await clean.scan(categoryIDs: clean.smartScanIDs)?.value
         }
     }
 

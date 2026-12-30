@@ -176,7 +176,7 @@ enum BrowsersCopy {
     /// A byte figure; nothing reads "0 MB", as the rows beside it count in megabytes (mock `MBs`).
     static func bytes(_ bytes: UInt64, floor: Bool = false) -> String { CleanSizeMark.floor(floor).write(bytes == 0 ? zero : CleanCopy.bytes(bytes)) }
 
-    static let zero = "0 MB"
+    static var zero: String { "0 \(ResourceFormat.mb)" }
 
     /// A count in this Mac's format, as the byte figures beside it are.
     static func count(_ value: UInt64) -> String { value.formatted(.number) }

@@ -43,6 +43,7 @@ struct GeneralSettingsView: View {
             }
             SettingsGroup("Shortcut") { GlobalShortcutRow() }
             SharingSettings()
+            if DeeperSettingsSwitch.isOn { SettingsFileRows() }
             SettingsGroup("Reset") {
                 SettingsRow(icon: .symbol("arrow.counterclockwise"), title: "Reset all settings") {
                     SettingsButton(title: "Reset…", action: confirmReset)

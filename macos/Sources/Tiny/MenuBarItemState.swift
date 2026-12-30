@@ -78,7 +78,8 @@ struct MenuBarItemState: Hashable, Sendable {
             (" bytes/s", " bytes per second"), (" TB/s", " terabytes per second"), (" GB/s", " gigabytes per second"), (" MB/s", " megabytes per second"),
             (" KB/s", " kilobytes per second"), (" Gbps", " gigabits per second"), (" Mbps", " megabits per second"),
             (" Kbps", " kilobits per second"), (" bps", " bits per second"), (" TB", " terabytes"), (" GB", " gigabytes"),
-            (" MB", " megabytes"), (" KB", " kilobytes"), ("%", " percent")
+            (" MB", " megabytes"), (" KB", " kilobytes"),
+            (" TiB", " tebibytes"), (" GiB", " gibibytes"), (" MiB", " mebibytes"), (" KiB", " kibibytes"), ("%", " percent")
         ]
         guard text != MenuBarReadingValue.dash else { return "not measured" }
         for (unit, spoken) in units where text.hasSuffix(unit) { return String(text.dropLast(unit.count)) + spoken }

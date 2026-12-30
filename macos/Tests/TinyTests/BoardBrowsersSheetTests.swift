@@ -25,16 +25,17 @@ import TinyEngine
         try await aGoneBackupEndsUndoWithAnExit()
         try await aRunElsewhereThatEmptiedTheTrashEndsUndo()
         try await aSmartCleanThatEmptiedTheTrashEndsUndoWithNoBrowsersView()
+        try await aStandingUndoHoldsTheFoldersToLeaveAlone()
         try await aRowsSizeIsWhatItsTickedPartsTake()
         try await theExtensionsMoreLineNamesItsSize()
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
         try await everyProfileLockedSaysFullDiskAccess()
         try await chromesAIModelIsShownAndNeverCounted()
         try await aScanCutShortKeepsTheDateOfItsSizes()
-        print("PASS: 19 board Browsers sheet checks (a scan whose cache half stopped or failed keeps the earlier date and a failure says so, Chrome's AI model is shown and in no Clean figure, browsers kept private are all named and never read as nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        print("PASS: 20 board Browsers sheet checks (a scan whose cache half stopped or failed keeps the earlier date and a failure says so, Chrome's AI model is shown and in no Clean figure, browsers kept private are all named and never read as nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
               + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
-              + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
+              + "a standing or failed Undo keeps its line while the folders to leave alone wait, a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
     }
 
     /// D332: a Mac where macOS keeps every browser private has nothing read, and the sheet says why, naming each browser: one whose profile
@@ -435,6 +436,49 @@ import TinyEngine
         let scoped = try unwrap(app.smartCleanFolder?.clean, "the folder's clean state")
         scoped.reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
         try check(!app.browsers.offersUndo, "a folder Smart Clean that emptied the Trash ends Undo")
+    }
+
+    /// A new list of folders to leave alone empties the page, and with it the line that holds Undo: the list waits until the Undo is over.
+    private static func aStandingUndoHoldsTheFoldersToLeaveAlone() async throws {
+        CleanChoicesSwitch.override = true
+        defer { CleanChoicesSwitch.override = nil }
+        let name = "tinysift-board-browsers-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let engine = FakeCleanEngine(), pages = FakeBrowsersEngine(report: P.report())
+        await engine.useCategories(P.categories())
+        let app = AppState(cleanEngine: engine, browsersEngine: pages, markerDirectory: directory, cleanDefaults: defaults,
+                           settings: AppSettings(defaults: defaults))
+        let state = app.browsers
+        state.safariData = { .observed("readable") }
+        await state.scan()?.value
+        untickSpace(state)
+        state.toggle(.privacy, of: work)
+        try await clean(state)
+        try check(app.browsersUndoHold == LeftOutFolders.undoStands, "a standing Undo says why the list waits")
+        try check(!app.changeLeftOutFolders(["/u/keep"]) && app.settings.leftOutFolders.isEmpty && engine.leftOut.given.isEmpty,
+                  "and holds it")
+        try check(state.report != nil && BoardBrowsersSheet.Result.of(state, finderOff: false)?.actions.contains(.undo(title: "Undo", enabled: true)) == true,
+                  "the Undo keeps its line")
+
+        await pages.refuseUndo(with: .BrowserPrivacyRefused(refusal: .running(kind: .chrome)))
+        await state.undo()?.value
+        try check(app.browsersUndoHold == LeftOutFolders.undoFailed && !app.changeLeftOutFolders(["/u/keep"]), "a failed Undo holds it, in its own words")
+        await pages.refuseUndo(with: nil)
+        await state.undo()?.value
+        try check(!state.undoStands && app.browsersUndoHold == nil, "the Undo ran")
+        try check(app.changeLeftOutFolders(["/u/keep"]) && engine.leftOut.given == [["/u/keep"]], "then the list changes")
+        try check(state.report == nil && state.phase == .idle && BoardBrowsersSheet.scanHeld(state) == nil, "and the page can scan again")
+        await engine.holdDiscovery()
+        let scan = state.scan(endingUndo: true)
+        try check(app.browsersUndoHold == nil && !app.changeLeftOutFolders([]) && app.settings.leftOutFolders == ["/u/keep"], "the page's scan holds the list")
+        await engine.releaseDiscovery()
+        await scan?.value
+        try check(scan != nil && state.report != nil, "and does")
     }
 
     /// D104: the row's figure is exactly what its ticked parts take, and it is gray only when nothing is ticked.

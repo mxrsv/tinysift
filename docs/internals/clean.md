@@ -317,6 +317,39 @@ from that, and each part is a trap if it slips:
   never overlap: a run is a write, and the [gate](../../crates/tiny-ffi/src/session.rs) refuses
   a write while any feature's scan runs, and every scan while a write runs.
 
+## Folders to search for projects
+
+`FfiCleanOptions.project_folders` (spec [settings redesign](../specs/2026-12-14-settings-redesign.md) S8) adds folders of the home to the
+[dev search roots](glossary.md) of one scan. `judge_added` in
+[`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs) refuses a folder outside the home or on another volume, one
+reached through a link, a hidden one, one that holds what macOS, apps or tools installed, and a cloud app's; every scan judges the list again, so a
+folder that changed since is left out. A folder inside a root, or around one, never makes two roots overlap. The app asks
+`check_project_folders` ([`project_folders.rs`](../../crates/tiny-ffi/src/project_folders.rs)) for the reason it shows. The walk of an added folder steps over
+apps and other packages, and over a folder named as a cloud app names its own (`with_added_roots`), since the Desktop and Downloads can hold
+either. Removing a folder discards the results found with it, so nothing in it can be cleaned before a new scan. What is found there passes
+the same idle, app and Kept path checks as in any other root. `sift` passes no folder.
+
+## Folders to leave alone
+
+`set_left_out_folders(folders)` ([`left_out.rs`](../../crates/tiny-ffi/src/left_out.rs), spec
+[settings redesign](../specs/2026-12-14-settings-redesign.md) S8 and S26) gives the session the folders the person wants left alone.
+The app sends the whole list at launch and after each change, before it stores it.
+
+- **One list, every cleanup scan.** The home's scan, a folder's, the Projects and Browsers pages', a scheduled one, Large Files and Duplicates
+  read it from the session, so no new caller can forget it. [`LeftOutFolders`](../../crates/tiny-core/src/clean/left_out.rs) in core compares
+  each folder both as given and with its links resolved. The walks do not enter such a folder; what a category finds some other way is dropped
+  after its scan (`without_left_out` in [`discover.rs`](../../crates/tiny-core/src/clean/discover.rs)).
+- **A path around one is dropped too.** A cache folder that holds a left-out folder would take it along, so it is not listed, nor is a
+  tool category whose command works on such a place (`tool_works_in`).
+- **Whole folders of the user's too.** The Browsers scan drops a profile whose data is in, or holds, such a folder, with its Privacy clean, and
+  `worktree_list` drops such a worktree, so neither can be named to a write.
+- **It only takes away.** No safety rule reads it, and it is not protection: a Kept path is what stops every clean. Uninstall, Storage, Docker,
+  Leftovers and `sift` do not read it. It decides what is listed, at the scan: a tool's own command, such as `brew cleanup` or `pnpm store prune`,
+  may still tidy a place that came into its reach after that.
+- **A change drops every scan and preview** of Smart Clean, Projects, Browsers, Large Files and Duplicates, since they may hold what is left out
+  now. The worktree list goes too. An Undo stays. It is `Busy` while a scan or a write runs, and `InvalidInput` for a path that is not absolute or is `/`.
+- Duplicates does not see a copy in a left-out folder, so a file there can be called the only copy on this Mac when it is not. That errs towards keeping.
+
 ## A scan of one folder
 
 `clean_discover_in(root, options, …)` is Smart Clean's folder scan ([`clean.rs`](../../crates/tiny-ffi/src/clean.rs)).
@@ -345,7 +378,7 @@ instead of the home's project folders with every rule it applies there.
 
 ## A Clean with nobody watching
 
-`clean_preview_unattended()` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
+`clean_preview_unattended(skipping)` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
 [scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run.
 The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
 the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`).
@@ -356,6 +389,8 @@ the person's own choice is on and nobody is using the app, and only in developme
   (`ComesBack::Rebuild`, such as Playwright's browsers), it is not an old agent release, the scan could fingerprint it, its action is a move to the Trash, and no fact marks it private-looking or
   without an owning app. This is narrower than what a scan ticks for a person: build output and Review items stay, with one exception.
   A folder that holds anything left out stays too, by the preview's own rule.
+- **`skipping` only narrows it.** It names the categories of the groups the person turned off in Smart Clean, which the scan may still have
+  read for the folders around them.
 - **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact outside a vendor's
   folder (`is_owned_app_cache`): inside `Google`, that fact names Chrome whichever app made the cache. A Review rating is
   about a person reading the row first, so never widen this to another category without the maintainer's word.
@@ -1293,8 +1328,8 @@ own figure ([`BrowsersState.requestClean`](../../macos/Sources/Tiny/BrowsersStat
 every profile's full `ProfilePrivacy` in the session under its `generation`, replacing the previous scan; a cancelled
 scan keeps the old one. `browsers_clean_privacy(generation, kind, profile_id)` consents to exactly that profile's
 stored `cookies_to_remove` and `history_to_remove` (`BrowsersState::consented`); core then takes only what a fresh scan
-of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, or a
-profile already cleaned under it, is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
+of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, a
+profile already cleaned under it, or a scan from before [the folders to leave alone](#folders-to-leave-alone) changed is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
 changed, the backup or the Undo store failed) leaves the consent usable, so the user can quit the browser and press
 Clean again without a new scan.
 

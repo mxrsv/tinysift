@@ -60,7 +60,7 @@ enum SceneSurface: Equatable {
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
             "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set",
             "settings-general-approval"]),
-        (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
+        (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed", "settings-search"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),
         (.settings(.agents), ["settings-agents"]),

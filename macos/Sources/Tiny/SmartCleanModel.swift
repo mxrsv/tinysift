@@ -23,7 +23,8 @@ enum SmartCleanPlaces {
 
     static let title = "Smart Clean"
     static let idleTitle = CleanStageCopy.idleTitle
-    static var idleLine: String { "\(placeCount) places · read-only" }
+    static var idleLine: String { idleLine(placeCount) }
+    static func idleLine(_ places: Int) -> String { "\(places) places · read-only" }
 }
 
 // MARK: Status

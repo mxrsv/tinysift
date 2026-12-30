@@ -14,12 +14,13 @@ import TinyEngine
         try await everyScanCarriesTheChosenDays()
         try labelRuleDrawsCoresLine()
         try await aChangedNumberDiscardsTheResult()
+        try await aRemovedProjectFolderDiscardsTheResult()
         try await theStoresChangeDiscardsTheResult()
         try await aChangedNumberForgetsTheLastScan()
         try await theAppReadsTheSettingsStore()
         try await aScreensScanAgainClearsTheChange()
         print(
-            "PASS: 7 clean idle-day checks (every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
+            "PASS: 8 clean idle-day checks (a project folder removed since the scan discards its results, every scan passes 7, 14 or 30 and nothing else, the app's state reads the settings store, in use up to and including N days and idle after, a changed number discards the result in either direction and while a scan runs, the store's change reaches Clean, a changed number forgets the last-scan figure, a card screen's Scan again rescans every category scanned with the old number and clears the change)"
         )
     }
 
@@ -90,6 +91,53 @@ import TinyEngine
         try check(CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 7) == "Idle for 10 days"
                   && CleanReviewPanesModel.fact(of: environment("x", age: 10 * day), in: category, now: now, idleDays: 14).hasPrefix("In use"),
                   "the same project is idle at 7 and in use at 14")
+    }
+
+    /// Taking a folder off the project folders lets nothing found in it be cleaned; adding one changes no result.
+    private static func aRemovedProjectFolderDiscardsTheResult() async throws {
+        let (clean, _, cleanup) = await make()
+        defer { cleanup() }
+        var folders = ["/u/Desktop/work"]
+        clean.projectFolders = { folders }
+        await clean.scan()?.value
+        let started = clean.selection
+        try check(!started.isEmpty && clean.lastScan != nil, "a first scan ticks")
+        folders.append("/u/other")
+        clean.idleDaysChanged()
+        try check(clean.error == nil && clean.canReview, "an added folder discards nothing")
+        folders = ["/u/other"]
+        clean.idleDaysChanged()
+        try check(clean.selection.isEmpty && clean.error?.needsRescan == true && !clean.canReview && clean.requestPreview() == nil, "a removed one does")
+        folders = ["/u/Desktop/work", "/u/other"]
+        clean.idleDaysChanged()
+        try check(clean.error?.needsRescan == true && clean.selection.isEmpty, "adding it back does not undo that")
+        clean.toggle(category: "user-caches")
+        clean.idleDaysChanged()
+        try check(!clean.canReview && clean.selection.isEmpty, "nor does the end of a scan that failed")
+        await clean.scan(categoryIDs: ["user-caches"])?.value
+        try check(clean.error == nil && clean.staleIdleDayIDs.isEmpty, "any scan reads everything again without it")
+        try check(clean.selection == started, "and starts every group anew, none as if the person cleared it: \(clean.selection.sorted())")
+        folders = ["/u/Desktop/work", "/u/other", "/u/new"]
+        clean.idleDaysChanged()
+        folders.removeLast()
+        clean.projectFolderRemoved()
+        try check(clean.lastScan != nil && clean.error == nil, "a folder added and removed with no scan between changes nothing")
+        folders = []
+        clean.projectFolderRemoved()
+        try check(clean.lastScan == nil, "the kept figure held it too")
+        let (partly, _, end) = await make()
+        defer { end() }
+        await partly.scan()?.value
+        let kept = partly.lastScan
+        try check(kept != nil, "a scan of an earlier session")
+        let name = "tinysift-removed-folder-" + UUID().uuidString, defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        kept?.save(to: defaults)
+        let later = CleanState(engine: FakeCleanEngine(), actions: partly.actions, defaults: defaults, now: { now })
+        await later.scan(categoryIDs: ["user-logs"])?.value
+        try check(later.lastScan != nil, "a scan of one category keeps it")
+        later.projectFolderRemoved()
+        try check(later.lastScan == nil, "it may count the folder, whatever this session scanned")
     }
 
     /// CA1: a result sorted by another number is never cleanable, whichever way the number moves.

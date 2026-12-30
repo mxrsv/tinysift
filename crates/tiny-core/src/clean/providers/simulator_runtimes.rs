@@ -33,6 +33,7 @@ use crate::error::Result;
 
 use super::ios_simulators::SIMULATOR_APPS;
 use super::simulator_devices::{is_udid, simctl_found, LIST_ARGS, XCRUN};
+use super::simulator_runtime_images::ASSETS;
 use super::tool_command::run_tool_command;
 use super::{run_tool, CleanProvider, DesktopTool};
 use crate::clean::fs_safe::is_dir_safe;
@@ -419,6 +420,11 @@ impl SimulatorRuntimes {
 }
 
 impl CleanProvider for SimulatorRuntimes {
+    /// The images and what CoreSimulator keeps beside them.
+    fn tool_works_in(&self) -> std::result::Result<Vec<PathBuf>, String> {
+        Ok(vec![self.coresimulator.clone(), PathBuf::from(ASSETS)])
+    }
+
     fn owns_tool_id(&self, path: &std::path::Path) -> bool {
         placeholder_uuid(path).is_some()
     }
@@ -562,6 +568,7 @@ impl CleanProvider for SimulatorRuntimes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::left_out::LeftOutFolders;
     use crate::clean::providers::simulator_devices::FIND_ARGS;
     use crate::clean::providers::{desktop_report_only, known_category_ids, ReportOnly};
     use crate::runner::test_support::MockRunner;
@@ -655,6 +662,21 @@ mod tests {
             .take_findings()
             .size_upper_bound
             .contains(&placeholder(ORPHAN)));
+    }
+
+    /// The item names no file, so a folder to leave alone is compared with
+    /// where simctl takes the image from.
+    #[test]
+    fn a_folder_left_alone_reaches_the_images() {
+        let (p, _) = provider(MockRunner::new());
+        let left_out = |folder: &str| {
+            let list = LeftOutFolders::new(&[PathBuf::from(folder)]);
+            let places = p.tool_works_in().unwrap();
+            places.iter().any(|place| list.touched_by(place))
+        };
+        assert!(left_out("/Library/Developer"));
+        assert!(left_out("/Library/Developer/CoreSimulator/Volumes"));
+        assert!(!left_out("/Users/someone/work"));
     }
 
     #[test]

@@ -13,9 +13,9 @@ extension CleanState {
     /// What an all-categories scan (`options.categories` empty) covers.
     static var fullScanIDs: Set<String> { requestableIDs }
 
-    /// The scan refreshed every category the card screens offer: the old all-categories scan, or Smart Clean's list of them all.
-    static func isFullScan(_ requested: [String]) -> Bool {
-        requested.isEmpty || Set(CleanCatalog.smartCleanIDs).isSubset(of: requested)
+    /// The scan refreshed every category Smart Clean shows: the old all-categories scan, or Smart Clean's list of them all.
+    func isFullScan(_ requested: [String]) -> Bool {
+        requested.isEmpty || smartScanSet.isSubset(of: requested)
     }
 
     /// `ids` without repeats and in the same order, or nil when the list is empty (core reads that as "all") or names an ID

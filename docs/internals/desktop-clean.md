@@ -78,6 +78,14 @@ state makes every other state with results read the shared rules again. A schedu
 on any of them (`CleanState.holdsUser`). Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
 
+**Groups and folders the person leaves out** ([`CleanChoices`](../../macos/Sources/Tiny/CleanChoices.swift), off for release behind
+`CleanChoicesSwitch`). Groups are Swift's: `CleanState.hiddenCards` takes them out of `smartCards`, and every full Smart Clean scan asks for
+`CleanState.smartScanIDs`, never `SmartCleanPlaces.scanIDs`. A category of a hidden group is still read, at every scan, when a listed one overlaps it, so that
+core can keep the folder around it; it is then not listed, ticked, summed or cleaned, and a scheduled Clean names it in `skipping`. Folders are
+core's ([contract](clean.md#folders-to-leave-alone)): `AppState.changeLeftOutFolders` gives core the list first and stores it only when core took
+it, and every state forgets its results, so each page is as before its first scan. The app holds the change while a page scans, cleans or still
+offers a Browsers Undo, whose button is on that page's list. At launch core gets the list before the first scan.
+
 **Between features, scans run together and a write runs alone.** Core's
 [gate](glossary.md) has a slot per scan (Clean, Storage, Large Files, the app list, the
 cask lists) and gives a write (a Clean, a Kept rule, Move to Trash, an uninstall, a Homebrew run) the gate to itself. Swift

@@ -173,7 +173,7 @@ struct PopoverReadings: Equatable, Sendable {
     /// `18 GB free of 494 GB`, as Finder counts.
     var diskFreeLine: String? {
         guard let free = diskFree, let total = diskTotal else { return nil }
-        return "\(LookOverviewModel.decimalGB(free)) GB free of \(LookOverviewModel.decimalGB(total)) GB"
+        return "\(LookOverviewModel.decimalGB(free)) \(ResourceFormat.gb) free of \(LookOverviewModel.decimalGB(total)) \(ResourceFormat.gb)"
     }
 
     /// Memory's figure, `11.2` (GB), and its share of the Mac for the bar.

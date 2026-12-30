@@ -52,6 +52,7 @@ impl Home {
 
     fn scan_with(&self, used: &dyn LastUsed, claimed: &HashSet<PathBuf>) -> HomeScan {
         let walk = HomeWalk {
+            left_out: &Default::default(),
             home: &self.root,
             limits: Limits {
                 copy_min_bytes: MB as u64,
@@ -74,6 +75,7 @@ impl Home {
     fn scan_on(&self, device: u64) -> HomeScan {
         let claimed = HashSet::new();
         let walk = HomeWalk {
+            left_out: &Default::default(),
             home: &self.root,
             limits: Limits {
                 copy_min_bytes: MB as u64,
@@ -417,6 +419,7 @@ fn a_cancelled_walk_stops_and_a_finished_one_reports_done() {
     let cancel = AtomicBool::new(true);
     let claimed = HashSet::new();
     let walk = HomeWalk {
+        left_out: &Default::default(),
         home: &home.root,
         limits: Limits {
             copy_min_bytes: MB as u64,

@@ -167,7 +167,7 @@ extension AppState {
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
                           heldTicks: clean.holdsUnshownStart, locked: trash.press == .none && clean.locksCleanTile, freed: boardFreed, list: SmartCleanScanList.of(clean),
-                          held: FoundMore.heldBytes(in: clean, kept: kept), now: now)
+                          places: clean.smartScanIDs.count, held: FoundMore.heldBytes(in: clean, kept: kept), now: now)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
@@ -267,7 +267,7 @@ extension AppState {
             return Task { [weak self] in
                 await settling.value
                 guard let self, smartCleanFolder == nil else { return }
-                await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+                await clean.scan(categoryIDs: clean.smartScanIDs)?.value
             }
         }
         let runs = clean.phase == .scanning || clean.phase == .executing
@@ -281,7 +281,7 @@ extension AppState {
             return nil
         }
         if opensSheet { openScanSheet() }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        return clean.scan(categoryIDs: clean.smartScanIDs)
     }
 
     /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the

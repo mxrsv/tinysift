@@ -26,20 +26,24 @@ enum ResourceFormat {
     static func processes(_ count: Int) -> String { count == 1 ? "1 process" : "\(Self.count(count)) processes" }
     static func count(_ value: Int) -> String { value.formatted() }
 
-    /// Disk and file sizes in decimal units (RAM stays binary in `bytes`), by `diskSize`'s rule from 1 MB up, so every size in a list
+    /// Disk and file sizes, in decimal units unless Settings says GiB (RAM is always binary, in `bytes`), by `diskSize`'s rule from 1 MB up, so every size in a list
     /// rounds alike: `2.0 GB` beside `2.8 GB`, never `2 GB` beside `2.84 GB`. Under 1 MB it keeps the formatter's whole KB or bytes, which
     /// `diskSize` would call 0 MB: "0 KB", never ByteCountFormatter's "Zero KB".
     static func fileBytes(_ value: UInt64) -> String {
-        value >= 1_000_000 ? diskSize(value) : fileFormatter.string(fromByteCount: Int64(value))
+        let step = SizeUnit.current.diskStep
+        if value >= step * step { return diskSize(value) }
+        if SizeUnit.current == .gib { return value >= step ? decimal(Double(value) / Double(step), digits: 0) + " " + kb : count(Int(value)) + (value == 1 ? " byte" : " bytes") }
+        return fileFormatter.string(fromByteCount: Int64(value))
     }
 
-    /// A disk size everywhere in the app: decimal units as Finder counts, one rounding rule per unit so a free figure
+    /// A disk size everywhere in the app: decimal units as Finder counts (`SizeUnit`), one rounding rule per unit so a free figure
     /// and its whole match (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and in TB (`69.5 GB free`, `of 494.4 GB`).
     static func diskSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
-        let value = Double(bytes)
-        if value >= 999.95e9 { return decimal(value / 1e12, digits: 1, locale: locale) + " TB" }
-        if value >= 999.5e6 { return decimal(value / 1e9, digits: 1, locale: locale) + " GB" }
-        return decimal(value / 1e6, digits: 0, locale: locale) + " MB"
+        let step = Double(SizeUnit.current.diskStep), value = Double(bytes) / (step * step)
+        // The last value of a unit that does not round up to a whole one of the next.
+        if value >= (step - 0.05) * step { return decimal(value / (step * step), digits: 1, locale: locale) + " " + tb }
+        if value >= step - 0.5 { return decimal(value / step, digits: 1, locale: locale) + " " + gb }
+        return decimal(value, digits: 0, locale: locale) + " " + mb
     }
 
     /// Built once: `fileBytes` runs per row of the Storage lists and `rate` on every menu bar tick. Configured here and never
@@ -60,8 +64,10 @@ enum ResourceFormat {
     }()
 
     static func bytes(_ value: Double) -> String {
-        guard value >= 1 else { return "0 KB" }
-        return ByteCountFormatter.string(fromByteCount: Int64(clamping: UInt64(max(0, value))), countStyle: .memory)
+        guard value >= 1 else { return "0 \(kb)" }
+        let text = ByteCountFormatter.string(fromByteCount: Int64(clamping: UInt64(max(0, value))), countStyle: .memory)
+        guard SizeUnit.current == .gib, let prefix = ["K", "M", "G", "T"].first(where: { text.hasSuffix($0 + "B") }) else { return text }
+        return text.dropLast(2) + SizeUnit.current.name(prefix)
     }
 
     /// The one place a network rate is formatted (MO2). Bytes read as the kernel and every network tool count them: "1.2 MB/s",

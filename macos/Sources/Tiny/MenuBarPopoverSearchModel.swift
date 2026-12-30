@@ -140,7 +140,7 @@ struct PopoverSearchCard: Equatable, Sendable {
         let said = ResourceFormat.share(share)
         let part = bytes > 0 && said == ResourceFormat.share(0) ? least(ResourceFormat.share(thousandth)) : said
         return PopoverSearchMeasure(figure: app.memoryFigure, share: share,
-                                    line: "\(part) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB")
+                                    line: "\(part) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb)")
     }
 }
 

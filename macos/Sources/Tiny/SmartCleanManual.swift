@@ -46,8 +46,8 @@ enum SmartCleanManual {
                                 CleanModelNames.ollama: "Ollama models"]
 
     @MainActor static func lines(clean: CleanState, xcode: XcodePresence = .system) -> [SmartCleanManualLine] {
-        let gone = clean.goneIDs
-        let found = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let gone = clean.goneIDs, hidden = clean.hiddenCategories
+        let found = Dictionary(clean.categories.filter { !hidden.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return order.compactMap { id -> SmartCleanManualLine? in
             guard let category = found[id], category.status == .found, CleanState.isReportOnly(category) else { return nil }
             let bytes = CleanState.summary(of: category, gone: gone).bytes

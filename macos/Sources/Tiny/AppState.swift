@@ -543,7 +543,14 @@ final class AppState {
     /// What `settingsChanged` last applied, to tell a new pace or a newly hidden sidebar page from a change it already handled.
     @ObservationIgnored private var appliedInterval = AppSettings.Default.refreshInterval
     @ObservationIgnored private var appliedHiddenPages = Set<Screen>()
+    /// What Smart Clean and core were last given (`applyCleanChoices`).
+    @ObservationIgnored var appliedHiddenCards: Set<String> = []
+    /// An import is writing (`importSettings`): no scheduled scan starts between its schedule and its kept paths.
+    @ObservationIgnored var importsSettings = false
+    @ObservationIgnored var appliedLeftOutFolders: [String] = []
+    @ObservationIgnored var leftOutRetry: Task<Void, Never>?
     @ObservationIgnored private var appliedIdleDays = AppSettings.Default.buildOutputIdleDays
+    @ObservationIgnored private var appliedProjectFolders: [String] = []
     /// What the menu bar's readings last asked of the background reads (thermal observing, the limit read), to tell a change.
     @ObservationIgnored private var appliedMenuBarNeeds = MenuBarNeeds(heat: false, limits: false)
     /// Whether this Mac has a battery, for the menu bar's rows; a check replaces it.
@@ -699,7 +706,9 @@ final class AppState {
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
         for state in pageCleanStates { nameTrashedWorktrees(in: state) }
+        clean.hiddenCards = { [settings = self.settings] in settings.hiddenSmartCleanCards }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
+        clean.projectFolders = { [settings = self.settings] in settings.appliedProjectFolders }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
         // The pages' own states follow the same switches.
@@ -714,7 +723,13 @@ final class AppState {
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
-        CriticalLevels.apply(self.settings.alertLevels)
+        appliedProjectFolders = self.settings.appliedProjectFolders
+        CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.appliedWarningLevels)
+        SizeUnit.apply(self.settings.appliedSizeUnit)
+        // Before anything can scan: core is idle here, so it always takes the list.
+        appliedHiddenCards = self.settings.hiddenSmartCleanCards
+        let leftOut = self.settings.appliedLeftOutFolders
+        if !leftOut.isEmpty, (try? clean.useLeftOutFolders(leftOut)) != nil { appliedLeftOutFolders = leftOut }
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
@@ -1155,10 +1170,15 @@ final class AppState {
             _ = settings.refreshInterval
             _ = settings.hiddenSidebarPages
             _ = settings.buildOutputIdleDays
+            _ = settings.hiddenSmartCleanCards
+            _ = settings.appliedLeftOutFolders
+            _ = settings.appliedProjectFolders
             _ = settings.menuBarStyle
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder
             _ = settings.alertLevels
+            _ = settings.appliedWarningLevels
+            _ = settings.appliedSizeUnit
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.settingsChanged()
@@ -1174,7 +1194,8 @@ final class AppState {
     /// MO3: a page switched off while it is on screen yields to Overview; only a change does this, so `Open` from the popover or a
     /// warning line still reaches a page the sidebar leaves out.
     func settingsChanged() {
-        CriticalLevels.apply(settings.alertLevels)
+        CriticalLevels.apply(settings.alertLevels, warnings: settings.appliedWarningLevels)
+        SizeUnit.apply(settings.appliedSizeUnit)
         let interval = settings.refreshInterval
         if interval != appliedInterval {
             appliedInterval = interval
@@ -1189,11 +1210,15 @@ final class AppState {
         let idleDays = settings.buildOutputIdleDays
         let idleDaysMoved = idleDays != appliedIdleDays
         appliedIdleDays = idleDays
+        let folders = settings.appliedProjectFolders
+        let folderRemoved = !Set(folders).isSuperset(of: appliedProjectFolders)
+        appliedProjectFolders = folders
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
         for state in [clean] + smartCleanFolderStates + pageCleanStates {
-            if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
+            if idleDaysMoved { state.idleDaysSettingChanged() } else if folderRemoved { state.projectFolderRemoved() } else { state.idleDaysChanged() }
         }
+        applyCleanChoices()
     }
 
     /// BR3, BR11: the menu bar now shows or no longer shows Thermal or Agent limit, so thermal observing and the limit read follow at

@@ -166,9 +166,9 @@ struct ResourceTable {
     /// "922 MB" and "4.2 GB": short enough for the list's number column, where the app's usual "921.6 MB" would truncate.
     static func rowBytes(_ bytes: UInt64) -> String {
         let value = Double(bytes), kilo = 1024.0, mega = kilo * 1024, giga = mega * 1024
-        if value >= giga { return ResourceFormat.decimal(value / giga, digits: 1) + " GB" }
-        if value >= mega { return ResourceFormat.decimal(value / mega, digits: 0) + " MB" }
-        return ResourceFormat.decimal(value / kilo, digits: 0) + " KB"
+        if value >= giga { return ResourceFormat.decimal(value / giga, digits: 1) + " " + ResourceFormat.gb }
+        if value >= mega { return ResourceFormat.decimal(value / mega, digits: 0) + " " + ResourceFormat.mb }
+        return ResourceFormat.decimal(value / kilo, digits: 0) + " " + ResourceFormat.kb
     }
 
     func target(of id: ResourceRowID) -> ResourceTarget? {

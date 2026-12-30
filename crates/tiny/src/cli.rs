@@ -291,6 +291,7 @@ impl From<&CleanOpts> for tiny_core::options::CleanOptions {
             app_containers: names(&["sandbox-caches", "group-caches"]),
             every_pnpm_store: false,
             headless_chrome: false,
+            project_folders: Vec::new(),
             used_simulator_runtimes: false,
             npx_packages: names(&["npx-packages"]),
             // The CLI has no folder flag yet; it scans the home's project folders.

@@ -16,7 +16,7 @@ struct LookStorage: Equatable {
         let drawn: UInt64
         var id: Kind { kind }
         var name: String { kind.rawValue }
-        var text: String { "\(LookOverviewModel.decimalGB(bytes)) GB" }
+        var text: String { "\(LookOverviewModel.decimalGB(bytes)) \(ResourceFormat.gb)" }
     }
 
     let totalBytes: UInt64
@@ -25,11 +25,11 @@ struct LookStorage: Equatable {
     /// card then shows used and free only, never a guessed split).
     let parts: [Part]?
 
-    var total: String { "\(LookOverviewModel.decimalGB(totalBytes)) GB" }
-    var used: String { "\(LookOverviewModel.decimalGB(usedBytes)) GB" }
+    var total: String { "\(LookOverviewModel.decimalGB(totalBytes)) \(ResourceFormat.gb)" }
+    var used: String { "\(LookOverviewModel.decimalGB(usedBytes)) \(ResourceFormat.gb)" }
     var usedShare: Double { Double(usedBytes) / Double(totalBytes) }
     var percent: String { ResourceFormat.percent(usedShare * 100) }
-    var free: String { "\(LookOverviewModel.decimalGB(totalBytes - usedBytes)) GB" }
+    var free: String { "\(LookOverviewModel.decimalGB(totalBytes - usedBytes)) \(ResourceFormat.gb)" }
 
     /// `apps` and `system` in bytes, nil while unread. APFS counts purgeable space as available, so the two can read more than used
     /// (total − available): the legend still says each as read, so Apps equals the Applications page (AC-O3), and the bar draws them

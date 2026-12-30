@@ -389,6 +389,16 @@ pub(crate) fn large_files_root(home: &Path, root: &Path) -> Result<PathBuf, FfiE
 }
 
 impl TinySession {
+    /// Drops both lists and previews, keeping Undo (`set_left_out_folders`).
+    pub(crate) fn forget_large_files_results(&self) {
+        let mut state = self.large_files_state();
+        let state = &mut *state;
+        for slot in [&mut state.home, &mut state.folder] {
+            slot.scan = None;
+            slot.preview = None;
+        }
+    }
+
     fn large_files_state(&self) -> MutexGuard<'_, LargeFilesState> {
         self.large_files
             .lock()
@@ -471,6 +481,7 @@ impl TinySession {
         token.check()?;
         let mut scanned_roots = roots.folders.clone();
         let mut unchecked = Vec::new();
+        let left_out = self.left_out_folders();
         if let Some(walk) = walk {
             if let Some(repos) = walk.repos {
                 unchecked = drop_tracked(&mut found.files, repos, walk.home, Some(token.flag()));
@@ -487,6 +498,7 @@ impl TinySession {
                     media_libraries: walk.media_libraries,
                     now: SystemTime::now(),
                     claimed: &claimed,
+                    left_out: &left_out,
                 },
                 Some(token.flag()),
                 Some(&on_progress),
@@ -528,6 +540,10 @@ impl TinySession {
             // A move may reach any file the walk listed, still through real folders.
             scanned_roots.push(walk.home.to_path_buf());
         }
+        // What the walk did not go through: installers, app libraries and
+        // the other known places.
+        found.files.retain(|file| !left_out.touched_by(&file.path));
+        found.unreadable.retain(|folder| !left_out.covers(folder));
         if let Some(root) = within {
             found.files.retain(|file| file.path.starts_with(root));
             // A folder above `root` that could not be read hid part of it too.

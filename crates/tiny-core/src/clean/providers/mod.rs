@@ -49,7 +49,7 @@ pub mod ollama_models;
 mod pnpm_stores;
 pub mod project_activity;
 pub(crate) mod project_quiet;
-pub(crate) mod project_roots;
+pub mod project_roots;
 pub mod project_walk;
 pub mod purged_caches;
 pub mod python_caches;
@@ -425,6 +425,14 @@ pub trait CleanProvider {
         Ok(Vec::new())
     }
 
+    /// For an item that names no file: the folders its tool takes something
+    /// from. One on, inside or above a folder the user leaves alone takes the
+    /// item off the list. `tool_touches` unless the tool works somewhere a
+    /// saved rule is not asked about.
+    fn tool_works_in(&self) -> std::result::Result<Vec<std::path::PathBuf>, String> {
+        self.tool_touches()
+    }
+
     /// True when acting on the items needs administrator rights. The
     /// desktop never moves or deletes them unprivileged
     /// (`desktop_report_only`), only as administrator
@@ -492,7 +500,7 @@ pub fn all_providers_with(
         return folder_providers(opts, runner);
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
-    let pins = toolchains::PinWalk::new(dev_search_roots());
+    let pins = toolchains::PinWalk::new(search_roots(opts));
     // One pass over the running processes for the categories of apps' own folders.
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
     // What one of the two categories of Chromium profiles proved, the other knows.
@@ -779,11 +787,12 @@ pub(crate) fn refuse_every_item(
 }
 
 /// Where the walking providers search with `opts`: the one folder it names
-/// (`CleanOptions::root`), else the home's project folders.
+/// (`CleanOptions::root`), else the home's project folders and those the
+/// person added (`CleanOptions::project_folders`).
 pub(crate) fn search_roots(opts: &crate::options::CleanOptions) -> Vec<std::path::PathBuf> {
     match &opts.root {
         Some(root) => vec![root.clone()],
-        None => dev_search_roots(),
+        None => project_roots::with_added(dev_search_roots(), &opts.project_folders),
     }
 }
 

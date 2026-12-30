@@ -112,7 +112,7 @@ extension MenuBarReadingValue {
     /// The RAM page's figure (`13.1 GB`); its colour is the pressure, never the share used (BR11).
     private static func ram(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {
         MenuBarReadingValue(reading: .ram, label: MenuBarReading.ram.label,
-                            value: inputs.memoryUsed.map { "\(LookOverviewModel.gigabytes(Double($0))) GB" }, severity: .memory(inputs.pressure))
+                            value: inputs.memoryUsed.map { "\(LookOverviewModel.gigabytes(Double($0))) \(ResourceFormat.gb)" }, severity: .memory(inputs.pressure))
     }
 
     private static func network(_ inputs: MenuBarReadingInputs) -> MenuBarReadingValue {

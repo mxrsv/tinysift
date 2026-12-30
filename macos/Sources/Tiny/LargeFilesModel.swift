@@ -96,13 +96,13 @@ struct LargeFilesFigure: Equatable {
     /// "1.2 GB" without its mark, its number and unit apart by a no-break space: what a view draws beside the mark's own parts.
     var measure: String {
         // Nothing frees "0 MB" (FN1), not Clean's "0 KB".
-        (bytes == 0 ? "0 MB" : CleanFigure(bytes: bytes).measure).replacingOccurrences(of: " ", with: "\u{00A0}")
+        (bytes == 0 ? "0 \(ResourceFormat.mb)" : CleanFigure(bytes: bytes).measure).replacingOccurrences(of: " ", with: "\u{00A0}")
     }
     var spoken: String { [mark.spokenLead, measure.replacingOccurrences(of: "\u{00A0}", with: " ")].filter { !$0.isEmpty }.joined(separator: " ") }
 
     /// The figure in parts for a big number with a small unit: a ceiling's words, the number, the unit and a floor's `+`. Nothing frees "0 MB".
     var parts: (lead: String, number: String, unit: String, trail: String) {
-        if bytes == 0 { return ("", "0", "MB", "") }
+        if bytes == 0 { return ("", "0", ResourceFormat.mb, "") }
         let figure = CleanFigure(bytes: bytes, mark: mark)
         return (figure.lead, figure.value, figure.unit, figure.trail)
     }

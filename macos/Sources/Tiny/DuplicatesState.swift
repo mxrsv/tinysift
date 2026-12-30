@@ -356,6 +356,19 @@ final class DuplicatesState {
         restoreBeforeScan()
     }
 
+    /// The folders to leave alone changed and core dropped its list: the page is as before a scan. A move's Undo is core's still, and stays.
+    func forgetList() {
+        guard !isBusy else { return }
+        beforeScan = nil
+        // An Undo then puts the copies back on disk and lists nothing: core has no scan to act on.
+        beforeMove = []
+        groups = []
+        detailsGroup = nil
+        problem = nil
+        scannedAt = nil
+        phase = .notScanned
+    }
+
     private func restoreBeforeScan() {
         let before = beforeScan
         beforeScan = nil
@@ -783,6 +796,7 @@ final class DuplicatesState {
         let touched = Set(movedOut.map { String($0.prefix(while: { $0 != "/" })) })
         var picks: [String: String] = [:]
         movedOut.subtract(back)
+        guard phase != .notScanned else { return [:] }
         var restored: [DuplicatesGroup] = []
         for before in beforeMove {
             if let now = current[before.id] {

@@ -21,7 +21,7 @@ extension AppState {
         guard path != NSHomeDirectory() else {
             leaveSmartCleanFolder()
             if fromStorage, boardSheet == .disk { boardFollow(.review(.top)) } else { openReviewSheet(.top) }
-            return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+            return clean.scan(categoryIDs: clean.smartScanIDs)
         }
         // The folder shown before goes; this folder's scan replaces its results in core, so no discard is needed.
         let engine = FolderCleanEngine(base: base, root: path, after: folderDiscard)

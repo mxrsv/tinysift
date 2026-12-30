@@ -46,6 +46,10 @@ struct SettingsView: View {
     let scanStore: ScheduledScanStore
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
+    /// What is typed in the search field, and the match that was chosen (S5).
+    @State private var query: String
+    @State private var found: SearchWords.Setting?
+    @Environment(\.appSettings) private var settings
     /// The app's alerts; without them there is no Alerts section.
     @Environment(\.alertMonitor) private var alerts
     /// A section asked for from outside, such as links from the main window.
@@ -56,7 +60,7 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore()) {
+         scanStore: ScheduledScanStore = ScheduledScanStore(), query: String = "") {
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
@@ -64,6 +68,7 @@ struct SettingsView: View {
         self.launchAtLogin = launchAtLogin
         self.scanStore = scanStore
         _section = State(initialValue: initialSection)
+        _query = State(initialValue: query)
         _protectionPanel = State(initialValue: initialProtectionPanel)
     }
 
@@ -87,9 +92,16 @@ struct SettingsView: View {
 
     private var layout: some View {
         HStack(alignment: .top, spacing: 0) {
-            LookSettingsSideList(sections: sections, selected: section, focus: $navigationFocus, select: pick)
-                .frame(width: SettingsStyle.sideList)
-            pane
+            Group {
+                if DeeperSettingsSwitch.isOn {
+                    LookSettingsSearch(query: $query, results: SettingsSearch.results(query, in: SettingsSearch.entries(alerts: alerts != nil, tuning: settings.alertTuning)),
+                                       chosen: found, choose: open) { list }
+                } else {
+                    list
+                }
+            }
+            .frame(width: SettingsStyle.sideList)
+            pane.environment(\.settingsFound, found?.title)
         }
         // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.
         .padding(.leading, SettingsStyle.pageInset)
@@ -98,7 +110,18 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private var list: some View {
+        LookSettingsSideList(sections: sections, selected: section, focus: $navigationFocus, select: pick)
+    }
+
+    /// A match opens its section with its row marked, until the search ends or another section is picked.
+    private func open(_ result: SearchWords.Setting) {
+        section = result.section
+        found = result
+    }
+
     private func pick(_ picked: SettingsSection) {
+        found = nil
         section = picked
         navigationFocus = picked
     }
@@ -113,17 +136,63 @@ struct SettingsView: View {
             .onAppear(perform: takeRoute)
             .onChange(of: route.section, takeRoute)
             .onChange(of: section, initial: true) { _, now in route.last = now }
+            .onChange(of: query) { _, now in if now.isEmpty { found = nil } }
     }
 
     private func takeRoute() {
         guard let requested = route.section else { return }
         route.section = nil
+        query = ""
+        found = nil
         section = requested
         navigationFocus = nil
     }
 
     private var sections: [SettingsSection] {
         SettingsSection.listed(hasAlerts: alerts != nil)
+    }
+}
+
+private struct SettingsFoundKey: EnvironmentKey { static let defaultValue: String? = nil }
+
+extension EnvironmentValues {
+    /// The title of the row a search chose: that row is marked and scrolled to (S5).
+    var settingsFound: String? {
+        get { self[SettingsFoundKey.self] }
+        set { self[SettingsFoundKey.self] = newValue }
+    }
+}
+
+/// Marks the row called `title` while a search has chosen it, and is what the page scrolls to.
+private struct SettingsFoundMark: ViewModifier {
+    let title: String
+    @Environment(\.settingsFound) private var found
+
+    func body(content: Content) -> some View {
+        content.background {
+            if found == title {
+                RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.Look.pickFill).padding(.horizontal, -Theme.Space.s2)
+                    .id(title).accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension View {
+    func settingsFoundMark(_ title: String) -> some View { modifier(SettingsFoundMark(title: title)) }
+}
+
+/// A page's scrolling part, which goes to the row a search chose.
+private struct SettingsScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.settingsFound) private var found
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView { content }
+                // After the page, which the same choice may have opened, is laid out.
+                .task(id: found) { if let found { reader.scrollTo(found, anchor: .center) } }
+        }
     }
 }
 
@@ -152,14 +221,14 @@ struct SettingsPage<Content: View, Pinned: View>: View {
                         pinned
                     }
                     .padding(.horizontal, SettingsStyle.pageInset)
-                    ScrollView {
+                    SettingsScroll {
                         groups.padding(.horizontal, SettingsStyle.pageInset).padding(.bottom, SettingsStyle.pageInset)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
-                ScrollView {
+                SettingsScroll {
                     VStack(alignment: .leading, spacing: SettingsStyle.titleGap) {
                         groups
                     }

@@ -116,7 +116,7 @@ struct SettingsRow<Control: View>: View {
     @ViewBuilder var control: Control
 
     var body: some View {
-        if bare { line } else { SettingsCard { line } }
+        Group { if bare { line } else { SettingsCard { line } } }.settingsFoundMark(title)
     }
 
     private var line: some View {

@@ -94,6 +94,7 @@ impl Home {
     fn scan_with(&self, repos: Option<&dyn RepoFiles>, media_libraries: bool) -> HomeScan {
         let min = MB as u64;
         let walk = HomeWalk {
+            left_out: &Default::default(),
             home: &self.root,
             limits: Limits {
                 copy_min_bytes: min,

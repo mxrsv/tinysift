@@ -38,6 +38,21 @@ enum SmartCleanHeldCaches {
         }
     }
 
+    /// `categories` without what `hidden` ones hold and without a held folder around such a one: quitting the app would list
+    /// nothing of it that a Clean may take.
+    static func withoutHidden(_ categories: [FfiCleanCategory], hidden: Set<String>) -> [FfiCleanCategory] {
+        guard !hidden.isEmpty else { return categories }
+        let off = categories.filter { hidden.contains($0.id) }.flatMap(\.held).map(\.path)
+        return categories.map { category in
+            guard !category.held.isEmpty else { return category }
+            var category = category
+            category.held.removeAll { folder in
+                hidden.contains(category.id) || off.contains { CleanState.contains(folder.path, $0) }
+            }
+            return category
+        }
+    }
+
     /// One app or background tool holding part of one group.
     struct Held: Equatable, Identifiable {
         /// Core's process name.

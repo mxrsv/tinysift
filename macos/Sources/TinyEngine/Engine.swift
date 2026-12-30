@@ -265,9 +265,9 @@ public actor Engine {
     }
 
     /// What a scheduled Clean may take from the home's last scan, picked by core and always bound for the Trash; nil when that is nothing.
-    public nonisolated func cleanPreviewUnattended() async throws -> FfiPreview? {
+    public nonisolated func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview? {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended() }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended(skipping: skipping) }
     }
 
     /// Saved "always keep" rules, their revision and what they say about each discovered
@@ -351,6 +351,23 @@ public actor Engine {
                                                                              mediaLibraries: mediaLibraries),
                                            token: token, progress: progress)
         }
+    }
+
+    /// The folders every later Smart Clean, Large Files and Duplicates scan leaves alone. At once, off no queue: a scan started after it
+    /// has the list. It drops what core had listed and previewed for them. `Busy` while a scan or a write runs, and the list is unchanged.
+    public nonisolated func setLeftOutFolders(_ folders: [String]) throws {
+        try session.setLeftOutFolders(folders: folders)
+    }
+
+    /// What the next scan does with each folder added to where projects are looked for. Read-only; it can list the home, so not from the main actor.
+    public nonisolated func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] {
+        session.checkProjectFolders(folders: folders)
+    }
+
+    /// Saves a rule for a path in no scan, at the revision last loaded. Takes the gate.
+    public nonisolated func cleanKeepPath(_ path: String, expectedRevision: UInt64) async throws -> FfiProtection {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanKeepPath(path: path, expectedRevision: expectedRevision) }
     }
 
     /// Remembers, for 30 days, the repos these agent sessions work in. Reads folders and `.git` entries only, never git, so it may

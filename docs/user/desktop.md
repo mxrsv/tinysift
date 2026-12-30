@@ -52,7 +52,9 @@ The **Settings** tab in the middle of the top bar, or **TinySift → Settings…
 window closes. **Board** goes back, with any sheet you had open still there.
 Its [list](../../macos/Sources/Tiny/SettingsSections.swift) holds nine sections in this order: **General**, **Menu Bar**,
 **Monitor**, **Alerts**, **Agents**, **Clean**, **Permissions**, **Updates** and **About & Support**. A button elsewhere in the app that needs a section (a permission guide or a
-failed login item) opens the tab on that section. Opening it does not scan, clean, request macOS authorization or check
+failed login item) opens the tab on that section. In development and canary builds only
+([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), a search field above the list finds a setting by its name or by words about it and
+opens its section with the setting marked ([search](../../macos/Sources/Tiny/SettingsSearch.swift)). Opening it does not scan, clean, request macOS authorization or check
 for updates. A change applies at once, in the window, the popover and the menu bar, and is kept on this Mac
 ([settings store](../../macos/Sources/Tiny/AppSettings.swift)); an update never changes a value you set. Each page scrolls at
 smaller window sizes.
@@ -68,6 +70,13 @@ smaller window sizes.
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)). A combination macOS or another app already uses is not saved, and the
   row says so in words.
   On macOS 26 and later a **Window** group adds **Look**: **Liquid Glass**, which the app starts in, or **Solid**.
+  In development and canary builds only ([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), **Settings file** has **Export…** and
+  **Import…** ([file](../../macos/Sources/Tiny/SettingsFile.swift)). Export writes one JSON file with your settings, the folders you listed and your
+  kept paths, whose folder names anyone you give the file to can read. The global shortcut, permissions, **Open at login**, what you share,
+  **Ask Anthropic for Claude Code limits**, cleaning on a schedule and the Trash switch are not in it. Import first lists every change, then
+  applies them once you press **Import**: folders and kept paths are added, never removed, a value TinySift does not offer is skipped and named,
+  and a file from a newer version is refused.
+  An import that turns scans on leaves cleaning on a schedule off.
   **Sharing** holds everything TinySift tells tinysift.app about its use ([rows](../../macos/Sources/Tiny/SharingSettings.swift)).
   **Share anonymous usage** is off until you turn it on, here or in the onboarding. A release build then sends up to ten named signals, each
   once or once a month, such as a first scan, a first Clean or the app opened in week 2, with no name, path or ID for your Mac
@@ -93,7 +102,10 @@ smaller window sizes.
   its card, except the switch and **⋯**, and the others slide aside to show where it lands (without sliding under Reduce Motion);
   a row's **⋯** moves it one place with **Move Up** or **Move Down**, for the keyboard, VoiceOver and anyone who does not drag.
 - [**Monitor**](../../macos/Sources/Tiny/MonitorSettingsView.swift) has **Update readings every** (**1 s**, **2 s** or **5 s**,
-  **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). The old **Sidebar pages** switches went with the
+  **2 s** by default) and **Network speed** (**MB/s**, the default, or **Mbps**). In development and canary builds only
+  ([switch](../../macos/Sources/Tiny/DeeperSettingsSwitch.swift)), **Sort the list by** (**Highest use**, the default, or **Name**) is the
+  order the CPU and Memory process lists open in, and **Sizes** (**GB**, the default, or **GiB**) sets the unit of the sizes in the app, all but the scan alert's level, which stays in GB:
+  GB counts disk space in thousands, as Finder does, and memory in steps of 1,024; GiB counts both in steps of 1,024. The old **Sidebar pages** switches went with the
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
   everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
@@ -110,6 +122,13 @@ smaller window sizes.
   toast that comes while the popover is open is skipped; one that comes while the screen is locked or the menu bar hidden shows
   when you are back. **Show alerts under the menu bar item**, above the rows, turns every toast off
   ([toasts](../../macos/Sources/Tiny/MenuBarToast.swift)).
+  In development and canary builds only, the page has three more groups ([rows](../../macos/Sources/Tiny/AlertTuningRows.swift),
+  [rules](../../macos/Sources/Tiny/AlertTuning.swift)). **All alerts** has **Pause all alerts** and **Quiet hours** (22:00 to 07:00 until you
+  change them): meanwhile no alert notifies or shows under the menu bar item, and one that comes then is dropped, not kept for later. The
+  board still shows what needs attention. **When to alert** has **CPU stays high for** (1, 5 or 15 min, 5 by default), **Memory alert at**
+  (**Warning** or **Critical**, the default) and **Alert again after normal for** (10, 30 or 60 min, 10 by default). **Turn orange at** has
+  **CPU warning at** (70%) and **Disk warning at** (85% used), which change the colors and the warnings in the menu bar
+  popover, and send nothing; each stays under its alert's level.
 - [**Agents**](../../macos/Sources/Tiny/AgentsSettingsView.swift) has a switch for **Claude Code**, **Codex**, **Antigravity** (the
   `agy` command line) and **OpenCode**, all on. A tool
   switched off has no sessions, limit tile or logo on any screen or in the popover, and its limit source is no longer read; its
@@ -123,7 +142,8 @@ smaller window sizes.
   reads no token and sends nothing, and Claude's limit comes from the status-line step alone
   ([setting](../../macos/Sources/Tiny/AgentsSettingsView.swift)). Claude's limit tile on the board and in the popover shows in every build while **Claude Code** is on and has a reading; until then the Agents sheet offers **Show Claude limits**. Codex's limits come from the end of its newest session log, archived ones included.
 - [**Clean**](../../macos/Sources/Tiny/CleanSettingsView.swift) starts with **Scan automatically**
-  ([group](../../macos/Sources/Tiny/ScanAutomaticallySettings.swift)): **Off** (the default), **Every week** or **Every month**. The line under it
+  ([group](../../macos/Sources/Tiny/ScanAutomaticallySettings.swift)): **Off** (the default), **Every week** or **Every month** (development and canary builds add **Every day** and
+  **Every 2 weeks**). The line under it
   names the day of the next scan, or what a due scan waits for. While it is on, **Notify me when it finds at least** sets the size that sends a
   notification (5 GB, on by default; turning the schedule on asks macOS for permission the first time), **Don’t start before** holds the
   scan until an hour of the due day, and **Only while plugged in** (on a Mac with a battery, on by default) waits for the charger. The
@@ -148,6 +168,18 @@ smaller window sizes.
   simulator-runtime removal stay permanent. Changing the switch never
   changes what is selected or starts cleanup. The idle-days and Trash rows are off while a scan, a
   clean or another action runs.
+  In development and canary builds only ([switch](../../macos/Sources/Tiny/CleanChoicesSwitch.swift)), the page also has **Smart Clean groups**
+  and **Folders to leave alone** ([panels](../../macos/Sources/Tiny/CleanChoicesPanels.swift)). A group that is off is not listed, selected,
+  counted or cleaned by Smart Clean, by hand or on a schedule; one group always stays on. **App Caches** takes **Caches of unknown apps** with it. **Leave Out of Smart Clean** in a group's right-click
+  menu on Smart Clean's sheet turns it off too, and the sheet then says how many are off, with a way back. Nothing in a folder on the second list
+  is listed by Smart Clean, Projects, Browsers, Large Files or Duplicates. Changing that list discards what those pages found, so each asks for a new scan.
+  Storage still counts the folders, uninstalling an app does not read the list, and your home folder or one above it cannot be added.
+  **Reset all settings** turns every group on and keeps the folders. Neither can be changed while a scan, a clean or another action runs, and the folders
+  not while Browsers still offers **Undo**.
+  **Search for projects in** ([rules](../../macos/Sources/Tiny/ProjectFolders.swift)), also in those builds only, adds folders of your home where scans
+  look for projects beside the ones they look in already. A folder outside your home or on another disk, a link, a cloud app's folder and a folder that
+  holds what macOS, apps or tools keep are refused with the reason. A folder that goes away stays in the list, marked, until you remove it, and
+  **Reset all settings** keeps the list. The next scan uses it.
 - **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
@@ -199,7 +231,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ## The board
 
-- **STORAGE** and **SYSTEM** read live and never scan: **Disk** shows the GB free, in orange once 85% of the disk is used, **CPU** the
+- **STORAGE** and **SYSTEM** read live and never scan: **Disk** shows the GB free, in orange once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
   and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
