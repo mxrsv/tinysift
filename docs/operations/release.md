@@ -53,9 +53,11 @@ of its own under `~/.tinysift-release/checks`, and records the result on that co
 takes the mouse and needs nobody at the Mac.
 
 - `release.yml` and `prepare` accept a `mac-checks` success on exactly the commit they build, recorded by the maintainer's own login
-  ([`passed_mac_checks`](../../scripts/release-policy.py)). A commit merged after it needs a new run, and a later failure withdraws the success.
-- A green full CI run on `main` with the same native inputs counts too. Nobody needs to start one for a release.
-- It does not render the scenes or look for cut-off text in them, and nothing else in a release does. The [app tour](#app-tour) opens every
+  ([`mac_checks`](../../scripts/release-policy.py)). A commit merged after it needs a new run. The newest record counts: a new run
+  withdraws the earlier success until it ends, and an interrupted one records no result.
+- Without a result from the Mac, a green full CI run on `main` with the same native inputs counts too. It never outweighs a failure there. Nobody needs to start one for a release.
+- It does not render the scenes, look for cut-off text in them, or run the packaged development app and its scene list check
+  (`test-native.sh --packaged-only`), and nothing else in a release does. The release app itself still gets the smoke test. The [app tour](#app-tour) opens every
   screen on GitHub, and the [screens that changed](#try-the-screens-that-changed) are tried by hand.
 - The Rust checks are not part of it: they run beside the build in `release.yml`'s `rust` job, where nobody waits for them. A release
   built on the signing Mac runs them there, in `prepare`.
@@ -82,6 +84,8 @@ Starting it is preparing a release: it needs the maintainer's word for that vers
 on the run's page or in the GitHub mobile app (**Review deployments**). An agent never approves or bypasses it, and never changes the
 environments or their secrets, even where the maintainer's login on their Mac would let it.
 
+- The DMG is built beside the `rust` job, so it is signed and in the run's public artifact even when a Rust check then fails. `publish` does
+  not run in that case.
 - The DMG is in the run's `release` artifact. Artifacts of a public repository are public, so anyone signed in to GitHub can download
   it before the approval.
 - Read the tour's report on the run's page and look through its `app-tour` pictures before approving. A failed tour does not stop the
@@ -102,8 +106,8 @@ environments or their secrets, even where the maintainer's login on their Mac wo
 ### Skip the native checks for one version
 
 When the maintainer says to skip them for a version, add `-f skip_ci=true` to the command above. That word covers one version, never the
-next one. The `rust` job still runs and still stops `publish`. The run's page says that the native checks were skipped, and lists any CI
-run on that commit, a failed one too.
+next one. The `rust` job still runs and still stops `publish`. The run's page says that the native checks were skipped, and shows
+the result from the Mac and any CI run on that commit, a failed one too.
 
 ### Set up once
 

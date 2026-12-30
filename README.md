@@ -286,7 +286,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 node scripts/export-site-metadata.mjs --check
-# Agents need explicit permission for each local run (AGENTS.md).
+# Agents: not on the maintainer's Mac, except for a release (AGENTS.md).
 scripts/test-native.sh
 ```
 

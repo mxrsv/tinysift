@@ -21,7 +21,7 @@ on:
         default: false
 permissions: {}
 env:
-  # The same Rust as ci.yml, which checked the commit (scripts/test-release-safety.py compares them).
+  # The same Rust as ci.yml (scripts/test-release-safety.py compares them).
   RUST_TOOLCHAIN: "1.99.0"
 concurrency:
   group: release
@@ -71,9 +71,10 @@ jobs:
         run: |
           runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion,url \
             --jq '.[] | "- \(.conclusion | if . == "" then "not finished" else . end): \(.url)"')"
+          mac="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "mac-checks")][0].state // "not run"')"
           {
-            printf '**The native checks were skipped for this version.** Only the Rust checks are required, in the `rust` job. CI runs on this commit (a quick run shows as success too, and never checks the packaged app or the scenes):\n\n'
-            printf '%s\n' "${runs:-- none, so the native macOS checks and scene renders did not run}"
+            printf '**The native checks were skipped for this version.** Only the Rust checks are required, in the `rust` job. On the maintainer'"'"'s Mac: %s. CI runs on this commit (a quick run shows as success too, and never checks the packaged app or the scenes):\n\n' "$mac"
+            printf '%s\n' "${runs:-- none}"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The Rust checks of ci.yml, the deletion tests among them. Beside `build`, which takes longer, so nobody waits for them. This job holds

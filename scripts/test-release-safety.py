@@ -468,17 +468,28 @@ cmd_{command} 0.1.4 {args}
             script.chmod(0o755)
             return self.run_shell('check', extra=check)
 
+        pending, success, failure = (f'status bbbbbbb state={state} context=mac-checks' for state in ['pending', 'success', 'failure'])
+        self.state['statuses'] = [{'context': 'mac-checks', 'state': 'success', 'creator': {'login': 'mxrsv'}}]
         result = run('exit 0')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.writes(), ['status bbbbbbb state=success context=mac-checks'])
+        self.assertEqual(self.writes(), [pending, success])
         self.assertEqual((self.dir / 'work/checks/check.log').read_text(), 'checks --quick\n')
         result = run('exit 1')
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.writes(), ['status bbbbbbb state=failure context=mac-checks'])
+        self.assertEqual(self.writes(), [pending, failure])
+        # Ctrl-C reaches test-native.sh, which exits 130: no result, and no earlier success left standing.
+        result = run('exit 130')
+        self.assertIn('interrupted', result.stderr)
+        self.assertEqual(self.writes(), [pending])
+        # A record another login made is not one a release accepts.
+        self.state['statuses'][0]['creator']['login'] = 'other'
+        self.assertIn('would not accept the record', run('exit 0').stderr)
         self.state['status_fail'] = True
         self.assertIn('did not take the record', run('exit 0').stderr)
+        self.state['status_fail'] = False
         self.env['DIRTY'] = '1'
-        self.assert_blocked(run('exit 0'))
+        self.assertIn('changed while the checks ran', run('exit 0').stderr)
+        self.assertEqual(self.writes(), [pending])
         del self.env['DIRTY']
         self.env['GITHUB_ACTIONS'] = 'true'
         self.assert_blocked(run('exit 0'))
@@ -606,6 +617,8 @@ prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT} '{full}'; exit $?""")
         # Always there: `build` and `publish` leave the Rust checks to it (TINY_RUST_JOB).
         self.assertEqual(re.findall(r'^    if: (.*)$', jobs['rust'], re.M), [])
         self.assertEqual([name for name, body in jobs.items() if 'TINY_RUST_JOB: "1"' in body], ['build', 'publish'])
+        for job in ['check', 'build']:
+            self.assertIn('      statuses: read\n', jobs[job])
         # Only `skip_ci` releases without the native checks.
         self.assertIn('        if: ${{ !inputs.skip_ci }}\n', jobs['check'])
         self.assertIn('run: python3 scripts/release-policy.py app-ci . "$GITHUB_SHA"\n', jobs['check'])
@@ -710,6 +723,9 @@ prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT} '{full}'; exit $?""")
                          [{**good, 'creator': {'login': 'github-actions[bot]'}}], [{**good, 'creator': None}]]:
             with self.subTest(statuses=statuses):
                 self.assertNotEqual(app_ci([], swift, statuses=statuses).returncode, 0)
+        # A green CI run counts while the Mac has no result, never against its failure.
+        self.assertEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}]).stdout.strip(), swift)
+        self.assertNotEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'failure'}]).returncode, 0)
 
     def test_core_ci_accepts_only_green_runs_on_main_for_the_exact_commit(self):
         commit = 'a' * 40

@@ -229,11 +229,19 @@ prepare_on_mac() {
   cp "$src/macos/.build/dmg/TinySift-$version.dmg" "$dir/"
 }
 
+# The newest status on the commit counts (release-policy.py).
+record_check() {
+  gh api -X POST "repos/$RELEASES_REPO/statuses/$1" -f state="$2" -f context=mac-checks \
+    -f description="test-native.sh --quick on the maintainer's Mac" >/dev/null || die "GitHub did not take the record '$2' for ${1:0:7}; run again: $0 check"
+}
+
 cmd_check() {
-  local commit src="$WORK_ROOT/checks/src" log="$WORK_ROOT/checks/check.log" state=success said="Passed on the maintainer's Mac"
+  local commit src="$WORK_ROOT/checks/src" log="$WORK_ROOT/checks/check.log" state=success result=0
   [ "${GITHUB_ACTIONS:-}" != true ] || die "check runs on the maintainer's Mac, not on GitHub"
   git -C "$ROOT" fetch --quiet origin main
   commit="$(git -C "$ROOT" rev-parse origin/main)"
+  # `pending` first: a run that is interrupted or cannot record its end then leaves no earlier success standing.
+  record_check "$commit" pending
   export_commit "$commit" "$src"
   say "Running the native checks on ${commit:0:7}, the tip of main. Log: $log"
   (
@@ -241,12 +249,14 @@ cmd_check() {
     unset "${SHELL_OVERRIDES[@]}" &&
     node scripts/export-site-metadata.mjs --check &&
     scripts/test-native.sh --quick
-  ) > "$log" 2>&1 || { state=failure; said="Failed on the maintainer's Mac"; }
+  ) > "$log" 2>&1 || result=$?
+  # test-native.sh turns a signal into an ordinary exit above 128, so Ctrl-C lands here: that is no finding.
+  [ "$result" -le 128 ] || die "the checks were interrupted, so no result was recorded; run: $0 check"
+  [ "$result" = 0 ] || state=failure
   worktree_clean_at "$src" "$commit" || die "$src changed while the checks ran, so nothing was recorded"
-  # The newest status counts (release-policy.py), so a failure is recorded too: it withdraws an earlier success.
-  gh api -X POST "repos/$RELEASES_REPO/statuses/$commit" -f state="$state" -f context=mac-checks \
-    -f description="$said: test-native.sh --quick" >/dev/null || die "the checks ended in $state, but GitHub did not take the record; run: $0 check"
+  record_check "$commit" "$state"
   [ "$state" = success ] || die "the native checks failed on ${commit:0:7}; see $log"
+  release_policy app-ci "$ROOT" "$commit" >/dev/null || die "the checks passed, but a release would not accept the record; is gh signed in as the maintainer?"
   say "The native checks passed on ${commit:0:7}. A release of exactly this commit can start; keep main still until its tag."
 }
 

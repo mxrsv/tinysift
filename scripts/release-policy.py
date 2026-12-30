@@ -113,14 +113,15 @@ def run_passed_macos_job(run_id):
 MAC_CHECKS = 'mac-checks'
 
 
-def passed_mac_checks(commit):
-    """Whether the newest `mac-checks` status on exactly COMMIT is a success the maintainer's own login recorded."""
+def mac_checks(commit):
+    """The state of the newest `mac-checks` status on exactly COMMIT, or None when the maintainer's own login did not record it."""
     require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
     # GitHub lists the newest first, so a later failure withdraws an earlier success.
     statuses = gh_json(f'repos/{RELEASES_REPO}/commits/{commit}/statuses?per_page=100')
     newest = next((status for status in statuses if status.get('context') == MAC_CHECKS), None)
-    return (newest is not None and newest.get('state') == 'success'
-            and (newest.get('creator') or {}).get('login') == RELEASES_REPO.split('/')[0])
+    if newest is None or (newest.get('creator') or {}).get('login') != RELEASES_REPO.split('/')[0]:
+        return None
+    return newest.get('state')
 
 
 def app_ci(root, commit):
@@ -131,9 +132,12 @@ def app_ci(root, commit):
     Only runs on main itself count (MAIN_CI_EVENTS).
     Requiring a successful `macos` job ensures a docs-only push (where macos was skipped) can never waive native checks.
     """
-    if passed_mac_checks(commit):
+    recorded = mac_checks(commit)
+    if recorded == 'success':
         print(commit)
         return
+    # Not even a green CI run outweighs it: the Mac saw something CI did not.
+    require(recorded != 'failure', f'the native checks failed on the maintainer\'s Mac for {commit}: fix it, or run scripts/release-app.sh check again')
     paths = native_check_paths(root)
     runs = json.loads(command('gh', 'run', 'list', '-R', RELEASES_REPO, '--workflow', 'ci.yml', '--branch', 'main',
                               '--status', 'success', '-L', '30', '--json', 'headSha,databaseId,event'))
