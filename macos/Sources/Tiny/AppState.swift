@@ -362,6 +362,8 @@ final class AppState {
     /// Agent sessions in the last process sample; read only when `readsAgents`, and only trustworthy while a sample is current.
     private var sampledSessions: [AgentSession] = [] { didSet { sessionsVersion &+= 1 } }
     @ObservationIgnored private(set) var sessionsVersion = 0
+    /// True once the sessions were read a first time. The process list arrives before their folders, so an empty list says nothing until then.
+    private(set) var sessionsRead = false
     /// The sessions of the tools that are on (AT1): the one list every screen, the popover and the alerts read, so a tool switched
     /// off leaves them at once, before the next sample.
     var agentSessions: [AgentSession] {
@@ -1470,6 +1472,8 @@ final class AppState {
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         agentGeneration = sample
+        // This runs after a failed list too, over the rows of the last good one: with none yet, nothing was read.
+        if !sessionsRead, sampledAt != nil { sessionsRead = true }
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
         if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.

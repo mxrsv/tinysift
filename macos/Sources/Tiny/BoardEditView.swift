@@ -300,6 +300,8 @@ struct BoardEditTopBar: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isButton)
+                // `children: .ignore` drops the control's own press.
+                .accessibilityAction(.default, act)
         }
     }
 }

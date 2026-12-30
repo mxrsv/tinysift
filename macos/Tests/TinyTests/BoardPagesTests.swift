@@ -71,6 +71,10 @@ import TinyEngine
         try check(BoardMonitor.ports(.empty(caveat: "")).figure == "0 open" && BoardMonitor.ports(.failed("x")).state == .unavailable, "ports")
         let idle = BoardMonitor.sessions([BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: nil)])
         try check(idle.figure == "1 open" && idle.caption != nil && BoardMonitor.sessions([]).caption == nil, "sessions: \(idle)")
+        let unread = BoardMonitor.sessions(nil, sampling: true)
+        try check(unread.state == .warming && unread.caption == nil && BoardMonitor.sessions(nil).state == .unavailable,
+                  "a list that is not read yet is never `0 open`: \(unread)")
+        try check(BoardMonitor.sessions([]).figure == "0 open", "a read list with no session says so")
         try check(BoardAgents(limits: []).tiles.isEmpty, "AGENTS goes with no limit")
     }
 

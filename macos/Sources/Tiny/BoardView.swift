@@ -407,7 +407,8 @@ extension AppState {
     fileprivate var boardActivityTiles: [BoardTileContent] {
         let network = BoardMonitor.network(systemUsage, unit: settings.networkUnit, line: machine?.networkLane() ?? .empty,
                                            sampling: sampledAt == nil && listError == nil)
-        return (readsAgents ? [BoardMonitor.sessions(boardSessions)] : []) + [network, BoardMonitor.ports(ports)]
+        let sessions = BoardMonitor.sessions(sessionsRead ? boardSessions : nil, sampling: listError == nil)
+        return (readsAgents ? [sessions] : []) + [network, BoardMonitor.ports(ports)]
     }
 
     fileprivate func boardTools(now: Date) -> BoardTools {
