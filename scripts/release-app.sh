@@ -1,10 +1,13 @@
 #!/bin/bash
 # release-app.sh: release the TinySift app from the mxrsv/tinysift monorepo in two stages with one approval between them.
 #   doctor               list every missing credential or precondition at once
+#   check                run the native checks (test-native.sh --quick) for origin/main on this Mac and record the result on that commit,
+#                        where release.yml and prepare read it. No scene is rendered: the screens a release changed are tried in the app.
 #   prepare <version> [--full | --skip-checks]
 #                        notarized DMG of origin/main, built on this Mac in a clean detached worktree.
-#                        The native checks are skipped when a green CI push run on main checked the same inputs;
-#                        --full runs them anyway; --skip-checks skips them on the maintainer's word (the smoke test still runs).
+#                        The native checks are skipped when `check` passed on this commit or a green full CI run on main checked the
+#                        same inputs, and run here (--quick) otherwise; --full runs them all, scenes included; --skip-checks skips
+#                        them on the maintainer's word (the smoke test still runs).
 #   ship <version>       prepare (skipped when origin/main is already prepared), then publish --dry-run; never publishes
 #   publish <version> [--dry-run]
 #                        ship that exact DMG from this Mac: full GitHub release in mxrsv/tinysift, Sparkle appcast and
@@ -13,7 +16,7 @@
 #   TINY_RELEASE_COMMIT       the commit of main to build, instead of its tip
 #   TINY_LIVE_FEED=1          prepare reads the live feed at tinysift.app instead of a site checkout
 #   TINY_NOTARY_KEY_FILE, TINY_NOTARY_KEY_ID, TINY_NOTARY_ISSUER_ID   App Store Connect API key instead of the notary profile
-#   TINY_SKIP_CI=1            no green CI run needed, on the maintainer's word; the workflow's own `rust` job then runs the Rust checks
+#   TINY_RUST_JOB=1           the workflow's own `rust` job runs the Rust checks, and `publish` waits for it
 #   TINY_SPARKLE_KEY_FILE     Sparkle's private key instead of the keychain account
 # Work files live outside the repository, in $WORK_ROOT/<version>. Never set -x: secrets pass through here.
 set -euo pipefail
@@ -113,7 +116,7 @@ publication_state() {
   release_policy publication "$SITE_DIR" "$1" "$DMG_BUILD" "$DMG_SHA" "$DMG_COMMIT" "$DMG_BYTES" "$DMG_SIG"
 }
 
-# Prints the main commit whose green push CI run checked the same native-check inputs as $1; fails when none did.
+# Prints $1 when `check` passed on it, or the main commit whose green CI run checked the same native-check inputs; fails when neither did.
 app_ci_covering() { release_policy app-ci "$ROOT" "$1" 2>/dev/null; }
 
 sparkle_public_key() {
@@ -171,7 +174,7 @@ preflight() {
     if [ "$(gh run list -R "$RELEASES_REPO" --workflow ci.yml --commit "$commit" -L 1 --json conclusion --jq '.[0].conclusion' 2>/dev/null)" = success ]; then
       ok "CI is green on ${commit:0:7}"
     elif [ -f "$WORK_ROOT/core-checks/$commit" ]; then ok "Rust checks passed on this Mac on ${commit:0:7}"
-    elif [ "${GITHUB_ACTIONS:-}:${TINY_SKIP_CI:-}" = true:1 ]; then say "  - CI is skipped for ${commit:0:7}: the workflow's rust job runs the Rust checks"
+    elif [ "${GITHUB_ACTIONS:-}:${TINY_RUST_JOB:-}" = true:1 ]; then ok "the workflow's rust job runs the Rust checks"
     else say "  - CI is not green on ${commit:0:7}: prepare runs the Rust checks on this Mac"; fi
   fi
   if [ -n "$src" ] && [ -z "${TINY_LIVE_FEED:-}" ]; then
@@ -191,14 +194,15 @@ preflight() {
 }
 
 prepare_on_mac() {
-  local version="$1" build="$2" src="$3" dir="$4" commit="$5" full="$6" identity covered checks=(scripts/test-native.sh) intel_smoke=(true)
+  local version="$1" build="$2" src="$3" dir="$4" commit="$5" full="$6" identity covered checks=(scripts/test-native.sh --quick) intel_smoke=(true)
   if [ "$full" = --skip-checks ]; then
     checks=(true); say "Skipping the native checks: --skip-checks (the maintainer's call). The smoke test still runs."
   elif [ "$full" != --full ] && covered="$(app_ci_covering "$commit")"; then
-    checks=(true); say "CI is green on ${covered:0:7}, which checked the same inputs; skipping the native checks (--full runs them)."
-  elif [ "${GITHUB_ACTIONS:-}" = true ]; then die "no green full CI run on main checked ${commit:0:7}'s native inputs"
+    checks=(true); say "The native checks already passed for ${covered:0:7}, with the same inputs; not running them again (--full does)."
+  elif [ "${GITHUB_ACTIONS:-}" = true ]; then die "the native checks did not pass for ${commit:0:7}; run on the maintainer's Mac: $0 check"
   else
-    say "Running the native checks here: no green CI run on main checked ${commit:0:7}'s inputs, or --full. Log: $dir/build.log"
+    [ "$full" != --full ] || checks=(scripts/test-native.sh)
+    say "Running the native checks here (${checks[*]}). Log: $dir/build.log"
   fi
   worktree_clean_at "$src" "$commit" || die "release worktree $src is not clean at ${commit:0:7}"
   identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)"
@@ -223,6 +227,27 @@ prepare_on_mac() {
   ) > "$dir/build.log" 2>&1 || die "the Mac build failed; see $dir/build.log"
   worktree_clean_at "$src" "$commit" || die "release worktree $src became dirty during the build"
   cp "$src/macos/.build/dmg/TinySift-$version.dmg" "$dir/"
+}
+
+cmd_check() {
+  local commit src="$WORK_ROOT/checks/src" log="$WORK_ROOT/checks/check.log" state=success said="Passed on the maintainer's Mac"
+  [ "${GITHUB_ACTIONS:-}" != true ] || die "check runs on the maintainer's Mac, not on GitHub"
+  git -C "$ROOT" fetch --quiet origin main
+  commit="$(git -C "$ROOT" rev-parse origin/main)"
+  export_commit "$commit" "$src"
+  say "Running the native checks on ${commit:0:7}, the tip of main. Log: $log"
+  (
+    cd "$src" &&
+    unset "${SHELL_OVERRIDES[@]}" &&
+    node scripts/export-site-metadata.mjs --check &&
+    scripts/test-native.sh --quick
+  ) > "$log" 2>&1 || { state=failure; said="Failed on the maintainer's Mac"; }
+  worktree_clean_at "$src" "$commit" || die "$src changed while the checks ran, so nothing was recorded"
+  # The newest status counts (release-policy.py), so a failure is recorded too: it withdraws an earlier success.
+  gh api -X POST "repos/$RELEASES_REPO/statuses/$commit" -f state="$state" -f context=mac-checks \
+    -f description="$said: test-native.sh --quick" >/dev/null || die "the checks ended in $state, but GitHub did not take the record; run: $0 check"
+  [ "$state" = success ] || die "the native checks failed on ${commit:0:7}; see $log"
+  say "The native checks passed on ${commit:0:7}. A release of exactly this commit can start; keep main still until its tag."
 }
 
 notes_template() {
@@ -454,6 +479,7 @@ cmd_publish() {
 
 case "${1:-}" in
   doctor) git -C "$ROOT" fetch --quiet origin main; preflight "" "" "$(git -C "$ROOT" rev-parse origin/main)"; [ "$MISSING" = 0 ] ;;
+  check) [ "$#" = 1 ] || usage; cmd_check ;;
   prepare) [ -n "${2:-}" ] || usage; cmd_prepare "${@:2}" ;;
   ship) [ -n "${2:-}" ] || usage; cmd_ship "$2" ;;
   publish) [ -n "${2:-}" ] || usage; cmd_publish "${@:2}" ;;

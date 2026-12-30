@@ -39,7 +39,8 @@ it, or when the old code passes it without the fix's tests. It reads committed w
 ### Native macOS app
 
 Agents must follow the [local permission rule](../../AGENTS.md#map) for every invocation of
-`scripts/test-native.sh`, including wrappers. They run in [hosted CI](../../AGENTS.md#ci), when the maintainer asks for a run.
+`scripts/test-native.sh`, including wrappers. They run on the maintainer's Mac [before a release](release.md#check-on-the-maintainers-mac),
+and in [hosted CI](../../AGENTS.md#ci) when the maintainer asks for a run.
 
 ```bash
 node scripts/export-site-metadata.mjs --check
