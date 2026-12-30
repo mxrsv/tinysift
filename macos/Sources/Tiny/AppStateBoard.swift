@@ -215,9 +215,13 @@ extension AppState {
     /// opens its page's Review (`openCleanReview`, as today's popover's Review cleanup did) and the disk opens Storage.
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
-        case .smartClean, .smartCleanScan, .smartCleanStop:
+        case .smartClean, .smartCleanStop:
             screen = .overview
             openReviewSheet(.top)
+        // Only Scan Again over a scan from before this launch asks for it (M35): the board's own scan, in the sheet it opens.
+        case .smartCleanScan:
+            screen = .overview
+            boardScanSmartClean()
         case .diskSheet:
             screen = .overview
             openDiskSheet()

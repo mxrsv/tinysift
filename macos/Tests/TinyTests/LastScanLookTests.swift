@@ -82,6 +82,11 @@ import TinyEngine
         let tile = MenuBarBoard.smartClean(clean())
         try check(tile.figure == clean().smart.figure && tile.dimmed && tile.caption == "Last scan 2 days ago", "gray there too: \(tile)")
         try check(tile.graphic == .go && tile.target == .smartClean, "and it starts nothing (M17)")
+        defer { PopoverRefreshSwitch.override = nil }
+        PopoverRefreshSwitch.override = true
+        let refreshed = MenuBarBoard.smartClean(clean())
+        try check(refreshed.captionDates && refreshed.graphic == .rescan && refreshed.target == .smartCleanScan && refreshed.faceTarget == .smartClean,
+                  "with the refresh its button scans again (menu bar spec M35): \(refreshed)")
     }
 
     private static func theReviewSheetHasTheBanner() throws {
