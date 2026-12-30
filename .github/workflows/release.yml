@@ -71,7 +71,7 @@ jobs:
         run: |
           runs="$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion,url \
             --jq '.[] | "- \(.conclusion | if . == "" then "not finished" else . end): \(.url)"')"
-          mac="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "mac-checks")][0].state // "not run"')"
+          mac="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "mac-checks")][0] | if .creator.login == "mxrsv" then .state else "not run" end')"
           {
             printf '**The native checks were skipped for this version.** Only the Rust checks are required, in the `rust` job. On the maintainer'"'"'s Mac: %s. CI runs on this commit (a quick run shows as success too, and never checks the packaged app or the scenes):\n\n' "$mac"
             printf '%s\n' "${runs:-- none}"

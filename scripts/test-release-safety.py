@@ -111,7 +111,7 @@ elif name=='gh':
  elif a[:1]==['api']:
   if a[1:3]==['-X','POST'] and '/statuses/' in a[3]:
    write('status '+a[3].split('/')[-1][:7]+' '+' '.join(v for v in a if v.startswith(('state=','context='))))
-   sys.exit(1 if state.get('status_fail') else 0)
+   sys.exit(1 if 'state='+state.get('status_fail','') in a else 0)
   if '-X' in a:
    if state.get('cask_cas_fail'):write('cask-conflict');sys.exit(1)
    body=json.loads(pathlib.Path(a[a.index('--input')+1]).read_text())
@@ -477,6 +477,9 @@ cmd_{command} 0.1.4 {args}
         result = run('exit 1')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.writes(), [pending, failure])
+        # A crash of the checks is a finding.
+        self.assertNotEqual(run('exit 133').returncode, 0)
+        self.assertEqual(self.writes(), [pending, failure])
         # Ctrl-C reaches test-native.sh, which exits 130: no result, and no earlier success left standing.
         result = run('exit 130')
         self.assertIn('interrupted', result.stderr)
@@ -484,9 +487,12 @@ cmd_{command} 0.1.4 {args}
         # A record another login made is not one a release accepts.
         self.state['statuses'][0]['creator']['login'] = 'other'
         self.assertIn('would not accept the record', run('exit 0').stderr)
-        self.state['status_fail'] = True
-        self.assertIn('did not take the record', run('exit 0').stderr)
-        self.state['status_fail'] = False
+        self.state['status_fail'] = 'pending'
+        self.assertIn("did not take the record 'pending'", run('exit 0').stderr)
+        self.assertEqual(self.writes(), [pending])
+        self.state['status_fail'] = 'success'
+        self.assertIn("did not take the record 'success'", run('exit 0').stderr)
+        del self.state['status_fail']
         self.env['DIRTY'] = '1'
         self.assertIn('changed while the checks ran', run('exit 0').stderr)
         self.assertEqual(self.writes(), [pending])

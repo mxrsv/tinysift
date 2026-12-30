@@ -250,8 +250,8 @@ cmd_check() {
     node scripts/export-site-metadata.mjs --check &&
     scripts/test-native.sh --quick
   ) > "$log" 2>&1 || result=$?
-  # test-native.sh turns a signal into an ordinary exit above 128, so Ctrl-C lands here: that is no finding.
-  [ "$result" -le 128 ] || die "the checks were interrupted, so no result was recorded; run: $0 check"
+  # gate-lock.sh turns HUP, INT and TERM into these exits, so Ctrl-C lands here: no finding. A crashed check (133, 139) is a failure.
+  case "$result" in 129 | 130 | 143) die "the checks were interrupted, so no result was recorded; run: $0 check" ;; esac
   [ "$result" = 0 ] || state=failure
   worktree_clean_at "$src" "$commit" || die "$src changed while the checks ran, so nothing was recorded"
   record_check "$commit" "$state"
