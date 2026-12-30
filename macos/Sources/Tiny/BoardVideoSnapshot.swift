@@ -6,12 +6,14 @@ import TinyEngine
 // The stills of the 0.17.7 demo video, on a branch of their own and never on `main`: a busy Mac with a nearly full disk, the Startup disk
 // sheet over it, What Changed over both spans, and each row the pointer stops on. Sample data only; nothing is measured.
 //
-// TINY_VIDEO_DIR=<folder> Tiny --snapshot <any>.png board-disk
+// TINY_VIDEO_DIR=<folder> Tiny --snapshot <any>.png board-disk-glass
 
 extension Main {
     static var videoFolder: URL? { ProcessInfo.processInfo.environment["TINY_VIDEO_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } }
 
     @MainActor static func renderVideoStills(to folder: URL) async throws {
+        // What a release shows: every switch of an unreleased feature off (the Docker tile, blue tiles by size).
+        DevFlags.shared = DevFlags(built: false, defaults: nil)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let home = NSHomeDirectory()
         func still(_ name: String, sheet list: BoardDiskSheet.List? = nil, span: DiskGrowthSpan = .week, pointed: String? = nil) async throws {
@@ -79,7 +81,7 @@ enum VideoFixture {
         func found(_ bytes: UInt64) -> BoardTools.Found { BoardTools.Found(page: .found(FoundTotal(bytes: bytes, mark: .exact)), kept: BoardFixture.kept(bytes, at: now)) }
         content.tools = BoardTools(listed: BoardFixture.listed, found: [.largeFiles: found(52_300_000_000), .duplicates: found(9_800_000_000),
                                                                        .projects: found(18_900_000_000), .browsers: found(7_400_000_000)],
-                                   docker: .found(28_700_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now)
+                                   docker: nil, largeFilesFloor: "100 MB", now: now)
         content.apps = BoardApps(installed: .count(142), updates: 11, loginItemsOn: .count(18), outdated: .count(11))
         content.chip = BoardChip.diskFull(used: StorageState.usedBytes(disk), total: disk.totalBytes, alertOn: true, level: nil)
         return content
