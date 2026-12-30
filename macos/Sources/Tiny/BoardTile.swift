@@ -43,12 +43,12 @@ extension EnvironmentValues {
 }
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
-/// tile is in (D14). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
+/// tile is in (D14); only the Disk over its coloured bar stands higher (D323). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
 /// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
-    /// What a click beside the round Stop does while a scan runs (`BoardTileContent.faceTarget`, D280); `open` is then the Stop's alone.
+    /// What a click beside the round Stop or Scan Again does (`BoardTileContent.faceTarget`, D280, D353); `open` is then that button's alone.
     var openFace: (() -> Void)? = nil
     /// The tile's popover is open: the 2 pt action blue ring of a selected tile (DESIGN.md "Board › Tiles").
     var selected = false
@@ -77,7 +77,7 @@ struct BoardTile: View {
     private var ready: Bool { content.emphasis == .ready }
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
-    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : quietInk }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : content.captionDates ? Theme.Look.Board.label : quietInk }
     /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311), but not under a figure two
     /// rows high, which stands alone (D350).
     private var quietInk: Color { size == .large && !(content.tall && content.figure != nil) ? Theme.Look.Board.label : Theme.Look.Board.caption }
@@ -129,7 +129,7 @@ struct BoardTile: View {
                 // On the new element, or VoiceOver would press the tile's middle, where a running tile takes no click (D265).
                 .accessibilityAction(.default, openFace ?? open)
                 .accessibilityActions {
-                    if openFace != nil { Button(BoardTileContent.stop, action: open) }
+                    if openFace != nil { Button(content.graphic == .rescan ? LastScanLook.scanAgain : BoardTileContent.stop, action: open) }
                 }
         } else {
             face
@@ -140,7 +140,7 @@ struct BoardTile: View {
 
     private var face: some View {
         Group {
-            if content.state == .neverScanned { door } else if content.tall { tallReading } else { reading }
+            if content.state == .neverScanned { door } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
         }
         .padding(.vertical, footInset * scale)
         .padding(.horizontal, sideInset * scale)
@@ -155,7 +155,8 @@ struct BoardTile: View {
                 if let progress = content.progress {
                     BoardBar(share: progress)
                 } else if let segments = content.segments, !segments.isEmpty, !content.tall {
-                    BoardSegmentBar(shares: segments, solid: content.solidSegments, color: ready ? Theme.Look.Board.readyInk : Theme.Look.Board.cleanable)
+                    BoardSegmentBar(shares: segments, solid: content.solidSegments, color: ready ? Theme.Look.Board.readyInk
+                        : content.fromLastScan ? Theme.Look.Board.tileTrack : Theme.Look.Board.cleanable)
                 }
             }
             .padding(.leading, sideInset * scale)
@@ -260,6 +261,29 @@ struct BoardTile: View {
         }
     }
 
+    /// The Disk over its coloured bar (D323): the whole disk's size across from the label, the week's change across from the figure, then
+    /// the bar and the names of its largest parts. While a measurement runs its words take the names' place.
+    private func diskReading(_ bar: BoardDiskBar) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BoardLayout.gap * scale) {
+                contextRow
+                Spacer(minLength: 0)
+                if let caption = content.captionText {
+                    Text(caption).font(.scaled(.micro, by: scale)).foregroundStyle(quietInk).lineLimit(1).fixedSize()
+                }
+            }
+            HStack(alignment: .lastTextBaseline, spacing: BoardLayout.gap * scale) {
+                valueSlot
+                Spacer(minLength: 0)
+                if let change = bar.change {
+                    Text(change).font(.scaled(.micro, .value, by: scale)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
+                }
+            }
+            Spacer(minLength: 0)
+            BoardDiskBarView(bar: bar, ink: quietInk)
+        }
+    }
+
     /// A door (D251): a tool with no figure to show is no reading. Its glyph large and centred, its label under it, then where it stands
     /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`); a click opens its sheet, which holds Scan (D94).
     private var door: some View {
@@ -361,6 +385,7 @@ struct BoardTile: View {
             if case .failed = content.state {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro, by: scale)).foregroundStyle(Theme.Look.Board.warning)
             }
+            if content.captionDates { Image(systemName: "clock").font(.icon(.micro, by: scale)).foregroundStyle(captionInk) }
             Text(text).font(.scaled(step, by: scale)).foregroundStyle(captionInk)
                 .lineLimit(content.state.wraps ? 2 : 1)
                 .fixedSize(horizontal: naturalWidth && !content.state.wraps, vertical: true)
@@ -635,6 +660,11 @@ private struct BoardTileGraphic: View {
                 .frame(width: BoardLayout.goButton * size.scale, height: BoardLayout.goButton * size.scale)
                 .background(Theme.Look.Board.stopFill, in: Circle())
                 .accessibilityHidden(true)
+        case .rescan:
+            Image(systemName: "arrow.clockwise").font(.icon(.small, .value, by: size.scale)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.goButton * size.scale, height: BoardLayout.goButton * size.scale)
+                .background(Theme.Look.Board.stopFill, in: Circle())
+                .accessibilityHidden(true)
         case .line(let line):
             // A picture of the last hour: the tile says the rates, so the line has no tooltip of its own.
             LookLineChart(line: line, color: Theme.Look.Board.label, format: { _ in "" }, showsLiveDot: false)
@@ -720,6 +750,77 @@ private struct BoardDotGrid: View {
         }
         .frame(width: fills ? nil : CGFloat(columns) * step - gap, height: CGFloat(rows) * step - gap)
         .accessibilityHidden(true)
+    }
+}
+
+/// The Disk tile's bar (D323), the Disk sheet's own a size smaller, and the names of its largest parts: as many as fit on one line. A picture:
+/// the tile takes the click and says the names.
+private struct BoardDiskBarView: View {
+    let bar: BoardDiskBar
+    let ink: Color
+    @Environment(\.boardTileSize) private var size
+
+    var body: some View {
+        let scale = size.scale
+        VStack(alignment: .leading, spacing: BoardLayout.barGap * scale) {
+            LookStackedBar(segments: bar.parts.map { part in
+                LookStackedBar.Segment(name: part.name, value: "", share: part.share, color: BoardDiskSheetView.color(part.fill),
+                                       hatched: part.fill == .hatched)
+            }, gap: BoardLayout.sheetBarGap * scale)
+            .frame(height: BoardLayout.sheetBar * scale)
+            .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
+            ZStack(alignment: .leading) {
+                // Its line stays without a name in it, so the figure does not move when a first measurement ends.
+                Text(verbatim: " ").font(.scaled(.micro, by: scale)).hidden()
+                if let words = bar.measuring {
+                    Text(words).font(.scaled(.micro, by: scale)).foregroundStyle(ink).numerals().lineLimit(1).fixedSize()
+                } else if !bar.legend.isEmpty {
+                    HStack(spacing: BoardLayout.gap * scale) {
+                        ViewThatFits(in: .horizontal) {
+                            ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
+                                names(bar.legend.prefix(last + 1), scale: scale)
+                            }
+                        }
+                        .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
+                        if let age = bar.age {
+                            Spacer(minLength: 0)
+                            HStack(spacing: Theme.Space.s1 * scale) {
+                                Image(systemName: "clock").font(.icon(.micro, by: scale))
+                                Text(age).font(.scaled(.micro, by: scale)).numerals().lineLimit(1).fixedSize()
+                            }
+                            .foregroundStyle(Theme.Look.Board.label)
+                        }
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// `Not measured` is a square in the bar's stripes, half as wide so they show at this size: a dot of any kind reads as a group.
+    @ViewBuilder private func dot(_ fill: BoardDiskSheet.Part.Fill, scale: CGFloat) -> some View {
+        if fill == .hatched {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.swatch / 2 * scale)
+            shape.fill(Theme.Look.well).overlay {
+                DiagonalHatch(color: BoardDiskSheetView.color(fill), lineWidth: Theme.LookSize.hatchLine / 2 * scale, step: Theme.LookSize.hatchStep / 2 * scale)
+                    .clipShape(shape)
+            }
+        } else {
+            Circle().fill(BoardDiskSheetView.color(fill))
+        }
+    }
+
+    private func names(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
+        HStack(spacing: BoardLayout.gap * scale) {
+            ForEach(Array(parts)) { part in
+                HStack(spacing: Theme.Space.s1 * scale) {
+                    dot(part.fill, scale: scale).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
+                    Text(part.name).font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
+                }
+            }
+        }
+        .fixedSize()
     }
 }
 

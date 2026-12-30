@@ -63,6 +63,7 @@ struct BoardLargeFilesSheetView: View {
     private var listed: Bool { (files.phase == .found || files.keepsList) && !files.found.isEmpty }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
+    private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: files.isScanning) }
     private var problem: String? { if case .failed(let message) = files.phase { message } else { nil } }
 
     var body: some View {
@@ -77,8 +78,8 @@ struct BoardLargeFilesSheetView: View {
 
     private func page(_ sheet: BoardLargeFilesSheet) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: sheet.caption, scanning: files.isScanning,
-                            offersScan: files.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: files.isScanning,
+                            offersScan: !banner && (files.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.largeFilesPickHelp)
@@ -105,7 +106,7 @@ struct BoardLargeFilesSheetView: View {
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: files.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
-                                  picture: .file)
+                                  picture: .file, now: now, scan: scan)
             } else {
                 BoardSheetCentred {
                     body(files)

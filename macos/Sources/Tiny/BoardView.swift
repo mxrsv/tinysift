@@ -452,10 +452,14 @@ extension BoardPopoverKind {
 /// Each strip's tiles as derived from the window's state, before the board's layout: what a strip draws and what the HIDDEN tray holds.
 extension AppState {
     fileprivate var boardSystem: BoardSystem {
-        BoardSystem(usage: systemUsage, capacity: storage.diskCapacity ?? machine?.disk, sampling: sampledAt == nil && listError == nil,
+        let capacity = storage.diskCapacity ?? machine?.disk
+        let bar = DiskGrowthSwitch.isOn ? capacity.map {
+            BoardDiskBar(capacity: $0, report: breakdown.result?.report, measuredAt: breakdown.result?.at, record: machine?.diskRecord ?? DiskRecord(), now: Date())
+        } : nil
+        return BoardSystem(usage: systemUsage, capacity: capacity, sampling: sampledAt == nil && listError == nil,
                     awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press),
                     extras: BoardTabsSwitch.isOn ? [BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 } : [],
-                    measuring: boardMeasuring)
+                    measuring: boardMeasuring, diskBar: bar)
     }
 
     /// STORAGE's tiles with no live sample read, so the Clean tab does not redraw with each one.

@@ -146,6 +146,7 @@ extension BoardTileContent {
             tile.valueTone = .plain
             tile.segments = nil
             tile.foundFill = nil
+            tile.fromLastScan = false
             tile.caption = after.map { "after \($0)" }
             tile.spokenFigure = nil
             tile.compactFigure = nil
@@ -157,6 +158,13 @@ extension BoardTileContent {
         tile.detail = nil
         // Neither what is ready to clean nor what a Clean freed leads while the tile says what comes next (D271, D272).
         tile.emphasis = .none
+        tile.captionDates = false
+        // The scan is already on its way, so the button no longer starts one (D353).
+        if tile.graphic == .rescan {
+            tile.graphic = .go
+            tile.target = tile.faceTarget
+            tile.faceTarget = nil
+        }
         if let opens { tile.target = opens }
         return tile
     }

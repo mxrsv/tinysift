@@ -22,6 +22,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case searchCommands = "TinyDevSearchCommands"
     /// The tabs' tiles in three sizes on one grid (`BoardSizesSwitch`).
     case boardSizes = "TinyDevBoardSizes"
+    /// The daily disk measurement, the Disk sheet's What Changed and the Disk's coloured bar (`DiskGrowthSwitch`).
+    case diskGrowth = "TinyDevDiskGrowth"
+    /// Figures from before this launch in gray with their age, and Scan Again beside them (`LastScanSwitch`).
+    case lastScanLook = "TinyDevLastScanLook"
 
     var id: String { rawValue }
 
@@ -36,6 +40,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .boardTabs: "Clean, Apps and Monitor Tabs"
         case .searchCommands: "Search Field and Commands"
         case .boardSizes: "Tiles in Three Sizes"
+        case .diskGrowth: "Where the Disk Grew"
+        case .lastScanLook: "Last Scan in Gray"
         }
     }
 }

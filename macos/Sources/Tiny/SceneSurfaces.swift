@@ -87,7 +87,7 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-apps", "board-apps-worst", "board-monitor", "board-monitor-worst",
-                                "board-first-scan", "board-scanning", "board-cleaning", "board-running", "board-ready", "board-freed", "board-worst",
+                                "board-first-scan", "board-scanning", "board-cleaning", "board-last-scan", "board-running", "board-ready", "board-freed", "board-worst",
                                 "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
@@ -96,7 +96,8 @@ enum SceneSurface: Equatable {
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
-                                       "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos"]),
+                                       "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos",
+                                       "board-disk-changed", "board-disk-changed-first"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",

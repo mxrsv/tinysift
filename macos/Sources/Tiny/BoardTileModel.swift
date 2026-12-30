@@ -52,6 +52,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case go
         /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D265).
         case stop
+        /// Smart Clean's round gray Scan Again over a scan from before this launch (D353): a click on it scans, one beside it opens the list.
+        case rescan
         /// A limit's bar under the value: the share left, 0 to 1.
         case bar(Double)
         /// A reading's last hour as a small line (Network).
@@ -61,7 +63,7 @@ struct BoardTileContent: Equatable, Identifiable {
         var isDots: Bool {
             switch self {
             case .dots, .halfDots: true
-            case .go, .stop, .bar, .line: false
+            case .go, .stop, .rescan, .bar, .line: false
             }
         }
     }
@@ -85,6 +87,10 @@ struct BoardTileContent: Equatable, Identifiable {
     var faceTarget: BoardTarget?
     /// The dimmed figure is what the running scan found so far, not the last scan's.
     var soFar = false
+    /// The figure is of a scan from before this launch (D353): gray.
+    var fromLastScan = false
+    /// The caption is that scan's age, after a clock.
+    var captionDates = false
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
@@ -109,6 +115,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Smart Clean's found total as one full green bar along the tile's foot (D56): each part's share of it, the largest groups then
     /// the rest, split by `BoardLayout.segmentGap`; nil with no result to draw. A running scan's white bar (`progress`) takes its place.
     var segments: [Double]?
+    /// The Disk's coloured bar over its parts' names, in place of its dots (D323); the caption then stands across from the label.
+    var diskBar: BoardDiskBar?
     /// How many of `segments`, from the first, are what is ready to clean; the others are drawn faded. Nil draws them all alike.
     var solidSegments: Int?
     /// The tile can draw a bar along its foot in some state (Smart Clean, a limit): a strip holding it keeps `BoardLayout.barLane` under
@@ -137,7 +145,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var clicksOnButton: Bool { graphic == .stop && target == .smartCleanStop && faceTarget == nil }
 
     /// Smart Clean's arrow or Stop, which its bar ends before.
-    var hasRoundButton: Bool { graphic == .go || graphic == .stop }
+    var hasRoundButton: Bool { graphic == .go || graphic == .stop || graphic == .rescan }
 
     /// A limit's share left while it has a figure; its bar takes the tile's bottom inset on the board, the caption's line in the released
     /// popover (`BoardLayout.limitCaptionUnder`).
@@ -155,10 +163,11 @@ struct BoardTileContent: Equatable, Identifiable {
         }
     }
 
-    /// The figure is the last one kept, not a current one (D35, D38).
+    /// The figure is the last one kept, not a current one (D35, D38, D353).
     var dimmed: Bool {
         switch state {
         case .rescanning, .failed: true
+        case .value: fromLastScan
         default: false
         }
     }
@@ -181,13 +190,14 @@ struct BoardTileContent: Equatable, Identifiable {
         var parts = [spokenLabel ?? label]
         if let shown = figure {
             let said = spokenFigure ?? shown
-            parts.append(soFar ? "\(said) \(SmartCleanScanList.foundSoFar)" : dimmed ? "last \(said)" : said)
+            parts.append(soFar ? "\(said) \(SmartCleanScanList.foundSoFar)" : dimmed && !fromLastScan ? "last \(said)" : said)
         }
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
         // With a face of its own, Stop is the tile's named action instead.
         if clicksOnButton { parts.append(BoardTileContent.stop) }
         if let captionText { parts.append(captionText) }
         if let spokenDetail { parts.append(spokenDetail) }
+        if let diskBar { parts += diskBar.spoken }
         // A failed or unavailable tile's click opens why (D150); Smart Clean's arrow is named for it, never `Run` (build line (3)).
         if let age = limit?.age { parts.append("read \(age)") }
         if low { parts.append(BoardTileContent.warning) }
@@ -305,9 +315,9 @@ struct BoardSystem: Equatable {
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.
-    /// `trash` is the Trash tile where the board has one.
+    /// `trash` is the Trash tile where the board has one, `diskBar` the Disk's bar where it takes the dots' place.
     init(usage: FfiSystemUsage?, capacity: FfiDiskCapacity?, sampling: Bool, awaitsDisk: Bool, trash: BoardTileContent? = nil,
-         extras: [BoardTileContent] = [], measuring: BoardRun? = nil) {
+         extras: [BoardTileContent] = [], measuring: BoardRun? = nil, diskBar: BoardDiskBar? = nil) {
         self.extras = extras
         let missing: BoardTileContent.State = sampling ? .warming : .unavailable
         cpu = Self.cpu(usage, missing: missing)
@@ -320,7 +330,12 @@ struct BoardSystem: Equatable {
         // On the tabs' board only a strip that can show a bar keeps its lane (D311): without it the figure would jump when a measurement starts.
         disk.barLane = !extras.isEmpty
         // D290: the measurement's words and bar under the live figure, which it does not change. A disk not read yet keeps its own state.
-        if let measuring, case .value = disk.state {
+        if var bar = diskBar, case .value = disk.state {
+            bar.measuring = measuring?.caption
+            disk.diskBar = bar
+            disk.graphic = nil
+            disk.lead = false
+        } else if let measuring, case .value = disk.state {
             disk.caption = measuring.caption
             disk.middleCaption = measuring.middle
             disk.shortCaption = measuring.short

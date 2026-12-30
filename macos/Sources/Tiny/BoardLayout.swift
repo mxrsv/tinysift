@@ -441,6 +441,10 @@ enum BoardLayout {
     static let sheetRowInset: CGFloat = 12
     static let sheetRowSpace: CGFloat = 10
     static let sheetTick: CGFloat = 14
+    /// What Changed's columns on the Disk sheet (D345): the bar, then the change and the size now, then Review.
+    static let sheetChangeBar: CGFloat = 80
+    static let sheetChangeColumn: CGFloat = 72
+    static let sheetReviewColumn: CGFloat = 60
     /// Two lines of one block of words: 2 pt apart.
     static let sheetRowLine: CGFloat = 2
     /// A session line in the Agents sheet sits under its repo's name, past the repo row's chevron and folder.
