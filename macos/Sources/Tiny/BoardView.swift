@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TinyEngine
 
 // The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
 // window. A tile whose sheet is not built yet says so with a toast (D68).
@@ -453,19 +454,24 @@ extension BoardPopoverKind {
 extension AppState {
     fileprivate var boardSystem: BoardSystem {
         let capacity = storage.diskCapacity ?? machine?.disk
-        let bar = DiskGrowthSwitch.isOn ? capacity.map {
-            BoardDiskBar(capacity: $0, report: breakdown.result?.report, measuredAt: breakdown.result?.at, record: machine?.diskRecord ?? DiskRecord(), now: Date())
-        } : nil
         return BoardSystem(usage: systemUsage, capacity: capacity, sampling: sampledAt == nil && listError == nil,
                     awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press),
                     extras: BoardTabsSwitch.isOn ? [BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 } : [],
-                    measuring: boardMeasuring, diskBar: bar)
+                    measuring: boardMeasuring, diskBar: boardDiskBar(capacity))
+    }
+
+    /// The Disk's coloured bar while its switch is on (D323).
+    private func boardDiskBar(_ capacity: FfiDiskCapacity?) -> BoardDiskBar? {
+        guard DiskGrowthSwitch.isOn, let capacity else { return nil }
+        return BoardDiskBar(capacity: capacity, report: breakdown.result?.report, measuredAt: breakdown.result?.at,
+                            record: machine?.diskRecord ?? DiskRecord(), now: Date())
     }
 
     /// STORAGE's tiles with no live sample read, so the Clean tab does not redraw with each one.
     private var boardStorage: [BoardTileContent] {
-        var tiles = BoardSystem(usage: nil, capacity: storage.diskCapacity ?? machine?.disk, sampling: false, awaitsDisk: awaitsDiskReading,
-                                trash: BoardTrash.tile(trash.phase, press: trash.press), measuring: boardMeasuring).storage
+        let capacity = storage.diskCapacity ?? machine?.disk
+        var tiles = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: awaitsDiskReading,
+                                trash: BoardTrash.tile(trash.phase, press: trash.press), measuring: boardMeasuring, diskBar: boardDiskBar(capacity)).storage
         // As beside SYSTEM's extras: no value moves when a measurement's bar comes.
         for index in tiles.indices where tiles[index].id == "disk" { tiles[index].barLane = true }
         return tiles

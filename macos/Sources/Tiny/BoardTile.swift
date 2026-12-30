@@ -221,7 +221,8 @@ struct BoardTile: View {
             tallFigure.padding(.top, BoardLayout.tallHeaderGap * scale)
             if content.figure != nil { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
             Spacer(minLength: 0)
-            tallFoot
+            // The Disk's coloured bar in place of its dots (D323).
+            if let bar = content.diskBar { BoardDiskBarView(bar: bar, ink: quietInk, paired: true) } else { tallFoot }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -239,9 +240,10 @@ struct BoardTile: View {
     }
 
     @ViewBuilder private var tallFoot: some View {
-        // A figure kept from before has nothing to stand on until the scan ends.
-        if let detail = content.detail, !content.dimmed {
+        // A figure kept while a scan runs or after one failed has nothing to stand on; one from before this launch is gray with its rows (D353).
+        if let detail = content.detail, !content.dimmed || content.fromLastScan {
             BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label, quiet: captionInk)
+                .opacity(content.fromLastScan ? Theme.Look.Board.dimmedFigure : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Over a running measurement's or update's bar.
                 .padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
@@ -373,11 +375,16 @@ struct BoardTile: View {
             } else if let text = content.captionText {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
-                    ForEach(BoardCaptionTry.all([text, content.middleCaption, content.shortCaption], steps: captionSteps)) { captionRow($0.words, step: $0.step) }
+                    ForEach(BoardCaptionTry.all([withChange(text), text, content.middleCaption, content.shortCaption], steps: captionSteps)) { captionRow($0.words, step: $0.step) }
                     captionRow(content.shortCaption ?? text, step: content.state.wraps ? size.wrappedStep : .micro, naturalWidth: false)
                 }
             }
         }
+    }
+
+    /// A large Disk's caption ends in the week's change (`of 494.4 GB · 18.6 GB used this week`), a step smaller where it is long; VoiceOver has words of its own.
+    private func withChange(_ caption: String) -> String? {
+        content.tall ? content.diskBar?.change.map { "\(caption) · \($0)" } : nil
     }
 
     private func captionRow(_ text: String, step: TypeScale.Step, naturalWidth: Bool = true) -> some View {
@@ -758,22 +765,35 @@ private struct BoardDotGrid: View {
 private struct BoardDiskBarView: View {
     let bar: BoardDiskBar
     let ink: Color
+    /// The names stand two on a line, on the large tile (D350), which holds all four.
+    var paired = false
     @Environment(\.boardTileSize) private var size
 
     var body: some View {
         let scale = size.scale
         VStack(alignment: .leading, spacing: BoardLayout.barGap * scale) {
+            if paired, bar.measuring == nil, let age = bar.age { dated(LastScanLook.breakdown(age), scale: scale) }
             LookStackedBar(segments: bar.parts.map { part in
                 LookStackedBar.Segment(name: part.name, value: "", share: part.share, color: BoardDiskSheetView.color(part.fill),
                                        hatched: part.fill == .hatched)
             }, gap: BoardLayout.sheetBarGap * scale)
             .frame(height: BoardLayout.sheetBar * scale)
             .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
-            ZStack(alignment: .leading) {
-                // Its line stays without a name in it, so the figure does not move when a first measurement ends.
-                Text(verbatim: " ").font(.scaled(.micro, by: scale)).hidden()
+            ZStack(alignment: .topLeading) {
+                // Its lines stay without a name in them, so nothing over them moves when a first measurement ends.
+                VStack(spacing: BoardLayout.barGap * scale) {
+                    ForEach(0..<(paired ? 2 : 1), id: \.self) { _ in Text(verbatim: " ").font(.scaled(.micro, by: scale)) }
+                }
+                .hidden()
                 if let words = bar.measuring {
                     Text(words).font(.scaled(.micro, by: scale)).foregroundStyle(ink).numerals().lineLimit(1).fixedSize()
+                } else if paired, !bar.legend.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
+                            pairs(bar.legend.prefix(last + 1), scale: scale)
+                        }
+                    }
+                    .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
                 } else if !bar.legend.isEmpty {
                     HStack(spacing: BoardLayout.gap * scale) {
                         ViewThatFits(in: .horizontal) {
@@ -784,11 +804,7 @@ private struct BoardDiskBarView: View {
                         .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
                         if let age = bar.age {
                             Spacer(minLength: 0)
-                            HStack(spacing: Theme.Space.s1 * scale) {
-                                Image(systemName: "clock").font(.icon(.micro, by: scale))
-                                Text(age).font(.scaled(.micro, by: scale)).numerals().lineLimit(1).fixedSize()
-                            }
-                            .foregroundStyle(Theme.Look.Board.label)
+                            dated(age, scale: scale)
                         }
                     }
                 }
@@ -811,12 +827,37 @@ private struct BoardDiskBarView: View {
         }
     }
 
+    /// When the split was measured, after a clock.
+    private func dated(_ words: String, scale: CGFloat) -> some View {
+        HStack(spacing: Theme.Space.s1 * scale) {
+            Image(systemName: "clock").font(.icon(.micro, by: scale))
+            Text(words).font(.scaled(.micro, by: scale)).numerals().lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(Theme.Look.Board.label)
+    }
+
     private func names(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
         HStack(spacing: BoardLayout.gap * scale) {
-            ForEach(Array(parts)) { part in
-                HStack(spacing: Theme.Space.s1 * scale) {
-                    dot(part.fill, scale: scale).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
-                    Text(part.name).font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
+            ForEach(Array(parts)) { name($0, scale: scale) }
+        }
+        .fixedSize()
+    }
+
+    private func name(_ part: BoardDiskBar.Part, scale: CGFloat) -> some View {
+        HStack(spacing: Theme.Space.s1 * scale) {
+            dot(part.fill, scale: scale).frame(width: BoardLayout.captionDot * scale, height: BoardLayout.captionDot * scale)
+            Text(part.name).font(.scaled(.micro, by: scale)).foregroundStyle(ink).lineLimit(1)
+        }
+    }
+
+    /// Two columns, half the tile each; a long name (`Other Users & Shared`) moves the second one over, and no name is cut.
+    private func pairs(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
+        let half = (BoardLayout.Width.two.points - 2 * BoardLayout.tallInset - BoardLayout.gap) / 2
+        return Grid(alignment: .leading, horizontalSpacing: BoardLayout.gap * scale, verticalSpacing: BoardLayout.barGap * scale) {
+            ForEach(Array(stride(from: 0, to: parts.count, by: 2)), id: \.self) { start in
+                GridRow {
+                    name(parts[start], scale: scale).frame(minWidth: half * scale, alignment: .leading)
+                    if start + 1 < parts.count { name(parts[start + 1], scale: scale) }
                 }
             }
         }

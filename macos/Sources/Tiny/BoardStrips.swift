@@ -222,7 +222,7 @@ struct BoardClean: Equatable {
         })
         let sinceScan = lastScan?.age(at: now)
         smart.largeWords = .init(figure: CleanFigure.sizeText(total),
-                                 caption: [Self.foundWords(Self.mark(groups)), cleanable ? Self.reviewAndClean.lowercased() : sinceScan]
+                                 caption: [Self.foundWords(Self.mark(groups)), cleanable ? ready.map { "\($0) ready" } ?? Self.reviewAndClean.lowercased() : sinceScan]
                                      .compactMap { $0 }.joined(separator: " · "))
         // B13, D260: this session's results say what the arrow does, in the caption, since the words do not fit beside it. A scan kept
         // from before a relaunch says its age alone: its Review lists figures and asks for a new scan before anything is cleaned.

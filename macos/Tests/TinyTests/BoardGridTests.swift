@@ -21,6 +21,7 @@ import TinyEngine
         try aDragDropsBesideTheTileUnderIt()
         try aLargeTileSaysWhatStandsBehindItsFigure()
         try aLargeSmartCleanLeadsWithItsNumberAlone()
+        try aLargeSmartCleanFromBeforeThisLaunch()
         try theRoundButtonStandsInTheFiguresRow()
         try aSmallNetworkTileKeepsItsRate()
         try theArrowsCrossALargeTile()
@@ -42,8 +43,8 @@ import TinyEngine
         return BoardGrid.clean(storage: [tile("disk", .three), tile("trash")], smart: smart, tools: tools)
     }
 
-    private static func apps(leftovers: Bool = true) -> [BoardTileContent] {
-        BoardGrid.apps(BoardApps(installed: .count(60), updates: 10, loginItemsOn: .count(55), outdated: .count(10), leftovers: leftovers),
+    private static func apps() -> [BoardTileContent] {
+        BoardGrid.apps(BoardApps(installed: .count(60), updates: 10, loginItemsOn: .count(55), outdated: .count(10)),
                        icons: (0..<12).map { "/Applications/\($0).app" })
     }
 
@@ -80,7 +81,7 @@ import TinyEngine
         let apps = places(apps())
         try check(apps == ["applications@0,0 2x2", "updates@2,0 2x1", "login-items@2,1 1x1", "leftovers@3,1 1x1"], "Apps: \(apps)")
         try check(places(clean(docker: false)).last == "\(screens.browsers.rawValue)@2,3 2x1", "without Docker the last tile takes its room")
-        try check(places(Self.apps(leftovers: false)).last == "login-items@2,1 2x1", "and Login Items that of Leftovers")
+        try check(places(Self.apps().filter { $0.id != "leftovers" }).last == "login-items@2,1 2x1", "and Login Items that of Leftovers")
     }
 
     /// Every way to hide tiles on every tab: each cell of the grid is covered once, and the rows are no more than four.
@@ -172,6 +173,20 @@ import TinyEngine
         try check(disk.detail == .dots(used: 74), "a dot for each percent: \(String(describing: disk.detail))")
         let medium = BoardGrid.place([disk, tile("trash"), tile("other")])[0].tile
         try check(!medium.tall && medium.graphic == .halfDots(used: 37) && !medium.lead, "a medium Disk draws the small dots: \(medium)")
+        try aDiskWithItsBar()
+    }
+
+    /// D323 on the grid: the bar takes the dots' place at both sizes, and the week's change stands only where it has room.
+    private static func aDiskWithItsBar() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let capacity = FfiDiskCapacity(name: "", mountPoint: "/", totalBytes: 494_400_000_000, availableBytes: 41_200_000_000)
+        let record = DiskRecord(normalizing: [DiskSample(at: now.addingTimeInterval(-6.9 * 86_400), free: 59_800_000_000, total: 494_400_000_000)])
+        let bar = BoardDiskBar(capacity: capacity, report: DiskBreakdownTests.report(), record: record, now: now)
+        let disk = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, diskBar: bar).disk
+        let large = BoardGrid.place([disk] + ["a", "b", "c", "d"].map { tile($0) })[0].tile, medium = BoardGrid.place([disk, tile("trash"), tile("other")])[0].tile
+        try check(large.tall && large.graphic == nil && large.diskBar == bar && bar.change != nil, "a large Disk has the bar and the change: \(large)")
+        try check(!medium.tall && medium.graphic == nil && medium.diskBar?.parts == bar.parts && medium.diskBar?.change == nil, "a medium one the bar alone: \(medium)")
+        try check(bar.spokenChange.map(medium.spoken.contains) == true, "VoiceOver keeps the change: \(medium.spoken)")
     }
 
     /// The number stands alone; the caption carries the words around it, so nothing says the size is surer than it is.
@@ -197,6 +212,27 @@ import TinyEngine
                   "a queued scan stands over the last result: \(queued)")
         let medium = BoardGrid.place([smart(.upTo)])[0].tile
         try check(!medium.tall && medium.figure == "up to 992 MB found", "a tile one row high keeps its words: \(medium.figure ?? "nil")")
+    }
+
+    /// D353 on the grid: the number alone in gray, when that scan ran under it, and the button that scans again.
+    private static func aLargeSmartCleanFromBeforeThisLaunch() throws {
+        LastScanSwitch.override = true
+        defer { LastScanSwitch.override = nil }
+        let now = Date()
+        func large(waiting: Bool = false) -> BoardTileContent {
+            let card = SmartCleanCard(id: "logs", name: "Logs", family: .cachesLogs, categoryIDs: [], available: CleanFigure(bytes: 992_000_000, mark: .upTo),
+                                      availableBytes: 992_000_000, selected: CleanFigure(bytes: 0), selectedBytes: 0, mark: .off)
+            let last = CleanLastScan(bytes: 992_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-21 * 3600))
+            let smart = BoardClean(phase: .results, cards: [card], lastScan: last, pills: [:], waiting: waiting, now: now).smart
+            return BoardGrid.place([smart] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
+        }
+        let old = large()
+        try check(old.tall && old.dimmed && old.figure == "992 MB" && old.captionDates && old.caption == "Last scan 21 hours ago" && old.detail != nil, "gray and dated: \(old)")
+        try check(old.graphic == .rescan && old.hasRoundButton && old.target == .smartCleanScan && old.faceTarget == .smartClean, "its button scans: \(old)")
+        try check(old.spoken.contains("up to 992 MB") && old.spoken.contains("Last scan 21 hours ago"), "VoiceOver keeps how sure the size is: \(old.spoken)")
+        let waiting = large(waiting: true)
+        try check(waiting.caption == BoardClean.waitingToScan && !waiting.captionDates, "a scan that waits says so: \(waiting)")
+        try check(LastScanLook.breakdown("2 days ago") == "Breakdown from 2 days ago", "the large Disk's words")
     }
 
     /// Stop takes clicks only on its own circle, so the area follows the button up to the figure's row.

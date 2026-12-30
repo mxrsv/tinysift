@@ -22,7 +22,7 @@ struct BoardDiskBar: Equatable {
     let legend: [Part]
     /// `18.6 GB used this week` or `7.7 GB freed in 4 days`, never a sign: beside a free figure `−7.7 GB` reads as space lost. Nil under
     /// `minimumChange` or without a day of samples.
-    let change: String?
+    var change: String?
     /// The change for VoiceOver, with room for `18.6 GB more used this week`.
     let spokenChange: String?
     /// How long ago the split was measured (`2 days ago`): the figure over it is read now, the split is not (D353). Nil before a measurement.

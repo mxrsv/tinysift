@@ -21,6 +21,8 @@ enum LastScanLook {
 
     /// `Last scan 2 days ago`: a tile's caption.
     static func caption(_ age: String) -> String { "Last scan \(age)" }
+    /// `Breakdown from 2 days ago`: over the large Disk's bar, whose figure is read now.
+    static func breakdown(_ age: String) -> String { "Breakdown from \(age)" }
     /// `Results from 2 days ago`: a sheet's banner.
     static func bannerTitle(_ age: String) -> String { "Results from \(age)" }
 

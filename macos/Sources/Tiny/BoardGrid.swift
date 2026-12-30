@@ -229,15 +229,24 @@ enum BoardGrid {
         tile.width = [.one, .two, .three, .four][cell.width - 1]
         tile.tall = cell.height > 1
         if tile.tall, let words = tile.largeWords {
+            if tile.fromLastScan {
+                // The caption says when that scan ran (D353), so VoiceOver alone keeps how sure the size is.
+                tile.spokenFigure = tile.spokenFigure ?? tile.figure
+            } else {
+                tile.caption = words.caption
+                tile.shortCaption = nil
+            }
             tile.state = .value(words.figure)
-            tile.caption = words.caption
-            tile.shortCaption = nil
         }
         // A limit's time stands over its own bar.
         if tile.tall, case .limits? = tile.detail { tile.caption = tile.shortCaption ?? tile.caption }
         if case .dots(let used)? = tile.graphic {
             tile.lead = cell.width > 2
             if cell.width < 3 { tile.graphic = .halfDots(used: used) }
+        }
+        if !tile.tall, cell.width < 3 {
+            // Two cells hold the free figure alone on its line; VoiceOver still says the week's change.
+            tile.diskBar?.change = nil
         }
         if tile.id == BoardMonitor.networkID, cell.width == 1 {
             // `2.4 MB/s` over `120 KB/s up`: no room for the line, nor for the word its caption already implies.
