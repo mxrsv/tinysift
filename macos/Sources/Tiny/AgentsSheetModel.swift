@@ -158,7 +158,7 @@ extension AgentsMemory {
 
     static func sheetSize(_ bytes: UInt64, locale: Locale = .autoupdatingCurrent) -> String {
         bytes < 1 << 30
-            ? (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0)).grouping(.never).locale(locale)) + " MB"
+            ? (Double(bytes) / 1_048_576).formatted(.number.precision(.fractionLength(0)).grouping(.never).locale(locale)) + " " + ResourceFormat.mb
             : AgentsFormat.memory(bytes)
     }
 

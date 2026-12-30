@@ -80,9 +80,10 @@ struct BoardBrowsersSheetView: View {
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, accessAllowed: accessAllowed, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
+        let banner = !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: scanning)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: scanning,
-                            offersScan: BoardBrowsersSheet.headerScans(browsers) || shownKept != nil, scanLeads: shownKept != nil,
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: scanning,
+                            offersScan: !banner && (BoardBrowsersSheet.headerScans(browsers) || shownKept != nil), scanLeads: shownKept != nil,
                             scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
@@ -94,7 +95,7 @@ struct BoardBrowsersSheetView: View {
                 }
             } else if let shownKept {
                 // Its rows are profiles, not files: nothing on disk is looked at.
-                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none)
+                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none, now: now, scan: scan)
             } else {
                 BoardSheetCentred { hub }
             }
@@ -509,7 +510,9 @@ struct BoardBrowsersSheetView: View {
         } else {
             switch tabs.phase(browser.kind) {
             case nil, .checking?, .loading?:
-                quietLine(BrowsersCopy.readingTabs)
+                ProgressView().controlSize(.mini).accessibilityLabel(BrowsersCopy.readingTabs)
+                    .padding(.horizontal, BoardLayout.sheetRowInset)
+                    .frame(maxWidth: .infinity, minHeight: BoardLayout.rowButton, alignment: .leading)
             case .needsAccess?, .asking?:
                 gate(title: BrowsersCopy.allowTitle(name), detail: BrowsersCopy.allowDetail, action: BrowsersCopy.allowAction,
                      pending: tabs.phase(browser.kind) == .asking) { tabs.allow(Self.target(browser)) }

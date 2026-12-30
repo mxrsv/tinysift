@@ -11,8 +11,8 @@ import TinyEngine
 extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
-        case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
+        case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
+             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -33,7 +33,7 @@ extension Main {
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
              settingsPermissionsNotifications = "settings-permissions-notifications",
-             settingsGeneralApproval = "settings-general-approval"
+             settingsGeneralApproval = "settings-general-approval", settingsSearch = "settings-search"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
@@ -63,6 +63,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardLastScan = "board-last-scan"
         case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
@@ -73,6 +74,7 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
+        case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"
@@ -84,6 +86,7 @@ extension Main {
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
              boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
              boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
+             boardReviewFoundMore = "board-review-found-more", boardReviewFoundMoreOpen = "board-review-found-more-open",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
@@ -117,7 +120,7 @@ extension Main {
              boardProjectsKeptScanning = "board-projects-kept-scanning", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more",
              boardProjectsMove = "board-projects-move", boardProjectsMoved = "board-projects-moved",
-             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history",
+             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history", boardInterrupted = "board-interrupted",
              boardProjectsReasons = "board-projects-reasons"
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
@@ -266,8 +269,8 @@ extension Main {
             try await renderStatsPages(scene, to: url)
             return
         }
-        if searchScenes.contains(scene) {
-            try await renderSearch(scene, to: url)
+        if searchPanelScenes.contains(scene) {
+            try await renderSearchPanel(scene, to: url)
             return
         }
         if agentsSheetScenes.contains(scene) {

@@ -4,20 +4,10 @@ import Foundation
 // its one slot. Pure, so the checks read it; `MenuBarController` shows it and `MenuBarToastView` draws it.
 //
 // Public API
-//   MenuBarToastSwitch           on in development and canary builds only, until the owner turns the toasts on for release (T17)
 //   MenuBarToast                 one toast: its icon, tone, title and one line with its figure
 //   MenuBarToastCopy.toast(...)  the toast of an alert that starts, from the readings its notification reads
-//   AlertTarget                  where an alert's toast and notification open, with the board on and off (T2, T16)
+//   AlertTarget                  where an alert's toast and notification open (T2, T16)
 //   MenuBarToastQueue            the slot's waiting toasts, one per subject
-
-/// The toasts' switch (T17): on in development and canary builds only (`TINY_SNAPSHOTS`, `TINY_UNRELEASED`), where the Develop menu
-/// turns it off and on again at once (`DevFlags`); a release keeps the item's drive icon and today's notification targets. Checks set
-/// `override`.
-enum MenuBarToastSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.menuBarToasts) }
-}
 
 /// One toast (T1, T4, T5): the reading's own icon in the alert's tone, the alert's name, and one line whose figure takes the tone.
 struct MenuBarToast: Equatable, Sendable, Identifiable {
@@ -52,11 +42,12 @@ struct MenuBarToast: Equatable, Sendable, Identifiable {
 /// The toast's words for each alert (inferred lines of the spec): the notification's sentence less what the title already says, in the
 /// window's own units, with the figure the tone marks.
 enum MenuBarToastCopy {
-    static func toast(_ notice: (id: String, kind: AlertKind), readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date) -> MenuBarToast {
+    static func toast(_ notice: (id: String, kind: AlertKind), readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date,
+                      tuning: AlertTuning = .standard) -> MenuBarToast {
         let kind = notice.kind
         func make(_ icon: MenuBarToast.Icon, _ severity: Severity?, _ before: String, _ figure: String, _ after: String,
                   spoken: String? = nil) -> MenuBarToast {
-            MenuBarToast(id: notice.id, kind: kind, icon: icon, severity: severity, title: kind.title, before: before, figure: figure, after: after,
+            MenuBarToast(id: notice.id, kind: kind, icon: icon, severity: severity, title: tuning.title(kind, readings: readings), before: before, figure: figure, after: after,
                          spokenLine: spoken ?? before + figure + after)
         }
         switch kind {
@@ -72,11 +63,12 @@ enum MenuBarToastCopy {
             let percent = readings.cpu ?? 0
             return make(.symbol("cpu"), max(Severity.cpu(percent), .warning), "", "\(whole(percent))%", " of all cores")
         case .memoryCritical:
+            let severity: Severity = readings.memoryPressure == .warning ? .warning : .critical
             guard let used = readings.memoryUsed, let total = readings.memoryTotal else {
-                return make(.symbol("memorychip"), .critical, "Memory pressure ", "critical", "")
+                return make(.symbol("memorychip"), severity, "Memory pressure ", severity == .warning ? "high" : "critical", "")
             }
-            return make(.symbol("memorychip"), .critical, "", LookOverviewModel.gigabytes(Double(used)),
-                        " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB used")
+            return make(.symbol("memorychip"), severity, "", LookOverviewModel.gigabytes(Double(used)),
+                        " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb) used")
         case .hot:
             // T9: the app's own thermal severity, Serious orange and Critical red.
             return make(.symbol("thermometer.medium"), max(ActiveWarnings.severity(of: readings.thermal), .warning), "Thermal state ",
@@ -118,47 +110,39 @@ enum MenuBarToastCopy {
     private static func whole(_ value: Double) -> Int { Int(max(0, value).rounded()) }
 }
 
-/// Where an alert's toast and its notification open (T2, T16), once the toasts' switch is on. With it off a notification opens
-/// `AlertKind.page`, as before.
+/// Where an alert's toast and its notification open (T2, T16).
 enum AlertTarget: Equatable, Sendable {
-    /// The board's Startup disk sheet; the sidebar window's Storage.
-    case diskSheet, storage
-    /// The board's Smart Clean Review sheet; the sidebar window's Smart Clean Review.
-    case reviewSheet, smartCleanReview
+    /// The board's Startup disk sheet.
+    case diskSheet
+    /// The board's Smart Clean Review sheet.
+    case reviewSheet
     /// The board's CPU or Memory popover under its tile.
     case boardPopover(BoardPopoverKind)
-    /// A sidebar page: CPU or Memory.
-    case page(AppState.Screen)
-    /// The menu bar popover, whose Agents row shows Codex's limit (T16).
+    /// The menu bar popover, whose Agents row shows the limits (T16).
     case menuBarPopover
-    /// Agents at its limits.
-    case agentsLimits
 
     /// What VoiceOver says the toast opens.
     var place: String {
         switch self {
         case .diskSheet: "Disk"
-        case .storage: "Storage"
-        case .reviewSheet, .smartCleanReview: "Smart Clean’s review"
-        case .boardPopover(.cpu), .page(.cpu): "CPU"
-        case .boardPopover(.memory), .page(.memory): "Memory"
-        case .page(let screen): screen.title
+        case .reviewSheet: "Smart Clean’s review"
+        case .boardPopover(.cpu): "CPU"
+        case .boardPopover(.memory): "Memory"
         case .menuBarPopover: "the menu bar popover"
-        case .agentsLimits: "Agents"
         }
     }
 }
 
 extension AlertKind {
-    /// T2 and T16: the disk to its sheet or Storage, CPU and a hot Mac to CPU, memory to Memory, a limit to the menu bar popover or
-    /// Agents, a scan to Smart Clean's review.
-    func target(board: Bool) -> AlertTarget {
+    /// T2 and T16: the disk to its sheet, CPU and a hot Mac to CPU, memory to Memory, a limit to the menu bar popover, a scan to Smart
+    /// Clean's review.
+    var target: AlertTarget {
         switch self {
-        case .diskFull: board ? .diskSheet : .storage
-        case .scheduledScan: board ? .reviewSheet : .smartCleanReview
-        case .cpuMaxed, .hot: board ? .boardPopover(.cpu) : .page(.cpu)
-        case .memoryCritical: board ? .boardPopover(.memory) : .page(.memory)
-        case .limitLow, .limitRunOut: board ? .menuBarPopover : .agentsLimits
+        case .diskFull: .diskSheet
+        case .scheduledScan: .reviewSheet
+        case .cpuMaxed, .hot: .boardPopover(.cpu)
+        case .memoryCritical: .boardPopover(.memory)
+        case .limitLow, .limitRunOut: .menuBarPopover
         }
     }
 }

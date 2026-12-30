@@ -122,6 +122,7 @@ pub fn execute_checked_leftovers(
                     // Part of it has moved, so only its return is asked.
                     Ok(now) => {
                         let is_back = now.present.claims(&app.bundle_id)
+                            || now.present.has_tool_of(&app.bundle_id)
                             || items.iter().any(|item| now.present.claims_path(&item.path));
                         kept = is_back.then_some(SkipReason::Changed);
                     }

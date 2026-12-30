@@ -46,8 +46,8 @@ enum SmartCleanManual {
                                 CleanModelNames.ollama: "Ollama models"]
 
     @MainActor static func lines(clean: CleanState, xcode: XcodePresence = .system) -> [SmartCleanManualLine] {
-        let gone = clean.goneIDs
-        let found = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let gone = clean.goneIDs, hidden = clean.hiddenCategories
+        let found = Dictionary(clean.categories.filter { !hidden.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return order.compactMap { id -> SmartCleanManualLine? in
             guard let category = found[id], category.status == .found, CleanState.isReportOnly(category) else { return nil }
             let bytes = CleanState.summary(of: category, gone: gone).bytes
@@ -57,7 +57,7 @@ enum SmartCleanManual {
             let name = names[id] ?? category.label
             switch id {
             case "simulator-runtime-images":
-                // With Xcode installed the cleanable `simulator-runtimes` card holds the unused ones; a runtime in use is not offered.
+                // With Xcode installed the cleanable `simulator-runtimes` card holds them.
                 guard !xcode.isInstalled() else { return nil }
                 return SmartCleanManualLine(id: id, name: name, size: size, sentence: "Xcode isn’t installed, and only Xcode can remove them.", action: .getXcode)
             case CleanModelNames.ollama:

@@ -9,7 +9,7 @@ import TinyEngine
 //   MenuBarBoard(usage:disk:sampling:awaitsDisk:clean:limits:sessions:readings:)   the rows, the apps and the footer from the board's derivations
 //   MenuBarBoard.rows                     Smart Clean 4x; CPU, Memory, Disk 2x; the agents (M10)
 //   MenuBarBoard.pill                     `Normal`, or the worst active warning in its words and tone (M13, M21, M22)
-//   MenuBarBoard.agentTiles(limits:sessions:warnings:)   the AGENTS row within four units
+//   MenuBarBoard.limitsRow(limits:sessions:warnings:)    the AGENTS row within four units, with both limits (M32)
 //   MenuBarBoardSize                      the popover's 470 pt width and its height for the apps rows that fit
 
 struct MenuBarBoard: Equatable {
@@ -38,7 +38,8 @@ struct MenuBarBoard: Equatable {
         cpu.severity = warnings.severity { $0 == .cpu }
         memory.severity = warnings.severity { $0 == .memory }
         startup.severity = warnings.severity { $0 == .disk }
-        rows = [[Self.smartClean(clean)], [cpu, memory, startup], Self.agentTiles(limits: limits, sessions: sessions, warnings: warnings)]
+        let agents = Self.limitsRow(limits: limits, sessions: sessions, warnings: warnings)
+        rows = [[Self.smartClean(clean)], [cpu, memory, startup], agents]
         apps = readings.processes.map { Array($0.prefix(Self.appCount)) }
         pill = PopoverStatePill(warnings)
     }
@@ -56,20 +57,35 @@ struct MenuBarBoard: Equatable {
 
     /// Smart Clean 4x (M10, M17): the board's tile with its arrow, and a click that opens Review in the window. The popover starts and stops
     /// nothing: before a scan it reads `No cleanup scan yet` with no caption, and while a scan runs it keeps its progress with the arrow.
+    /// It takes the board's blue (M33), and its Scan Again over a scan from before this launch (M35).
     static func smartClean(_ clean: BoardClean) -> BoardTileContent {
         let board = clean.smart
         var tile = BoardTileContent(id: board.id, label: board.label, glyph: board.glyph, width: .four, state: board.state, target: .smartClean)
         // A result keeps its scan's age here: the board's caption names its Review instead (D260).
         // After a Clean the board's caption says what is left, which holds here too (D272).
-        let result = board.valueTone == .cleanable && board.emphasis != .done
+        let result = board.valueTone == .cleanable && board.emphasis != .done && !board.fromLastScan
         tile.caption = result ? clean.age : board.caption
         tile.shortCaption = result ? nil : board.shortCaption
         tile.valueTone = board.valueTone
+        // M33: the tile is blue while this session's scan has something ticked, as the board's, and then says what its click is for.
+        tile.emphasis = board.emphasis
+        if board.emphasis == .ready {
+            tile.caption = board.caption
+            tile.shortCaption = board.shortCaption
+        }
         tile.progress = board.progress
         tile.soFar = board.soFar
+        tile.fromLastScan = board.fromLastScan
+        tile.captionDates = board.captionDates
         tile.barLane = true
         tile.graphic = .go
-        if board.target == .smartCleanScan || board.state == .neverScanned {
+        if board.graphic == .rescan {
+            // M35: over a scan from before this launch the button scans again, in the window; a click beside it still opens Review.
+            tile.graphic = .rescan
+            tile.target = .smartCleanScan
+            tile.faceTarget = .smartClean
+        }
+        if (board.target == .smartCleanScan && !board.fromLastScan) || board.state == .neverScanned {
             tile.state = .value(noScan)
             // A scan queued behind another operation says so here too, as on the board.
             tile.caption = board.caption == BoardClean.waitingToScan ? BoardClean.waitingToScan : nil
@@ -91,12 +107,39 @@ struct MenuBarBoard: Equatable {
         return tile
     }
 
-    /// The AGENTS row within four units: limits first (2x each; one while sessions wait for room), then sessions (1x, most CPU first). When
-    /// the sessions do not all fit, the last slot is a More `+N` counting the rest, so it never reads `+1`. With neither, the board's 2x
-    /// `0` over `No agents running`. A limit in warning carries its tone (M14). When there are more limits than slots, a limit with a
-    /// figure comes before a waiting or unreadable one and the least left first, so Claude's tile never hides Codex's low limit.
-    static func agentTiles(limits: [BoardAgents.Limit], sessions: [BoardAgents.Session], warnings: ActiveWarnings) -> [BoardTileContent] {
-        let slots = sessions.isEmpty ? rowUnits / 2 : 1
+    /// The AGENTS row within four units, with both limits (M32): two limits fill it, each naming its own tool's sessions beside its label; one limit leaves
+    /// its second half to the board's Sessions tile, and with no limit that tile stands alone. With two limits, a third tool's sessions
+    /// are on the Agents sheet only, which either tile opens.
+    static func limitsRow(limits: [BoardAgents.Limit], sessions: [BoardAgents.Session], warnings: ActiveWarnings) -> [BoardTileContent] {
+        var tiles = limitTiles(limits, slots: rowUnits / 2, warnings: warnings)
+        for index in tiles.indices {
+            guard let limit = tiles[index].limit, tiles[index].figure != nil, limit.runsOut == nil, let resets = limit.resets else { continue }
+            tiles[index].caption = limit.shortCaption
+            tiles[index].shortCaption = nil
+            tiles[index].resetMark = resets
+        }
+        if tiles.count < rowUnits / 2 {
+            if !sessions.isEmpty {
+                var tile = BoardAgents.sessionsTile(sessions)
+                tile.width = .two
+                tiles.append(tile)
+            }
+            return tiles.isEmpty ? [BoardAgents.none] : tiles
+        }
+        var marked: Set<AgentTool> = []
+        for index in tiles.indices {
+            // Two accounts of one tool share its sessions, so only the first names them; a stale limit's age keeps the place.
+            guard let limit = tiles[index].limit, limit.age == nil, marked.insert(limit.tool).inserted else { continue }
+            let own = sessions.filter { $0.tool == limit.tool }
+            guard !own.isEmpty else { continue }
+            let working = own.filter(\.working).count
+            tiles[index].sessions = .init(count: working > 0 ? working : own.count, working: working > 0)
+        }
+        return tiles
+    }
+
+    /// The first `slots` limits as the popover's tiles, each with its own window's warning.
+    private static func limitTiles(_ limits: [BoardAgents.Limit], slots: Int, warnings: ActiveWarnings) -> [BoardTileContent] {
         var boardLimits = limits
         if limits.count > slots {
             boardLimits = limits.enumerated().sorted { a, b in
@@ -125,19 +168,7 @@ struct MenuBarBoard: Equatable {
                 }
             }
         }
-        let ranked = AgentSessions.tileOrder(sessions, cpu: \.cpu, id: \.id)
-        let room = rowUnits - shown.count * 2
-        var tiles = shown
-        if ranked.count <= room {
-            tiles += ranked.map(BoardAgents.sessionTile)
-        } else if room > 0 {
-            tiles += ranked.prefix(room - 1).map(BoardAgents.sessionTile)
-            var more = BoardTileContent(id: "sessions-more", label: "More", glyph: .symbol("ellipsis"), width: .one,
-                                        state: .value("+\(ranked.count - (room - 1))"), target: .screen(.agents))
-            more.caption = "sessions"
-            tiles.append(more)
-        }
-        return tiles.isEmpty ? [BoardAgents.none] : tiles
+        return shown
     }
 }
 
@@ -145,6 +176,16 @@ extension ActiveWarnings {
     /// The worst severity among the warnings whose condition matches; normal when none does.
     func severity(where matches: (ActiveWarning.Condition) -> Bool) -> Severity {
         all.filter { matches($0.condition) }.map(\.severity).max() ?? .normal
+    }
+}
+
+/// The Top apps while the pointer or the keyboard is on the list (M34): its rows stay in their places as samples change, so a click on
+/// Quit never lands on the row that moved there. Figures stay live; a row that left the busiest five keeps its last ones.
+enum MenuBarBoardHold {
+    static func rows(_ held: [PopoverProcessRow]?, now: [PopoverProcessRow]) -> [PopoverProcessRow] {
+        guard let held else { return now }
+        let fresh = Dictionary(now.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return held.map { fresh[$0.id] ?? $0 }
     }
 }
 
@@ -170,6 +211,8 @@ enum MenuBarBoardSize {
     static let icon: CGFloat = 20
     static let cpuColumn: CGFloat = 56
     static let memoryColumn: CGFloat = 64
+    /// The room a pointed row's Quit takes from the name's column (M34).
+    static let quit: CGFloat = 44
 
     /// Everything but the list's rows.
     static var fixed: CGFloat { 2 * inset + header + strip + listTitle + footer + 3 * gap }

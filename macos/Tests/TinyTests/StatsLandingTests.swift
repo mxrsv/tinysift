@@ -42,11 +42,6 @@ import TinyEngine
         return state
     }
 
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     // MARK: CPU
 
     // MARK: RAM

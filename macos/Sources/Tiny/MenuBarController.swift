@@ -11,7 +11,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
     let backgroundMoves = BackgroundMouseMoveFilter()
     private let recorder: MachineRecorder
     private let defaults: UserDefaults
-    /// The app's settings store, for the close notice's look.
+    /// The app's settings store, for the close notice's and the toast's look.
     private let settings: AppSettings
     /// Only while the first close's line is up; it takes no clicks and goes by itself.
     private var closeNotice: NSPopover?
@@ -144,9 +144,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         } else {
             openWindowAction()
         }
+        // The toast a click closed, or that gave way to the window, no longer brings the next one by its timer.
+        showNextToast()
     }
-
-    func closePopover() { popover.performClose(nil) }
 
     /// The popover's Quit confirmation (UG-PO8): the window's own card, standing just above the popover and centred on it
     /// (`ConfirmDialog.present(_:above:)`). While it is up the popover stays open whatever takes focus, so the question and the row it
@@ -204,7 +204,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    /// An agent limit's toast or notification with the board on (T16): the popover, from any app, as the global shortcut opens it.
+    /// An agent limit's toast or notification (T16): the popover, from any app, as the global shortcut opens it.
     func showPopoverForAlert() {
         dismissCloseNotice()
         guard !popover.isShown, let button = item.button else { return }
@@ -359,7 +359,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSMenuDelegate {
         dismissCloseNotice()
         let place = toastPlace(toast.kind)
         let notice = MenuBarToastPopover.make(MenuBarToastView(toast: toast, place: place, open: { [weak self] in self?.openToast(toast) },
-                                                              hover: { [weak self] inside in self?.toastHover(inside) }))
+                                                              hover: { [weak self] inside in self?.toastHover(inside) })
+            .lookMaterialRoot(settings))
         notice.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         guard notice.isShown else {
             // AppKit refused (the item still settling into the menu bar): the toast keeps its place and is tried again shortly.

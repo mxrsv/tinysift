@@ -12,13 +12,6 @@ extension AppState {
         if level == .applications { markSeen(.apps) }
     }
 
-    /// An `.apps` opener (Overview, the menu bar popover, an update notice, Search): Storage at its Applications level.
-    func openApplicationsLevel() {
-        cancelPendingStorageFolder()
-        storageLevels.reset(to: .applications)
-        markSeen(.apps)
-    }
-
     /// A folder item of a group's level (A12): a folder a finished scan kept opens at once; another is scanned first, its row showing the
     /// progress while the group's list stays, and the folder's level opens when the scan lands (`storageFolderSettled`).
     func openStorageFolder(_ path: String) {

@@ -65,15 +65,14 @@ import TinyEngine
     // MARK: Checks
 
     /// Spec 2026-12-24-kept-lists-and-group-reasons, AC8: each catalogue card whose pill asks for a decision has its line and no other card
-    /// does; Xcode names archives only where the scan found some Clean can take; off, an open group has none.
+    /// does; Xcode names archives only where the scan found some Clean can take.
     private static func aGroupThatNeedsADecisionSaysWhatFollows() async throws {
         let decides: Set<String> = ["Review first", "Your files", "Large downloads", "Can’t undo", "In use · not counted"]
-        SandboxAndWebCachesSwitch.override = true
-        defer { SandboxAndWebCachesSwitch.override = nil }
         let entries = CleanCatalog.smartCards(projectsOn: false) + CleanCatalog.smartCards(projectsOn: true)
         for entry in entries {
             let after = CleanCopy.afterCleaning(entry.card, categories: [])
-            try check((after != nil) == decides.contains(entry.card.pill), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
+            // A simulator system downloads again, by hand only.
+            try check((after != nil) == (decides.contains(entry.card.pill) || entry.card.id == FoundMore.simulatorsID), "\(entry.card.id), \(entry.card.pill): \(after ?? "no line")")
         }
         try check(entries.contains { $0.card.id == "group-caches" }, "the shared caches' group is among them")
         let output = try require(entries.first { $0.card.id == CleanCatalog.recentProjectsID }?.card, "Recent Projects")

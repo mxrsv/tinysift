@@ -23,10 +23,11 @@ import TinyEngine
     /// A scan that lists nothing, names `unreadable`, fails with `error`, or (`held`) reports 18,420 entries and waits to be stopped.
     private struct HubEngine: LargeFilesEngine {
         var unreadable: [String] = []
+        var unchecked: [String] = []
         var error: FfiError?
         var held = false
 
-        func largeFilesScan(root: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+        func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
             -> FfiLargeFilesScan {
             if held {
                 for completed: UInt64 in [0, 18_420] {
@@ -37,7 +38,7 @@ import TinyEngine
                 throw FfiError.Cancelled
             }
             if let error { throw error }
-            return FfiLargeFilesScan(scanId: "h1", files: [], unreadableFolders: unreadable)
+            return FfiLargeFilesScan(scanId: "h1", files: [], unreadableFolders: unreadable, uncheckedProjects: unchecked)
         }
 
         func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview { throw FfiError.Busy }
@@ -150,6 +151,19 @@ import TinyEngine
         try check(blocked.actions == [.reviewPermissions, .scanAgain] && blocked.actions[0].title == PermissionCopy.scanWarningAction
                   && blocked.actions[0].symbol == "lock.open", "the permission guide first, then Scan Again")
         try check(hub(unread, permissions: false).actions == [.scanAgain], "no guide without the permissions state")
+
+        let (both, cleanupBoth) = make(HubEngine(unreadable: ["/Users/alice/Downloads"], unchecked: ["/Users/alice/film"]))
+        defer { cleanupBoth() }
+        await both.scan()?.value
+        try check(hub(both).sentence?.contains("Downloads. film. ") == true, "both gaps are said: \(String(describing: hub(both).sentence))")
+
+        let (unanswered, cleanupUnanswered) = make(HubEngine(unchecked: ["/Users/alice/film"]))
+        defer { cleanupUnanswered() }
+        await unanswered.scan()?.value
+        let project = hub(unanswered)
+        try check(project.phase == .flagged(.warning) && project.title == LargeFilesCopy.uncheckedTitle && project.actions == [.scanAgain]
+                  && project.sentence == "film. TinySift cannot tell which of their files git has. \(LargeFilesCopy.unreadRest)",
+                  "a project git could not answer for is never `No large files found`: \(String(describing: project.sentence))")
 
         let (busy, cleanupBusy) = make(HubEngine(error: .Busy))
         defer { cleanupBusy() }

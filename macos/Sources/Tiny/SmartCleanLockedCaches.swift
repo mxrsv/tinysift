@@ -5,26 +5,16 @@ import TinyEngine
 // and the line of one that nothing can clean safely now. Logic only; `SmartCleanLockedLineView` draws the line.
 //
 // Public API
-//   ToolLeftoversSwitch         on in development and canary builds only
 //   ToolLeftovers               an item's name and where it comes from, in place of its folder's name
 //   SmartCleanLockedCaches      what a scan measured and does not offer, per group, with why
-
-/// Whether a scan looks for every pnpm store and offers headless Chrome's leftovers on their own: on in development and canary builds, where
-/// the Develop menu turns it off and on; off in a release until the owner says it is on. Checks and scenes set `override`.
-enum ToolLeftoversSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.toolLeftovers) }
-}
 
 enum ToolLeftovers {
     static let headlessChrome = "Headless Chrome leftovers"
     static let headlessChromeOrigin = "From finished background runs"
     static let pnpmRemoves = "pnpm removes what no project uses"
 
-    /// `pnpm store v11` for a store's folder, `Headless Chrome leftovers` for Chrome's; nil for any other item, and while the switch is off.
+    /// `pnpm store v11` for a store's folder, `Headless Chrome leftovers` for Chrome's; nil for any other item.
     static func name(categoryID: String, path: String) -> String? {
-        guard ToolLeftoversSwitch.isOn else { return nil }
         switch categoryID {
         case "pnpm": return "pnpm store \((path as NSString).lastPathComponent)"
         case "user-caches" where isHeadlessChrome(path): return headlessChrome
@@ -63,7 +53,8 @@ enum SmartCleanLockedCaches {
             let lines = entry.card.categoryIDs.compactMap { byID[$0] }.flatMap { category in
                 category.locked.map { cache in
                     Line(path: cache.path,
-                         name: ToolLeftovers.name(categoryID: category.id, path: cache.path) ?? (cache.path as NSString).lastPathComponent,
+                         name: ToolLeftovers.name(categoryID: category.id, path: cache.path)
+                             ?? (category.id == FoundMore.npxID ? packagesName : nil) ?? (cache.path as NSString).lastPathComponent,
                          reason: words(cache.reason), bytes: cache.sizeBytes)
                 }
             }
@@ -72,11 +63,15 @@ enum SmartCleanLockedCaches {
         return cards
     }
 
+    /// Its folder is named by a hash, which says nothing.
+    static let packagesName = "npx packages"
+
     static func words(_ reason: FfiLockReason) -> String {
         switch reason {
         case .noMatchingPnpm: "No installed pnpm can clean it"
         case .driveDisconnected(let drive): "Connect \(drive) first: a project there uses it"
         case .headlessChromeRunning: "Headless Chrome is running"
+        case .packageRunning: "A tool in it is running"
         case .usedRecently: "Used in the last 24 hours"
         case .unknown: "TinySift couldn’t check that it is safe to clean"
         }

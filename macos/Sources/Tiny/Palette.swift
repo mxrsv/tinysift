@@ -616,29 +616,6 @@ extension Theme.Look {
     static let forwardFace = ink
     static let forwardFacePressed = ink2
     static let forwardFaceInk = page
-    /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
-    /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
-    /// A page's tile tone as the owner set it on 2026-12-05 (DESIGN.md "Sidebar rows lead with a deep System Settings tile"): the
-    /// sidebar's tile and every other mark of that page (search, the folder options). A page not named takes Overview's blue.
-    static func pageTile(_ screen: AppState.Screen) -> Color {
-        switch screen {
-        case .cpu: Color(hex: 0x6E7687)
-        case .memory: Color(hex: 0x2A9DB3)
-        case .agents: Color(hex: 0x7B61D9)
-        case .smartClean: Color(hex: 0xB8742A)
-        case .largeFiles: Color(hex: 0x1F8F7A)
-        // Duplicates' olive from its spec (2026-12-04-duplicates-page, mock tone switch): clear of the state colours and every other tone.
-        case .duplicates: Color(hex: 0x8C9B3A)
-        case .browsers: Color(hex: 0x2F86D6)
-        case .storage: Color(hex: 0x5B63D3)
-        case .loginItems: Color(hex: 0xC25C8E)
-        // Projects' plum from its spec (2026-12-04-projects-page); the 2026-12-05 list does not name it.
-        case .projects: Color(hex: 0xA659B8)
-        // Docker's gold from its spec (2026-12-04-docker-page).
-        case .docker: Color(hex: 0xB09040)
-        default: Color(hex: 0x3F6FE0)
-        }
-    }
     /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
     /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
     enum CategoryTone {
@@ -664,7 +641,8 @@ extension Theme.Look {
     static func categoryTile(_ id: String) -> Color {
         let order = ["user-caches", "browser-caches", "chat", "logs", "font-quicklook-caches", "adv", "pkg", "out", "recent", "ed", "xc",
                      "xcode-previews", "homebrew", "models", "agent-versions", "tools", "agent-transcripts", "installers", "android-sdk", "docker",
-                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data"]
+                     "downloads-old", "screenshots-old", "mail-attachments", "browser-offline-data", "trash", "test-browsers", "group-caches", "app-offline-data",
+                     "simulators", "unknown-caches", "npx-packages", "pnpm"]
         let index = order.firstIndex(of: id) ?? order.count
         return CategoryTone.all[index % CategoryTone.all.count]
     }
@@ -716,7 +694,7 @@ extension Theme.Look {
         static let smartClean = HubTone(mark: Color(hex: 0xD3AB54), track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
         static let largeFiles = HubTone(mark: Color(hex: 0x4AC9B4), track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
         static let projects = HubTone(mark: Color(hex: 0xA659B8), track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
-        /// Duplicates' olive (`pageTile(.duplicates)`), its track and tick mixed the same way as the others.
+        /// Duplicates' olive (0x8C9B3A), its track and tick mixed the same way as the others.
         static let duplicates = HubTone(mark: Color(hex: 0x8C9B3A), track: Color(hex: 0x646A49), tick: Color(hex: 0x5B632E))
         static let browsers = HubTone(mark: Color(hex: 0x6FB8F5), track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
@@ -856,6 +834,22 @@ extension Theme.Look {
     /// Smart Clean's filled button (`LookSurfaceRole.primary(.deep)`) from top to bottom: the flat action fill (LV-C3).
     static let deepTop = action
     static let deepBottom = action
+}
+
+// The board on Liquid Glass (D336).
+extension Theme.Look.Glass {
+    /// The window behind the strips: a standard material, not glass, as Apple's guidelines ask of an app's background, under `page` at
+    /// 80%, so the wallpaper only leans it a little warm or cool.
+    static let boardWindow = Color(hex: boardWindowHex).opacity(boardWindowShare)
+    static let boardWindowHex: UInt32 = 0x1C1C1E
+    static let boardWindowShare = 0.8
+    static let boardMaterial: NSVisualEffectView.Material = .underWindowBackground
+    /// A strip: a step down from the window, no shadow, which would show through it.
+    static let boardStrip = Color.black.opacity(0.26)
+    /// A sheet's and a popover's shade over the system's glass: thick, so the blue tile behind a sheet does not colour its list.
+    static let boardFloating = Color(hex: boardFloatingHex).opacity(boardFloatingShare)
+    static let boardFloatingHex: UInt32 = 0x232325
+    static let boardFloatingShare = 0.72
 }
 
 extension Theme.Look.Glass {
@@ -1002,10 +996,16 @@ extension Theme.Look {
         static let memory = Color(hex: 0xAF52DE)
         /// Green marks only the Smart Clean total and a cleanable dot (D8); blue is the board's buttons and selection (D40).
         static let cleanable = Color(nsColor: .systemGreen)
-        static let action = Color(nsColor: .systemBlue)
+        /// The app's action blue, so a sheet's button, its picked segment and Smart Clean's tile are one blue and white on it holds
+        /// 4.76:1 (D296).
+        static let action = Theme.Look.action
+        /// A link's words: System Blue, the lighter of the two, since the action blue as text reads under 4.5:1 on the board.
+        static let actionInk = Color(nsColor: .systemBlue)
+        /// The words on `action`: pure white, since `value` reads 4.4:1 on it (D296).
+        static let onAction = Theme.Look.onFill
         /// Smart Clean's tile while there is something to clean (D271): the app's own action blue, which holds white text at 4.76:1 where
         /// System Blue holds it at 4.0:1. Its focused rim is lighter than `focusRim`, which reads 2.3:1 on it.
-        static let readyFill = Theme.Look.action
+        static let readyFill = action
         /// Its words, bar and arrow's circle: pure white, since `value` (`#F5F6F8`) reads 4.4:1 on it.
         static let readyInk = Color.white
         static let readyFocusRim = Color.white.opacity(0.8)
@@ -1024,16 +1024,20 @@ extension Theme.Look {
         static let tileRimHover = Color.white.opacity(0.24)
         /// The Processes sheet's idle part: 10% white on `sheet` (a tile's bar takes `tileTrack`).
         static let barTrack = ringTrack
-        /// The words: a value in `ink`, a tile's label in `ink2` (`ink` on the board, `tileLabel`), a caption and a strip's label in `ink3` (Stitch's `#959595`; `ink3`
-        /// is the app's own quiet ink, a step lighter, and Increase Contrast raises it).
+        /// The words: a value in `ink`, a label (`ink` on a tile, `tileLabel`), a caption and a strip's label. The caption is a step
+        /// lighter than Stitch's `#959595`, and Increase Contrast raises it.
         static let value = Theme.Look.ink
-        static let label = Theme.Look.ink2
-        static let caption = Theme.Look.ink3
+        /// Both are neutral grays, which take no side with the wallpaper's colours around them (D296).
+        static let label = Color(hex: 0xD9D9DB)
+        static let caption = Theme.Look.contrasted(NSColor(hex: captionHex), raised: NSColor(hex: 0xCCCCCE))
+        static let captionHex: UInt32 = 0xAEAEB0
         /// A tile's label on the board: `value`'s ink, so the name that tells tiles apart reads before its caption (spec D69, 13.3:1 on
         /// `tile`). The released menu bar popover keeps `label` (10.1:1) until the board is on for release.
         static let tileLabel = value
         /// A disabled control, and the scrim's share: drawn at this opacity.
         static let dimmed = 0.45
+        /// The part of Smart Clean's bar that is found and not ready to clean, beside the solid part that is.
+        static let fadedPart = 0.4
         /// A last figure kept while a rescan runs or after a scan failed (D35, D38): text, so at 4.7:1 on `tile` (at `dimmed` it read
         /// 3.9:1; at 0.50, 4.49:1).
         static let dimmedFigure = 0.52
@@ -1099,10 +1103,22 @@ extension Theme.Look {
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
+        /// The groups in their own colours (D323): macOS's Storage colours where it shows the same group, the two system groups in grays.
+        /// Each reaches 3:1 on a tile and on the sheet.
+        static let diskApplications = Color(hex: 0xFF4245)
+        static let diskDocuments = Color(hex: 0xFF9330)
+        static let diskDeveloper = Color(hex: 0xFFD60A)
+        static let diskICloud = Color(hex: 0x40C8E0)
+        static let diskOtherUsers = Color(hex: 0xA78BFA)
+        static let diskMacOS = Color(hex: 0x8E8E93)
+        static let diskSystemData = Color(hex: 0xC7C7CC)
         /// `Not measured`'s stripes on the bar and its swatch.
         static let hatch = Color.white.opacity(0.30)
         /// What is free on a sheet's bar: 14% white on `sheet` (the tile's free dots take `tileTrack`).
         static let free = Color.white.opacity(0.14)
+        /// What stands in for a figure not read yet (D356), and how far it fades as it breathes.
+        static let loading = Color.white.opacity(0.17)
+        static let loadingFaded = 0.45
     }
 }
 // End of the widget board.

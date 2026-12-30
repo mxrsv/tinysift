@@ -23,6 +23,9 @@ fn desktop_options() -> FfiCleanOptions {
         app_containers: false,
         every_pnpm_store: false,
         headless_chrome: false,
+        project_folders: Vec::new(),
+        used_simulator_runtimes: false,
+        npx_packages: false,
     }
 }
 
@@ -62,13 +65,19 @@ fn all_options() -> FfiCleanOptions {
     FfiCleanOptions {
         web_app_profiles: true,
         app_containers: true,
+        npx_packages: true,
         ..desktop_options()
     }
 }
 
 #[test]
-fn other_apps_containers_and_offline_copies_are_places_only_when_asked_for() {
-    let opt_in = ["app-offline-data", "sandbox-caches", "group-caches"];
+fn opt_in_places_are_listed_only_when_asked_for() {
+    let opt_in = [
+        "app-offline-data",
+        "sandbox-caches",
+        "group-caches",
+        "npx-packages",
+    ];
     let without = place_ids(desktop_options());
     assert!(opt_in.iter().all(|id| !without.contains(&id.to_string())));
     let with = place_ids(all_options());

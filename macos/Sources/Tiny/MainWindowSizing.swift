@@ -11,7 +11,8 @@ import AppKit
     private static var firstKey: NSObjectProtocol?
 
     static func attach(to window: NSWindow) {
-        BoardTabsSizing.attach(to: window)
+        OnceSizing.tabs.attach(to: window)
+        OnceSizing.search.attach(to: window)
         guard WindowPolicySwitch.isOn, attached !== window else { return }
         detach()
         attached = window
@@ -85,24 +86,35 @@ import AppKit
     }
 }
 
-/// The board's tabs draw in a smaller window than the one board did (`BoardLayout.Tabs`), so a frame kept from before takes the new size
-/// once: as the window attaches, and again at its first turn as the key window, after macOS restored the kept frame. A size the person
-/// gives it from then on stays.
-@MainActor private enum BoardTabsSizing {
-    private static let doneKey = "board.tabsSized"
-    private static var waiting: NSObjectProtocol?
+/// A new layout's size, given once to a window that kept its frame from before: as the window attaches, and again at its first turn as the key
+/// window, after macOS restored the kept frame. A size the person gives it from then on stays.
+@MainActor private final class OnceSizing {
+    /// The board's tabs draw in a smaller window than the one board did (`BoardLayout.Tabs`).
+    static let tabs = OnceSizing(doneKey: "board.tabsSized", frame: BoardLayout.Tabs.frame)
+    /// The board's search field takes a line of its own (`BoardLayout.Search`).
+    static let search = OnceSizing(doneKey: "board.searchSized", frame: { kept, visible in
+        BoardLayout.Search.frame(from: kept, needed: BoardLayout.defaultWindow.height, in: visible)
+    })
 
-    static func attach(to window: NSWindow) {
-        guard BoardTabsSwitch.isOn, waiting == nil, !UserDefaults.standard.bool(forKey: doneKey) else { return }
-        size(window)
-        waiting = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
-            MainActor.assumeIsolated { if let window { firstTurn(of: window) } }
-        }
-        // A window already key has no notification coming.
-        if window.isKeyWindow { DispatchQueue.main.async { [weak window] in if let window { firstTurn(of: window) } } }
+    private let doneKey: String
+    private let frame: (_ kept: CGRect, _ visible: CGRect) -> CGRect
+    private var waiting: NSObjectProtocol?
+
+    private init(doneKey: String, frame: @escaping (CGRect, CGRect) -> CGRect) {
+        (self.doneKey, self.frame) = (doneKey, frame)
     }
 
-    private static func firstTurn(of window: NSWindow) {
+    func attach(to window: NSWindow) {
+        guard waiting == nil, !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        size(window)
+        waiting = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
+            MainActor.assumeIsolated { if let window { self.firstTurn(of: window) } }
+        }
+        // A window already key has no notification coming.
+        if window.isKeyWindow { DispatchQueue.main.async { [weak window] in if let window { self.firstTurn(of: window) } } }
+    }
+
+    private func firstTurn(of window: NSWindow) {
         // A full-screen window keeps waiting: its frame is not the windowed one.
         guard let waiting, !window.styleMask.contains(.fullScreen) else { return }
         NotificationCenter.default.removeObserver(waiting)
@@ -111,9 +123,9 @@ import AppKit
         UserDefaults.standard.set(true, forKey: doneKey)
     }
 
-    private static func size(_ window: NSWindow) {
+    private func size(_ window: NSWindow) {
         guard !window.styleMask.contains(.fullScreen), let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
-        let target = BoardLayout.Tabs.frame(from: window.frame, in: visible)
+        let target = frame(window.frame, visible)
         if target != window.frame { window.setFrame(target, display: true) }
     }
 }

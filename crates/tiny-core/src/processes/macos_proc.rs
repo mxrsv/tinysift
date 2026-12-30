@@ -35,8 +35,8 @@ pub(super) struct Rusage {
     pub total_cpu_ns: Option<u64>,
 }
 
-/// Reads basic BSD metadata for a single PID via `PROC_PIDTBSDINFO`.
-pub(super) fn read_bsd(pid: u32) -> Option<BasicInfo> {
+/// The kernel's `proc_bsdinfo` for a single PID, via `PROC_PIDTBSDINFO`.
+pub(super) fn bsd_info(pid: u32) -> Option<libc::proc_bsdinfo> {
     let pid_i32 = libc::c_int::try_from(pid).ok()?;
     if pid_i32 <= 0 {
         return None;
@@ -53,9 +53,12 @@ pub(super) fn read_bsd(pid: u32) -> Option<BasicInfo> {
             expected,
         )
     };
-    if rc != expected {
-        return None;
-    }
+    (rc == expected).then_some(info)
+}
+
+/// Reads basic BSD metadata for a single PID.
+pub(super) fn read_bsd(pid: u32) -> Option<BasicInfo> {
+    let info = bsd_info(pid)?;
     let comm = comm_from_slice(&info.pbi_comm);
     let long = c_char_str(&info.pbi_name);
     let fallback_name = if long.is_empty() {

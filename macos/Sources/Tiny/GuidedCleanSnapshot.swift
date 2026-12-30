@@ -17,7 +17,7 @@ extension Main {
         case .onboardingAccess, .onboardingAccessReopen, .onboardingAccessNote: .access
         default: .welcome
         }
-        let window = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+        let window = BoardLayout.defaultWindow
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {

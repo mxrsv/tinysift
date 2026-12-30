@@ -27,8 +27,11 @@ struct AlertsSettingsView: View {
         SettingsPage(title: "Alerts") {
             if let alerts {
                 if alerts.permission == .turnedOff { TurnedOffLine(alerts: alerts) }
-                if MenuBarToastSwitch.isOn { ToastsRow(alerts: alerts) }
+                AlertMuteRows()
+                ToastsRow(alerts: alerts)
                 AlertsList(alerts: alerts)
+                AlertTimingRows()
+                WarningLevelRows()
             }
         }
         .task { await alerts?.refreshPermission() }
@@ -36,13 +39,6 @@ struct AlertsSettingsView: View {
             Task { await alerts?.refreshPermission() }
         }
     }
-}
-
-/// The words Settings › Alerts and Settings › Clean's `Scan automatically` share.
-enum AlertsCopy {
-    static let turnedOff = "Notifications are turned off for TinySift in macOS."
-    static let toastsTitle = "Show alerts under the menu bar item"
-    static let toastsNote = "Each alert below shows once under TinySift’s menu bar item, even when it doesn’t notify. Click it to open its reading."
 }
 
 /// AL5: macOS has notifications turned off for TinySift. The switches keep their state; the line says so and opens System Settings.
@@ -84,6 +80,7 @@ private struct ToastsRow: View {
 
 private struct AlertsList: View {
     let alerts: AlertMonitor
+    @Environment(\.appSettings) private var settings
 
     var body: some View {
         SettingsGroup("Notify me when") {
@@ -92,17 +89,18 @@ private struct AlertsList: View {
     }
 
     private func row(_ kind: AlertKind) -> some View {
-        SettingsRow(icon: kind.settingsIcon, title: kind.title) {
+        let title = settings.alertTuning.title(kind)
+        return SettingsRow(icon: kind.settingsIcon, title: title) {
             if kind == .scheduledScan {
                 // The scan alert's level and switch sit with the schedule, in Settings › Clean (release 0.17 B14).
                 LookButton(title: Self.setInClean, height: Theme.LookSize.smallControl) { SettingsRoute.shared.section = .clean }
                     .fixedSize()
             } else {
                 HStack(spacing: Theme.Space.s3) {
-                    if let spec = kind.level, let value = alerts.level(kind) {
-                        SettingsLevelStepper(title: kind.title, spec: spec, value: value) { alerts.setLevel(kind, $0) }
+                    if let spec = alerts.levelSpec(kind), let value = alerts.level(kind) {
+                        SettingsLevelStepper(title: title, spec: spec, value: value) { alerts.setLevel(kind, $0) }
                     }
-                    Toggle("Notify, \(kind.title)", isOn: Binding(get: { alerts.notifies(kind) },
+                    Toggle("Notify, \(title)", isOn: Binding(get: { alerts.notifies(kind) },
                                                                   set: { on in Task { await alerts.setNotifies(kind, on) } }))
                         .labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
                 }

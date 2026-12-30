@@ -126,9 +126,10 @@ import TinyEngine
         try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
                   "each app once, over its groups, largest first: \(sheet.openApps)")
         try check(sheet.openApps.last.map { Set($0.groups) } == ["App Caches", "Browser Caches"], "with its groups")
-        try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches"], "nothing held is in the total")
+        try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches", "open-apps"], "what they hold is one part of the total")
         try check(Held.skipped(sheet.openApps) == "2 open apps skipped · \(CleanCopy.bytes(8_000))", Held.skipped(sheet.openApps) ?? "nil")
-        try check(sheet.countWords.contains("2 of 2") && sheet.listedApps.isEmpty, "the list has no line for them: \(sheet.countWords)")
+        try check(sheet.countWords.contains("2 of 2") && sheet.listedApps.isEmpty && sheet.sections?.openApps?.bytes == 8_000,
+                  "one line for them all, no group of the count: \(sheet.countWords)")
         try check(sheet.canClean && sheet.cleanHeld == nil, "Clean works without quitting")
         try check(Held.name("sccache", appName: OpenAppName { _ in nil }) == "sccache", "a command keeps its own name")
     }
@@ -158,8 +159,8 @@ import TinyEngine
         await engine.useCategories(alone)
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let rest = review(clean)
-        try check(rest.rows.map(\.id) == ["downloads-old"] && !rest.canClean && rest.listedApps.map(\.id) == ["sccache", "Google Chrome"],
-                  "nothing ticked: \(rest.rows.map(\.id)) \(rest.listedApps.map(\.id))")
+        try check(rest.rows.map(\.id) == ["downloads-old"] && !rest.canClean && rest.listedApps.isEmpty && rest.sections?.openApps?.names == "sccache, Google Chrome",
+                  "nothing ticked, one line for the apps: \(rest.rows.map(\.id)) \(String(describing: rest.sections))")
         // One group, two categories: a Kept rule holds what a scan ticks, and the archives beside it wait for the person.
         alone.append(T.category("xcode-caches", candidates: [T.candidate("xcc-1", size: 900, path: "/x/caches")]))
         alone.append(T.category("xcode-archives", risk: .review, candidates: [T.candidate("ar-1", risk: .review, size: 800, path: "/x/app.xcarchive")]))
@@ -168,7 +169,7 @@ import TinyEngine
         await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
         let kept = review(clean)
         try check(clean.protection.heldIDs == ["xcc-1"], "the rule holds it: \(clean.protection.heldIDs)")
-        try check(!kept.canClean && kept.listedApps.map(\.id) == ["sccache", "Google Chrome"], "kept, so not ticked: \(kept.rows.map(\.id))")
+        try check(!kept.canClean && kept.listedApps.isEmpty && kept.sections?.openApps?.names == "sccache, Google Chrome", "kept, so not ticked: \(kept.rows.map(\.id))")
     }
 
     /// An app whose files no scan ticks has no line, so an empty list never says all was looked at.

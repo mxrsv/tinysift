@@ -19,6 +19,7 @@ use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::freed_size::sharing_of;
 use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 use crate::clean::large_files::discovery::{is_dataless, walk_home_files, Found, HomeWalker};
+use crate::clean::left_out::LeftOutFolders;
 use crate::clean::no_download::NoDownloads;
 use crate::progress::{report, Progress, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
@@ -60,6 +61,8 @@ pub struct DuplicatesWalk<'a> {
     pub min_photo_or_document_bytes: u64,
     /// `.tinyignore` rules.
     pub ignore: &'a IgnoreRules,
+    /// Folders nothing is listed in.
+    pub left_out: &'a LeftOutFolders,
     /// Also look for identical folders.
     pub folders: bool,
 }
@@ -182,6 +185,8 @@ pub(super) fn scan_duplicates_on(
                 ignore: Some(walk.ignore),
                 models_in_hidden: false,
                 wide: false,
+                left_out: walk.left_out,
+                media_libraries: false,
             },
             cancel,
             progress.map(|_| &listing as &(dyn Fn(Progress) + Send + Sync)),

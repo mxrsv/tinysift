@@ -181,11 +181,11 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
-    /// The board's page, while it has them (`BoardTabsSwitch`).
+    /// The board's page (`BoardPage`).
     var boardPage = BoardPage.clean
     /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
     @ObservationIgnored var boardAppsOnLeftovers = false
-    /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
+    /// Search is open (SB1, D340): the board's field, ⌘F and ⌘K open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
     /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
@@ -193,7 +193,10 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
-            if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications {
+                boardUninstallAsk = nil
+                boardUpdateAsk = nil
+            }
             if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
@@ -231,6 +234,8 @@ final class AppState {
     var boardTrail: [BoardSheet] = []
     /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
     var boardUninstallAsk: BoardUninstallAsk?
+    /// Search's `Update…`, taken by the Applications sheet.
+    var boardUpdateAsk: BoardUpdateAsk?
     /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
     var boardAppShown: String?
     /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
@@ -357,6 +362,8 @@ final class AppState {
     /// Agent sessions in the last process sample; read only when `readsAgents`, and only trustworthy while a sample is current.
     private var sampledSessions: [AgentSession] = [] { didSet { sessionsVersion &+= 1 } }
     @ObservationIgnored private(set) var sessionsVersion = 0
+    /// True once the sessions were read a first time. The process list arrives before their folders, so an empty list says nothing until then.
+    private(set) var sessionsRead = false
     /// The sessions of the tools that are on (AT1): the one list every screen, the popover and the alerts read, so a tool switched
     /// off leaves them at once, before the next sample.
     var agentSessions: [AgentSession] {
@@ -398,6 +405,8 @@ final class AppState {
     /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
     /// sidebar reads it for a page not scanned this session.
     var foundTotals: [String: CleanLastScan] = [:]
+    /// Full Disk Access is on: a scan reads what macOS would otherwise ask the person about, with no question.
+    var readsEverything: Bool { UnreadAccess(permissions.observation(.fullDiskAccess)) == .observed }
     /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
     @ObservationIgnored var foundSeen: Set<String> = []
     @ObservationIgnored var foundRescanned: Set<String> = []
@@ -473,7 +482,7 @@ final class AppState {
     let loginItems: LoginItemsState
     /// Installed apps and the uninstall review; opening Apps lists, nothing previews or moves until asked.
     let uninstall: UninstallState
-    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list (`LeftoversSwitch`).
+    /// What apps no longer on this Mac left behind, for the Applications sheet's Leftovers list.
     let leftovers: LeftoversState
     /// Get apps and Updates on Homebrew; the Applications page draws Updates in every build. Without `appUpdatesOn` nothing asks
     /// Homebrew until one of those tabs opens.
@@ -541,7 +550,14 @@ final class AppState {
     /// What `settingsChanged` last applied, to tell a new pace or a newly hidden sidebar page from a change it already handled.
     @ObservationIgnored private var appliedInterval = AppSettings.Default.refreshInterval
     @ObservationIgnored private var appliedHiddenPages = Set<Screen>()
+    /// What Smart Clean and core were last given (`applyCleanChoices`).
+    @ObservationIgnored var appliedHiddenCards: Set<String> = []
+    /// An import is writing (`importSettings`): no scheduled scan starts between its schedule and its kept paths.
+    @ObservationIgnored var importsSettings = false
+    @ObservationIgnored var appliedLeftOutFolders: [String] = []
+    @ObservationIgnored var leftOutRetry: Task<Void, Never>?
     @ObservationIgnored private var appliedIdleDays = AppSettings.Default.buildOutputIdleDays
+    @ObservationIgnored private var appliedProjectFolders: [String] = []
     /// What the menu bar's readings last asked of the background reads (thermal observing, the limit read), to tell a change.
     @ObservationIgnored private var appliedMenuBarNeeds = MenuBarNeeds(heat: false, limits: false)
     /// Whether this Mac has a battery, for the menu bar's rows; a check replaces it.
@@ -624,10 +640,7 @@ final class AppState {
         // (PR8–PR10): a scan waits only for a write elsewhere, a write for any scan elsewhere.
         // Smart Clean's folder state shares Clean's scan slot in core: each waits for the other (folder-scope FS10).
         // An Undo puts back from the Trash: any run on the shared state that emptied it ends every page's Undo, on screen or not.
-        clean.readsContainers = { [weak self] in
-            guard let self else { return false }
-            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
-        }
+        clean.readsContainers = { [weak self] in self?.readsEverything == true }
         clean.reportArrived = { [weak self] in
             self?.trashEmptied(by: $0)
             self?.boardRemoved(by: $0)
@@ -659,6 +672,7 @@ final class AppState {
         storage.heldBy = { [weak self] in
             self?.runningWrite(besides: .storage) ?? (self?.breakdown.holdsSlot == true ? DiskBreakdownState.measurementName : nil)
         }
+        largeFiles.readsMediaLibraries = { [weak self] in self?.readsEverything == true }
         largeFiles.heldBy = { [weak self] in self?.runningWrite(besides: .largeFiles) }
         largeFiles.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFilesFolderBusy != true }
         duplicates.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.duplicates) == true && self?.duplicatesFolderBusy != true }
@@ -686,10 +700,7 @@ final class AppState {
         docker.scanElsewhere = { [weak self] in self?.runningScan(besides: .docker)?.holdsUp }
         leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
         leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
-        leftovers.readsContainers = { [weak self] in
-            guard let self else { return false }
-            return UnreadAccess(self.permissions.observation(.fullDiskAccess)) == .observed
-        }
+        leftovers.readsContainers = { [weak self] in self?.readsEverything == true }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
@@ -702,7 +713,9 @@ final class AppState {
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
         for state in pageCleanStates { nameTrashedWorktrees(in: state) }
+        clean.hiddenCards = { [settings = self.settings] in settings.hiddenSmartCleanCards }
         clean.buildOutputIdleDays = { [settings = self.settings] in settings.buildOutputIdleDays }
+        clean.projectFolders = { [settings = self.settings] in settings.projectFolders }
         // Settings' Trash switch and idle days are bound to the whole home's state, and a folder's state follows them (folder-scope FS9):
         // they wait while either is busy, and a flip reaches the folder's state with its preview dropped.
         // The pages' own states follow the same switches.
@@ -717,7 +730,13 @@ final class AppState {
         appliedMenuBarNeeds = menuBarNeeds
         appliedHiddenPages = NavigationSections.effectiveHidden(self.settings.hiddenSidebarPages)
         appliedIdleDays = self.settings.buildOutputIdleDays
-        CriticalLevels.apply(self.settings.alertLevels)
+        appliedProjectFolders = self.settings.projectFolders
+        CriticalLevels.apply(self.settings.alertLevels, warnings: self.settings.warningLevels)
+        SizeUnit.apply(self.settings.sizeUnit)
+        // Before anything can scan: core is idle here, so it always takes the list.
+        appliedHiddenCards = self.settings.hiddenSmartCleanCards
+        let leftOut = self.settings.leftOutFolders
+        if !leftOut.isEmpty, (try? clean.useLeftOutFolders(leftOut)) != nil { appliedLeftOutFolders = leftOut }
         observeSettings()
         // What the rows would say at launch was already there: only a job of this session is new.
         markEveryRowSeen()
@@ -1158,10 +1177,15 @@ final class AppState {
             _ = settings.refreshInterval
             _ = settings.hiddenSidebarPages
             _ = settings.buildOutputIdleDays
+            _ = settings.hiddenSmartCleanCards
+            _ = settings.leftOutFolders
+            _ = settings.projectFolders
             _ = settings.menuBarStyle
             _ = settings.menuBarReadingsOn
             _ = settings.menuBarReadingOrder
             _ = settings.alertLevels
+            _ = settings.warningLevels
+            _ = settings.sizeUnit
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.settingsChanged()
@@ -1177,7 +1201,8 @@ final class AppState {
     /// MO3: a page switched off while it is on screen yields to Overview; only a change does this, so `Open` from the popover or a
     /// warning line still reaches a page the sidebar leaves out.
     func settingsChanged() {
-        CriticalLevels.apply(settings.alertLevels)
+        CriticalLevels.apply(settings.alertLevels, warnings: settings.warningLevels)
+        SizeUnit.apply(settings.sizeUnit)
         let interval = settings.refreshInterval
         if interval != appliedInterval {
             appliedInterval = interval
@@ -1192,11 +1217,15 @@ final class AppState {
         let idleDays = settings.buildOutputIdleDays
         let idleDaysMoved = idleDays != appliedIdleDays
         appliedIdleDays = idleDays
+        let folders = settings.projectFolders
+        let folderRemoved = !Set(folders).isSuperset(of: appliedProjectFolders)
+        appliedProjectFolders = folders
         // A folder's Smart Clean state sorts build output by the same number (folder-scope FS9): it answers the change as the whole
         // home's does, or its old ticks would survive and a Clean take what the new number calls active.
         for state in [clean] + smartCleanFolderStates + pageCleanStates {
-            if idleDaysMoved { state.idleDaysSettingChanged() } else { state.idleDaysChanged() }
+            if idleDaysMoved { state.idleDaysSettingChanged() } else if folderRemoved { state.projectFolderRemoved() } else { state.idleDaysChanged() }
         }
+        applyCleanChoices()
     }
 
     /// BR3, BR11: the menu bar now shows or no longer shows Thermal or Agent limit, so thermal observing and the limit read follow at
@@ -1443,6 +1472,8 @@ final class AppState {
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         agentGeneration = sample
+        // This runs after a failed list too, over the rows of the last good one: with none yet, nothing was read.
+        if !sessionsRead, sampledAt != nil { sessionsRead = true }
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
         if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.

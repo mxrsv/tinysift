@@ -1,9 +1,9 @@
 import Foundation
 import TinyEngine
 
-/// The search modal's rules (SR1-SR6, SP15-SP18, SP40, AC-S5, AC-S8, AC-S11): groups and
+/// The search index's rules (SR1-SR6, SP15-SP18, SP40, AC-S5, AC-S8, AC-S11): groups and
 /// their order for the mock's `tiny`, PID and owner matches, the four-item limit, where each item lands, which actions it offers,
-/// the keys' state, the open request, and the off path where a release has no modal and a 0.5.1 list keeps its field.
+/// the keys' state, and where Search shows.
 @MainActor enum SearchIndexTests {
     static func run() async throws {
         try theMockQueryGroupsAndOrdersAsTheMockDoes()
@@ -13,13 +13,13 @@ import TinyEngine
         try eachItemLandsWhereSR3AndSR4Say()
         try actionsFollowTheItemAndCoreRefusal()
         try theKeysMoveTheChoiceAndEscapeClosesLayersInOrder()
-        try theOffPathHasNoModalAndKeepsTheOldList()
+        try searchTakesTheListsField()
         try initialsTyposAndSeveralWordsMatch()
         try everydayWordsFindPagesAndSettings()
         try installedAppsAnswerAQueryAndOpenTheirRow()
         try await theAppsOwnListIsSearchedWithoutTheRunningOnes()
         print(
-            "PASS: 12 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, open request, 0.5.1 fallback, off path, initials typos and words, everyday words and settings, installed apps, the app list without running apps)"
+            "PASS: 12 search checks (mock order for tiny, app icon, best group and four per group, PID and owner ranking, landings, actions, keys, the field of a list, initials typos and words, everyday words and settings, installed apps, the app list without running apps)"
         )
     }
 
@@ -125,10 +125,10 @@ import TinyEngine
         let scan = schedule.items.first
         try check(scan?.title == "Scan automatically" && scan?.detail == "Settings › Clean" && scan?.landing == .settings(.clean),
                   "named as Settings names it, with its section, where it lands")
-        try check(scan?.actions == [.openSettings] && scan?.offersActions == false && scan?.opens.title == "Open Settings",
+        try check(scan?.actions == [.openSettings] && scan?.opens.title == "Open Settings",
                   "a setting can only be opened: nothing is changed from search")
         let page = items.first { $0.id == "page:Smart Clean" }
-        try check(page?.opens.title == "Open Smart Clean" && page?.offersActions == false && page?.detail != nil, "a page says what it is for")
+        try check(page?.opens.title == "Open Smart Clean" && page?.detail != nil, "a page says what it is for")
         try check(found("").sections.allSatisfy { $0.group.showsUnasked }, "installed apps and settings wait for a query")
         let query = SearchIndex.Query("cache")
         try check(SearchWords.score(["cache"], query: query) == 4 && SearchWords.score(["web cache"], query: query) == 2, "a whole word leads, a part follows")
@@ -242,16 +242,9 @@ import TinyEngine
         try check(selection.selected == "a", "↓ from the last wraps to the first")
         selection.point(at: "b")
         try check(selection.index(in: ids) == 1 && selection.index(in: ["x", "y"]) == 0, "the pointer chooses, and a result that went falls back to the first")
-        selection.toggleActions(hasResult: true)
-        selection.moveAction(-1, count: 3)
-        try check(selection.actionsOpen && selection.actionIndex == 2, "⌘K opens the list and ↑ wraps inside it")
-        try check(!selection.escape() && !selection.actionsOpen, "Esc closes ⌘K's list first")
-        try check(selection.escape(), "and the next Esc closes the modal")
-        selection.toggleActions(hasResult: false)
-        try check(!selection.actionsOpen, "⌘K with no result opens nothing")
-        selection.toggleActions(hasResult: true)
+        try check(selection.escape(), "with no action under the keys Esc closes Search")
         selection.queryChanged()
-        try check(selection == SearchSelection(), "a new query starts again from the best match with ⌘K closed")
+        try check(selection == SearchSelection(), "a new query starts again from the best match")
     }
 
     private static func state(regions: Set<StatsRegion>) -> AppState {
@@ -270,25 +263,25 @@ import TinyEngine
                                                        swapTotalBytes: nil, memoryPressure: nil))
     }
 
-    private static func theOffPathHasNoModalAndKeepsTheOldList() throws {
+    private static func searchTakesTheListsField() throws {
         let state = AppState()
         state.statsRegions = []
         state.statsSearchOpen = true
-        try check(!state.searchIsShowing, "with the search region off no modal draws even if the flag is set")
+        try check(!state.searchIsShowing, "with the search region off nothing draws even if the flag is set")
         state.statsRegions = [.search]
-        try check(state.searchIsShowing, "the modal shows while search is on and open")
+        try check(state.searchIsShowing, "Search shows while it is on and open")
         state.statsSearchOpen = false
         try check(!state.searchIsShowing, "and not while closed")
         for page in [ResourcePage.cpu, .memory] {
             try check(!StatsPagesSwitch.removesListSearch(of: page, regions: []), "a release's list keeps its field")
-            try check(StatsPagesSwitch.removesListSearch(of: page), "every build drops the list field, as search lives in the modal")
+            try check(StatsPagesSwitch.removesListSearch(of: page), "every build drops the list field, as Search stands on the board")
         }
         let all = StatsPagesSwitch.built
         try check(StatsPagesSwitch.removesListSearch(of: .cpu, regions: all) && StatsPagesSwitch.removesListSearch(of: .memory, regions: all),
-                  "CPU and RAM lose their field when the modal and their region are on")
+                  "CPU and RAM lose their field when Search and their region are on")
         try check(!StatsPagesSwitch.removesListSearch(of: .cpu, regions: all.subtracting([.cpu])) && StatsPagesSwitch.removesListSearch(of: .memory, regions: all.subtracting([.cpu])),
                   "each page follows its own region")
-        try check(!StatsPagesSwitch.removesListSearch(of: .cpu, regions: [.cpu, .ram]), "without the modal the field stays: nowhere else to search")
+        try check(!StatsPagesSwitch.removesListSearch(of: .cpu, regions: [.cpu, .ram]), "without Search the field stays: nowhere else to search")
         try check(state.statsOpenRequest == nil, "nothing was recorded")
     }
 }

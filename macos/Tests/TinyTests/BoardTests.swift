@@ -24,17 +24,15 @@ import TinyEngine
         try check(BoardSheet.disk.kind != BoardSheet.review(.top).kind, "the Review sheet replaces the disk sheet")
     }
 
-    /// AC4, D9: every tile is 100 pt tall and 100, 210, 320 or 430 pt wide, each class n units and the n − 1 gaps between them;
-    /// Smart Clean's own is 240 (D295).
+    /// AC4, D9: every tile is 100 pt tall and 100, 210, 320 or 430 pt wide, each class n units and the n − 1 gaps between them.
     private static func tilesAreOneHeightAndFourWidths() throws {
-        let classes: [BoardLayout.Width] = [.one, .two, .three, .four, .wide]
+        let classes: [BoardLayout.Width] = [.one, .two, .three, .four]
         try check(BoardLayout.tileHeight == 100, "a tile is 100 pt tall")
-        try check(classes.map(\.points) == [100, 210, 320, 430, 240], "the width classes: \(classes.map(\.points))")
+        try check(classes.map(\.points) == [100, 210, 320, 430], "the width classes: \(classes.map(\.points))")
         try check(BoardLayout.Width.two.points == 2 * BoardLayout.Width.one.points + BoardLayout.gap, "a 2x tile spans one gap")
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
         try check(system.tiles.map(\.width) == [.one, .one] && system.disk.width == .three, "SYSTEM: CPU 1x, Memory 1x; STORAGE: Disk 3x (D258)")
         try check(system.tiles.map(\.label) == ["CPU", "Memory"], "two tiles, and no Pressure: \(system.tiles.map(\.label))")
-        try check(system.tiles.map(\.width) == BoardLayout.systemTiles, "the window's default size counts the tiles the strip draws")
     }
 
     /// D10: a strip's width is its tiles, the gaps between them and its padding; its radius is the tile's plus that padding.

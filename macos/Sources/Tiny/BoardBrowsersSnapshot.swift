@@ -84,8 +84,7 @@ extension Main {
         default: break
         }
         let worst = scene == .boardBrowsersWorst
-        let listed = NavigationSections.listed
-        let hug = BoardLayout.defaultWindow(listed: listed)
+        let hug = BoardLayout.defaultWindow
         // Safari is the last group: its open row with the Full Disk Access line needs a taller window to be in view.
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: hug.width, height: scene == .boardBrowsersPerm ? hug.height * 1.75 : hug.height)

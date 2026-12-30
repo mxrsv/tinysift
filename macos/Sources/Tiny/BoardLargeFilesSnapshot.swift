@@ -54,9 +54,8 @@ extension Main {
             try await Task.sleep(for: .milliseconds(300))
         }
         let worst = scene == .boardLargeFilesMore
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         let space = LookSmartCleanFreeSpace(before: 46_400_000_000, now: 53_800_000_000, capacity: nil)
         let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.line)
         let modified = Date().addingTimeInterval(-90 * 86_400)

@@ -5,7 +5,7 @@ use crate::tui::pages::Detail;
 use crate::tui::styled_line::{text_width, Role, StyledLine};
 use crate::tui::widgets::meter::meter;
 use crate::tui::widgets::size_format::format_count;
-use crate::tui::widgets::text_fit::{cut, middle_ellipsis};
+use crate::tui::widgets::text_fit::{cut, fill_left, middle_ellipsis};
 use crate::util::format_duration;
 
 /// The name column is at most this wide, as in the mock.
@@ -138,12 +138,12 @@ impl Columns {
             .plain(self.name_cell(name))
             .append(meter(fraction, self.bar, role))
             .plain("  ")
-            .hi(pad_left(&figure(used, unit), 8))
+            .hi(fill_left(&figure(used, unit), 8))
             .dim(pad_right(
                 &format!(" of {} {label}", figure(total, unit)),
                 15,
             ))
-            .dim(pad_left(&format!("{}%", percent(used, total)), 5))
+            .dim(fill_left(&format!("{}%", percent(used, total)), 5))
     }
 
     fn unavailable_row(&self, name: &str) -> StyledLine {
@@ -198,13 +198,6 @@ fn chop(text: &str, width: usize) -> Vec<String> {
 fn pad_right(text: &str, width: usize) -> String {
     format!(
         "{text}{}",
-        " ".repeat(width.saturating_sub(text_width(text)))
-    )
-}
-
-fn pad_left(text: &str, width: usize) -> String {
-    format!(
-        "{}{text}",
         " ".repeat(width.saturating_sub(text_width(text)))
     )
 }

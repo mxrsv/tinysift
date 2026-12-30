@@ -274,7 +274,7 @@ import TinyEngine
             let found: String?
             do {
                 found = switch try await feed.answer(for: SemanticVersion(installed)!, Web(data), darwin: "24.1.0") {
-                case .newer(let version): version
+                case .newer(let version, _): version
                 case .newest: "newest"
                 case .useless: "useless"
                 }
@@ -320,7 +320,7 @@ import TinyEngine
         }
         let own = Data("version: 1.5.0".utf8), current = Data("version: 1.0.0".utf8)
         let both = await answer(["github.com": own, "formulae.brew.sh": list])
-        try check(both.releases.map(\.to) == ["1.5.0"] && both.releases[0].way == .itself, "its own source comes first: \(both)")
+        try check(both.releases.map(\.to) == ["1.5.0"] && both.releases[0].way == .itself, "its own source comes first, and with no file named the app updates itself: \(both)")
         let newest = await answer(["github.com": current, "formulae.brew.sh": list]), silent = await answer(["formulae.brew.sh": list])
         try check(newest.releases.isEmpty, "and is believed when it has nothing newer")
         try check(silent.releases.map(\.to) == ["2.1"], "Homebrew's list answers when it is silent")
@@ -499,11 +499,12 @@ import TinyEngine
         let run = rig.sheet.updateChosen(running: [])
         for _ in 0..<400 { if await rig.cask.heldCount == 1 { break }; try await Task.sleep(for: .milliseconds(5)) }
         try check(rig.releases.waiting.count == 3 && rig.releases.isRunning, "the others wait for Homebrew")
+        let brewed = rig.sheet.cask.selection.count
+        // Homebrew's run ends as cancelled; a report released here would race with that.
         rig.sheet.stopUpdates()
-        await rig.cask.release(report: CaskRunReport(done: [], failed: [], skipped: []))
         await run?.value
         try check(rig.world.replaced.isEmpty && !rig.releases.isRunning, "Stop started none of them")
-        try check(rig.releases.report?.failed.count == 3 && rig.sheet.line?.title == "3 updates failed", "and the result names them: \(String(describing: rig.sheet.line))")
+        try check(rig.releases.report?.failed.count == 3 && rig.sheet.line?.title == "\(3 + brewed) updates failed", "and the result names them: \(String(describing: rig.sheet.line))")
     }
 
     /// An app updated while a check was still waiting for answers is not put back by it, and a source that stops answering takes nothing away.

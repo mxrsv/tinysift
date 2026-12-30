@@ -142,11 +142,6 @@ pub struct ToolLookup {
 }
 
 impl ToolLookup {
-    /// The CLI: `PATH` only, as before the lookup policy existed.
-    pub fn path_only() -> Self {
-        Self::default()
-    }
-
     /// The app: `PATH`, then the Homebrew prefixes, with the per-user
     /// folders of the account's own home before them (nvm's pnpm) or after.
     pub fn app() -> Self {

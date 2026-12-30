@@ -183,7 +183,7 @@ private struct BoardLeftoversRow: View {
             BoardLeftoversLine(title: LeftoversCopy.title(app), reason: LeftoversCopy.reason(app), bytes: app.sizeBytes, heldBy: app.heldBy)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeftoversCopy.spoken(app))
-            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: app.appId) { revealFirst(app.paths) }
+            BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: app.appId) { revealFirst(app.paths) }
         }
         .modifier(BoardLeftoversRowFrame(paths: app.paths, name: app.bundleId))
     }
@@ -208,7 +208,7 @@ private struct BoardUnsureLeftoversRow: View {
             BoardLeftoversLine(title: shown.name, reason: LeftoversCopy.reason(shown), bytes: shown.sizeBytes)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(LeftoversCopy.spoken(shown))
-            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: shown.rowID) { revealFirst(shown.paths) }
+            BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: shown.rowID) { revealFirst(shown.paths) }
         }
         .modifier(BoardLeftoversRowFrame(paths: shown.paths, name: shown.bundleId ?? shown.name))
     }

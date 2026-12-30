@@ -55,35 +55,16 @@ fn drill_flat(group: &CategoryGroup, excluded: &mut HashSet<PathBuf>) -> Result<
             )
         })
         .collect();
-    let defaults: Vec<bool> = vec![true; group.items.len()];
     let prompt = format!(
         "[{}] keep checked to delete, uncheck to skip ({} items) — Esc to skip group",
         group.label,
         group.items.len()
     );
-    // interact_opt: Some(...) on Enter, None on Esc/Ctrl+C. We treat Esc
-    // as "skip this group, keep every path checked, move on" so user
-    // doesn't lose exclusions made on previous groups.
-    let kept = match MultiSelect::with_theme(&ColorfulTheme::default())
-        .with_prompt(prompt)
-        .items(&labels)
-        .defaults(&defaults)
-        .interact_opt()
-        .context("drill-down (flat) failed")?
-    {
-        Some(v) => v,
-        None => {
-            eprintln!(
-                "  ↳ skipped drill-down for [{}], all {} items kept in plan",
-                group.label,
-                group.items.len()
-            );
-            return Ok(());
-        }
+    let Some(kept) = ask_kept(group, prompt, &labels, "drill-down (flat) failed")? else {
+        return Ok(());
     };
-    let kept_set: HashSet<usize> = kept.into_iter().collect();
     for (idx, item) in group.items.iter().enumerate() {
-        if !kept_set.contains(&idx) {
+        if !kept.contains(&idx) {
             excluded.insert(item.path.clone());
         }
     }
@@ -104,39 +85,47 @@ fn drill_summary(group: &CategoryGroup, excluded: &mut HashSet<PathBuf>) -> Resu
             )
         })
         .collect();
-    let defaults: Vec<bool> = vec![true; buckets.len()];
     let prompt = format!(
         "[{}] {} items > {} — grouped by parent dir — Esc to skip group",
         group.label,
         group.items.len(),
         DRILL_DOWN_FLAT_LIMIT
     );
-    let kept = match MultiSelect::with_theme(&ColorfulTheme::default())
-        .with_prompt(prompt)
-        .items(&labels)
-        .defaults(&defaults)
-        .interact_opt()
-        .context("drill-down (summary) failed")?
-    {
-        Some(v) => v,
-        None => {
-            eprintln!(
-                "  ↳ skipped drill-down for [{}], all {} items kept in plan",
-                group.label,
-                group.items.len()
-            );
-            return Ok(());
-        }
+    let Some(kept) = ask_kept(group, prompt, &labels, "drill-down (summary) failed")? else {
+        return Ok(());
     };
-    let kept_set: HashSet<usize> = kept.into_iter().collect();
     for (bucket_idx, (_, indices)) in buckets.iter().enumerate() {
-        if !kept_set.contains(&bucket_idx) {
+        if !kept.contains(&bucket_idx) {
             for item_idx in indices {
                 excluded.insert(group.items[*item_idx].path.clone());
             }
         }
     }
     Ok(())
+}
+
+/// The labels left checked, or `None` on Esc or Ctrl+C: this group is skipped
+/// with every path still in the plan, so exclusions made on earlier groups stay.
+fn ask_kept(
+    group: &CategoryGroup,
+    prompt: String,
+    labels: &[String],
+    failed: &'static str,
+) -> Result<Option<HashSet<usize>>> {
+    let kept = MultiSelect::with_theme(&ColorfulTheme::default())
+        .with_prompt(prompt)
+        .items(labels)
+        .defaults(&vec![true; labels.len()])
+        .interact_opt()
+        .context(failed)?;
+    if kept.is_none() {
+        eprintln!(
+            "  ↳ skipped drill-down for [{}], all {} items kept in plan",
+            group.label,
+            group.items.len()
+        );
+    }
+    Ok(kept.map(|kept| kept.into_iter().collect()))
 }
 
 /// Groups `items` by the file_name of their parent dir. Items whose parent

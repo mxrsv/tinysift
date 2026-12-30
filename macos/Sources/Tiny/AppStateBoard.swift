@@ -18,6 +18,7 @@ import TinyEngine
 //   AppState.openReviewSheet(_:)     Smart Clean's arrow: the Smart Clean Review sheet at its top, or at a group (D29, D30)
 //   AppState.boardFollow(_:)         a sheet opened from the open one, which waits behind it for Back (D154)
 //   AppState.boardOpenTool(_:)       the Startup disk sheet's way on: the tool for the group shown (D300)
+//   AppState.boardReviewChange(_:)   What Changed's Review: the tool that can clean the place (D345)
 //   AppState.boardUninstall(_:)      a Startup disk app row's Uninstall…: the Applications sheet, on that app's review (D300)
 //   AppState.boardBack(steps:)       Back, ⌘[ or a crumb step: the sheet it came from, where it was (D154, D158)
 //   AppState.boardCrumb(now:)        the open sheet's crumb: where the person came from, oldest first (D158)
@@ -67,6 +68,13 @@ struct BoardUninstallAsk: Equatable {
     let name: String
 }
 
+/// The updates Search asks the Applications sheet to review (D340).
+enum BoardUpdateAsk: Equatable {
+    case all
+    /// One app, by its bundle path.
+    case app(path: String)
+}
+
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
 struct BoardCrumbStep: Equatable {
     let name: String
@@ -104,11 +112,14 @@ enum BoardSheet: Equatable, Sendable {
     /// Clean History: the Projects sheet's last runs, opened from it.
     case cleanHistory
 
+    /// What a run the app was closed in the middle of was about to take, opened from its notice at launch.
+    case interrupted
+
     /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, everything }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, interrupted, everything }
 
     var kind: Kind {
         switch self {
@@ -125,6 +136,7 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: .agents
         case .loginItems: .loginItems
         case .cleanHistory: .cleanHistory
+        case .interrupted: .interrupted
         case .everything: .everything
         }
     }
@@ -145,8 +157,8 @@ enum BoardSheet: Equatable, Sendable {
         case .agents: ["sessions", "agents-none"]
         case .loginItems: ["login-items"]
         case .cleanHistory: [AppState.Screen.projects.rawValue]
-        // The top bar's button opens it, not a tile.
-        case .everything: []
+        // The top bar's button and a notice open them, not a tile.
+        case .everything, .interrupted: []
         }
     }
 }
@@ -163,7 +175,14 @@ extension AppState {
         return BoardClean(phase: source.phase, cards: source.cards, lastScan: kept, pills: pills, failed: clean.scanFailed, scan: scan,
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
                           heldTicks: clean.holdsUnshownStart, locked: trash.press == .none && clean.locksCleanTile, freed: boardFreed, list: SmartCleanScanList.of(clean),
-                          now: now)
+                          places: clean.smartScanIDs.count, held: FoundMore.heldBytes(in: clean, kept: kept), now: now)
+    }
+
+    /// The update count is the least there is (`8+`): a source was not asked yet, or did not answer. One dead feed alone does not count.
+    var updatesPartly: Bool {
+        let listed = if case .loaded = cask.outdated { true } else { false }
+        return releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates) == nil || releases?.incomplete == true
+            || (!listed && cask.homebrew != .missing)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
@@ -222,22 +241,25 @@ extension AppState {
     /// opens its page's Review (`openCleanReview`, as today's popover's Review cleanup did) and the disk opens Storage.
     func openFromPopoverBoard(_ target: BoardTarget) {
         switch target {
-        case .smartClean, .smartCleanScan, .smartCleanStop:
+        case .smartClean, .smartCleanStop:
             screen = .overview
             openReviewSheet(.top)
+        // Only Scan Again over a scan from before this launch asks for it (M35): the board's own scan, in the sheet it opens.
+        case .smartCleanScan:
+            screen = .overview
+            boardScanSmartClean()
         case .diskSheet:
             screen = .overview
             openDiskSheet()
         case .popover(let kind):
             openBoardPopover(kind)
-        case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
         case .screen(.largeFiles): openLargeFiles()
-        // A limit and More open Agents at its limits, as the old popover's Agents column did.
+        // A limit and the Sessions tile open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
         // No popover tile opens these; the board's own do.
         case .emptyTrash, .trashAccess, .leftovers: screen = .overview
-        // The popover maps a board tile's reason back to its page (`MenuBarBoard.agentTiles`); a reason itself opens the window's board.
+        // The popover maps a board tile's reason back to its page (`MenuBarBoard.limitsRow`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }
     }
@@ -275,7 +297,7 @@ extension AppState {
             return Task { [weak self] in
                 await settling.value
                 guard let self, smartCleanFolder == nil else { return }
-                await clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)?.value
+                await clean.scan(categoryIDs: clean.smartScanIDs)?.value
             }
         }
         let runs = clean.phase == .scanning || clean.phase == .executing
@@ -289,7 +311,7 @@ extension AppState {
             return nil
         }
         if opensSheet { openScanSheet() }
-        return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+        return clean.scan(categoryIDs: clean.smartScanIDs)
     }
 
     /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
@@ -350,6 +372,13 @@ extension AppState {
         boardSheet = next
     }
 
+    /// The interrupted run's notice, from any page: its items, on the board.
+    func openInterrupted() {
+        showBoard()
+        screen = .overview
+        boardFollow(.interrupted)
+    }
+
     /// The disk sheet's button for a group's tool: its sheet in the disk sheet's place, which waits at that group for Back. Scans nothing.
     func boardOpenTool(_ tool: BoardDiskSheet.Tool) {
         switch tool {
@@ -361,6 +390,18 @@ extension AppState {
             // The whole home's, as the summary's Review.
             leaveSmartCleanFolder()
             boardFollow(.review(.top))
+        }
+    }
+
+    /// What Changed's Review (D345): the tool that can clean the place, at its group in Smart Clean. Scans, ticks and removes nothing.
+    func boardReviewChange(_ tool: DiskGrowth.Tool) {
+        switch tool {
+        case .smartClean(let category):
+            leaveSmartCleanFolder()
+            boardFollow(.review(CleanCatalog.card(containing: category).map { .group($0.id) } ?? .top))
+        case .largeFiles: boardOpenTool(.largeFiles)
+        case .projects: boardOpenTool(.projects)
+        case .applications: boardOpenTool(.applications)
         }
     }
 
@@ -404,6 +445,7 @@ extension AppState {
             case .agents: AgentsSheetCopy.title
             case .loginItems: BoardLoginItemsSheet.title
             case .cleanHistory: CleanHistory.title
+            case .interrupted: InterruptedRuns.title
             case .everything: BoardEverythingSheet.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)
@@ -812,7 +854,7 @@ extension AppState {
     /// The sheet's inputs from what the window already holds: the last measurement (or the one saved, A16), the live disk reading the
     /// tile shows, the samples kept across Quit, Smart Clean's found figure as its tile writes it, without its `found`, and the folder level's state.
     func boardDiskInputs(now: Date, parentGroup: FfiDiskGroup? = nil, sort: BoardDiskSheet.Sort = .largest,
-                         query: String = "") -> BoardDiskSheet.Inputs {
+                         query: String = "", list: BoardDiskSheet.List = .used, span: DiskGrowthSpan = .week) -> BoardDiskSheet.Inputs {
         let capacity = storage.diskCapacity ?? machine?.disk
         let failure: String? = if case .failed(let message) = breakdown.phase { message } else { nil }
         let found = boardClean(now: now).foundAmount
@@ -828,7 +870,7 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: listed.map(BoardDiskSheet.Installed.init))
+                                     installed: listed.map(BoardDiskSheet.Installed.init), history: breakdown.history, list: list, span: span)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

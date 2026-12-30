@@ -168,11 +168,14 @@ import Sparkle
 }
 
 extension AppReleasesState.Services {
-    /// The running app's: the network, the apps on this Mac and Sparkle.
+    /// The running app's: the network, the apps on this Mac, Sparkle and, for an Electron app, `ElectronAppUpdate`.
     @MainActor static var live: Self {
         Self(fetcher: WebReleaseFetcher(), facts: { AppBundleFacts.read(path: $0, name: $1) }, isOpen: isOpen,
              replace: { release, onStage in
-                 await SparkleAppUpdate(release, isOpen: { isOpen(release.path) }, onStage: onStage).run()
+                 if release.download != nil {
+                     return await ElectronAppUpdate(release: release, services: .live(isOpen: isOpen), onStage: onStage).run()
+                 }
+                 return await SparkleAppUpdate(release, isOpen: { isOpen(release.path) }, onStage: onStage).run()
              })
     }
 

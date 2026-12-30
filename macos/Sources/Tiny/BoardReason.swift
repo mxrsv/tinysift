@@ -9,7 +9,7 @@ import Foundation
 //   AppState.boardRetry(_:)           the popover's blue button: the tile's own scan or read again, never a Clean
 //   AppState.boardRetryHeld(_:)       why that button waits, in the page's own words; nil when a press runs
 
-/// A failed or unavailable tile's popover (D150): the tile's glyph and name, the state's own failure message, and one System Blue button
+/// A failed or unavailable tile's popover (D150): the tile's glyph and name, the state's own failure message, and one blue button
 /// that tries again in place. Smart Clean's adds `Review Last Scan` while its last figures stay on the board (D151); a limit has no
 /// button, since its source is read on its own schedule and a press would change nothing (D150, inferred line "Polish round, group A").
 struct BoardReason: Equatable {

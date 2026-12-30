@@ -60,7 +60,7 @@ sees why not.
 
 | ID | Choice | Why |
 | --- | --- | --- |
-| A1 | One `DevFlag`, `toolLeftovers`, for both. | They were approved in one picture. |
+| A1 | One `DevFlag`, `toolLeftovers`, for both. | They were approved in one picture. Deleted 2026-12-28, on for release. |
 | A2 | Locked lines are always visible, not only when the group is open. | A reason hidden behind a closed group is not told. |
 | A3 | A headless item's line also says where Clean sends it and when it changed. | App Caches' other rows do ([`CleanReviewPanesModel`](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)). |
 
@@ -68,7 +68,10 @@ sees why not.
 
 - `pnpm store prune` also clears pnpm's metadata cache and, from pnpm 12, pinned releases, Python environments and Cargo crates it no longer
   uses. The row's words name only the packages.
-- pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Not measured on a Mac.
+- pnpm runs once more per store for its version, so a scan with two stores starts about four short pnpm runs. Each takes 0.01 to 0.2 s
+  (one Mac, 2026-12-28).
+- A store found now is measured now. On that Mac the scan went from 1.1 to 4.2 s (`sift`'s dry run, median of five), because the store it had
+  missed, 810 MB, holds 127,000 files. Measuring it beside the other categories would hide most of that; it is not done here.
 - A store in the caches that no pnpm names is searched for in `~/Library/Caches`, in each folder there, and in a folder below one named
   `store` or `*pnpm*`. One deeper than that stays part of its App Caches folder.
 
@@ -78,10 +81,12 @@ sees why not.
 2. Core test: with the option on, no delete mode has a Trash route for a store.
 3. Core test: with Chrome open, the headless folder is offered and Chrome's own cache stays held.
 4. Core and FFI tests: each lock reason is reported with a size, and a locked cache is no candidate and in no total.
-5. App logic test: the options are set only with the switch on.
+5. App logic test: the options are set only by Smart Clean's own scan.
 6. App logic test: a locked cache shows in its group with its words and changes no figure, also when it is all the scan found.
 7. Scene `board-review-locked`; then the owner's eye on the running app.
 
 ## Status
 
 - 2026-12-25: picture approved. Core, FFI and the app written behind `toolLeftovers`, off for release. Nothing has run on macOS yet.
+- 2026-12-28: on for release (the owner's choice, after 0.17.3): the switch is deleted. Remaining: one real `pnpm store prune` through the
+  app on a Mac, and the owner's eye on the running app.

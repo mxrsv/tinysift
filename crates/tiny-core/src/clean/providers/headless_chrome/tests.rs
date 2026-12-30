@@ -1,7 +1,7 @@
 use super::*;
 use crate::clean::process::PGREP;
 use crate::runner::test_support::MockRunner;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 fn runner(status: i32) -> MockRunner {
     MockRunner::new().with_exit(

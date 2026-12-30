@@ -21,6 +21,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Private bytes of a path and whether the volume vouched for them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,15 @@ pub struct PrivateSize {
 /// Only the root failing to read is an error; an unreadable entry below it
 /// makes the figure inexact.
 pub fn private_allocated_bytes(path: &Path) -> io::Result<PrivateSize> {
+    private_allocated_bytes_until(path, None)
+}
+
+/// The same, ended with `ErrorKind::Interrupted` once `cancel` is set: a
+/// media library holds enough files for a Stop to be waited for.
+pub fn private_allocated_bytes_until(
+    path: &Path,
+    cancel: Option<&AtomicBool>,
+) -> io::Result<PrivateSize> {
     let root = fs::symlink_metadata(path)?;
     let mut total = PrivateSize {
         bytes: 0,
@@ -44,6 +54,9 @@ pub fn private_allocated_bytes(path: &Path) -> io::Result<PrivateSize> {
     let mut linked: HashMap<(u64, u64), (u64, u64, u64)> = HashMap::new();
     let mut pending: Vec<(PathBuf, fs::Metadata)> = vec![(path.to_path_buf(), root)];
     while let Some((current, meta)) = pending.pop() {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let kind = meta.file_type();
         if kind.is_dir() {
             match fs::read_dir(&current) {
@@ -101,6 +114,15 @@ pub fn private_allocated_bytes(path: &Path) -> io::Result<PrivateSize> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn a_stopped_measure_gives_no_size() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a"), SIZE);
+        let stopped = AtomicBool::new(true);
+        let size = private_allocated_bytes_until(dir.path(), Some(&stopped));
+        assert_eq!(size.unwrap_err().kind(), io::ErrorKind::Interrupted);
+    }
 
     const SIZE: usize = 1 << 20;
 

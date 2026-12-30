@@ -24,7 +24,7 @@ extension EnvironmentValues {
         set { self[LookActiveKey.self] = newValue }
     }
 
-    /// The search modal is over the window: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under the modal does not act.
+    /// Search is open: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under it does not act.
     var lookSearchShowing: Bool {
         get { self[LookSearchShowingKey.self] }
         set { self[LookSearchShowingKey.self] = newValue }
@@ -36,20 +36,7 @@ enum LookFrame {
     static let side = Theme.Space.s5
     static let bottom = Theme.Space.s5
     static let gap = Theme.Space.gap
-    /// Under the top row (the mock's 15.5) and between the lower columns (13).
-    static let underTop = Theme.Space.s4
     static let columns = Theme.Space.gap
-    /// The widest the chart pages' content grows between its side margins (Overview, CPU, Memory, Network; the owner's pick of
-    /// 2026-11-24 `rule=page`, `cap=1100`, `align=center`). A lane's chart is a
-    /// fixed height, so in a window as wide as the screen it was 20 times as wide as tall and every peak a low hill.
-    static let contentCap: CGFloat = 1100
-}
-
-extension View {
-    /// A chart page's padded content, and its toolbar with it, no wider than `LookFrame.contentCap` and centred in a wider window.
-    func lookContentCap() -> some View {
-        frame(maxWidth: LookFrame.contentCap + 2 * LookFrame.side).frame(maxWidth: .infinity)
-    }
 }
 
 /// A segmented control in the new look: the quiet capsule with no edge; the picked step is a neutral capsule (`pickStep`), never
@@ -81,7 +68,7 @@ struct LookSegmented<ID: Hashable>: View {
     var font = TypeScale.Step.label
     /// The 30 pt track with 24 pt steps of a control inside a card's body (mock `.g.sch .nseg`), else 34 with 28.
     var compact = false
-    /// The picked step's fill where the control is not the app's neutral one: the board sheets' System Blue (DESIGN.md Colour roles).
+    /// The picked step's fill where the control is not the app's neutral one: the board's action blue (DESIGN.md Colour roles).
     var pickedFill: Color?
     let pick: (ID) -> Void
     @FocusState private var focused: ID?
@@ -102,11 +89,11 @@ struct LookSegmented<ID: Hashable>: View {
                             }
                         }
                     if let count = item.count {
-                        Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? Theme.Look.pickedCount : Theme.Look.ink3)
+                        Text(count).font(.scaled(.caption, .value)).numerals().foregroundStyle(on ? pickedInk(count: true) : Theme.Look.ink3)
                     }
                 }
                 .lineLimit(1)
-                .foregroundStyle(item.enabled ? (on ? Theme.Look.ink : Theme.Look.stepInk(material)) : Theme.Look.ink3.opacity(LookSegmented.dimmed))
+                .foregroundStyle(item.enabled ? (on ? pickedInk(count: false) : Theme.Look.stepInk(material)) : Theme.Look.ink3.opacity(LookSegmented.dimmed))
                 .padding(.horizontal, Theme.LookSize.segmentPadding).frame(minWidth: minWidth).frame(maxHeight: .infinity)
                 .background {
                     // Look v2 controls (mock match, 2026-11-22; mock diff S2, S6): a neutral capsule in both looks, in the toolbar and in
@@ -129,6 +116,12 @@ struct LookSegmented<ID: Hashable>: View {
         .frame(height: compact ? Theme.LookSize.segmentTrackCompact : Theme.LookSize.segmentTrack)
         // Look v2 (mock diff S7): the track is the quiet capsule with no edge (mock `.nc.nseg`, index.html:249, :257).
         .lookSurface(.control(.flat), in: RoundedRectangle(cornerRadius: Theme.Radius.controlFace))
+    }
+
+    /// The picked step's title, or its count: white on the board's blue (D296), else the neutral step's inks.
+    private func pickedInk(count: Bool) -> Color {
+        if pickedFill != nil { return Theme.Look.Board.onAction }
+        return count ? Theme.Look.pickedCount : Theme.Look.ink
     }
 
     static var dimmed: Double { 0.45 }

@@ -132,6 +132,7 @@ impl World {
         found.extend(
             scan_home(
                 &HomeWalk {
+                    left_out: &Default::default(),
                     home: &self.home,
                     limits: Limits {
                         copy_min_bytes: MB as u64,
@@ -144,6 +145,7 @@ impl World {
                     },
                     last_used: &NoLastUsed,
                     repos: None,
+                    media_libraries: false,
                     now: SystemTime::now(),
                     claimed: &claimed,
                 },

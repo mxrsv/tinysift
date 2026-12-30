@@ -29,7 +29,9 @@ struct BoardCPUPopoverView: View {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 ZStack {
                     LookLineChart(line: model.line, color: Theme.Look.Board.cpu, format: { ResourceFormat.percent($0) })
-                    if let note = model.chartNote {
+                    if LoadingShapes.replaces(model.chartNote) {
+                        LoadingShape(height: BoardLayout.Loading.chartLine)
+                    } else if let note = model.chartNote {
                         Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
                     }
                 }
@@ -112,14 +114,14 @@ private struct BoardPopoverPanel<Graphic: View>: View {
         }
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 
     private var title: String { kind == .cpu ? "CPU" : "Memory" }
 
     private func footerLink(_ title: String, action: @escaping () -> Void) -> some View {
-        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1)
+        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1)
             .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
             .handCursor()
             .accessibilityAddTraits(.isButton)
@@ -153,6 +155,11 @@ private struct BoardPopoverPanel<Graphic: View>: View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             if let figure = tile.figure {
                 Text(figure).font(.scaled(.figure, .title)).numerals().foregroundStyle(Theme.Look.Board.value)
+            } else if tile.loads {
+                LoadingFigure(step: .figure, width: BoardLayout.Loading.tallFigure)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(LookRegionStatus.collecting)
+                // The hour kept from before this launch already has its peak to say.
+                if caption == nil { LoadingFigure(step: .body, width: BoardLayout.Loading.name) }
             } else if let words = tile.captionText {
                 Text(words).font(.scaled(.lead, .value)).foregroundStyle(Theme.Look.Board.caption)
             }
@@ -167,7 +174,13 @@ private struct BoardPopoverPanel<Graphic: View>: View {
     private var topApps: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
             Text(Self.topApps).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).accessibilityAddTraits(.isHeader)
-            if rows.isEmpty {
+            if rows.isEmpty, LoadingShapes.replaces(waiting) {
+                VStack(spacing: Theme.Space.s1) {
+                    ForEach(0..<LoadingShapes.rows, id: \.self) { LoadingRow(index: $0, picture: BoardLayout.Popover.rowIcon, height: BoardLayout.Popover.row) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(LookRegionStatus.collecting)
+            } else if rows.isEmpty {
                 Text(waiting ?? "No apps running").font(.scaled(.body))
                     .foregroundStyle(Theme.Look.Board.caption)
                     .frame(height: BoardLayout.Popover.row)

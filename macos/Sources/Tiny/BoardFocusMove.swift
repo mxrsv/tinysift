@@ -13,7 +13,9 @@ enum BoardFocusMove {
         switch direction {
         case .left, .right:
             let line = others.filter { sameLine($0.value, from) && (direction == .left ? $0.value.midX < from.midX : $0.value.midX > from.midX) }
-            return line.min { (abs($0.value.midX - from.midX), $0.key) < (abs($1.value.midX - from.midX), $1.key) }?.key
+            // Beside a tile two rows high two tiles are as near: the upper one is next.
+            func gap(_ to: CGRect) -> CGFloat { (direction == .left ? from.minX - to.maxX : to.minX - from.maxX).rounded() }
+            return line.min { (gap($0.value), $0.value.minY, $0.key) < (gap($1.value), $1.value.minY, $1.key) }?.key
         case .up, .down:
             let beyond = others.filter { !sameLine($0.value, from) && (direction == .up ? $0.value.midY < from.midY : $0.value.midY > from.midY) }
             guard let nearest = beyond.min(by: { abs($0.value.midY - from.midY) < abs($1.value.midY - from.midY) })?.value else { return nil }
@@ -22,9 +24,9 @@ enum BoardFocusMove {
         }
     }
 
-    /// Tiles are one height, so two on the same line overlap by more than half of it.
+    /// Two tiles on the same line overlap by more than half of the lower one; a tile two rows high is on both of its lines.
     private static func sameLine(_ a: CGRect, _ b: CGRect) -> Bool {
-        abs(a.midY - b.midY) < min(a.height, b.height) / 2
+        min(a.maxY, b.maxY) - max(a.minY, b.minY) > min(a.height, b.height) / 2
     }
 
     private static func first(_ frames: [String: CGRect]) -> String? {

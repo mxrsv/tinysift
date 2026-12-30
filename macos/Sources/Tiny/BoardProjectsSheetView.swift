@@ -54,13 +54,14 @@ struct BoardProjectsSheetView: View {
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: projects.isScanning) }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardProjectsSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: projects.isScanning,
+                            offersScan: !banner && (projects.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
@@ -83,7 +84,7 @@ struct BoardProjectsSheetView: View {
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
-                                  picture: .folder)
+                                  picture: .folder, now: now, scan: scan)
             } else {
                 BoardSheetCentred { message }
             }
@@ -187,6 +188,7 @@ struct BoardProjectsSheetView: View {
         return BoardToolRow(id: row.id, name: row.name, reason: BoardProjectsSheet.reason(row, open: open),
                             reasonTail: BoardProjectsSheet.worktreeTail(row, open: open), size: BoardProjectsSheet.size(row),
                             sizeQuiet: row.tick == .off || row.tick == .disabled, tick: tick, open: open,
+                            detailsPadding: project.map { opensToFoldersAlone($0, row: row) } == true ? 0 : Theme.Space.s2,
                             columns: columns(state: BoardProjectsSheet.state(row),
                                              detailsLeading: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace),
                             focus: $focus, onSpace: { projects.toggle(row: row) }, actions: rowActions,
@@ -216,12 +218,21 @@ struct BoardProjectsSheetView: View {
                     .padding(.leading, BoardLayout.sheetPicture + BoardLayout.sheetRowSpace)
             }
             if !row.worktrees.isEmpty, !project.outputs.isEmpty { sectionHeading(BoardProjectsSheet.outputHeading) }
-            ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+            if !project.outputs.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(ProjectsModel.folders(project, ticked: projects.ticked)) { folder in folderLine(folder, in: project) }
+                }
+            }
             if !row.worktrees.isEmpty {
                 sectionHeading(BoardProjectsSheet.worktreesHeading).padding(.top, Theme.Space.s2)
                 worktreeList(row, logos: logos).padding(.top, Theme.Space.s1)
             }
         }
+    }
+
+    /// An open project with folder lines and nothing else, so no words need room above or below.
+    private func opensToFoldersAlone(_ project: FfiProject, row: ProjectsModel.Row) -> Bool {
+        row.worktrees.isEmpty && !project.outputs.isEmpty && BoardProjectsSheet.activityNote(project, now: now) == nil
     }
 
     /// Sets the folders a project's tick takes apart from the worktrees it never does.
@@ -295,7 +306,8 @@ struct BoardProjectsSheetView: View {
         }
         let lock = worktree.locked ? worktree.lockReason : nil
         return BoardToolRow(id: BoardProjectsSheet.focusID(worktree), name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
-                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked, tick: tick, lockReason: lock, open: open,
+                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked,
+                            sizing: worktree.bytes == nil && !worktree.unmeasurable, tick: tick, lockReason: lock, open: open,
                             // The facts' symbols hang before the name's edge, so their words start under the name as Large Files' do.
                             columns: columns(state: worktree.status, detailsLeading: Self.factsLeading),
                             focus: $focus,

@@ -13,9 +13,9 @@ extension CleanState {
     /// What an all-categories scan (`options.categories` empty) covers.
     static var fullScanIDs: Set<String> { requestableIDs }
 
-    /// The scan refreshed every category the card screens offer: the old all-categories scan, or Smart Clean's list of them all.
-    static func isFullScan(_ requested: [String]) -> Bool {
-        requested.isEmpty || Set(CleanCatalog.smartCleanIDs).isSubset(of: requested)
+    /// The scan refreshed every category Smart Clean shows: the old all-categories scan, or Smart Clean's list of them all.
+    func isFullScan(_ requested: [String]) -> Bool {
+        requested.isEmpty || smartScanSet.isSubset(of: requested)
     }
 
     /// `ids` without repeats and in the same order, or nil when the list is empty (core reads that as "all") or names an ID
@@ -154,7 +154,7 @@ extension CleanState {
 
     /// A rescan found `new` at the path of the ticked `old` needing more care: riskier (an idle project in use again), newly
     /// private-looking, newly held by a running process, newly marked by core as one to leave to the person (`careMarks`), a cache whose app is
-    /// gone since, newly idle by a manifest's age alone, or no longer idle (`isIdleUnticked`). A
+    /// gone since, a system a simulator uses since, newly idle by a manifest's age alone, or no longer idle (`isIdleUnticked`). A
     /// scan's tick and a person's are one set, so the tick is not carried either way: it was made on an item that is no longer there (Fable
     /// review 2026-11-10, SC1).
     static func needsMoreCare(_ new: FfiCleanCandidate, than old: FfiCleanCandidate) -> Bool {
@@ -168,7 +168,7 @@ extension CleanState {
         let inUseAgain = new.risk != .safe && isIdleUnticked(old) && !isIdleUnticked(new)
         return rank(new.risk) > rank(old.risk) || (isSensitive(new) && !isSensitive(old)) || (isIdleUnproven(new) && !isIdleUnproven(old))
             || (isHeldByProcess(new) && !isHeldByProcess(old)) || careMarks(new).contains { !careMarks(old).contains($0) }
-            || (isUnclaimed(new) && !isUnclaimed(old)) || inUseAgain
+            || (isUnclaimed(new) && !isUnclaimed(old)) || (FoundMore.isUsedSystem(new) && !FoundMore.isUsedSystem(old)) || inUseAgain
     }
 
     /// CS1 and the consent rules together. A category without an earlier result starts with the existing preselection

@@ -13,6 +13,8 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     /// Each Smart Clean card with something found, largest first, as the figure counted it; nil in results kept before this field
     /// existed (they decode as the figure alone) and in the sidebar's per-page totals.
     var cards: [Card]? = nil
+    /// What open apps held, part of the found figure; nil when nothing was.
+    var held: UInt64? = nil
 
     /// One Smart Clean card at the last scan: `found` is its part of the found figure (`SmartCleanCard.foundBytes`), `ticked` its part
     /// of the round button's figure, from the same pass as `bytes`.
@@ -43,6 +45,15 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     }
     /// `words` as VoiceOver says it: `at least 4,38 GB`.
     var spokenWords: String? { bytes == 0 ? nil : [mark.spokenLead, CleanCopy.bytes(bytes)].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// The result less the groups `ids`; nil when nothing says what of it is theirs: it was kept before groups were, or open apps held
+    /// part of it, which is one figure for every group.
+    func without(_ ids: Set<String>) -> CleanLastScan? {
+        guard let cards, held == nil else { return nil }
+        let left = cards.filter { !ids.contains($0.id) }
+        return CleanLastScan(bytes: left.reduce(0) { $0.saturatingAdd($1.ticked) }, isLowerBound: isLowerBound, finishedAt: finishedAt,
+                             isUpperBound: isUpperBound, cards: left)
+    }
 
     static let defaultsKey = "cleanLastScan"
     /// From this much, a fresh result is a reason to open Clean's card in the sidebar.
@@ -117,16 +128,17 @@ extension CleanState {
         let figure = SmartCleanButton.sum(whole: pass.whole, byGroup: pass.byGroup)
         let cards = SmartCleanCards.make(clean: self, basis: basis).cards.compactMap { card -> CleanLastScan.Card? in
             let (tickedBytes, tickedMark) = pass.byGroup[card.id].map { CleanCardsAdapter.amount($0) } ?? (0, .exact)
-            // A group in use is kept for what `ticked` takes of it, which may not be the selection its card was drawn with.
-            let (found, mark) = card.isInUse ? (tickedBytes, tickedMark) : (card.availableBytes, card.available.mark)
+            // A group that counts only once ticked is kept for what `ticked` takes of it, which may not be the selection its card was drawn with.
+            let (found, mark) = card.isInUse || card.countsOnlyTicks ? (tickedBytes, tickedMark) : (card.availableBytes, card.available.mark)
             guard found > 0 else { return nil }
             return CleanLastScan.Card(id: card.id, found: found, ticked: tickedBytes, foundMark: mark == .exact ? nil : mark, noBuild: card.noBuild)
         }
+        let held = FoundMore.heldBytes(in: self)
         return CleanLastScan(bytes: figure.bytes, isLowerBound: figure.mark == .atLeast, finishedAt: finishedAt,
-                             isUpperBound: figure.mark == .upTo ? true : nil, cards: cards)
+                             isUpperBound: figure.mark == .upTo ? true : nil, cards: cards, held: held > 0 ? held : nil)
     }
 
     private func roundButtonPass(by ticked: Set<String>, basis: CleanHeadroomBasis) -> (whole: CleanRemoval, byGroup: [String: CleanScopeTotals]) {
-        basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories), groups: SmartCleanCards.groups(basis, smartCards))
+        basis.selection(ticked, in: Set(categories.map(\.id)).subtracting(projectsCategories).subtracting(hiddenCategories), groups: SmartCleanCards.groups(basis, smartCards))
     }
 }
