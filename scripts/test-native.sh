@@ -606,8 +606,6 @@ SOURCES=(
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
   "$ROOT/macos/Sources/Tiny/CleanChoices.swift"
-  "$ROOT/macos/Sources/Tiny/CleanChoicesSwitch.swift"
-  "$ROOT/macos/Sources/Tiny/DeeperSettingsSwitch.swift"
   "$ROOT/macos/Sources/Tiny/AlertTuning.swift"
   "$ROOT/macos/Sources/Tiny/ProcessOrder.swift"
   "$ROOT/macos/Sources/Tiny/SizeUnit.swift"

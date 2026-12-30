@@ -440,8 +440,6 @@ import TinyEngine
 
     /// A new list of folders to leave alone empties the page, and with it the line that holds Undo: the list waits until the Undo is over.
     private static func aStandingUndoHoldsTheFoldersToLeaveAlone() async throws {
-        CleanChoicesSwitch.override = true
-        defer { CleanChoicesSwitch.override = nil }
         let name = "tinysift-board-browsers-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!

@@ -92,15 +92,9 @@ struct SettingsView: View {
 
     private var layout: some View {
         HStack(alignment: .top, spacing: 0) {
-            Group {
-                if DeeperSettingsSwitch.isOn {
-                    LookSettingsSearch(query: $query, results: SettingsSearch.results(query, in: SettingsSearch.entries(alerts: alerts != nil, tuning: settings.alertTuning)),
-                                       chosen: found, choose: open) { list }
-                } else {
-                    list
-                }
-            }
-            .frame(width: SettingsStyle.sideList)
+            LookSettingsSearch(query: $query, results: SettingsSearch.results(query, in: SettingsSearch.entries(alerts: alerts != nil, tuning: settings.alertTuning)),
+                               chosen: found, choose: open) { list }
+                .frame(width: SettingsStyle.sideList)
             pane.environment(\.settingsFound, found?.title)
         }
         // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.

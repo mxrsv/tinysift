@@ -13,14 +13,12 @@ struct MonitorSettingsView: View {
                                   selection: Binding(get: { settings.refreshInterval }, set: { settings.refreshInterval = $0 }))
                 SettingsChoiceRow(icon: .screen(.network), title: "Network speed", values: NetworkSpeedUnit.allCases, label: \.title,
                                   selection: Binding(get: { settings.networkUnit }, set: { settings.networkUnit = $0 }))
-                if DeeperSettingsSwitch.isOn { SizesRow() }
+                SizesRow()
             }
-            if DeeperSettingsSwitch.isOn {
-                SettingsGroup("Processes") {
-                    SettingsChoiceRow(icon: .symbol("arrow.up.arrow.down"), title: ProcessOrder.title, note: "How the CPU and Memory lists open. A click on a column still sorts by it.",
-                                      values: ProcessOrder.allCases, label: \.title,
-                                      selection: Binding(get: { settings.processOrder }, set: { settings.processOrder = $0 }))
-                }
+            SettingsGroup("Processes") {
+                SettingsChoiceRow(icon: .symbol("arrow.up.arrow.down"), title: ProcessOrder.title, note: "How the CPU and Memory lists open. A click on a column still sorts by it.",
+                                  values: ProcessOrder.allCases, label: \.title,
+                                  selection: Binding(get: { settings.processOrder }, set: { settings.processOrder = $0 }))
             }
         }
     }

@@ -285,7 +285,7 @@ struct BoardReview: Equatable {
         if folder == nil {
             let on = clean.smartCards.filter { $0.part == .idle }.map(\.card.id)
             review.groupsOff = SmartCleanGroups.all.count - on.count
-            review.canLeaveOut = CleanChoicesSwitch.isOn && clean.canChangeIdleDays && adding == nil && on.count > 1 ? Set(on) : []
+            review.canLeaveOut = clean.canChangeIdleDays && adding == nil && on.count > 1 ? Set(on) : []
             review.places = clean.smartScanIDs.count
         }
         if folder != nil { review.folderResult = FolderResult.make(clean: clean, appName: appName) }

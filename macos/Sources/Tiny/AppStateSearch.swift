@@ -54,7 +54,7 @@ extension AppState {
 
     private var searchSettings: [SearchWords.Setting] {
         let listed = SettingsSection.listed(hasAlerts: AlertsSwitch.built)
-        return SearchWords.listed.filter { listed.contains($0.section) }
+        return SearchWords.settings.filter { listed.contains($0.section) }
     }
 
     /// Search lists Applications after Storage and opens it inside that page. Overview is the board itself, so it is no result: opening

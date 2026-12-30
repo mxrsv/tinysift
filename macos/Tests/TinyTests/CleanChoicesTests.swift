@@ -4,8 +4,6 @@ import TinyEngine
 /// Settings › Clean's `Smart Clean groups` and `Folders to leave alone` (Settings spec S8, S25, S26). Fakes only: nothing is scanned or cleaned.
 @MainActor enum CleanChoicesTests {
     static func run() async throws {
-        CleanChoicesSwitch.override = true
-        defer { CleanChoicesSwitch.override = nil }
         try theStoreKeepsOnlyWhatCanApply()
         try whatMayJoinTheFolderList()
         try await aGroupThatIsOffIsNotScannedTickedOrCounted()
@@ -17,11 +15,9 @@ import TinyEngine
         try await whatAnOpenAppHoldsOfAGroupThatIsOffIsNotFound()
         try await theFoldersReachCoreFirstAndDropWhatWasFound()
         try await aBusyCoreIsAskedAgain()
-        try await offTheFeatureAppliesNothing()
-        print("PASS: 12 clean choice checks (what an open app holds of a group that is off is not found, App Caches takes the unknown apps' caches with it, the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
+        print("PASS: 11 clean choice checks (what an open app holds of a group that is off is not found, App Caches takes the unknown apps' caches with it, the store drops unknown groups and a list of them all, the home and folders above it refused, a group "
               + "that is off neither scanned nor ticked nor counted, one read for another group never taken by the schedule, turning one off keeps "
-              + "every other tick, a kept scan forgets the group, folders reach core before they are stored and drop old results, a busy core is asked again, a folder around a hidden group stays, the switch off "
-              + "applies nothing)")
+              + "every other tick, a kept scan forgets the group, folders reach core before they are stored and drop old results, a busy core is asked again, a folder around a hidden group stays)")
     }
 
     private typealias T = CleanTests
@@ -61,7 +57,7 @@ import TinyEngine
         settings.reset()
         try check(settings.smartCleanGroupsOff.isEmpty && settings.leftOutFolders == ["/a"], "Reset turns every group on and keeps the folders")
         let words = AppSettings.resetCopy(namesLook: false).message
-        try check(words.contains("which groups Smart Clean leaves out") && words.contains("folders to leave alone, permissions"), "and says both: \(words)")
+        try check(words.contains("which groups Smart Clean leaves out") && words.contains("folders to leave alone, folders to search for projects, permissions"), "and says both: \(words)")
     }
 
     private static func whatMayJoinTheFolderList() throws {
@@ -236,19 +232,5 @@ import TinyEngine
         let next = FakeCleanEngine()
         _ = AppState(cleanEngine: next, cleanDefaults: defaults, settings: settings)
         try check(next.leftOut.given == [["/u/keep"]], "the next launch gives core the list before any scan")
-    }
-
-    private static func offTheFeatureAppliesNothing() async throws {
-        let (defaults, cleanup) = suite()
-        defer { cleanup() }
-        let settings = AppSettings(defaults: defaults)
-        settings.smartCleanGroupsOff = ["logs"]
-        settings.leftOutFolders = ["/u/keep"]
-        CleanChoicesSwitch.override = false
-        defer { CleanChoicesSwitch.override = true }
-        let engine = FakeCleanEngine()
-        let app = AppState(cleanEngine: engine, cleanDefaults: defaults, settings: settings)
-        try check(app.clean.smartScanIDs == SmartCleanPlaces.scanIDs && engine.leftOut.given.isEmpty, "a release scans as before")
-        try check(!AppSettings.resetCopy(namesLook: false).message.contains("leave"), "and Reset does not name what is not there")
     }
 }

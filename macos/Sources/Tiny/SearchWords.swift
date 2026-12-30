@@ -5,7 +5,7 @@ import Foundation
 //
 // Public API
 //   SearchWords.page(_:)            a page's line and the words that find it
-//   SearchWords.listed              the settings search lists, each with its section
+//   SearchWords.settings            the settings search lists, each with its section
 //   SearchWords.score(_:query:typos:)   how well a query matches such words
 
 enum SearchWords {
@@ -66,13 +66,27 @@ enum SearchWords {
         Setting(title: "Open at login", section: .general, words: ["start at login", "launch at login", "startup", "autostart"]),
         Setting(title: "Global shortcut", section: .general, words: ["hotkey", "keyboard shortcut"]),
         Setting(title: UsageSharingCopy.settingTitle, section: .general, words: ["analytics", "telemetry", "usage data"]),
+        Setting(title: SettingsFile.exportTitle, section: .general, words: ["backup", "save settings", "another mac"]),
+        Setting(title: SettingsFile.importTitle, section: .general, words: ["restore", "load settings", "another mac"]),
         Setting(title: "Reset all settings", section: .general, words: ["defaults", "restore settings"]),
         Setting(title: SettingsSection.menuBar.title, section: .menuBar, words: ["menu bar icon", "status bar", "readings"]),
         Setting(title: "Update readings every", section: .monitor, words: ["refresh", "interval"]),
         Setting(title: "Network speed", section: .monitor, words: ["mbps", "bandwidth"]),
+        Setting(title: SizeUnit.rowTitle, section: .monitor, words: ["units", "gb", "gib", "gigabytes", "gibibytes", "decimal", "binary"]),
+        Setting(title: ProcessOrder.title, section: .monitor, words: ["process list", "order"]),
         Setting(title: SettingsSection.alerts.title, section: .alerts, words: ["notifications", "notify", "warnings"]),
+        Setting(title: AlertTuningCopy.pause, section: .alerts, words: ["mute", "do not disturb", "silence"]),
+        Setting(title: AlertTuningCopy.quiet, section: .alerts, words: ["night", "do not disturb", "mute"]),
+        Setting(title: AlertTuningCopy.cpuHold, section: .alerts, words: ["delay", "minutes"]),
+        Setting(title: AlertTuningCopy.memory, section: .alerts, words: ["memory pressure", "ram"]),
+        Setting(title: AlertTuningCopy.again, section: .alerts, words: ["repeat", "minutes"]),
+        Setting(title: AlertTuningCopy.cpuWarning, section: .alerts, words: ["orange", "color"]),
+        Setting(title: AlertTuningCopy.diskWarning, section: .alerts, words: ["orange", "color"]),
         Setting(title: "Claude Code limits", section: .agents, words: ["usage limit"]),
         Setting(title: ScanScheduleCopy.title, section: .clean, words: ["schedule", "scheduled scan", "auto scan", "weekly", "monthly"]),
+        Setting(title: SmartCleanGroups.title, section: .clean, words: ["categories", "turn off group"]),
+        Setting(title: LeftOutFolders.title, section: .clean, words: ["exclude folder", "ignore folder", "skip folder"]),
+        Setting(title: ProjectFolders.title, section: .clean, words: ["repos", "code folder", "add folder", "build output"]),
         Setting(title: "Build output is idle after", section: .clean, words: ["idle projects"]),
         Setting(title: "Use Trash for rebuilt items", section: .clean, words: ["move to trash", "delete for good"]),
         Setting(title: DeleteForGood.settingTitle, section: .clean, words: ["skip the trash", "delete permanently"]),
@@ -81,32 +95,6 @@ enum SearchWords {
         Setting(title: "Automatically check for updates", section: .updates, words: ["check for updates", "new version"]),
         Setting(title: SettingsSection.about.title, section: .about, words: ["help", "version", "user guide", "privacy policy"]),
     ]
-
-    /// `settings` with the rows this build shows behind a switch.
-    static var listed: [Setting] {
-        var rows = settings
-        if CleanChoicesSwitch.isOn {
-            rows += [Setting(title: SmartCleanGroups.title, section: .clean, words: ["categories", "turn off group"]),
-                     Setting(title: LeftOutFolders.title, section: .clean, words: ["exclude folder", "ignore folder", "skip folder"])]
-        }
-        if DeeperSettingsSwitch.isOn {
-            rows += [
-                Setting(title: AlertTuningCopy.pause, section: .alerts, words: ["mute", "do not disturb", "silence"]),
-                Setting(title: AlertTuningCopy.quiet, section: .alerts, words: ["night", "do not disturb", "mute"]),
-                Setting(title: AlertTuningCopy.cpuHold, section: .alerts, words: ["delay", "minutes"]),
-                Setting(title: AlertTuningCopy.memory, section: .alerts, words: ["memory pressure", "ram"]),
-                Setting(title: AlertTuningCopy.again, section: .alerts, words: ["repeat", "minutes"]),
-                Setting(title: AlertTuningCopy.cpuWarning, section: .alerts, words: ["orange", "color"]),
-                Setting(title: AlertTuningCopy.diskWarning, section: .alerts, words: ["orange", "color"]),
-                Setting(title: SizeUnit.rowTitle, section: .monitor, words: ["units", "gb", "gib", "gigabytes", "gibibytes", "decimal", "binary"]),
-                Setting(title: ProcessOrder.title, section: .monitor, words: ["process list", "order"]),
-                Setting(title: ProjectFolders.title, section: .clean, words: ["repos", "code folder", "add folder", "build output"]),
-                Setting(title: SettingsFile.exportTitle, section: .general, words: ["backup", "save settings", "another mac"]),
-                Setting(title: SettingsFile.importTitle, section: .general, words: ["restore", "load settings", "another mac"]),
-            ]
-        }
-        return rows
-    }
 
     /// The least of a word that counts as typed toward one: two letters start too many.
     private static let prefixLength = 3

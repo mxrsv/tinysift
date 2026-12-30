@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Settings › Alerts' options for every alert at once (Settings spec S6, S18, S23), behind `DeeperSettingsSwitch`. They write settings only:
+// Settings › Alerts' options for every alert at once (Settings spec S6, S18, S23). They write settings only:
 // `AlertMonitor` reads them on its next tick.
 
 /// Pause all alerts, then Quiet hours with its two hours.

@@ -27,13 +27,11 @@ struct AlertsSettingsView: View {
         SettingsPage(title: "Alerts") {
             if let alerts {
                 if alerts.permission == .turnedOff { TurnedOffLine(alerts: alerts) }
-                if DeeperSettingsSwitch.isOn { AlertMuteRows() }
+                AlertMuteRows()
                 ToastsRow(alerts: alerts)
                 AlertsList(alerts: alerts)
-                if DeeperSettingsSwitch.isOn {
-                    AlertTimingRows()
-                    WarningLevelRows()
-                }
+                AlertTimingRows()
+                WarningLevelRows()
             }
         }
         .task { await alerts?.refreshPermission() }

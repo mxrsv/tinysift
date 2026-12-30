@@ -11,10 +11,10 @@ enum SettingsSearch {
     static let prompt = "Search"
     static let none = "No settings match"
 
-    /// The rows ⌘K lists too (`SearchWords.listed`), then the ones too small to stand among pages and apps there.
+    /// The rows ⌘K lists too (`SearchWords.settings`), then the ones too small to stand among pages and apps there.
     static func entries(alerts: Bool, tuning: AlertTuning = .standard) -> [SearchWords.Setting] {
         typealias Setting = SearchWords.Setting
-        var rows = SearchWords.listed
+        var rows = SearchWords.settings
         rows += [
             Setting(title: "Open in the menu bar only at login", section: .general, words: ["window at login"]),
             Setting(title: UsageSharingCopy.cleanedTotalTitle, section: .general, words: ["statistics", "share"]),

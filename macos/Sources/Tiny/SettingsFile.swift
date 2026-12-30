@@ -81,7 +81,7 @@ struct SettingsFile: Codable, Equatable, Sendable {
     @MainActor static func make(settings: AppSettings, keptPaths: [String]?, home: String = NSHomeDirectory()) -> SettingsFile {
         let values = Dictionary(uniqueKeysWithValues: SettingsFileItem.all().map { ($0.key, $0.read(settings)) })
         return SettingsFile(settings: values,
-                            leftOutFolders: CleanChoicesSwitch.isOn ? settings.leftOutFolders.map { shorten($0, home) } : nil,
+                            leftOutFolders: settings.leftOutFolders.map { shorten($0, home) },
                             projectFolders: settings.projectFolders.map { shorten($0, home) },
                             keptPaths: keptPaths?.map { shorten($0, home) })
     }
@@ -163,16 +163,12 @@ struct SettingsFile: Codable, Equatable, Sendable {
             plan.skipped.append(.init(title: key, reason: "This version doesn’t import it."))
         }
 
-        if CleanChoicesSwitch.isOn {
-            for path in paths(file.leftOutFolders, home) where !settings.leftOutFolders.contains(path) && !plan.leftOutFolders.contains(path) {
-                switch LeftOutFolders.refusal(path, in: settings.leftOutFolders + plan.leftOutFolders, home: home) {
-                case nil: plan.leftOutFolders.append(path)
-                case LeftOutFolders.listed: break
-                case let reason?: plan.skipped.append(.init(title: path, reason: reason))
-                }
+        for path in paths(file.leftOutFolders, home) where !settings.leftOutFolders.contains(path) && !plan.leftOutFolders.contains(path) {
+            switch LeftOutFolders.refusal(path, in: settings.leftOutFolders + plan.leftOutFolders, home: home) {
+            case nil: plan.leftOutFolders.append(path)
+            case LeftOutFolders.listed: break
+            case let reason?: plan.skipped.append(.init(title: path, reason: reason))
             }
-        } else if file.leftOutFolders?.isEmpty == false {
-            plan.skipped.append(.init(title: LeftOutFolders.title, reason: "This version doesn’t import it."))
         }
         for (path, found) in zip(newProjectFolders(file, settings: settings, home: home), judged) {
             switch found {
@@ -317,16 +313,14 @@ struct SettingsFileItem {
         var forGood = flag("startsDeletingForGood", DeleteForGood.settingTitle, \.startsDeletingForGood)
         forGood.warns = { $0 == .flag(true) }
         items.append(forGood)
-        if CleanChoicesSwitch.isOn {
-            items += SmartCleanGroups.all.map { group in
-                SettingsFileItem(key: "smartCleanGroups." + group.id, title: SmartCleanGroups.name(group),
-                                 read: { .flag(!$0.smartCleanGroupsOff.contains(group.id)) },
-                                 write: { settings, value in
-                                     guard case .flag(let on) = value,
-                                           let next = SmartCleanGroups.setting(group.id, on: on, in: settings.smartCleanGroupsOff) else { return }
-                                     settings.smartCleanGroupsOff = next
-                                 }, show: onOff)
-            }
+        items += SmartCleanGroups.all.map { group in
+            SettingsFileItem(key: "smartCleanGroups." + group.id, title: SmartCleanGroups.name(group),
+                             read: { .flag(!$0.smartCleanGroupsOff.contains(group.id)) },
+                             write: { settings, value in
+                                 guard case .flag(let on) = value,
+                                       let next = SmartCleanGroups.setting(group.id, on: on, in: settings.smartCleanGroupsOff) else { return }
+                                 settings.smartCleanGroupsOff = next
+                             }, show: onOff)
         }
         return items
     }
