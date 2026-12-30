@@ -5,6 +5,9 @@ import TinyEngine
 /// Where keyboard focus returns when a kept-path panel closes: the control that opened it.
 enum ProtectionFocus: Hashable {
     case keptPaths
+    case groups
+    case folders
+    case projectFolders
     case keep(String)
 }
 
@@ -43,7 +46,7 @@ struct CleanProtectionBanner: View {
                         .disabled(clean.phase == .scanning || clean.phase == .executing || protection.work != nil)
                         .accessibilityHint("Reads the list of kept paths again. Nothing is reset.")
                     if let location = protection.location, FileManager.default.fileExists(atPath: location) {
-                        Button("Show Folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: location)]) }.buttonStyle(.handDefault)
+                        BoardFinderButton(label: "Show Folder in Finder") { Finder.reveal(location) }
                     }
                     if protection.work == .loading { ProgressView().controlSize(.small) }
                 }.controlSize(.small)
@@ -121,6 +124,9 @@ private struct ProtectionPanelHost: ViewModifier {
                 let origin: ProtectionFocus? = switch old {
                 case .none: nil
                 case .rules: .keptPaths
+                case .groups: .groups
+                case .folders: .folders
+                case .projectFolders: .projectFolders
                 case .keep(let id): .keep(id)
                 }
                 // The content is enabled again only after this update.
@@ -157,6 +163,9 @@ struct CleanProtectionPanel: View {
                     switch panel {
                     case .none: EmptyView()
                     case .rules: rules(availableHeight: geometry.size.height - Self.panelInset * 2)
+                    case .groups: SmartCleanGroupsPanel(clean: clean, height: listLimit(geometry), done: dismiss)
+                    case .folders: LeftOutFoldersPanel(clean: clean, height: listLimit(geometry), done: dismiss)
+                    case .projectFolders: ProjectFoldersPanel(clean: clean, height: listLimit(geometry), done: dismiss)
                     case .keep(let id): keep(id)
                     }
                 }
@@ -172,6 +181,11 @@ struct CleanProtectionPanel: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, dismiss)
         .onAppear { focus = panel == .rules ? .done : .cancel }
+    }
+
+    /// What a panel's list may take of the window, as the saved rules' does.
+    private func listLimit(_ geometry: GeometryProxy) -> CGFloat {
+        max(80, min(Self.maximumRulesContentHeight, geometry.size.height - Self.panelInset * 2 - Self.rulesChromeHeight))
     }
 
     private func dismiss() { if canDismiss { panel = .none } }

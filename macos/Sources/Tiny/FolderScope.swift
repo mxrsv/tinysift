@@ -112,9 +112,6 @@ enum FolderScopeCopy {
     static let duplicatesPickHelp = "Choose a folder in your home to find duplicate files in it."
     static let pickPrompt = "Scan"
     static let insideLabel = "Clean inside this folder"
-    static let smartCleanOption = "Build output your tools make again"
-    static let largeFilesOption = "Big files you made or downloaded"
-    static let duplicatesOption = "Files with identical contents"
     static let scanningTitle = "Scanning for build output"
     static let heroLabel = "Build output to clean"
     static let emptyTitle = "No build output here"
@@ -194,12 +191,12 @@ struct FolderLargeFilesEngine: LargeFilesEngine {
     let root: String
     var after: Task<Void, Never>?
 
-    func largeFilesScan(root _: String?, groups34MinBytes: UInt64, wider: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root _: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     {
         await after?.value
         if token.isCancelled() { throw FfiError.Cancelled }
-        return try await base.largeFilesScan(root: root, groups34MinBytes: groups34MinBytes, wider: wider, token: token, progress: progress)
+        return try await base.largeFilesScan(root: root, groups34MinBytes: groups34MinBytes, mediaLibraries: mediaLibraries, token: token, progress: progress)
     }
 
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview { try await base.largeFilesPreview(fileIds) }

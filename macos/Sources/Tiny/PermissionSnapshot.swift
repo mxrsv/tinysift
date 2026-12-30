@@ -24,7 +24,7 @@ extension Main {
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
         // Look v2 region settings
-        .settingsGeneralApproval]
+        .settingsGeneralApproval, .settingsSearch]
 
     /// The real Settings surface over isolated preferences and display-only engines. No scan is needed to inspect rules.
     @MainActor static func renderSettings(_ scene: SnapshotScene, minimum: Bool, long: Bool, markers: URL, to url: URL) async throws {
@@ -70,7 +70,7 @@ extension Main {
         case .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide: .menuBar
         case .settingsMonitor: .monitor
         case .settingsAgents: .agents
-        case .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest: .alerts
+        case .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsSearch: .alerts
         default: .permissions
         }
         // General shows its login rows only with a login item; the scene gives it one that is on. `-login-off` gives it one
@@ -101,7 +101,7 @@ extension Main {
         defer { if scene == .settingsCleanLowSpace { LowSpaceSwitch.override = nil } }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
-                                scanStore: scanStore, freeSpace: { 62_400_000_000 })
+                                scanStore: scanStore, query: scene == .settingsSearch ? "disk" : "", freeSpace: { 62_400_000_000 })
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)

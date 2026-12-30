@@ -246,8 +246,10 @@ fn a_file_open_in_the_container_holds_it_and_an_unread_process_list_refuses() {
         &apps,
         HeldPaths::default().with_executables_unread("the process list could not be read"),
     );
-    // Offered, as every category does when a probe fails, and never removed.
-    assert_eq!(discover(&blind, h).0.len(), 1);
+    let (offered, findings) = discover(&blind, h);
+    assert!(offered.is_empty(), "a Clean would refuse it");
+    let caches = entry.parent().unwrap();
+    assert!(findings.refused[caches].contains("could not be read"));
     assert!(blind
         .check_in(h, &entry)
         .unwrap_err()

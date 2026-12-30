@@ -28,9 +28,9 @@ enum BatteryApps: Equatable, Sendable {
     case waiting
     /// The first `BatteryPage.windowMinimum` seconds after it opened have not passed.
     case collecting
-    /// Nothing is above the quiet floor (`BatteryPage.quietCopy`).
+    /// Nothing is above the quiet floor.
     case quiet
-    /// The energy counter reports nothing on this Mac (`BatteryPage.unavailableCopy`).
+    /// The energy counter reports nothing on this Mac.
     case unavailable
     case ranked([BatteryAppRow])
 

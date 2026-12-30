@@ -44,7 +44,7 @@ struct MenuBarBoardFrame<Results: View>: View {
         }
         .padding(MenuBarBoardSize.inset)
         .frame(width: MenuBarBoardSize.width, height: height, alignment: .top)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .lookAppearance()
         .accessibilityElement(children: .contain)
     }
@@ -163,7 +163,7 @@ private struct MenuBarBoardFooter: View {
             state.help(pill.detail)
             Spacer(minLength: 0)
             // No side padding: the words end on the tiles' right edge, as the gear above them does.
-            Text("Open TinySift").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1).fixedSize()
+            Text("Open TinySift").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1).fixedSize()
                 .frame(height: MenuBarBoardSize.footer)
                 .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
                 .handCursor()

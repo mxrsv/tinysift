@@ -2,8 +2,8 @@ import Foundation
 import TinyEngine
 
 /// The Applications sheet's Leftovers list (`LeftoversState`, `LeftoversCopy`): containers are read only with Full Disk Access and again
-/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the list exists
-/// only behind its switch, a running scan holds the writes elsewhere, and a row's words. A move runs once, only for ticked apps of the confirmed list.
+/// once it comes, a write elsewhere holds the scan, Stop ends it without a new one starting, a failure waits for a press, a closed sheet forgets its list, the sheet
+/// offers the list and counts it, a running scan holds the writes elsewhere, and a row's words. A move runs once, only for ticked apps of the confirmed list.
 @MainActor enum LeftoversTests {
     static func run() async throws {
         try await containersWaitForFullDiskAccess()
@@ -11,7 +11,7 @@ import TinyEngine
         try await stopEndsTheScanAndNoneFollows()
         try await aFailureWaitsForAPress()
         try await aClosedSheetForgetsTheList()
-        try await theListIsBehindItsSwitch()
+        try await theSheetOffersTheList()
         try await aRunningScanHoldsWritesElsewhere()
         try theWordsOfARow()
         try await nothingStartsTickedAndAHeldAppNeverIs()
@@ -22,7 +22,7 @@ import TinyEngine
         try await aSheetThatGoesDuringAMoveLosesNothing()
         try await aHeldAnswerSaysWhy()
         try theWordsOfAMove()
-        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the switch and the counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
+        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the segments and their counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
     }
 
     private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", name: nil, paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
@@ -133,8 +133,6 @@ import TinyEngine
     }
 
     private static func aSheetThatGoesDuringAMoveLosesNothing() async throws {
-        defer { LeftoversSwitch.override = nil }
-        LeftoversSwitch.override = true
         try await withGuard { actions, marker in
             @MainActor func sheet(_ leftovers: LeftoversState) -> BoardApplicationsSheet {
                 BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
@@ -244,8 +242,7 @@ import TinyEngine
         try check(running.phase == .idle && running.needsScan, "a scan nobody waits for ends, and the next sheet starts its own")
     }
 
-    private static func theListIsBehindItsSwitch() async throws {
-        defer { LeftoversSwitch.override = nil }
+    private static func theSheetOffersTheList() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-leftovers-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = InFlightMarker(directory: directory), actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
@@ -253,10 +250,8 @@ import TinyEngine
         let sheet = BoardApplicationsSheet(uninstall: UninstallState(engine: FakeUninstallEngine(marker: marker), actions: actions),
                                            cask: CaskState(engine: FakeCaskEngine(marker: marker), actions: actions), actions: actions,
                                            leftovers: leftovers, measuring: { false }, resolveQuit: { _, _ in .unavailable("no quit here") })
+        try check(sheet.offersLeftovers && sheet.shownLeftovers == nil, "the sheet offers the list and starts on the installed apps")
         sheet.segment = .leftovers
-        LeftoversSwitch.override = false
-        try check(!sheet.offersLeftovers && sheet.shownLeftovers == nil, "a release has no Leftovers list")
-        LeftoversSwitch.override = true
         try check(sheet.shownLeftovers === leftovers && sheet.count(.leftovers) == nil && sheet.count(.installed) == nil, "no count before a list")
         await leftovers.scan()?.value
         await sheet.uninstall.list()?.value
@@ -291,6 +286,10 @@ import TinyEngine
         try check(LeftoversCopy.reason(other) == "Other Acme apps are installed", "its identifier is said once")
         other.why = .nameOnly
         try check(LeftoversCopy.reason(other).hasPrefix("Matches by name only · last changed "), "a folder with no app says so")
+        other.why = .holdsDocuments
+        try check(LeftoversCopy.reason(other) == "May hold documents you made", "a gone app with documents is only shown for them")
+        other.name = "Draw"
+        try check(LeftoversCopy.reason(other) == "com.acme.Draw · may hold documents you made", "with its identifier under its name")
         try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” could not") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
                   "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")

@@ -263,10 +263,7 @@ impl From<&Extension> for FfiBrowserExtension {
             installed_at: extension.installed_at,
             updated_at: extension.updated_at,
             size_bytes: extension.size_bytes,
-            icon_path: extension
-                .icon_path
-                .as_ref()
-                .map(|path| path.to_string_lossy().into_owned()),
+            icon_path: extension.icon_path.as_ref().map(|path| crate::lossy(path)),
         }
     }
 }

@@ -138,3 +138,5 @@ server has been idle for its limit, [10 minutes by default](https://github.com/m
   behind `heldCaches`, off for release. The same day the owner chose the quieter form, one line with Show (D6).
 - 2026-12-27: on for release (owner). `DevFlag.heldCaches`, its switch, the line over the list with its Quit, and the held group's line in the
   warning row are deleted. Not yet looked at in the running app.
+- 2026-12-29: on for release, the list has one line for open apps and their caches are in the found total
+  ([spec](2026-12-27-found-more-unticked.md), D4). It amends D2 and D6.

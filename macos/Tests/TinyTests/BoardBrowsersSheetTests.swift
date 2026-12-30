@@ -25,34 +25,63 @@ import TinyEngine
         try await aGoneBackupEndsUndoWithAnExit()
         try await aRunElsewhereThatEmptiedTheTrashEndsUndo()
         try await aSmartCleanThatEmptiedTheTrashEndsUndoWithNoBrowsersView()
+        try await aStandingUndoHoldsTheFoldersToLeaveAlone()
         try await aRowsSizeIsWhatItsTickedPartsTake()
         try await theExtensionsMoreLineNamesItsSize()
         try await aStandingUndoChangesTheHeldLineAndHoldsNoScanOnOpen()
         try await everyProfileLockedSaysFullDiskAccess()
         try await chromesAIModelIsShownAndNeverCounted()
         try await aScanCutShortKeepsTheDateOfItsSizes()
-        print("PASS: 19 board Browsers sheet checks (a scan whose cache half stopped or failed keeps the earlier date and a failure says so, Chrome's AI model is shown and in no Clean figure, every profile kept private says Full Disk Access, never Nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
+        print("PASS: 20 board Browsers sheet checks (a scan whose cache half stopped or failed keeps the earlier date and a failure says so, Chrome's AI model is shown and in no Clean figure, browsers kept private are all named and never read as nothing to clean, caption scope and age with no figure, the button's parts, a row's size is what its tick takes, "
               + "a running browser's offline data has no tick, Scan Again ends a standing Undo, a failed Undo holds it, Empty Trash ends Undo, "
               + "a Clean that quits a browser waits for Undo, the held line, the tabs line is the last close, a gone backup ends Undo with a ×, a run elsewhere that emptied the Trash ends Undo, a Smart Clean run (home or folder) ends it with no Browsers view, "
-              + "a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
+              + "a standing or failed Undo keeps its line while the folders to leave alone wait, a row's size is its ticked parts, Show N more names its size, a held line says what holds the Clean)")
     }
 
-    /// A Mac where macOS keeps every profile private has nothing to tick, and the sheet says why: Full Disk Access, never `Nothing to
-    /// clean` (detail review 2026-12-19).
+    /// D332: a Mac where macOS keeps every browser private has nothing read, and the sheet says why, naming each browser: one whose profile
+    /// list is refused too, unless no app of it is installed. A readable profile brings the list back, the refused browser with its row.
     private static func everyProfileLockedSaysFullDiskAccess() async throws {
-        let report = FfiBrowsersReport(generation: 7, browsers: [
-            FfiBrowser(kind: .safari, name: "Safari", bundleId: "com.apple.Safari", running: false, profiles: [
-                P.profile("", "Safari", privacy: P.privacy(issue: .permissionDenied))], issue: nil),
-        ])
-        let (state, _, cleanup) = await make(report)
+        let refused = FfiBrowserIssue(kind: .permissionDenied, path: nil, detail: "fixture")
+        let chrome = FfiBrowser(kind: .chrome, name: "Google Chrome", bundleId: "com.google.Chrome", running: false, profiles: [], issue: refused)
+        let brave = FfiBrowser(kind: .brave, name: "Brave", bundleId: "com.brave.Browser", running: false, profiles: [], issue: refused)
+        func safari(_ issue: FfiBrowserIssueKind) -> FfiBrowser {
+            FfiBrowser(kind: .safari, name: "Safari", bundleId: "com.apple.Safari", running: false,
+                       profiles: [P.profile("", "Safari", privacy: P.privacy(issue: issue))], issue: nil)
+        }
+        func scanned(_ browsers: [FfiBrowser]) async -> (BrowsersState, () -> Void) {
+            let (state, engine, cleanup) = await make(found: [])
+            state.appPaths = { $0 == "com.brave.Browser" ? [] : ["/Applications/\($0).app"] }
+            await engine.use(FfiBrowsersReport(generation: 8, browsers: browsers))
+            await state.scan()?.value
+            return (state, cleanup)
+        }
+        let (state, cleanup) = await scanned([chrome, brave, safari(.permissionDenied)])
         defer { cleanup() }
-        try check(state.page.profiles.allSatisfy(\.locked), "the fixture keeps every profile private")
-        let locked = sheet(state)
-        try check(locked.legend == BrowsersCopy.accessTitle && locked.footerWords == BrowsersCopy.accessTitle,
-                  "the card and the footer name the permission: \(locked.legend) / \(locked.footerWords)")
-        let (open, _, done) = await make()
+        try check(state.needsAccess && state.page.groups.map(\.browser.shortName) == ["Chrome", "Safari"],
+                  "Chrome is listed, Brave's leftover folder is not: \(state.page.groups.map(\.browser.shortName))")
+        try check(sheet(state).caption == "2 browsers" && !sheet(state).cleanEnabled, "nothing was read, so no date: \(sheet(state).caption)")
+        let (mixed, done) = await scanned([chrome, safari(.notSupported)])
         defer { done() }
-        try check(sheet(open).footerWords != BrowsersCopy.accessTitle, "a readable profile keeps the selection's words")
+        try check(mixed.needsAccess && !mixed.page.needsAccess, "nothing found in Safari: the tile asks for the access, the sheet keeps its list")
+        try check(mixed.page.profiles.map(\.locked) == [true, false], "Chrome keeps a row of its own that says why")
+        try check(sheet(mixed).footerWords != BrowsersCopy.nothingToClean, "the rest is empty, not clean")
+        try check(BoardBrowsersSheet.extensionGroups(mixed.page).first?.note == BrowsersCopy.accessTitle, "nor does it claim to have no extensions")
+        let row = try unwrap(mixed.page.profiles.first, "Chrome's row")
+        for (granted, words) in [(false, BrowsersCopy.accessTitle), (true, "Not read yet")] {
+            let lines = BoardBrowsersSheet.parts(of: row, accessAllowed: granted).map(\.lines)
+            try check(lines == [[words], [words]], "its open row never says there is nothing to clean: \(lines)")
+        }
+        let allowed = BoardBrowsersSheet.make(browsers: mixed, page: mixed.page, now: Date(), accessAllowed: true) { _ in nil }
+        try check(allowed.footerWords == "Not read yet", "once granted it no longer asks for the access: \(allowed.footerWords)")
+        let (found, end) = await scanned([chrome, FfiBrowser(kind: .arc, name: "Arc", bundleId: "company.thebrowser.Browser", running: true, profiles: [
+            P.profile("Default", "Arc", privacy: P.privacy(kept: 1), cacheBytes: 5_000_000)], issue: nil)])
+        defer { end() }
+        try check(!found.needsAccess && found.foundTotal == FoundTotal(bytes: 5_000_000, mark: .atLeast), "beside a private browser a total is a floor")
+        try check(sheet(found).figure == BrowsersCopy.bytes(5_000_000, floor: true), "and so is the sheet's: \(sheet(found).figure)")
+        try check(BrowsersCopy.accessDetail(["Chrome", "Safari"]) == "macOS keeps Chrome and Safari private until you allow it.", "two names")
+        try check(BrowsersCopy.accessDetail(["Safari"]) == "macOS keeps Safari private until you allow it.", "one name")
+        try check(BrowsersCopy.accessDetail(["Chrome", "Arc", "Edge", "Safari"]) == "macOS keeps Chrome, Arc and 2 more private until you allow it.",
+                  "four names")
     }
 
     /// Chrome's on-device AI model shows its size under Chrome alone. No figure of the sheet counts it.
@@ -105,10 +134,10 @@ import TinyEngine
 
     // MARK: Fixtures
 
-    private static func make(_ report: FfiBrowsersReport = P.report())
+    private static func make(_ report: FfiBrowsersReport = P.report(), found: [FfiCleanCategory] = P.categories())
         async -> (BrowsersState, FakeBrowsersEngine, () -> Void) {
         let (clean, engine, _, cleanup) = T.make()
-        await engine.useCategories(P.categories())
+        await engine.useCategories(found)
         await engine.streamRemoval()
         let browsers = FakeBrowsersEngine(report: report)
         let state = BrowsersState(engine: browsers, clean: clean, actions: clean.actions)
@@ -407,6 +436,47 @@ import TinyEngine
         let scoped = try unwrap(app.smartCleanFolder?.clean, "the folder's clean state")
         scoped.reportArrived(FakeCleanEngine.everyOutcome(stopped: nil))
         try check(!app.browsers.offersUndo, "a folder Smart Clean that emptied the Trash ends Undo")
+    }
+
+    /// A new list of folders to leave alone empties the page, and with it the line that holds Undo: the list waits until the Undo is over.
+    private static func aStandingUndoHoldsTheFoldersToLeaveAlone() async throws {
+        let name = "tinysift-board-browsers-\(UUID().uuidString)"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+            defaults.removePersistentDomain(forName: name)
+        }
+        let engine = FakeCleanEngine(), pages = FakeBrowsersEngine(report: P.report())
+        await engine.useCategories(P.categories())
+        let app = AppState(cleanEngine: engine, browsersEngine: pages, markerDirectory: directory, cleanDefaults: defaults,
+                           settings: AppSettings(defaults: defaults))
+        let state = app.browsers
+        state.safariData = { .observed("readable") }
+        await state.scan()?.value
+        untickSpace(state)
+        state.toggle(.privacy, of: work)
+        try await clean(state)
+        try check(app.browsersUndoHold == LeftOutFolders.undoStands, "a standing Undo says why the list waits")
+        try check(!app.changeLeftOutFolders(["/u/keep"]) && app.settings.leftOutFolders.isEmpty && engine.leftOut.given.isEmpty,
+                  "and holds it")
+        try check(state.report != nil && BoardBrowsersSheet.Result.of(state, finderOff: false)?.actions.contains(.undo(title: "Undo", enabled: true)) == true,
+                  "the Undo keeps its line")
+
+        await pages.refuseUndo(with: .BrowserPrivacyRefused(refusal: .running(kind: .chrome)))
+        await state.undo()?.value
+        try check(app.browsersUndoHold == LeftOutFolders.undoFailed && !app.changeLeftOutFolders(["/u/keep"]), "a failed Undo holds it, in its own words")
+        await pages.refuseUndo(with: nil)
+        await state.undo()?.value
+        try check(!state.undoStands && app.browsersUndoHold == nil, "the Undo ran")
+        try check(app.changeLeftOutFolders(["/u/keep"]) && engine.leftOut.given == [["/u/keep"]], "then the list changes")
+        try check(state.report == nil && state.phase == .idle && BoardBrowsersSheet.scanHeld(state) == nil, "and the page can scan again")
+        await engine.holdDiscovery()
+        let scan = state.scan(endingUndo: true)
+        try check(app.browsersUndoHold == nil && !app.changeLeftOutFolders([]) && app.settings.leftOutFolders == ["/u/keep"], "the page's scan holds the list")
+        await engine.releaseDiscovery()
+        await scan?.value
+        try check(scan != nil && state.report != nil, "and does")
     }
 
     /// D104: the row's figure is exactly what its ticked parts take, and it is gray only when nothing is ticked.

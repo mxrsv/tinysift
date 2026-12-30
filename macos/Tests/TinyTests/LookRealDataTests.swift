@@ -286,9 +286,4 @@ import TinyEngine
         try check(bands.count == 3 && bands.allSatisfy { $0 >= 44 - 1e-9 } && abs(bands.reduce(0, +) - 520) < 1e-6,
                   "with one app far ahead, the second area is still tall enough for its name: \(bands)")
     }
-
-    private static func unwrap<T>(_ value: T?, _ what: String) throws -> T {
-        guard let value else { throw CheckFailure(message: "expected \(what)") }
-        return value
-    }
 }

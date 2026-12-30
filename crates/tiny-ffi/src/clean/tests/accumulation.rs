@@ -370,6 +370,9 @@ fn the_category_list_reaches_core_options() {
         app_containers: false,
         every_pnpm_store: true,
         headless_chrome: true,
+        project_folders: Vec::new(),
+        used_simulator_runtimes: true,
+        npx_packages: true,
     };
     let options = CleanOptions::from(options);
     assert_eq!(options.category, ["a"]);

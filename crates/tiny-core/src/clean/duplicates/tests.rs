@@ -58,6 +58,7 @@ impl Home {
         let device = std::os::unix::fs::MetadataExt::dev(&fs::metadata(&self.root).unwrap());
         scan_duplicates_on(
             &DuplicatesWalk {
+                left_out: &Default::default(),
                 home: &self.root,
                 start,
                 min_bytes,
@@ -377,6 +378,7 @@ fn a_cancelled_scan_returns_nothing() {
     let cancel = AtomicBool::new(true);
     let scan = scan_duplicates_on(
         &DuplicatesWalk {
+            left_out: &Default::default(),
             home: &home.root,
             start: &home.root,
             min_bytes: 1,
@@ -525,6 +527,7 @@ fn small_photos_and_documents_are_listed_and_other_small_files_are_not() {
     home.file("Pictures/d.jpg", 8 * KB, 9);
     let scan = scan_duplicates(
         &DuplicatesWalk {
+            left_out: &Default::default(),
             home: &home.root,
             start: &home.root,
             min_bytes: 128 * KB as u64,
@@ -573,6 +576,7 @@ mod folder_groups {
             let device = std::os::unix::fs::MetadataExt::dev(&fs::metadata(&self.root).unwrap());
             scan_duplicates_on(
                 &DuplicatesWalk {
+                    left_out: &Default::default(),
                     home: &self.root,
                     start: &self.root,
                     min_bytes: FLOOR as u64,
@@ -1091,6 +1095,7 @@ mod other_drives {
         fn scan_with_drive(&self, drive: &DriveFolder) -> DuplicateScan {
             scan_duplicates(
                 &DuplicatesWalk {
+                    left_out: &Default::default(),
                     home: &self.root,
                     start: &self.root,
                     min_bytes: 1,

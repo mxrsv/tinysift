@@ -114,7 +114,7 @@ struct LookOverviewModel {
         let total = capacity.totalBytes, used = total - min(capacity.availableBytes, total)
         let percent = Double(used) / Double(total) * 100
         return LookReading(figure: ResourceFormat.percent(percent),
-                           second: "\(decimalGB(used)) of \(decimalGB(total)) GB",
+                           second: "\(decimalGB(used)) of \(decimalGB(total)) \(ResourceFormat.gb)",
                            severity: Severity.disk(usedBytes: used, totalBytes: total),
                            line: LookLine.disk(record, span: span, now: now, current: percent))
     }
@@ -123,8 +123,11 @@ struct LookOverviewModel {
 
     static func gigabytes(_ bytes: Double, digits: Int = 1) -> String { ResourceFormat.decimal(bytes / gibibyte, digits: digits) }
 
-    /// Disk sizes count as Finder does, 1000³ to a GB.
-    static func decimalGB(_ bytes: UInt64) -> String { ResourceFormat.decimal(Double(bytes) / 1_000_000_000, digits: 0) }
+    /// Disk sizes count as Finder does, 1000³ to a GB, or in GiB (`SizeUnit`).
+    static func decimalGB(_ bytes: UInt64) -> String {
+        let step = SizeUnit.current.diskStep
+        return ResourceFormat.decimal(Double(bytes) / Double(step * step * step), digits: 0)
+    }
 }
 
 /// Network's card (NL-F11): download and upload in the user's unit, the download's line.

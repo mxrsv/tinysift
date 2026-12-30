@@ -3,25 +3,22 @@ import TinyEngine
 
 /// The alert toasts (spec 2026-12-16-menubar-toasts, AC2 and AC3): once per episode and once more on a step up to critical, kept across
 /// a relaunch, on whatever each alert's Notify says and off with their switch, each in its alert's tone and words, both tools' limits in
-/// the queue, and the toast's and the notification's click on the same place with the board on and off. The item never draws the drive
-/// icon with the toasts on (menubar-board M28, AC7).
+/// the queue, and the toast's and the notification's click on the same place. The item never draws a drive
+/// icon for a full disk (menubar-board M28, AC7).
 @MainActor enum MenuBarToastTests {
     static func run() async throws {
-        let previous = MenuBarToastSwitch.override
-        defer { MenuBarToastSwitch.override = previous }
-        MenuBarToastSwitch.override = true
         try oncePerEpisodeAndOnceMoreAtCritical()
         try await aRelaunchKeepsTheEpisode()
         try await aRunOutAfterAResetIsToldAgain()
         try await aStepUpToastsButPostsNothing()
         try await everyKindToastsWhateverItsNotify()
-        try await theSwitchAndTheSettingStopEveryToast()
+        try await theSettingStopsEveryToast()
         try await readingsAreTakenForTheToasts()
         try eachToastSaysItsAlertInItsTone()
         try theQueueKeepsOnePerSubject()
         try everyKindHasOnePlace()
         try theItemDrawsNoDriveIcon()
-        print("PASS: 11 toast checks (once per episode and once more at critical, kept across a relaunch, a run-out after its window reset told again, a step up toasts and posts nothing, every kind toasts with Notify off, the switch and the setting stop them, limits and heat are read for them, tone and words per kind, one per subject in the queue, one place per kind with the board on and off, no drive icon)")
+        print("PASS: 11 toast checks (once per episode and once more at critical, kept across a relaunch, a run-out after its window reset told again, a step up toasts and posts nothing, every kind toasts with Notify off, the setting stops them, limits and heat are read for them, tone and words per kind, one per subject in the queue, one place per kind, the item draws only its readings)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
@@ -159,8 +156,8 @@ import TinyEngine
         try check(toasts.last?.kind == .scheduledScan && toasts.last?.figure == scanFigure, "a scan with Notify off toasts: \(String(describing: toasts.last))")
     }
 
-    /// T3, T17: Settings' switch off stops every toast and leaves the notifications; with the build's switch off nothing toasts.
-    private static func theSwitchAndTheSettingStopEveryToast() async throws {
+    /// T3, T17: Settings' switch off stops every toast and leaves the notifications.
+    private static func theSettingStopsEveryToast() async throws {
         let (settings, _, cleanup) = store()
         defer { cleanup() }
         let notifier = FakeNotifier(status: .allowed)
@@ -173,13 +170,6 @@ import TinyEngine
         try check(toasts.isEmpty && notifier.posted.map(\.kind) == [.diskFull], "toasts off: the notification still posts")
         settings.reset()
         try check(settings.alertToasts, "Reset turns the toasts back on")
-
-        MenuBarToastSwitch.override = false
-        defer { MenuBarToastSwitch.override = true }
-        let release = AlertMonitor(settings: settings, notifier: FakeNotifier(status: .allowed))
-        release.onToast = { toasts.append($0) }
-        await release.evaluate(AlertReadings(memoryPressure: .critical), at: base)
-        try check(toasts.isEmpty && !release.toasts, "the switch off: no toast, as in a release")
     }
 
     /// T3 and the sixth review's S4: with every Notify off the toasts still need the limits and the heat, so both are read.
@@ -238,16 +228,12 @@ import TinyEngine
         try check(queue.next()?.figure == "6%" && queue.next()?.figure == "9%" && queue.next() == nil, "shown in turn")
     }
 
-    /// T2, T16, AC3: one place per kind for the toast and the notification, with the board on and off, and the state lands there.
+    /// T2, T16, AC3: one place per kind for the toast and the notification, and the state lands there.
     private static func everyKindHasOnePlace() throws {
         let board: [AlertKind: AlertTarget] = [.diskFull: .diskSheet, .scheduledScan: .reviewSheet, .lowSpace: .reviewSheet, .cpuMaxed: .boardPopover(.cpu),
                                                .hot: .boardPopover(.cpu), .memoryCritical: .boardPopover(.memory), .limitLow: .menuBarPopover,
                                                .limitRunOut: .menuBarPopover]
-        let window: [AlertKind: AlertTarget] = [.diskFull: .storage, .scheduledScan: .smartCleanReview, .lowSpace: .smartCleanReview, .cpuMaxed: .page(.cpu), .hot: .page(.cpu),
-                                                .memoryCritical: .page(.memory), .limitLow: .agentsLimits, .limitRunOut: .agentsLimits]
-        for kind in AlertKind.allCases {
-            try check(kind.target(board: true) == board[kind] && kind.target(board: false) == window[kind], "\(kind) has one place each way")
-        }
+        for kind in AlertKind.allCases { try check(kind.target == board[kind], "\(kind) has one place") }
         let (settings, defaults, cleanup) = store()
         defer { cleanup() }
         let state = AppState(processEngine: ScriptedProcessEngine(), cleanDefaults: defaults, settings: settings)
@@ -262,14 +248,12 @@ import TinyEngine
         try check(state.boardPopoverAsked == .cpu && state.screen == .overview, "the menu bar popover's CPU tile opens the board's popover")
     }
 
-    /// menubar-board M28, AC7: with the toasts on the item never adds the drive icon, so it draws only the two readings chosen.
+    /// menubar-board M28, AC7: a full disk is its toast's to say, so the item stays the two readings chosen, a template image with no colour.
     private static func theItemDrawsNoDriveIcon() throws {
         let values = [MenuBarReadingValue(reading: .cpu, label: "CPU", value: "28%"),
                       MenuBarReadingValue(reading: .agentLimit, label: "5-HOUR", tool: .claudeCode, value: "43%")]
         let item = MenuBarItemState(style: .numbers, values: values, warning: true)
-        try check(!item.showsDiskMark && item.values.count == 2, "toasts on: no drive icon beside the two readings")
-        MenuBarToastSwitch.override = false
-        defer { MenuBarToastSwitch.override = true }
-        try check(item.showsDiskMark, "toasts off, as in a release: the drive icon stays until the cut-over")
+        try check(item.isTemplate && item.values.count == 2, "a full disk colours nothing beside the two readings")
+        try check(!MenuBarItemState(style: .logo, values: [], warning: true).isTemplate, "the logo keeps its dot")
     }
 }

@@ -274,6 +274,21 @@ final class ProjectsState {
         problem = nil
     }
 
+    /// The folders to leave alone changed and core dropped the page's scan and the worktree list: the page is as before a scan.
+    func forgetList() {
+        guard phase != .scanning, !cleaning else { return }
+        generation += 1
+        grouped = []
+        selected = nil
+        openedWorktree = nil
+        scannedAt = nil
+        asking = nil
+        clearResult()
+        setWorktreeTicks([:])
+        phase = .idle
+        worktrees?.forgetList()
+    }
+
     /// Stop: the page's own scan or its grouping (git reads), never Smart Clean's scan.
     func cancel() {
         clean.cancel()

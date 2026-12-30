@@ -204,17 +204,17 @@ struct BoardDuplicatesSheetView: View {
         }
         return BoardToolRow(id: group.id, name: group.name, reason: model.keeps, reasonTail: model.reason, meta: model.files, warning: model.warning,
                             size: model.size, sizeWidth: Self.sizeColumn, sizeQuiet: !model.selected, tick: tick, open: open, insetsDetails: false,
+                            pictureWidth: BoardLayout.sheetFilePicture.width,
                             focus: $focus,
                             quickLook: { QuickLookPanel.shared.show(keeper) },
                             actions: [BoardToolRowAction(title: BoardDuplicatesSheet.reveal) { Finder.reveal(keeper) }],
                             disclose: { if open { page.closeDetails() } else { page.openDetails(group.id) } },
-                            picture: { ItemIcon(source: .file(keeper), size: BoardDuplicatesSheetView.icon) },
+                            picture: { FilePictureView(source: FilePicture.source(keeper)) },
                             hover: { EmptyView() },
                             details: { details(group) })
             .id(group.id)
     }
 
-    static var icon: CGSize { CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture) }
     /// The group's size column, wide enough for `999.9 MB`: the count of files before it ends on one edge in every row.
     static let sizeColumn: CGFloat = 72
 
@@ -224,7 +224,7 @@ struct BoardDuplicatesSheetView: View {
     /// per copy under the row's own columns.
     private func details(_ group: DuplicatesGroup) -> some View {
         let open = BoardDuplicatesSheet.open(group, page: page, expanded: expanded.contains(group.id))
-        let edge = BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge
+        let edge = BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: BoardLayout.sheetFilePicture.width)
         return VStack(alignment: .leading, spacing: Theme.Space.s2) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 if let subtitle = open.subtitle {
@@ -256,7 +256,7 @@ struct BoardDuplicatesSheetView: View {
                 }
             }
             if let more = open.more {
-                BoardToolMoreLine(title: more) { expanded.insert(group.id) }
+                BoardToolMoreLine(title: more, pictureWidth: BoardLayout.sheetFilePicture.width) { expanded.insert(group.id) }
                     .accessibilityHint("Shows the rest of \(group.name)")
             }
         }
@@ -285,7 +285,7 @@ struct BoardDuplicatesSheetView: View {
 }
 
 /// One copy of an open group (D112): its tick under the group's symbol, its Keep radio at the name's edge, its path with its date and
-/// note, and what it frees. Quick Look and Reveal in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
+/// note, and what it frees. Quick Look and Show in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
 private struct BoardDuplicatesCopyLine: View {
     let copy: BoardDuplicatesSheet.Copy
     let editable: Bool
@@ -306,7 +306,7 @@ private struct BoardDuplicatesCopyLine: View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             // Under the group's own tick: empty.
             Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
-            tickBox.frame(width: BoardLayout.sheetPicture)
+            tickBox.frame(width: BoardLayout.sheetFilePicture.width)
             HStack(spacing: Theme.Space.s2) {
                 radioButton
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
@@ -331,8 +331,8 @@ private struct BoardDuplicatesCopyLine: View {
                 }
             }
             if hovering || focused {
-                BoardRowButton(title: BoardDuplicatesSheet.quickLook, action: look)
-                BoardRowButton(title: BoardDuplicatesSheet.reveal) { Finder.reveal(copy.path) }
+                // Hidden from VoiceOver: the line itself offers both as actions.
+                BoardFilePeek(quickLook: look) { Finder.reveal(copy.path) }.accessibilityHidden(true)
             }
             if let figure = copy.figure {
                 Text(verbatim: figure).font(copy.isKeeper ? .scaled(.body) : .scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
@@ -417,7 +417,7 @@ struct BoardDuplicatesSheetHost: View {
                                          folderHeld: state.duplicatesFolderHeldReason,
                                          heldBy: state.runningWrite(besides: .duplicates).map(RunningScan.waitFor),
                                          trail: state.boardCrumb(now: context.date),
-                                         saved: BoardLargeFilesSheet.savedScan(state.foundTotals[AppState.Screen.duplicates.rawValue], now: context.date),
+                                         saved: state.foundTotals[AppState.Screen.duplicates.rawValue],
                                          freed: state.trashFreedLine(on: .duplicates),
                                          kept: state.keptList(.duplicates, now: context.date),
                                          checksFiles: permissions?.observation(.fullDiskAccess).isObserved == true,

@@ -19,10 +19,10 @@ Run `--dry-run` first on a new machine.
 
 ## Categories
 
-66 categories in three families. Each has a risk level that decides whether you see it by
+67 categories in three families. Each has a risk level that decides whether you see it by
 default.
 
-**Dev caches** — `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
+**Dev caches** — `cargo`, `npm`, `npx-packages`, `pnpm`, `yarn`, `uv`, `bun-cache`, `pip-cache`, `puppeteer`,
 `playwright`, `cypress`, `huggingface`, `lmstudio-models`, `ollama-models`, `codex-runtimes`, `codex-releases`,
 `agent-releases`, `agent-transcripts`, `agent-logs`, `node-modules`, `python-caches`,
 `rust-targets`, `build-folders`, `gradle-maven`, `jetbrains`, `vscode`, `ios-simulators`,
@@ -48,8 +48,9 @@ never asks for: plain `sift clean` leaves it out, and naming it lists it and the
 The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
 
-`app-offline-data`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
-other apps' containers, so macOS may ask whether your terminal may access data from other apps.
+`app-offline-data`, `npx-packages`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
+other apps' containers, so macOS may ask whether your terminal may access data from other apps. The desktop app lists `app-offline-data`, and
+the last two only while it has Full Disk Access.
 
 ## Choosing what to clean
 
@@ -139,7 +140,9 @@ along. Those overlapping selections are retained and explained in the final repo
   …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
   and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
-- `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live.
+- `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live. `npx-packages` lists those, one
+  folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
+  package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
@@ -283,7 +286,8 @@ private-looking downloads and never ticks them for you.
   purge. These are permanent
   whichever action you choose, and `sift` warns you when you pick Move to Trash. These are
   Review for that reason, so plain `sift clean` leaves them unticked. `pnpm` used to move its
-  store to the Trash, so a script with `--category pnpm` now prunes instead.
+  store to the Trash, so a script with `--category pnpm` now prunes instead. The desktop app also finds the stores of older pnpm versions and
+  what headless Chrome runs left, and shows each one it cannot clean safely now with the reason.
 - **`simulator-runtime-images` is report only.** Without Xcode, `sift` lists the simulator
   runtimes it finds but refuses to remove them; use System Settings → General → Storage.
 - **Local AI models are listed one per model.** `huggingface` lists each downloaded

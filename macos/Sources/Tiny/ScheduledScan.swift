@@ -4,12 +4,17 @@ import Observation
 
 /// `Scan automatically` (CA2): how often TinySift reads the Mac for space to clean.
 enum ScanSchedule: String, CaseIterable, Sendable {
-    case off, weekly, monthly
+    case off, daily, weekly, biweekly, monthly
+
+    /// The steps Smart Clean's own button offers (S24); Settings › Clean offers every one (S3).
+    static let quick: [ScanSchedule] = [.off, .weekly, .monthly]
 
     var title: String {
         switch self {
         case .off: "Off"
+        case .daily: "Every day"
         case .weekly: "Every week"
+        case .biweekly: "Every 2 weeks"
         case .monthly: "Every month"
         }
     }
@@ -18,17 +23,24 @@ enum ScanSchedule: String, CaseIterable, Sendable {
     var shortTitle: String {
         switch self {
         case .off: "Off"
+        case .daily: "Daily"
         case .weekly: "Weekly"
+        case .biweekly: "2 weeks"
         case .monthly: "Monthly"
         }
     }
 
     /// How long after the last finished scan the next one is due; `nil` for Off.
-    var interval: TimeInterval? {
+    var interval: TimeInterval? { days.map { TimeInterval($0 * 24 * 60 * 60) } }
+
+    /// The same in calendar days.
+    var days: Int? {
         switch self {
         case .off: nil
-        case .weekly: 7 * 24 * 60 * 60
-        case .monthly: 30 * 24 * 60 * 60
+        case .daily: 1
+        case .weekly: 7
+        case .biweekly: 14
+        case .monthly: 30
         }
     }
 }
@@ -95,7 +107,7 @@ enum ScheduledScanRule {
     /// person (settings-redesign S17). A Mac scanned before keeps its schedule.
     static func waitsForFirstScan(asksAccess: Bool, lastFinished: Date?) -> Bool { asksAccess && lastFinished == nil }
 
-    /// Due 7 or 30 days after the last finished scan, by hand or scheduled; never scanned is due. A last scan dated in the future (the
+    /// Due the schedule's days after the last finished scan, by hand or scheduled; never scanned is due. A last scan dated in the future (the
     /// clock was set back) cannot be trusted and counts as due. With an hour (`Time`, R3)
     /// it falls due at that hour of the due day; once that moment has passed it stays due (a missed hour runs at the first chance, SA4).
     /// Then it needs mains power, unless `Only on power` is off, and a quiet app.
@@ -107,13 +119,12 @@ enum ScheduledScanRule {
         return quiet ? .start : .busy
     }
 
-    /// The moment the period's scan falls due: the last finished scan plus 7 or 30 days, moved to `hour` o'clock of that day when an hour
+    /// The moment the period's scan falls due: the last finished scan plus the schedule's days, moved to `hour` o'clock of that day when an hour
     /// is set. `nil` when it is due whatever the clock says: never scanned, or the last scan dated in the future. `nil` for Off as well.
     static func dueMoment(schedule: ScanSchedule, lastFinished: Date?, now: Date, hour: Int?, calendar: Calendar = .current) -> Date? {
-        guard let interval = schedule.interval, let lastFinished, lastFinished <= now else { return nil }
+        guard let interval = schedule.interval, let days = schedule.days, let lastFinished, lastFinished <= now else { return nil }
         guard let hour else { return lastFinished.addingTimeInterval(interval) }
         // Calendar days, so a daylight-saving change between the two scans keeps the due day the card names.
-        let days = schedule == .weekly ? 7 : 30
         let day = calendar.date(byAdding: .day, value: days, to: lastFinished) ?? lastFinished.addingTimeInterval(interval)
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
     }
@@ -124,8 +135,16 @@ enum ScheduledScanRule {
                         calendar: Calendar = .current) -> Date? {
         guard schedule.interval != nil else { return nil }
         var due = max(now, dueMoment(schedule: schedule, lastFinished: lastFinished, now: now, hour: hour, calendar: calendar) ?? now)
-        if let lastAttempt, lastAttempt <= now { due = max(due, lastAttempt.addingTimeInterval(ScheduledScan.retryAfter)) }
+        if let retry = retryMoment(lastAttempt: lastAttempt, lastFinished: lastFinished, now: now) { due = max(due, retry) }
         return due
+    }
+
+    /// Until when a scan that was started and did not finish holds the next one; nil when a scan finished since. An attempt or a finish dated
+    /// in the future (the clock was set back) proves nothing.
+    static func retryMoment(lastAttempt: Date?, lastFinished: Date?, now: Date) -> Date? {
+        guard let lastAttempt, lastAttempt <= now else { return nil }
+        if let lastFinished, lastFinished <= now, lastFinished >= lastAttempt { return nil }
+        return lastAttempt.addingTimeInterval(ScheduledScan.retryAfter)
     }
 }
 
@@ -182,7 +201,7 @@ enum ScheduledScanRule {
     @discardableResult
     func check() -> Task<Void, Never>? {
         guard running == nil, verdict() == .start else { return nil }
-        if let lastAttempt = store.lastAttemptAt, lastAttempt <= now(), now().timeIntervalSince(lastAttempt) < Self.retryAfter { return nil }
+        if let retry = ScheduledScanRule.retryMoment(lastAttempt: store.lastAttemptAt, lastFinished: lastFinished, now: now()), now() < retry { return nil }
         guard let scan = state.startScheduledCleanScan() else { return nil }
         let started = now()
         store.lastAttemptAt = started
@@ -281,7 +300,7 @@ extension AppState {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
             && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
             && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
-            && !asleep
+            && !asleep && !importsSettings
     }
 
     /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have
@@ -299,7 +318,7 @@ extension AppState {
             isOn: isOn,
             isQuiet: isQuiet,
             clean: {
-                let outcome = await self.clean.cleanUnattended(for: .schedule, stillWanted: { isOn() && isQuiet() })
+                let outcome = await self.clean.cleanUnattended(for: .schedule, stillWanted: { isOn() && isQuiet() && self.leftOutFoldersStand })
                 // A sheet opened while it ran could not take the held ticks then.
                 self.showDeferredStartIfOpen()
                 return outcome
@@ -319,7 +338,7 @@ extension AppState {
     /// which finds and lists, and `nil` is returned where it did not start. CA2: it ticks nothing (`selecting: false`); its figure is still what a
     /// hand scan's start selection would free, so the last scan the app shows is the same.
     func startScheduledCleanScan() -> Task<Void, Never>? {
-        clean.scan(categoryIDs: SmartCleanPlaces.scanIDs, selecting: false)
+        clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
     }
 }
 
@@ -338,12 +357,13 @@ enum ScanScheduleCopy {
     static let notAsked = "macOS hasn’t been asked to allow TinySift’s notifications."
     static let allow = "Allow Notifications…"
 
-    /// The Smart Clean sheet's button: `Auto: Off`, `Auto: Weekly`, `Auto: Monthly`.
+    /// The Smart Clean sheet's button: `Auto: Off`, `Auto: Weekly`.
     static func button(_ schedule: ScanSchedule) -> String { "Auto: \(schedule.shortTitle)" }
 
     /// The button's menu: the steps, the one in use checked, then the rest of the schedule in Settings › Clean.
     static func menu(_ schedule: ScanSchedule, pick: @escaping (ScanSchedule) -> Void, settings: @escaping () -> Void) -> [LookMenuItem] {
-        ScanSchedule.allCases.map { step in
+        // A step only Settings offers is listed while it is the one in use, so the menu always checks one.
+        ScanSchedule.allCases.filter { ScanSchedule.quick.contains($0) || $0 == schedule }.map { step in
             LookMenuItem(title: step.title, checked: step == schedule, section: title) { pick(step) }
         } + [LookMenuItem(title: moreInSettings, action: settings)]
     }

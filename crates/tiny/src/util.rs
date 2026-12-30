@@ -1,5 +1,7 @@
 //! Pure helpers shared across commands. Side-effect free; safe to unit test.
 
+use std::path::Path;
+
 /// Format a byte count as a human-readable string (B, KB, MB, GB, TB).
 /// Uses 1024 as the base. Values < 1024 keep integer formatting; everything
 /// larger uses two decimal places.
@@ -33,6 +35,24 @@ pub fn format_duration(seconds: u64) -> String {
         format!("{}m {}s", minutes, secs)
     } else {
         format!("{}s", secs)
+    }
+}
+
+/// `path` with the home folder written as `~`.
+pub fn shown_path(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// `1 path`, `2 paths`.
+pub fn plural(n: usize, label: &str) -> String {
+    if n == 1 {
+        format!("{n} {label}")
+    } else {
+        format!("{n} {label}s")
     }
 }
 

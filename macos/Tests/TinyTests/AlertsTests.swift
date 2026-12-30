@@ -193,7 +193,7 @@ import TinyEngine
         try check(opened == [.diskFull], "the click reaches the alerts with its alert")
     }
 
-    /// UG-A4, UG-A5: with every region off, the limit alert (on by default) starts the limits read and the heat alert starts thermal
+    /// UG-A4, UG-A5: with every region and the toasts off, the limit alert (on by default) starts the limits read and the heat alert starts thermal
     /// observing; switching them off stops what they started; with the switch off nothing starts, as in a release.
     private static func backgroundReadsFollowTheSwitches() async throws {
         let (settings, defaults, cleanup) = store()
@@ -209,13 +209,15 @@ import TinyEngine
         defer { state.stopStatsBackground(); state.stop() }
         state.statsRegions = []
         state.alertsOn = true
+        try check(state.alertsWatchHeat && state.alertsReadLimits, "the toasts, on by default, watch heat and limits whatever is notified")
+        settings.alertToasts = false
         let alerts = AlertMonitor(settings: settings, notifier: FakeNotifier(status: .allowed))
         alerts.onSwitchesChange = { state.syncStatsBackground() }
         // Asleep, so the task's timed reads skip and no check reads this Mac's limit files; the task itself is what is checked.
         state.asleep = true
         state.startStatsBackground()
         try check(state.statsFacts.limitsTask != nil && state.readsLimitsInBackground, "the limit alert reads the limits with Agents off")
-        try check(!state.statsFacts.thermal.isObserving, "the heat alert is off by default: no observer")
+        try check(!state.statsFacts.thermal.isObserving, "the toasts off and the heat alert off by default: no observer")
         await alerts.setNotifies(.hot, true)
         await settle { state.statsFacts.thermal.isObserving }
         try check(state.statsFacts.thermal.isObserving, "turning the heat alert on starts the observer with Overview off")

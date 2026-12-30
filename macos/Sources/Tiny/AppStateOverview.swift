@@ -49,49 +49,4 @@ extension AppState {
             top: OverviewTopApp.top(groups: groups, sessions: sessions, sort: overviewSort, ranking: ranking), locked: locked, now: now,
             networkUnit: settings.networkUnit)
     }
-
-    /// What a reading's popover lists, built from the state when it opens (OV10).
-    func overviewPopover(_ reading: OverviewReading) -> OverviewReadingPopover {
-        let record = machine?.record ?? MachineRecord()
-        switch reading {
-        case .cpu: return .cpu(usage: systemUsage, record: record)
-        case .ram: return .ram(usage: systemUsage, record: record)
-        case .disk: return .disk(capacity: storage.diskCapacity ?? machine?.disk, record: machine?.diskRecord ?? DiskRecord())
-        case .network: return .network(usage: systemUsage, record: record, unit: settings.networkUnit)
-        case .battery:
-            guard let battery = OverviewBattery(availability: machine?.battery, health: statsFacts.batteryHealth) else {
-                return OverviewReadingPopover(title: "Battery", facts: [], note: "No battery reading.")
-            }
-            return .battery(battery, health: statsFacts.batteryHealth, record: record)
-        }
-    }
-
-    /// An attention line's one button (BL7): every target is a page that already exists; none starts anything but Find space's scan.
-    func performOverview(_ action: AttentionAction) {
-        switch action {
-        case .openCPU: screen = .cpu
-        case .openRAM: screen = .memory
-        case .findSpace: findSpaceToClean()
-        case .limits: openAgents(.limits)
-        case .openSession(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
-        case .openGroup(let id): open(.item(.cpu, .group(id, process: groups.first { $0.id == id }?.mainProcess?.identity)))
-        }
-    }
-
-    /// A reading popover's button (OV10).
-    func performOverview(_ action: OverviewPopoverAction) {
-        switch action {
-        case .openCPU: screen = .cpu
-        case .openRAM: screen = .memory
-        case .openNetwork: screen = .network
-        case .openBattery: screen = .battery
-        case .findSpace: findSpaceToClean()
-        }
-    }
-
-    /// A `Using the most` row: the app's popover on CPU or RAM by the measure ranked, or its 0.5.1 row where that page's region is off.
-    func openOverviewApp(_ id: String) {
-        guard let group = groups.first(where: { $0.id == id }) else { return }
-        open(.item(overviewSort == .memory ? .memory : .cpu, .group(id, process: group.mainProcess?.identity)))
-    }
 }

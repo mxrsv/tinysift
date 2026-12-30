@@ -30,7 +30,10 @@ fn taken_beside_in(
     let session = TestSession::new();
     let discovery = discover(&session, &providers).unwrap();
     assert_eq!(ids(&discovery).len(), 2, "both were found");
-    let preview = session.clean_preview_unattended(mode).unwrap().unwrap();
+    let preview = session
+        .clean_preview_unattended(mode, Vec::new())
+        .unwrap()
+        .unwrap();
     remove(&dir);
     let mut names: Vec<_> = preview
         .items
@@ -49,7 +52,7 @@ fn a_safe_item_an_app_makes_again_goes_to_the_trash() {
     let discovery = discover(&session, &providers).unwrap();
 
     let preview = session
-        .clean_preview_unattended(FfiDeleteMode::Trash)
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -113,7 +116,7 @@ fn a_cache_in_a_vendors_folder_stays_whoever_it_names() {
     assert_eq!(ids(&discovery).len(), 2, "both were found");
 
     let preview = session
-        .clean_preview_unattended(FfiDeleteMode::Trash)
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -139,7 +142,7 @@ fn an_item_gone_before_the_scan_ended_does_not_stop_the_rest() {
     assert_eq!(ids(&discovery).len(), 2, "the scan listed both");
 
     let preview = session
-        .clean_preview_unattended(FfiDeleteMode::Trash)
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -209,7 +212,7 @@ fn a_scan_with_nothing_to_take_is_no_error() {
     let session = TestSession::new();
     discover(&session, &providers).unwrap();
 
-    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash);
+    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
 
     assert!(matches!(preview, Ok(None)), "{preview:?}");
     remove(&dir);
@@ -217,7 +220,7 @@ fn a_scan_with_nothing_to_take_is_no_error() {
 
 #[test]
 fn without_a_scan_it_says_so_instead_of_nothing_to_take() {
-    let preview = TestSession::new().clean_preview_unattended(FfiDeleteMode::Trash);
+    let preview = TestSession::new().clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
     assert!(
         matches!(preview, Err(FfiError::PreviewInvalid { .. })),
         "{preview:?}"
@@ -232,7 +235,7 @@ fn an_item_the_person_keeps_is_nothing_to_take() {
     let discovery = discover(&session, &providers).unwrap();
     keep_candidate(&session, &ids(&discovery)[0]);
 
-    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash);
+    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
 
     assert!(matches!(preview, Ok(None)), "{preview:?}");
     remove(&dir);
@@ -288,7 +291,10 @@ fn steps_of_a_run(name: &str, mode: FfiDeleteMode) -> Vec<String> {
     let discovery = discover(&session, &every_kind(&dir)).unwrap();
     assert_eq!(ids(&discovery).len(), 8, "every kind was found");
 
-    let preview = session.clean_preview_unattended(mode).unwrap().unwrap();
+    let preview = session
+        .clean_preview_unattended(mode, Vec::new())
+        .unwrap()
+        .unwrap();
     let sinks = FakeTrash::default();
     session
         .remove_clean(
@@ -350,4 +356,40 @@ fn for_good_xcode_previews_stay() {
     assert_eq!(trash, ["log", "other"]);
     let for_good = taken_beside_in(FfiDeleteMode::Permanent, "for-good-previews", previews);
     assert_eq!(for_good, ["log"]);
+}
+
+/// A group the person turned off can still be read for a folder around it, so
+/// the caller names it and nothing of it goes.
+#[test]
+fn a_category_to_skip_stays() {
+    let dir = fixture_dir("unattended-skipping", &[], 0);
+    let (logs, caches) = (dir.join("logs"), dir.join("caches"));
+    for (folder, file) in [(&logs, "log"), (&caches, "cache")] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join(file), b"1234").unwrap();
+    }
+    let providers: Vec<Box<dyn CleanProvider>> = vec![
+        Box::new(Fixture::new("user-logs", &logs)),
+        Box::new(Fixture::new("user-caches", &caches)),
+    ];
+    let session = TestSession::new();
+    discover(&session, &providers).unwrap();
+
+    let skipping = vec!["user-caches".to_string()];
+    let both = vec!["user-caches".to_string(), "user-logs".to_string()];
+    for mode in [FfiDeleteMode::Trash, FfiDeleteMode::Permanent] {
+        let preview = session
+            .clean_preview_unattended(mode, skipping.clone())
+            .unwrap()
+            .unwrap();
+        let paths: Vec<_> = preview.items.iter().map(|item| &item.path).collect();
+        assert!(
+            paths.len() == 1 && paths[0].ends_with("logs/log"),
+            "{paths:?}"
+        );
+
+        let none = session.clean_preview_unattended(mode, both.clone());
+        assert!(none.unwrap().is_none());
+    }
+    remove(&dir);
 }

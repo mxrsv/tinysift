@@ -24,6 +24,8 @@ fn each_errno_maps_to_its_cause() {
         (libc::ENOTEMPTY, FailureCause::ChangedSinceScan),
         (libc::ELOOP, FailureCause::ChangedSinceScan),
         (libc::ENOTDIR, FailureCause::ChangedSinceScan),
+        (libc::ENOSPC, FailureCause::DiskFull),
+        (libc::EDQUOT, FailureCause::DiskFull),
         (libc::EXDEV, FailureCause::Other),
         (libc::EIO, FailureCause::Other),
     ];

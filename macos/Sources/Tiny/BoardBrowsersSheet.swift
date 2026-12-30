@@ -65,14 +65,15 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     /// `saved` is the last finished scan kept across launches (what the tile shows): it dates a sheet that holds no list this session.
     /// `refusal` is why a running browser cannot be quit from here.
     static func make(browsers: BrowsersState, page: BrowsersPageModel, now: Date, saved: CleanLastScan? = nil,
-                     refusal: (BrowserIdentity) -> String?) -> BoardBrowsersSheet {
+                     accessAllowed: Bool = false, refusal: (BrowserIdentity) -> String?) -> BoardBrowsersSheet {
         let profiles = page.profiles
         let parts = profiles.flatMap { [$0.space.bytes, $0.offline.bytes].compactMap { $0 } }
         let found = parts.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
         let plan = page.plan
         let nothing = !profiles.contains { profile in BrowserPart.allCases.contains { profile.canTick($0) } }
-        // Nothing can be ticked because macOS keeps every profile private: that is a permission, never `Nothing to clean`.
-        let empty = !profiles.isEmpty && profiles.allSatisfy(\.locked) ? BrowsersCopy.accessTitle : BrowsersCopy.nothingToClean
+        // What macOS keeps private is not known to be clean.
+        let unread = profiles.contains(where: \.locked)
+        let empty = unread ? BrowsersCopy.lockedWords(allowed: accessAllowed) : BrowsersCopy.nothingToClean
         let legend: String
         if plan.isEmpty {
             legend = nothing && !browsers.isScanning ? empty : nothingSelected
@@ -112,7 +113,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         }
         return BoardBrowsersSheet(
             caption: caption(browsers: browsers, page: page, now: now, saved: saved),
-            figure: BrowsersCopy.bytes(found, floor: parts.contains(where: \.isFloor)),
+            figure: BrowsersCopy.bytes(found, floor: unread || parts.contains(where: \.isFloor)),
             counts: "in \(profiles.count) \(noun(profiles.count))", legend: legend,
             share: found == 0 ? 0 : min(1, Double(plan.bytes) / Double(found)), footerWords: words, cleanTitle: title,
             cleanEnabled: !browsers.isScanning && !browsers.isWorking && !plan.isEmpty && held == nil, cleanHelp: help)
@@ -126,15 +127,16 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     static func caption(browsers: BrowsersState, page: BrowsersPageModel, now: Date, saved: CleanLastScan? = nil) -> String {
         let count = page.groups.count
         let scope = count == 0 ? nil : "\(count) \(count == 1 ? "browser" : "browsers")"
-        let age: String
+        let age: String?
         let scanned = browsers.scannedAt.map { "scanned \(CleanLastScan.age(of: $0, at: now))" } ?? "scanned"
         switch browsers.phase {
         case .idle:
-            age = BoardLargeFilesSheet.savedScan(saved, now: now).map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
+            age = saved.map { "scanned \(CleanLastScan.age(of: $0.finishedAt, at: now))" } ?? "not scanned yet"
         case .scanning: age = browsers.keepsList ? scanned : "scanning…"
         case .failed: age = browsers.showsEarlierList ? scanned : "scan failed"
         case .ready:
-            age = browsers.isScanning && !browsers.keepsList ? "scanning…" : scanned
+            // A scan that could read no browser has nothing to date (D332).
+            age = browsers.isScanning && !browsers.keepsList ? "scanning…" : page.needsAccess ? nil : scanned
         }
         return [scope, age].compactMap { $0 }.joined(separator: " · ")
     }
@@ -202,8 +204,8 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         var id: String { part.rawValue }
     }
 
-    static func parts(of profile: BrowserProfileModel) -> [Part] {
-        var parts = [space(of: profile)]
+    static func parts(of profile: BrowserProfileModel, accessAllowed: Bool = false) -> [Part] {
+        var parts = [space(of: profile, accessAllowed: accessAllowed)]
         if let offline = profile.offline.bytes, offline.bytes > 0 {
             var lines = [BrowsersCopy.offlineNote]
             // A running browser's offline data has no tick and says why (D2).
@@ -211,18 +213,19 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             parts.append(Part(part: .offline, title: BrowsersCopy.offlineTitle, figure: BrowsersCopy.bytes(offline.bytes, floor: offline.isFloor),
                               lines: lines, tickable: profile.canTick(.offline)))
         }
-        parts.append(privacy(of: profile))
+        parts.append(privacy(of: profile, accessAllowed: accessAllowed))
         return parts
     }
 
-    private static func space(of profile: BrowserProfileModel) -> Part {
+    private static func space(of profile: BrowserProfileModel, accessAllowed: Bool) -> Part {
         var part = Part(part: .space, title: BrowsersCopy.spaceTitle, tickable: profile.canTick(.space))
         switch profile.space {
         case .scanning: part.lines = ["Scanning…"]
         case .unread:
             part.figure = BrowsersCopy.unread
             part.lines = [BrowsersCopy.rebuilds(profile.browser.shortName)]
-        case .found(let bytes) where bytes.bytes == 0: part.lines = [BrowsersCopy.nothingToClean]
+        case .found(let bytes) where bytes.bytes == 0:
+            part.lines = [profile.locked ? BrowsersCopy.lockedWords(allowed: accessAllowed) : BrowsersCopy.nothingToClean]
         case .found(let bytes):
             part.figure = BrowsersCopy.bytes(bytes.bytes, floor: bytes.isFloor)
             let kinds = BrowserSpaceKind.allCases.compactMap { kind -> String? in
@@ -234,11 +237,11 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
         return part
     }
 
-    private static func privacy(of profile: BrowserProfileModel) -> Part {
+    private static func privacy(of profile: BrowserProfileModel, accessAllowed: Bool) -> Part {
         var part = Part(part: .privacy, title: BrowsersCopy.privacyTitle, tickable: profile.canTick(.privacy))
         switch profile.privacy {
         case .scanning: part.lines = ["Scanning…"]
-        case .locked: part.lines = [BrowsersCopy.accessTitle]
+        case .locked: part.lines = [BrowsersCopy.lockedWords(allowed: accessAllowed)]
         case .failed(let message): part.lines = [message]
         case .notSupported:
             part.lines = profile.browser.kind == .safari ? [BrowsersCopy.safariCookies, BrowsersCopy.safariHistory] : [BrowsersCopy.notSupported]
@@ -262,8 +265,8 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     }
 
     /// Why a profile row's tick cannot be pressed, when it is not a running scan or Clean.
-    static func untickable(_ profile: BrowserProfileModel) -> String? {
-        if profile.locked { return BrowsersCopy.accessTitle }
+    static func untickable(_ profile: BrowserProfileModel, accessAllowed: Bool = false) -> String? {
+        if profile.locked { return BrowsersCopy.lockedWords(allowed: accessAllowed) }
         return profile.rowTickable ? nil : BrowsersCopy.nothingToClean
     }
 
@@ -364,7 +367,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
     }
 
     /// One group per profile, flagged extensions first (the page model's order). Safari's live inside apps; Firefox's are not read.
-    static func extensionGroups(_ page: BrowsersPageModel) -> [ExtensionGroup] {
+    static func extensionGroups(_ page: BrowsersPageModel, accessAllowed: Bool = false) -> [ExtensionGroup] {
         page.profiles.compactMap { profile in
             let name = profile.browser.shortName
             let title = profile.solo ? name : "\(name) · \(profile.name)"
@@ -372,7 +375,7 @@ enum BoardBrowsersSegment: String, CaseIterable, Sendable {
             case .firefox: return nil
             case .safari: return ExtensionGroup(profile: profile, title: title, note: BrowsersCopy.safariExtensions, extensions: [])
             case .chrome, .arc, .brave, .edge, .vivaldi, .opera:
-                return ExtensionGroup(profile: profile, title: title, note: profile.extensions.isEmpty ? BrowsersCopy.noExtensions : nil,
+                return ExtensionGroup(profile: profile, title: title, note: !profile.extensions.isEmpty ? nil : profile.locked ? BrowsersCopy.lockedWords(allowed: accessAllowed) : BrowsersCopy.noExtensions,
                                       extensions: profile.extensions)
             }
         }

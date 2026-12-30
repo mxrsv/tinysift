@@ -77,10 +77,12 @@ impl Home {
         let claimed = HashSet::new();
         scan_home(
             &HomeWalk {
+                left_out: &Default::default(),
                 home: &self.root,
                 limits,
                 last_used,
                 repos: None,
+                media_libraries: false,
                 now: self.now,
                 claimed: &claimed,
             },

@@ -34,6 +34,7 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("xcode-caches", None),
     ("cargo", None),
     ("npm", None),
+    ("npx-packages", None),
     // Runs `pnpm store prune`, not a per-path move.
     ("pnpm", Some(ReportOnly::NotPerPathTrash)),
     ("yarn", None),
@@ -279,6 +280,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("xcode-caches", Section::Rebuilt),
     ("cargo", Section::Rebuilt),
     ("npm", Section::Rebuilt),
+    ("npx-packages", Section::Rebuilt),
     ("pnpm", Section::Rebuilt),
     ("yarn", Section::Rebuilt),
     ("uv", Section::Rebuilt),

@@ -211,7 +211,7 @@ pub(super) fn find(
         progress(done as u64, total);
         let listed: Vec<(PathBuf, FolderListing)> = folders
             .into_par_iter()
-            .filter(|folder| !taken.overlaps(folder))
+            .filter(|folder| !taken.overlaps(folder) && !walk.left_out.touched_by(folder))
             .filter_map(|folder| {
                 let listing = FolderListing::read(&folder, walk.home, device, cancel)?;
                 (listing.file_count() >= MIN_FILES).then_some((folder, listing))

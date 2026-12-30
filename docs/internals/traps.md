@@ -10,7 +10,7 @@ Things that are not obvious from reading one file.
   environment variable with `-y`; `uninstall` deletes the app and its cache leftovers permanently on the
   flags alone ([`uninstall.rs`](../../crates/tiny/src/render/uninstall.rs)).
 - **An `uninstall` plan stops at its first failing path**, leaving that app partly removed;
-  later apps still run ([`execute_plan`](../../crates/tiny-core/src/uninstall.rs)).
+  later apps still run ([`execute_prepared_plan`](../../crates/tiny-core/src/uninstall.rs)).
 - **Move to Trash is not always recoverable.** With "Empty Trash automatically" on, Finder
   deletes it later; on a volume without a Trash it may delete at once, so the app skips paths
   off the home volume ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)).
@@ -57,7 +57,7 @@ Things that are not obvious from reading one file.
 - **The app and the shell can run different pnpm.** An older Homebrew pnpm and a newer nvm or
   Corepack pnpm use different stores (`store/v10` against `store/v11` on the maintainer's Mac). The app's lookup puts nvm's pnpm before Homebrew's
   (`ToolLookup::app`); when a prune frees less than the sized store, check which pnpm resolved.
-  With `every_pnpm_store` (the app's `toolLeftovers` switch) each store is pruned by a pnpm that names it.
+  With `every_pnpm_store` (the app's Smart Clean sets it) each store is pruned by a pnpm that names it.
 - **Never delete or move a pnpm store.** From `v11` on its `links` folder holds the packages that global installs and some projects link into.
   A hard-link count does not tell either: on APFS pnpm clones, so every file counts one. A prune also forgets a project it cannot see, so a
   store that a project on a disconnected drive uses is locked. The list in `projects` holds absolute or relative links by release, so resolve
@@ -165,8 +165,8 @@ Things that are not obvious from reading one file.
   [`clean_smoke.rs`](../../crates/tiny/tests/clean_smoke.rs) is limited to those.
 - **The dry-run smoke test is slow on a populated home folder**: it walks every
   category on the real disk ([smoke test](../../crates/tiny/tests/clean_smoke.rs)).
-- **The first Finder action prompts for Automation access**: a CLI move, an uninstall move or the
-  app's Empty Trash. After a denial the CLI fails every path and carries on; uninstall recognises
+- **The first Finder action prompts for Automation access**: a CLI move, an uninstall or Leftovers
+  move or the app's Empty Trash. After a denial the CLI fails every path and carries on; uninstall recognises
   error -1743 and stops with `AutomationDenied`; Clean only fails its Trash row
   ([`finder_trash.rs`](../../crates/tiny-core/src/clean/finder_trash.rs)), since its moves never
   ask Finder ([`native_trash.rs`](../../crates/tiny-core/src/clean/native_trash.rs)). Grant access

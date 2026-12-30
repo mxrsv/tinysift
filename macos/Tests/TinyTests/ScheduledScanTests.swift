@@ -339,7 +339,7 @@ import TinyEngine
         alerts.onOpen = { opened.append($0) }
         notifier.onOpen = { [weak alerts] kind in alerts?.onOpen(kind) }
         if let notice = notifier.posted.last { notifier.click(notice) }
-        try check(opened == [.scheduledScan] && AlertKind.scheduledScan.page == .smartClean, "a click opens Smart Clean")
+        try check(opened == [.scheduledScan] && AlertKind.scheduledScan.target == .reviewSheet, "a click opens Smart Clean’s review")
         // Switched off: nothing.
         await alerts.setNotifies(.scheduledScan, false)
         clock = start.addingTimeInterval(40 * day)

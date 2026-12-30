@@ -1,7 +1,8 @@
 import Foundation
 
 /// One notification per episode (AL3): an alert fires when its reading reaches the level
-/// (CPU after 5 minutes at or above it) and not again until the reading has been back under the level for 10 minutes. Pure: the caller
+/// (CPU after 5 minutes at or above it, or `tuning`'s) and not again until the reading has been back under the level for 10 minutes (or
+/// `tuning`'s). Pure: the caller
 /// hands it the readings and the time, and posts what it returns. In memory only, so a relaunch starts every alert afresh, except a
 /// fired run-out episode, which the caller keeps through `runOutsFired` and `restore(_:at:)` (AC-A3), and, with the toasts on, every
 /// fired episode, kept through `fired` and `restore(fired:at:)` (menubar-toasts T6).
@@ -9,6 +10,10 @@ import Foundation
 /// An episode that steps up to critical (a hot Mac from Serious to Critical, a low limit to 0%) returns one more notice, marked
 /// `stepUp`, the first time it does (menubar-toasts T13).
 struct AlertEpisodes: Sendable {
+    /// What the person chose in Settings › Alerts; the two constants below are its defaults.
+    var tuning = AlertTuning.standard {
+        didSet { if tuning.memoryAtWarning != oldValue.memoryAtWarning { memoryLevelChanged() } }
+    }
     /// AL3: CPU has to stay at or above its level this long.
     static let cpuHold: TimeInterval = 5 * 60
     /// AL3: this long under the level ends an episode.
@@ -44,7 +49,7 @@ struct AlertEpisodes: Sendable {
             .sorted { ($0.tool.rawValue, $0.minutes) < ($1.tool.rawValue, $1.minutes) }
     }
 
-    /// CA2/AL1: the scan alert's episode. A scheduled scan is a reading taken a week or more after the last, far over the 10 minutes of
+    /// CA2/AL1: the scan alert's episode. A scheduled scan is a reading taken a day or more after the last, far over the 10 minutes of
     /// normal that end an episode (AL3), so one scan under the level ends it and the next scan at the level notifies again.
     private(set) var scanFired = false
 
@@ -99,6 +104,18 @@ struct AlertEpisodes: Sendable {
         }
     }
 
+    /// `Memory alert at` moved. Now at critical only: an episode told at warning ends, so critical is still told. Now at warning too: one told
+    /// at critical has no step up left to tell.
+    private mutating func memoryLevelChanged() {
+        let id = Self.id(.memoryCritical, "")
+        guard let subject = subjects[id], subject.fired else { return }
+        if tuning.memoryAtWarning {
+            subjects[id]?.criticalFired = true
+        } else if !subject.criticalFired {
+            subjects[id] = nil
+        }
+    }
+
     /// The notices the readings call for now, for the alerts that are on, at their levels. An alert switched off forgets its episode, so
     /// switching it on while the reading is at its level notifies once.
     mutating func evaluate(_ readings: AlertReadings, on: Set<AlertKind>, levels: [AlertKind: Int], at now: Date) -> [AlertNotice] {
@@ -107,10 +124,10 @@ struct AlertEpisodes: Sendable {
         func check(_ kind: AlertKind, _ subject: String = "", atLevel: Bool?, critical: Bool = false, limit: AlertReadings.Limit? = nil) {
             let id = Self.id(kind, subject)
             seen.insert(id)
-            switch observe(id, atLevel: atLevel, critical: critical, hold: kind.holds, at: now) {
+            switch observe(id, atLevel: atLevel, critical: critical, hold: kind == .cpuMaxed ? tuning.cpuHold : 0, at: now) {
             case .none: break
-            case .start: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now))
-            case .stepUp: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now, stepUp: true))
+            case .start: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now, tuning: tuning))
+            case .stepUp: notices.append(AlertCopy.notice(kind, subject: subject, readings: readings, limit: limit, at: now, stepUp: true, tuning: tuning))
             }
         }
         func level(_ kind: AlertKind) -> Double {
@@ -134,7 +151,10 @@ struct AlertEpisodes: Sendable {
             case .cpuMaxed:
                 check(kind, atLevel: readings.cpu.map { $0 >= level(kind) })
             case .memoryCritical:
-                check(kind, atLevel: readings.memoryPressure.map { $0 == .critical })
+                let critical = readings.memoryPressure == .critical
+                // Only an episode that can start at "warning" has a step up to tell.
+                check(kind, atLevel: readings.memoryPressure.map { critical || tuning.memoryAtWarning && $0 == .warning },
+                      critical: tuning.memoryAtWarning && critical)
             case .hot:
                 check(kind, atLevel: readings.thermal >= .serious, critical: readings.thermal == .critical)
             case .scheduledScan, .lowSpace:
@@ -157,7 +177,7 @@ struct AlertEpisodes: Sendable {
         let keepsRunOuts = on.contains(.limitRunOut)
         subjects = subjects.filter { id, subject in
             seen.contains(id) || keepsRunOuts && subject.fired && (runOutWindows[id].map { $0.resetsAt > now } ?? false)
-                || subject.restoredAt.map { now.timeIntervalSince($0) < Self.normalFor } ?? false
+                || subject.restoredAt.map { now.timeIntervalSince($0) < tuning.normalFor } ?? false
         }
         runOutWindows = runOutWindows.filter { subjects[$0.key] != nil }
         return notices
@@ -193,7 +213,7 @@ struct AlertEpisodes: Sendable {
         guard subject.fired else { return .none }
         let since = subject.normalSince ?? now
         subject.normalSince = since
-        if now.timeIntervalSince(since) >= Self.normalFor {
+        if now.timeIntervalSince(since) >= tuning.normalFor {
             subject.fired = false
             subject.criticalFired = false
             subject.normalSince = nil

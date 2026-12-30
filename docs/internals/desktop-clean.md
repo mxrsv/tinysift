@@ -11,6 +11,24 @@ It must claim the shared [ActionState](../../macos/Sources/Tiny/ProcessActions.s
 an in-flight marker before requesting a mutation. The FFI session gate supplements that guard;
 it does not replace the Swift guard across app Quit and cleanup.
 
+**A full disk.** A full APFS volume refuses a 100-byte file and a rename (a move to the Trash), and still lets files be deleted. It
+can report free space all the while: about 3 MB on a filled 120 MB image (macOS 27.4), and 105 MB on a virtual Mac's startup volume
+(27.3.1), which took a write again only after about 48 MB came back (both 2026-12-29). The marker would then refuse the very Clean
+that makes room. So [`InFlightMarker`](../../macos/Sources/Tiny/InFlightMarker.swift) keeps a 64 MB `.reserve` beside its markers,
+set aside at launch and after each run while at least 320 MB is free, and gives it back before a run over files when less than
+256 MB is free, or once a write fails with a full disk, whatever the volume reports. A run that only moves to the Trash frees nothing,
+so on a disk that stays nearly full the reserve is spent once. With no reserve left the action is refused and the notice says that the
+disk is full. Not covered: a disk that was full before TinySift first ran, and a local Time Machine snapshot, which can hold on to the
+reserve's blocks after it is deleted.
+
+**A run cut short.** Every run over files (Clean, Large Files, Duplicates, uninstall, leftovers, worktrees) passes its confirmed
+items to `ActionState.beginTracked`, which saves them beside the marker before the first one is touched. Saving that list is best
+effort and never stops a run. At the next launch the notice offers `Show Items`: the
+[Interrupted sheet](../../macos/Sources/Tiny/BoardInterruptedSheetView.swift) looks for each path again and says which are gone and
+which are still there. For Homebrew, Docker, simulator runtimes, the Trash and a cache its tool prunes the path does not say, so their row
+reads "Can’t check". It looks only when opened, since reading inside Documents or Desktop at launch would make macOS ask for them.
+Closing the notice deletes the list; nothing is repeated or put back.
+
 The [protection presentation](../../macos/Sources/Tiny/CleanProtectionState.swift) must reject
 stale responses, preserve unreadable/uncertain states and never interpret a failed rule read
 as an empty list. After rule changes, selection may lose held rows but must not gain consent.
@@ -59,6 +77,13 @@ paths leave the others' ticks and figures (`CleanState.removedElsewhere`; Projec
 state makes every other state with results read the shared rules again. A scheduled scan waits for ticks, a preview or a confirmation
 on any of them (`CleanState.holdsUser`). Only a scan of every offered category (the old empty list, or Smart Clean's full ID list) writes
 [`CleanLastScan`](../../macos/Sources/Tiny/CleanLastScan.swift); a scan of some categories does not.
+
+**Groups and folders the person leaves out** ([`CleanChoices`](../../macos/Sources/Tiny/CleanChoices.swift)). Groups are Swift's: `CleanState.hiddenCards` takes them out of `smartCards`, and every full Smart Clean scan asks for
+`CleanState.smartScanIDs`, never `SmartCleanPlaces.scanIDs`. A category of a hidden group is still read, at every scan, when a listed one overlaps it, so that
+core can keep the folder around it; it is then not listed, ticked, summed or cleaned, and a scheduled Clean names it in `skipping`. Folders are
+core's ([contract](clean.md#folders-to-leave-alone)): `AppState.changeLeftOutFolders` gives core the list first and stores it only when core took
+it, and every state forgets its results, so each page is as before its first scan. The app holds the change while a page scans, cleans or still
+offers a Browsers Undo, whose button is on that page's list. At launch core gets the list before the first scan.
 
 **Between features, scans run together and a write runs alone.** Core's
 [gate](glossary.md) has a slot per scan (Clean, Storage, Large Files, the app list, the

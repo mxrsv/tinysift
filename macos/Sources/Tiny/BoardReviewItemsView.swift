@@ -268,8 +268,7 @@ private struct BoardReviewItemRow: View {
             }
             // Checked under the pointer only, so a row reads nothing from disk until then; a file gone since the scan shows no button.
             if Finder.existing(item.row.path) != nil || (previewed == item.id && item.row.path != nil) {
-                BoardSheetButton(symbol: "folder", label: "Show in Finder", size: BoardLayout.rowButton, action: reveal)
-                    .help("Show in Finder").accessibilityHidden(true)
+                BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
         }
     }
@@ -307,8 +306,7 @@ private struct BoardReviewTrashRow: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, Finder.existing(item.path) != nil {
-                BoardSheetButton(symbol: "folder", label: "Show in Finder", size: BoardLayout.rowButton, action: reveal)
-                    .help("Show in Finder").accessibilityHidden(true)
+                BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
             Text(verbatim: item.size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
         }

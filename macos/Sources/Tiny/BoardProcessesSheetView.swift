@@ -4,7 +4,7 @@ import TinyEngine
 
 // The board's Processes sheet (spec 2026-12-13-widget-board, track B; D27, D53, D67, D99 to D101, D127, D218 to D227; renders "TinySift —
 // Processes Sheet", "— Memory" and "— Detail"), drawn over the dimmed board, on the board sheet frame, header,
-// crumb and 28 pt rows (`BoardToolSheet.swift`). It is not a tool sheet: no scan, no ticks, no footer on the table. The CPU and Memory
+// crumb and 32 pt rows (`BoardToolSheet.swift`). It is not a tool sheet: no scan, no ticks, no footer on the table. The CPU and Memory
 // popovers' `Show all processes` open it on their measure; a row opens its app's or session's level in place (`BoardProcessesLevelView`).
 // Everything that acts goes through today's pages' calls: `StatsDetailActions`, `AgentsDetailActions` and `ActionState`'s `ConfirmDialog`.
 //
@@ -17,7 +17,8 @@ import TinyEngine
 struct BoardProcessesInitial {
     var query = ""
     var tab: StatsCategory?
-    var sort = LookTableSort.main
+    /// Nil opens in the order chosen in Settings › Monitor.
+    var sort: LookTableSort?
     /// The row (`LookTableRow.id`) whose level is open when the sheet appears.
     var open: String?
     var openGroups: Set<ProcessKindGroup.Key> = []
@@ -30,8 +31,8 @@ enum BoardProcessesLayout {
     static let sparkline = CGSize(width: 72, height: 16)
     static let cpuFigure: CGFloat = 60
     static let memoryFigure: CGFloat = 80
-    /// A process row of a level is 26 pt, a kind group's row 28 (D222).
-    static let processRow: CGFloat = 26
+    /// A process under an open kind group is a line inside an open row, a kind group's row 32 (D222, D352).
+    static let processRow = BoardLayout.sheetItemRow
     static let strip: CGFloat = 48
     static let indent: CGFloat = 14
     /// A process under an open kind group: its name one step (`s4`) in from the group's name, which follows the row's inset and picture.
@@ -43,7 +44,7 @@ enum BoardProcessesLayout {
 
 // MARK: Segmented control
 
-/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step System Blue with a white label (the
+/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step action blue with a white label (the
 /// render); a step that cannot be picked is dimmed and says why on hover.
 struct BoardProcessesSegmented<ID: Hashable>: View {
     struct Item: Identifiable {
@@ -450,7 +451,7 @@ struct BoardProcessesSheetHost: View {
         self.measure = measure
         _query = State(initialValue: initial.query)
         _tab = State(initialValue: initial.tab)
-        _sort = State(initialValue: initial.sort)
+        _sort = State(initialValue: initial.sort ?? state.settings.openingProcessSort)
         _opens = State(initialValue: initial.open)
         _openGroups = State(initialValue: initial.openGroups)
     }

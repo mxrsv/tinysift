@@ -10,13 +10,14 @@ import TinyEngine
 /// `board-browsers-held` (D204): Chrome running, its line with the orange triangle, the open row's offline data with no tick.
 /// `board-browsers-cleaned` (D92, D202): after a Clean of caches and cookies: the result line with Undo, Empty Trash and `Scanning again
 /// ends Undo.`. `board-browsers-perm`: Safari's data refused, Safari open on the Full Disk Access line.
+/// `board-browsers-locked` (D332): every browser refused, one message with the button in place of the list.
 /// `board-browsers-first` (D94): before any scan. `board-browsers-scanning`: a first scan reading the second of three browsers.
 /// `board-browsers-empty`: a scan with nothing to clean. `board-browsers-none`: a scan that found no browser. `board-browsers-failed`: a
 /// scan that could not finish. `board-browsers-worst`: 13 Chrome profiles, a long name and six-figure counts at the window's minimum width.
 /// `board-browsers-extensions` (D96): the Extensions segment. `board-browsers-tabs` (D203, D205): the Open tabs segment right after a
 /// close, with Undo. `board-browsers-tabs-ask`: the same before macOS was asked, with Allow.
 extension Main {
-    static let boardBrowsersScenes: Set<SnapshotScene> = [.boardBrowsers, .boardBrowsersHeld, .boardBrowsersCleaned, .boardBrowsersPerm,
+    static let boardBrowsersScenes: Set<SnapshotScene> = [.boardBrowsers, .boardBrowsersHeld, .boardBrowsersCleaned, .boardBrowsersPerm, .boardBrowsersLocked,
                                                           .boardBrowsersFirst, .boardBrowsersScanning, .boardBrowsersEmpty, .boardBrowsersNone,
                                                           .boardBrowsersFailed, .boardBrowsersWorst, .boardBrowsersExtensions,
                                                           .boardBrowsersTabs, .boardBrowsersTabsAsk]
@@ -25,6 +26,7 @@ extension Main {
         let data: BrowsersFixture.State = switch scene {
         case .boardBrowsersHeld, .boardBrowsersTabs, .boardBrowsersTabsAsk: .running
         case .boardBrowsersPerm: .perm
+        case .boardBrowsersLocked: .locked
         case .boardBrowsersEmpty: .empty
         case .boardBrowsersWorst: .worst
         default: .normal
@@ -43,6 +45,7 @@ extension Main {
         let browsers = state.browsers
         // The fixture says which data macOS keeps private; this Mac's own Safari folder never decides a scene.
         browsers.safariData = { .observed("fixture") }
+        browsers.appPaths = { ["/Applications/\($0).app"] }
         await browsers.discover().value
         var stalled: Task<Void, Never>?
         switch scene {

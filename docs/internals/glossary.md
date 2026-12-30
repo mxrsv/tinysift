@@ -85,7 +85,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Dev search roots** — `~/Documents`, `~/Projects`, `~/Code`, `~/Developer`, `~/Workspace`, `~/go/src`,
   plus the agent roots `~/scratch`, `~/conductor/workspaces`, `~/orca/workspaces`,
   `~/.codex/worktrees`, `~/.superset/worktrees`, `~/.t3/worktrees`, `~/.claude/worktrees`, `~/.cursor/worktrees`, and any other
-  visible home folder with a project at most three folders deep
+  visible home folder with a project at most three folders deep, then the folders added in **Search for projects in**
   ([`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs)): the folders the project-cache providers walk.
   A root that is a symlink, or lies below a symlinked folder inside the home folder, is dropped
   (`dev_search_roots_in`).
@@ -198,8 +198,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
-- **Wider rules** (`FfiLargeFilesScanOptions::wider`, `LargeFilesWiderSwitch`) — The scan that also searches git
-  projects, lists files of any age and document packages. Off in a release
+- **Wider rules** (`FfiLargeFilesScanOptions::wider`) — The scan that also searches git
+  projects, lists files of any age and document packages. The app always asks for them
   ([rules](clean.md#large-files)).
 - **Document package** (`PackageStamp`) — A document macOS keeps as a folder and shows as one item, such as a Logic
   project: one row, moved whole. Not: an app or a media library.
@@ -303,8 +303,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Gone app** (`GoneApp`) — An app no longer on this Mac that still has leftovers, found by bundle identifier and titled
   with its name where something it left says it ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)); the app's **Leftovers** list shows them and moves ticked ones to the Trash. Not: orphan,
   the CLI's `app-orphans` category, which guesses from folder names.
-- **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use: an app whose vendor is still on this Mac, or
-  a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
+- **Unsure leftovers** (`UnsureLeftovers`) — What may be left over but may still be in use or be the person's own: an app whose vendor is
+  still on this Mac, a gone app whose container holds documents, or a folder nothing explains. The Leftovers list shows them under **Check these yourself**; nothing moves them. Not: gone app.
 - **Blocked** — A plan that must not run: an app that is part of macOS, or a Homebrew cask without `--force` (the app uninstalls a
   cask instead).
   One blocked plan stops the whole invocation.
@@ -382,11 +382,7 @@ never makes another screen's results stale.
   the same query. Not: the round button's scope (`roundButton(screens:)`), the Review sheet's ticked items.
 - **Review sheet** ([model](../../macos/Sources/Tiny/CleanReviewPanesModel.swift)) — The three-pane
   model (groups, categories, items) the per-screen Clean screens' Review sheet used; the screens are deleted (2026-12-05). It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
-  `ConfirmDialog`. Not: Smart Clean's Review modal.
-- **Review modal** (`CleanReviewPanel` in the `modal` style inside [`LookReviewModal`](../../macos/Sources/Tiny/LookReviewModal.swift),
-  [model](../../macos/Sources/Tiny/CleanReviewPanelModel.swift)) — The card over Smart Clean's category table opened by a row's `›`
-  (or Return): one category's items as a flat list, what removing them does, and checkboxes that are that category's selection; `Review
-  Selected…` opens it on every ticked category. It has no Clean of its own; the toolbar's Clean cleans. Not: the Review sheet. Large Files has its own **details modal** (`LookLargeFilesModal`, in the same shell, 360 pt): a file's icon, name, size, facts, what it is and what removing it does, and Quick Look, Reveal in Finder and `Move to Trash…` for that one file; a click on the row, its `›` or Return opens it; only the checkbox picks the file.
+  `ConfirmDialog`.
 
 ### CPU and RAM screens
 
@@ -413,12 +409,12 @@ never makes another screen's results stale.
   slide-over Inspector on 2026-10-20; the 0.5.1 pages and its view are deleted, and the detail panel below shows that detail now.
   `AppState.inspectorOpen`, `inspectGroup` and `closeInspector` keep the row's open state. Not: Inspector, detail pane, sheet
   (sheets hold confirmations and the review).
-- **Detail panel** (`StatsDetailPanel`, `StatsDetailPanelFrame`) — The 400 pt panel a CPU or RAM tile opens over the right of
+- **Detail panel** (`StatsDetailPanel`) — The 400 pt panel a CPU or RAM tile opens over the right of
   the page: lead, facts, every process with a `helper` tag and a `⋯` menu, and the action bar. It is bound to one process (PID plus
   start time), not to a tile, so it survives a fold forming or breaking and says when the process ended. It replaced the detail
   popover on the stats pages; Agents and Search open it too. On Agents it pushes the page aside instead of covering it, and a repo's
   Review opens a 360 pt repo panel (`AgentsRepoPanelView`) in the same frame. Not: popover, inspector.
-- **Drop to quit** (`DropToQuit`, `DropToQuitZone`) — The zone that appears while a tile or a process line is dragged and asks to
+- **Drop to quit** ([`DropToQuit`](../../macos/Sources/Tiny/DropToQuitModel.swift)) — The rules of a zone, drawn by no page today, that appears while a tile or a process line is dragged and asks to
   quit what is dropped on it; it never quits by itself. Not: a Quit button.
 - **Stats category** (`StatsCategory`, `StatsSplit`) — Apps, Agents, macOS, Tools, Other (and Compressed on RAM): how CPU's bar and
   RAM's `Where it went` split a measure, and the filter on the tiles. Not: a Clean category (core's), group (`AppGroup`).
@@ -457,8 +453,8 @@ never makes another screen's results stale.
 - **Global shortcut** (`KeyShortcut`) — The key combination, with Command, Control or Option, that shows and hides the popover from
   any app; none until recorded. Not: a menu item's key equivalent
   ([registration](../../macos/Sources/Tiny/CarbonHotKey.swift)).
-- **Scan automatically** (`ScanSchedule`) — The choice Off, Every week or Every month in Settings › Clean and on Smart Clean's `Auto:` button for a
-  scheduled scan: the
+- **Scan automatically** (`ScanSchedule`) — The choice Off, Every day, Every week, Every 2 weeks or Every month in Settings › Clean (Smart Clean's
+  `Auto:` button offers Off, Every week and Every month) for a scheduled scan: the
   read-only Clean scan, run when due, from its hour (`scanHour`) and on mains unless **Only while plugged in** is off (`scanNeedsPower`).
   Not: a Clean; it selects and removes nothing ([rule](../../macos/Sources/Tiny/ScheduledScan.swift)).
 - **Run-out** (`LimitRunOut`) — A limit window projected to be spent before it resets, by one of two rules: the window's

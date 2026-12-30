@@ -361,8 +361,7 @@ struct ConfirmDialogCard: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if let path = row.reveal {
-                Button(CleanHistory.showInTrash) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                    .buttonStyle(.handPlain).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
+                BoardFinderButton(label: CleanHistory.showInTrash) { Finder.reveal(path) }
                     .accessibilityLabel("\(CleanHistory.showInTrash): \(row.title)")
             } else if let trailing = row.trailing {
                 Text(verbatim: trailing).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary).numerals().lineLimit(1).fixedSize()

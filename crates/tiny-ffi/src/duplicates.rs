@@ -658,6 +658,16 @@ fn standing_twin(
 }
 
 impl TinySession {
+    /// Drops both lists and previews, keeping Undo (`set_left_out_folders`).
+    pub(crate) fn forget_duplicates_results(&self) {
+        let mut state = self.duplicates_state();
+        let state = &mut *state;
+        for slot in [&mut state.home, &mut state.folder] {
+            slot.scan = None;
+            slot.preview = None;
+        }
+    }
+
     fn duplicates_state(&self) -> MutexGuard<'_, DuplicatesState> {
         self.duplicates
             .lock()
@@ -693,6 +703,7 @@ impl TinySession {
         // home's rules hold there too.
         let ignore = IgnoreRules::load(&[start.to_path_buf()], Some(home));
         let on_progress = |p: tiny_core::progress::Progress| progress.on_progress(p.into());
+        let left_out = self.left_out_folders();
         let found = scan_duplicates(
             &DuplicatesWalk {
                 home,
@@ -700,6 +711,7 @@ impl TinySession {
                 min_bytes,
                 min_photo_or_document_bytes: MIN_PHOTO_OR_DOCUMENT_BYTES,
                 ignore: &ignore,
+                left_out: &left_out,
                 folders: options.identical_folders,
                 icloud: icloud.as_deref(),
                 drives,
@@ -912,6 +924,7 @@ impl TinySession {
             roots: &roots,
             trash,
             open_files,
+            repos: None,
             cancel: Some(token.flag()),
             progress: Some(&on_progress),
             policy: &policy,

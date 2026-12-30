@@ -91,6 +91,7 @@ struct MenuBarListRow: View {
                 }
                 .disabled(inert)
             }
+            .settingsFoundMark(title)
         }
         .opacity(inert ? LookFieldDim.opacity : 1)
         .handCursor(!inert)

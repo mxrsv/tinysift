@@ -313,4 +313,18 @@ struct DisplayProjectsEngine: CleanEngine, WorktreeEngine {
         throw FfiError.Unsupported(detail: "the snapshot engine never moves a worktree")
     }
 }
+
+extension ProjectsFixture {
+    /// A Clean of 24 caches the app was closed in the middle of: the first nine are gone.
+    static func interrupted() -> [InterruptedRuns.Section] {
+        let names = ["Homebrew", "com.spotify.client", "pip", "Google", "ms-playwright", "go-build", "typescript", "Yarn"]
+        let items = (0..<24).map { index in
+            PlannedRemoval(path: "/Users/fixture/Library/Caches/\(names[index % names.count])\(index < names.count ? "" : "-\(index)")",
+                           bytes: UInt64(24 - index) * 180_000_000, toTrash: false)
+        }
+        let run = InFlightMarker.Entry(id: UUID(), summary: "Clean 24 items (54 GB)", items: items)
+        let gone = Set(items.prefix(9).map(\.path))
+        return InterruptedRuns.sections([run], home: "/Users/fixture") { !gone.contains($0) }
+    }
+}
 #endif

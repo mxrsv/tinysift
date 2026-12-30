@@ -9,7 +9,7 @@ SEARCH_SCENES=(search-results search-actions search-confirm search-none search-r
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-clean-low-space settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
   settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
-  settings-general settings-general-min settings-general-glass settings-menu-bar settings-monitor
+  settings-general settings-general-min settings-general-glass settings-menu-bar settings-monitor settings-search
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept
   settings-general-login-off settings-general-shortcut settings-general-shortcut-set settings-general-recording
   settings-general-approval settings-kept-unavailable settings-permissions-observed settings-permissions-busy
@@ -33,9 +33,10 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board board-first-scan board-scanning board-cleaning board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
-  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
+  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-clean-tick board-clean-ticked board-clean-ticked-apps
   board-review-items board-review-items-worst board-review-items-models board-review-build-output board-review-build-output-open board-review-build-output-clean
+  board-ready-glass board-review-glass board-cpu-glass board-edit-glass agents-sheet-glass
   board-result board-result-clean board-result-trash board-result-older board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-disk-held board-edit board-edit-reset
   board-apps board-apps-worst board-monitor board-monitor-worst
@@ -48,12 +49,12 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-waiting board-waiting-next board-waiting-footer board-waiting-stop board-waiting-tiles
   board-projects board-projects-confirm board-projects-confirm-for-good board-projects-cleaned board-projects-freed board-projects-sleeping board-projects-worktree
   board-projects-worktrees-off board-projects-never board-projects-kept board-projects-kept-scanning board-projects-scanning board-projects-empty board-projects-failed board-projects-more
-  board-projects-move board-projects-moved board-projects-empty-trash board-clean-history board-projects-reasons
+  board-projects-move board-projects-moved board-projects-empty-trash board-clean-history board-interrupted board-projects-reasons
   board-docker board-docker-removing board-docker-done board-docker-not-running board-docker-first board-docker-empty board-docker-failed
   board-docker-more
   board-login-items board-login-items-undo board-login-items-pending board-login-items-locked board-login-items-reading
   board-login-items-empty board-login-items-failed board-login-items-worst
-  board-browsers board-browsers-held board-browsers-cleaned board-browsers-perm board-browsers-first board-browsers-scanning
+  board-browsers board-browsers-held board-browsers-cleaned board-browsers-perm board-browsers-locked board-browsers-first board-browsers-scanning
   board-browsers-empty board-browsers-none board-browsers-failed board-browsers-worst board-browsers-extensions board-browsers-tabs
   board-browsers-tabs-ask
   board-applications board-applications-blocked board-applications-many board-applications-calculating board-applications-first

@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use super::launchd::{CallFailure, LabelState, Launchctl, Override};
 use super::open_at_login::{ListKey, LoginItemsList};
 use super::{deny, launch_plist, Control, Env, ItemKind, SignatureCache, TurnedOff};
+use crate::uninstall::has_app_extension;
+use crate::unix_time::now_secs;
 
 /// Bounded wait after a successful `launchctl bootout`, because launchd
 /// delivers `SIGTERM` and returns before the process finishes exiting.
@@ -224,7 +226,7 @@ fn locate_gui(
         ));
     }
     if text.contains(".app/Contents/Library/LoginItems/") {
-        if path.extension().is_none_or(|e| e != "app") {
+        if !has_app_extension(path) {
             return Err(not_found());
         }
         refuse_apple(env, cache, path)?;
@@ -327,12 +329,6 @@ fn read_list_presence(
         }
     }
     Ok(listed)
-}
-
-fn now_unix() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 fn read_before(env: &Env, label: &str) -> Result<LabelState, LoginItemError> {
@@ -626,7 +622,7 @@ fn record_off(
             label: label.map(str::to_string),
             app_path: app_path.map(Path::to_path_buf),
             name: name.map(str::to_string),
-            turned_off_at: now_unix(),
+            turned_off_at: now_secs(),
         })
         .err()
 }
