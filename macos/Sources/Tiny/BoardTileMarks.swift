@@ -32,10 +32,15 @@ struct BoardTileMarks: Equatable {
         return known.isEmpty ? nil : BoardTileMarks(marks: known.prefix(shown).map { .app($0.path) }, total: max(count, known.count))
     }
 
-    /// The largest files of the last scan.
-    static func largeFiles(_ list: KeptList?) -> BoardTileMarks? {
-        let largest = (list?.rows ?? []).filter { $0.path != nil }.sorted { ($1.bytes, $0.id) < ($0.bytes, $1.id) }.prefix(shown)
-        return largest.isEmpty ? nil : BoardTileMarks(marks: largest.map { .file((($0.path ?? "") as NSString).pathExtension.lowercased()) })
+    /// The kinds of the last scan's files, the kind of the largest first and each once. `drawn`: whether macOS has a picture for files ending
+    /// so; a blank sheet says nothing, and a row of them less.
+    static func largeFiles(_ list: KeptList?, drawn: (String) -> Bool) -> BoardTileMarks? {
+        var kinds: [String] = []
+        for row in (list?.rows ?? []).sorted(by: { ($1.bytes, $0.id) < ($0.bytes, $1.id) }) where kinds.count < shown {
+            let ending = ((row.path ?? "") as NSString).pathExtension.lowercased()
+            if !ending.isEmpty, !kinds.contains(ending), drawn(ending) { kinds.append(ending) }
+        }
+        return kinds.isEmpty ? nil : BoardTileMarks(marks: kinds.map(Mark.file))
     }
 
     /// The browsers TinySift reads, by the name a kept list heads their profiles with (`BrowsersCopy.shortName`), so the list on disk stores no

@@ -530,7 +530,7 @@ struct BoardReview: Equatable {
             let figure = CleanCopy.bytes(held)
             rows.append(Row(id: FoundMoreSections.Line.openApps.id, name: FoundMoreSections.OpenApps.title, symbol: FoundMoreSections.OpenApps.symbol,
                             pill: "", pillWarns: false, figure: figure, figureSpoken: figure, of: nil, check: nil, inUse: nil,
-                            about: FoundMoreSections.OpenApps.leftAlone))
+                            about: FoundMoreSections.OpenApps.keptAbout))
         }
         let found = groups.reduce(held) { $0.saturatingAdd($1.bytes) }
         let foundText = "\(CleanFigure.amount(found, mark: BoardClean.mark(groups))) found"

@@ -410,9 +410,11 @@ struct BoardReviewSheetView: View {
                     Text(apps.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(apps.about)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(apps.figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                // Before the figure, which keeps its column: the button is wider than a group's chevron.
                 BoardRowButton(title: shown ? "Hide" : "Show") { showsOpenApps.toggle() }.disabled(review.adding != nil)
                     .accessibilityLabel(shown ? "Hide the open apps" : "Show the open apps")
+                Text(apps.figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1).accessibilityHidden(true)
             }
             .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetRow)
             if shown {

@@ -434,7 +434,7 @@ extension AppState {
     /// What Large Files and Browsers found last, as icons (D366): their kept lists, which every finished scan replaces.
     private func boardMarks(now: Date) -> [Screen: BoardTileMarks] {
         var marks: [Screen: BoardTileMarks] = [:]
-        marks[.largeFiles] = BoardTileMarks.largeFiles(keptList(.largeFiles, now: now))
+        marks[.largeFiles] = BoardTileMarks.largeFiles(keptList(.largeFiles, now: now), drawn: { BoardFileKind.hasIcon($0) })
         marks[.browsers] = BoardTileMarks.browsers(keptList(.browsers, now: now))
         return marks
     }

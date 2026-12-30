@@ -668,8 +668,36 @@ private struct BoardTileMarksView: View {
         switch mark {
         case .app(let path): InstalledAppIcons.icon(for: path)
         case .bundle(let id): BoardAppIcon.image(id) ?? NSWorkspace.shared.icon(for: .applicationBundle)
-        case .file(let ending): NSWorkspace.shared.icon(for: UTType(filenameExtension: ending) ?? .data)
+        case .file(let ending): BoardFileKind.icon(ending)
         }
+    }
+}
+
+/// The system's icon for a kind of file, by the ending of its name. No file is read.
+@MainActor enum BoardFileKind {
+    private static let side = CGFloat(32)
+    private static var icons: [String: NSImage] = [:]
+    private static var drawn: [String: Bool] = [:]
+    private static let blank = pixels(NSWorkspace.shared.icon(for: .data))
+
+    static func icon(_ ending: String) -> NSImage {
+        if let kept = icons[ending] { return kept }
+        let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: ending) ?? .data)
+        icons[ending] = icon
+        return icon
+    }
+
+    /// Whether the icon says which kind it is: macOS draws its blank sheet for an ending no app or system type claims.
+    static func hasIcon(_ ending: String) -> Bool {
+        if let known = drawn[ending] { return known }
+        let known = pixels(icon(ending)) != blank
+        drawn[ending] = known
+        return known
+    }
+
+    private static func pixels(_ icon: NSImage) -> Data? {
+        var box = CGRect(x: 0, y: 0, width: side, height: side)
+        return icon.cgImage(forProposedRect: &box, context: nil, hints: nil)?.dataProvider?.data as Data?
     }
 }
 

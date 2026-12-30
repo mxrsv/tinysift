@@ -183,7 +183,7 @@ private struct BoardLeftoversRow: View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             if movable { tick.frame(width: BoardLayout.sheetTick) }
             BoardLeftoversLine(title: LeftoversCopy.title(app, among: apps), whole: app.bundleId, reason: LeftoversCopy.reason(app, among: apps),
-                               bytes: app.sizeBytes, heldBy: app.heldBy)
+                               bytes: app.sizeBytes, heldBy: app.heldBy, ticks: movable)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeftoversCopy.spoken(app))
             BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: app.appId) { revealFirst(app.paths) }
@@ -225,18 +225,25 @@ private struct BoardLeftoversLine: View {
     let reason: String
     let bytes: UInt64
     var heldBy: FfiProtectionGuard?
+    /// The row has a tick, or its room, before this line.
+    var ticks = false
+
+    /// A name's room up to what the app left, which starts in one column down the sheet, ticked rows or not.
+    private var nameWidth: CGFloat {
+        let start = BoardLayout.sheetRowInset + (ticks ? BoardLayout.sheetTick + BoardLayout.sheetRowSpace : 0) + BoardLayout.sheetPicture + BoardLayout.sheetRowSpace
+        return BoardLayout.sheetFileNoteColumn - start - BoardLayout.sheetRowSpace
+    }
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: "app.dashed").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
                 Text(verbatim: title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(whole)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(whole).frame(width: nameWidth, alignment: .leading)
                 Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                    .numerals().lineLimit(1).mayCutOff().help(reason)
+                    .numerals().lineLimit(1).mayCutOff().help(reason).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: Theme.Space.s2)
             if let heldBy {
                 Text(CleanCopy.protectionPill(heldBy)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
                     .lineLimit(1).fixedSize().help(CleanCopy.protection(heldBy))

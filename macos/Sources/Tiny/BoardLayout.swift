@@ -397,7 +397,7 @@ enum BoardLayout {
     static let sheetNameRow: CGFloat = 24
     /// Where the quiet words of a Smart Clean group and of its apps start, from the row's edge (D367): one column down the list.
     static let sheetNoteColumn: CGFloat = 256
-    /// Where they start for a group's files and folders, whose names are longer.
+    /// Where they start for a group's files and folders, and for what an app that is gone left: their names are longer.
     static let sheetFileNoteColumn: CGFloat = 320
     static let sheetNameColumn: CGFloat = 200
     /// A tool sheet's filter chip (24 pt) and the picture in its rows (18 pt; render "TinySift — Large Files Sheet").

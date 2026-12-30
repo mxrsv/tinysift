@@ -251,16 +251,20 @@ import TinyEngine
         func row(_ id: Int, _ bytes: UInt64, path: String? = nil, group: String? = nil) -> KeptList.Row {
             .init(id: id, name: "\(id)", path: path, bytes: bytes, group: group)
         }
-        let files = BoardTileMarks.largeFiles(KeptList(rows: [row(0, 5, path: "/Users/me/a.zip"), row(1, 9, path: "/Users/me/b.DMG"),
-                                                             row(2, 1, path: "/Users/me/c.mov"), row(3, 7, path: "/Users/me/d")], finishedAt: Date()))
-        try check(files?.marks == [.file("dmg"), .file(""), .file("zip")] && files?.more(after: 3) == nil, "the largest files by their kind, never their name: \(String(describing: files))")
+        let kept = KeptList(rows: [row(0, 5, path: "/Users/me/a.zip"), row(1, 9, path: "/Users/me/b.DMG"), row(2, 1, path: "/Users/me/c.mov"),
+                                   row(3, 7, path: "/Users/me/d"), row(4, 8, path: "/Users/me/e.dmg"), row(5, 6, path: "/Users/me/f.tinyblob")],
+                            finishedAt: Date())
+        let files = BoardTileMarks.largeFiles(kept, drawn: { $0 != "tinyblob" })
+        try check(files?.marks == [.file("dmg"), .file("zip"), .file("mov")] && files?.more(after: 3) == nil,
+                  "the kinds of the largest files, each once, never a blank sheet: \(String(describing: files))")
+        try check(BoardTileMarks.largeFiles(kept, drawn: { _ in false }) == nil, "no kind with a picture, no icons")
         let browsers = BoardTileMarks.browsers(KeptList(rows: [row(0, 5, group: "Arc"), row(1, 4, group: "Chrome"), row(2, 4, group: "Chrome"), row(3, 100)],
                                                         finishedAt: Date()))
         try check(browsers?.marks == [.bundle("com.google.Chrome"), .bundle("company.thebrowser.Browser")] && browsers?.more(after: 2) == nil, "a browser once, its profiles added up: \(String(describing: browsers))")
         let kinds: [(FfiBrowserKind, String)] = [(.chrome, "Google Chrome"), (.arc, "Arc"), (.brave, "Brave"), (.edge, "Microsoft Edge"), (.vivaldi, "Vivaldi"),
                                                  (.opera, "Opera"), (.safari, "Safari"), (.firefox, "Firefox")]
         try check(Set(kinds.map { BrowsersCopy.shortName($0.0, name: $0.1) }) == Set(BoardTileMarks.browserIDs.keys), "every browser core reads has its icon")
-        try check(BoardTileMarks.largeFiles(nil) == nil && BoardTileMarks.browsers(nil) == nil, "no kept list, no icons")
+        try check(BoardTileMarks.largeFiles(nil, drawn: { _ in true }) == nil && BoardTileMarks.browsers(nil) == nil, "no kept list, no icons")
 
         var wide = tile("updates", .two)
         wide.marks = updates
