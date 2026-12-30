@@ -439,7 +439,7 @@ struct BoardDiskSheetView: View {
     private func block(_ rows: [BoardDiskSheet.Row]) -> some View {
         BoardRows(rows) { row in
             BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk && sheet.list != .changed, lit: $lit, focus: $focusedRow,
-                             pointed: pointed != nil && row.reveal == pointed, open: { actions.open($0) }, cleanInside: actions.cleanInside,
+                             pointed: pointed != nil && (row.reveal == pointed || row.name == pointed), open: { actions.open($0) }, cleanInside: actions.cleanInside,
                              findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall, review: actions.reviewChange)
         }
     }
@@ -642,6 +642,7 @@ private struct BoardDiskRowView: View {
         // The whole lit row opens its level: its size, `›` and edges too. The name and the hover buttons take their own clicks first.
         .onTapGesture { if let level = row.opens, !StatsClick.isSecond { open(level) } }
         .handCursor(row.opens != nil)
+        .onAppear { if pointed, let part = row.part { lit = part } }
         .onHover { inside in
             hovering = inside
             if let part = row.part { lit = inside ? part : (lit == part ? nil : lit) }

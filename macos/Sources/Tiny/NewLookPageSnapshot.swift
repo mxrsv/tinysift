@@ -48,7 +48,21 @@ import TinyEngine
             print("Vertical overflow: content \(Int(scroll.documentView?.frame.height ?? 0)) pt in \(Int(scroll.contentSize.height)) pt")
         }
         print("Titlebar \(Int(window.frame.height - window.contentLayoutRect.height)) pt. Scroll views: \(scrollers.count), with horizontal overflow: \(wide.count)")
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
+        // TINY_SNAPSHOT_SCALE=4 draws four pixels a point, so a video can zoom in.
+        let pixels = ProcessInfo.processInfo.environment["TINY_SNAPSHOT_SCALE"].flatMap(Double.init)
+        let scaled = pixels.flatMap { scale -> NSBitmapImageRep? in
+            var views: [NSView] = [host]
+            while let view = views.popLast() {
+                view.layer?.contentsScale = scale
+                view.needsDisplay = true
+                views += view.subviews
+            }
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(host.bounds.width * scale), pixelsHigh: Int(host.bounds.height * scale),
+                                       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            rep?.size = host.bounds.size
+            return rep
+        }
+        guard let bitmap = scaled ?? host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
         host.cacheDisplay(in: host.bounds, to: bitmap)
         CutTextCensus.report(size: host.bounds.size)
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }

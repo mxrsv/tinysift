@@ -24,6 +24,7 @@ extension Main {
                                                       .boardDiskChanged, .boardDiskChangedFirst]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
+        if let folder = videoFolder { return try await renderVideoStills(to: folder) }
         let worst = scene == .boardDiskWorst
         let report: FfiDiskBreakdown? = switch scene {
         case .boardDiskNever, .boardDiskMeasuring, .boardDiskFailed: nil
