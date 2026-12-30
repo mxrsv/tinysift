@@ -349,7 +349,7 @@ struct BoardProcessesTableView: View {
                                     label: "Measure", pick: actions.pickMeasure)
                 .fixedSize()
             BoardProcessesLaneView(kind: kind, lane: lane, range: range, covered: covered, pickRange: actions.pickRange)
-            BoardProcessesBreakdownView(kind: kind, breakdown: breakdown, loads: breakdown.parts.isEmpty && LoadingShapes.replaces(lane.note), lit: $lit)
+            BoardProcessesBreakdownView(kind: kind, breakdown: breakdown, loads: breakdown.parts.isEmpty && LoadingShapes.replaces(lane.figure), lit: $lit)
             HStack(alignment: .top, spacing: Theme.Space.s3) {
                 filterField
                 BoardToolChips(chips: chips) { id in pickTab(BoardProcessesSheet.tab(forChip: id)) }

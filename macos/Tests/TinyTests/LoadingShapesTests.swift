@@ -46,7 +46,7 @@ import TinyEngine
         try check(tile("disk", .warming, tall: true).loadingFoot == nil, "the disk's foot has no shape")
         var limit = tile("limit-claude", .warming, tall: true)
         limit.limit = BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0, waiting: true)
-        try check(limit.loadingFoot == .limits, "a tool's limits")
+        try check(!limit.loads && limit.loadingFoot == nil, "Claude Code's next reply may be days away, so its limit keeps the words")
         var kept = tile("cpu", .warming, tall: true)
         kept.detail = .chart(.empty)
         try check(kept.loadingFoot == nil, "CPU keeps the hour it already has")
@@ -57,7 +57,8 @@ import TinyEngine
     private static func theCountComesBeforeTheIcons() throws {
         let reading = try applications(.reading)
         try check(reading.loads && reading.loadingFoot == .icons, "no app is named yet")
-        let sizing = try applications(.count(60), sizing: true)
+        try check(LoadingShapes.counted(nil) == .reading, "nothing to count before the names")
+        let sizing = try applications(LoadingShapes.counted(60), sizing: true)
         try check(!sizing.loads && sizing.figure == "60 apps" && sizing.loadingFoot == .icons, "the names are read, the sizes are not")
         let read = try applications(.count(60), icons: ["/Applications/A.app"])
         try check(read.loadingFoot == nil && read.detail == .apps(["/Applications/A.app"]), "the icons take the shapes' place")
@@ -69,7 +70,7 @@ import TinyEngine
         LoadingShapesSwitch.override = false
         defer { LoadingShapesSwitch.override = true }
         try check(!tile("ports", .warming).loads && !LoadingShapes.replaces(LookRegionStatus.collecting), "the words stand")
-        let sizing = try applications(.count(60), sizing: true)
-        try check(sizing.loadingFoot == nil, "nor a foot")
+        let sizing = try applications(LoadingShapes.counted(60), sizing: true)
+        try check(sizing.state == .warming && sizing.loadingFoot == nil, "the tile waits for the sizes, in words, with no foot")
     }
 }

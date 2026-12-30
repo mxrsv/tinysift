@@ -3,7 +3,7 @@ import SwiftUI
 // The gray shapes of `LoadingShapes.swift`, drawn. Decoration to VoiceOver: the view they stand in keeps its words.
 //
 // Public API
-//   LoadingShape(width:height:)      one shape, breathing slowly; still under Reduce Motion
+//   LoadingShape(width:height:)      one shape, breathing slowly for the first half minute; still under Reduce Motion
 //   LoadingFigure(step:...)          a figure's shape in the height of its line, so nothing moves when the figure comes
 //   LoadingRow(index:...)            a list's row: picture, name, figure
 //   BoardTileLoadingFoot(foot:)      what stands along a large tile's foot
@@ -15,15 +15,15 @@ struct LoadingShape: View {
     /// Nil rounds the ends whole.
     var radius: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var faded = false
+    /// Set once the shape is on screen; the breath runs towards it and ends there.
+    @State private var full = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius ?? height / 2, style: .continuous).fill(Theme.Look.Board.loading)
             .frame(width: width, height: height)
-            .opacity(faded ? Theme.Look.Board.loadingFaded : 1)
-            .animation(faded ? Theme.Motion.breath : nil, value: faded)
-            .onAppear { faded = !reduceMotion }
-            .onChange(of: reduceMotion) { faded = !reduceMotion }
+            // The animation holds the opacity alone, so a sheet or a popover still growing never carries the shape's place into the loop.
+            .animation(reduceMotion ? nil : Theme.Motion.breath) { $0.opacity(full || reduceMotion ? 1 : Theme.Look.Board.loadingFaded) }
+            .onAppear { full = true }
             .accessibilityHidden(true)
     }
 }
@@ -84,19 +84,6 @@ struct BoardTileLoadingFoot: View {
                                 .frame(width: BoardLayout.tallIcon * scale, height: BoardLayout.tallIcon * scale)
                             if column < BoardLayout.tallIconColumns - 1 { Spacer(minLength: 0) }
                         }
-                    }
-                }
-            }
-        case .limits:
-            VStack(spacing: BoardLayout.gap * scale) {
-                ForEach(0..<BoardGrid.detailLimits, id: \.self) { _ in
-                    VStack(spacing: BoardLayout.barGap * scale) {
-                        HStack(spacing: 0) {
-                            LoadingFigure(step: .micro, scale: scale, width: BoardLayout.Loading.caption)
-                            Spacer(minLength: 0)
-                            LoadingFigure(step: .micro, scale: scale, width: BoardLayout.Loading.rowFigure)
-                        }
-                        LoadingShape(height: BoardLayout.bar * scale)
                     }
                 }
             }

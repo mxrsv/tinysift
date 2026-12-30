@@ -425,8 +425,7 @@ extension AppState {
         let installed: BoardApps.Count = switch uninstall.listing {
         case .loaded(let apps): .count(apps.count)
         case .failed: .failed
-        // The names come first and the sizes one by one; the count needs only the names (D356).
-        case .idle, .loading, .waiting: LoadingShapesSwitch.isOn ? uninstall.sizing.map { .count($0.count) } ?? .reading : .reading
+        case .idle, .loading, .waiting: LoadingShapes.counted(uninstall.sizing?.count)
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
         let others = releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates)

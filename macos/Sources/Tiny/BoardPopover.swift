@@ -158,7 +158,8 @@ private struct BoardPopoverPanel<Graphic: View>: View {
             } else if tile.loads {
                 LoadingFigure(step: .figure, width: BoardLayout.Loading.tallFigure)
                     .accessibilityElement(children: .ignore).accessibilityLabel(LookRegionStatus.collecting)
-                LoadingFigure(step: .body, width: BoardLayout.Loading.name)
+                // The hour kept from before this launch already has its peak to say.
+                if caption == nil { LoadingFigure(step: .body, width: BoardLayout.Loading.name) }
             } else if let words = tile.captionText {
                 Text(words).font(.scaled(.lead, .value)).foregroundStyle(Theme.Look.Board.caption)
             }

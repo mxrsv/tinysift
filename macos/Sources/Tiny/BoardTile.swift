@@ -250,15 +250,17 @@ struct BoardTile: View {
     @ViewBuilder private var tallFoot: some View {
         // A figure kept while a scan runs or after one failed has nothing to stand on; one from before this launch is gray with its rows (D353).
         if let foot = content.loadingFoot {
-            BoardTileLoadingFoot(foot: foot)
+            BoardTileLoadingFoot(foot: foot).padding(.bottom, aboveBar)
         } else if let detail = content.detail, !content.dimmed || content.fromLastScan {
             BoardTileDetail(detail: detail, ink: tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.label, quiet: captionInk)
                 .opacity(content.fromLastScan ? Theme.Look.Board.dimmedFigure : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // Over a running measurement's or update's bar.
-                .padding(.bottom, content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale)
+                .padding(.bottom, aboveBar)
         }
     }
+
+    /// What a large tile's foot leaves for a running measurement's or update's bar.
+    private var aboveBar: CGFloat { content.progress == nil ? 0 : (BoardLayout.bar + BoardLayout.gap) * scale }
 
     /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
     @ViewBuilder private var tallChart: some View {
