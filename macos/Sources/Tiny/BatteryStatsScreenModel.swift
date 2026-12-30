@@ -3,9 +3,9 @@ import Foundation
 /// What the Battery screen asks of `AppState`, kept apart from its views so the checks compile it. Process energy is read only
 /// while the screen is on a window that reads and the battery is listed (R9, criteria 11 and 17).
 extension AppState {
-    /// The one case that reads process energy for the window. Hiding the window, sleeping, leaving the screen or losing the battery
-    /// all end it.
-    var batteryWindowWanted: Bool { screen == .battery && windowReads && batteryListed }
+    /// The one case that reads process energy for the window: the Battery screen, or the board's Battery popover while it is open. Hiding the
+    /// window, sleeping, leaving the screen, closing the popover or losing the battery all end it.
+    var batteryWindowWanted: Bool { (screen == .battery || boardBatteryOpen) && windowReads && batteryListed }
 
     /// Follows `batteryWindowWanted`: the window's energy baseline starts when it turns true and is dropped when it turns false, so
     /// "since you opened Battery" never spans time the screen was not visible.

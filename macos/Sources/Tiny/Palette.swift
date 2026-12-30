@@ -1119,6 +1119,27 @@ extension Theme.Look {
         /// What stands in for a figure not read yet (D356), and how far it fades as it breathes.
         static let loading = Color.white.opacity(0.17)
         static let loadingFaded = 0.45
+
+        /// The Monitor tab in grains (D362): one colour a reading, on its chart, its bars and its dots alone.
+        enum Grain {
+            static let cpu = Color(hex: 0xC98A1E)
+            static let memory = Color(hex: 0x7F86F2)
+            static let battery = Color(hex: 0x79AD45)
+            static let network = Color(hex: 0x1FA595)
+            static let heat = Color(hex: 0xD67BB3)
+            static let ports = Color(hex: 0x5B9FD6)
+            /// What needs a look, and nothing else.
+            static let warning = Color(hex: 0xFF7F66)
+            /// A popover's one solid surface; its buttons and the row under the pointer are the only fills on it.
+            static let popover = Color(hex: 0x232323)
+            static let raised = Color(hex: 0x383838)
+            static let raisedHover = Color(hex: 0x444444)
+            /// An unlit dot and the empty part of a bar.
+            static let track = Color.white.opacity(0.12)
+            /// A column's four shades from its top down, and the loose grains over the newest columns.
+            static let shades = [1, 0.85, 0.7, 0.55]
+            static let loose = 0.55
+        }
     }
 }
 // End of the widget board.

@@ -24,6 +24,8 @@ enum BoardTarget: Equatable, Sendable {
     case smartCleanStop
     /// A SYSTEM tile's popover, under the tile (D27).
     case popover(BoardPopoverKind)
+    /// A Monitor tile's own popover, under the tile (D363).
+    case detail(BoardMonitorDetail)
     /// The disk's sheet (D31): the Disk tile and the disk chip.
     case diskSheet
     /// The Applications sheet on its Leftovers list.

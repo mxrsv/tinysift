@@ -175,6 +175,29 @@ enum BoardLayout {
         static let arrow: CGFloat = 14
     }
 
+    /// The Monitor tab in grains (D362). A tile's are in its own points, as every tile size here.
+    enum Grain {
+        /// From one grain's middle to the next: on a small tile, on CPU's large one, and on a popover.
+        static let tilePitch: CGFloat = 3.4
+        static let tallPitch: CGFloat = 5
+        static let popoverPitch: CGFloat = 4.6
+        static let dot: CGFloat = 6
+        static let dotGap: CGFloat = 3
+        static let chartGap: CGFloat = 5
+        /// A row's bar in a popover; an energy row has no figure, so its bar is longer.
+        static let rowBar: CGFloat = 44
+        static let energyBar: CGFloat = 72
+        static let portColumn: CGFloat = 42
+        static let popoverChart: CGFloat = 56
+        /// Each way of Network's chart, the upload under the download, and the floor between them.
+        static let wayChart: CGFloat = 42
+        static let floor: CGFloat = 3
+        /// How many ports show before the list scrolls.
+        static let portRows = 8
+        static let inset = Theme.Space.s5
+        static let button: CGFloat = 32
+    }
+
     /// The gray shapes in place of what is not read yet (D356), in a small tile's points.
     enum Loading {
         static let figure: CGFloat = 50

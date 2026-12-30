@@ -28,11 +28,17 @@ extension Main {
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
                                                   .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst]
+    .union(monitorPopoverScenes)
+
+    /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
+    private static let monitorPopoverScenes: Set<SnapshotScene> = [.boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting, .boardNetwork, .boardHeat,
+                                                                   .boardClaudeWait]
 
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
-        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst: .monitor
+        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
+             .boardNetwork, .boardHeat, .boardClaudeWait: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
         }
@@ -86,11 +92,18 @@ extension Main {
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
             case .boardAppsWorst: BoardFixture.appsWorst()
             case .boardMonitorWorst: BoardFixture.monitorWorst()
+            case .boardPorts: BoardFixture.portsPopover()
+            case .boardPortsWorst: BoardFixture.portsPopoverWorst()
+            case .boardBattery: BoardFixture.batteryPopover()
+            case .boardBatteryWaiting: BoardFixture.batteryPopoverWaiting()
+            case .boardNetwork: BoardFixture.networkPopover()
+            case .boardHeat: BoardFixture.heatPopover()
+            case .boardClaudeWait: BoardFixture.claudeWaitPopover()
             default: BoardFixture.busy()
             }
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
                 : NSSize(width: BoardLayout.defaultWindow.width,
-                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
+                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
             try await renderInTitledWindow(BoardView(content: content, openSearch: {}, shows: boardPage(scene))
@@ -181,6 +194,8 @@ extension BoardFixture {
 
     /// The height the CPU and Memory popover scenes add under the last row.
     static let systemPopoverRoom: CGFloat = 300
+    /// The same for the Monitor tiles' own: they hang from the lower rows, and Battery's is the tallest.
+    static let monitorPopoverRoom: CGFloat = 480
 
     /// Battery and Heat, as the busy Mac has them (D312).
     static func monitorTiles(percent: Int = 78, state: BatteryPowerState = .onBattery, minutes: Int = 192, heat: ThermalLevel = .nominal) -> [BoardTileContent] {
@@ -231,7 +246,7 @@ extension BoardFixture {
             apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3)),
             agents: BoardAgents(limits: limits),
             activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
-            appIcons: apps, chip: nil)
+            monitor: monitorFacts, appIcons: apps, chip: nil)
     }
 
     /// macOS's own apps, on every Mac that renders the scenes.
@@ -251,6 +266,9 @@ extension BoardFixture {
         content.system = BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: disk(freeGB: 3.2),
                                      sampling: false, awaitsDisk: false, extras: monitorTiles(percent: 4, state: .low, minutes: 1_439, heat: .critical),
                                      diskBar: diskBar(freeGB: 3.2))
+        content.monitor = monitorFacts
+        content.monitor.thermal = .critical
+        content.monitor.ports = manyPorts(128)
         content.activity = activity(down: 1_284_600_000, up: 987_600_000, ports: 128, unit: .bits)
         content.attention = [.clean]
         return content

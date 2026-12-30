@@ -16,6 +16,8 @@ enum BoardMonitor {
     static let heatID = "heat"
     static let networkID = "network"
     static let portsID = "ports"
+    static let heatSymbol = "thermometer.medium"
+    static let portsSymbol = "point.3.connected.trianglepath.dotted"
     /// The word after the rate down.
     static let down = " down"
 
@@ -35,7 +37,7 @@ enum BoardMonitor {
 
     /// Its click opens CPU's popover, which lists what works the Mac hardest.
     static func heat(_ level: ThermalLevel) -> BoardTileContent {
-        var tile = BoardTileContent(id: heatID, label: "Heat", glyph: .symbol("thermometer.medium"), width: .one, state: .value(level.word),
+        var tile = BoardTileContent(id: heatID, label: "Heat", glyph: .symbol(heatSymbol), width: .one, state: .value(level.word),
                                     target: .popover(.cpu))
         tile.low = level >= .serious
         return tile
@@ -60,7 +62,7 @@ enum BoardMonitor {
         case .empty: .value("0 \(BoardFigure.open)")
         case .rows(let rows, _): .value("\(Set(rows.map(\.port)).count) \(BoardFigure.open)")
         }
-        return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol("point.3.connected.trianglepath.dotted"), width: .one, state: state)
+        return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol(portsSymbol), width: .one, state: state)
     }
 
     /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that. `sessions` is nil until they were first read,

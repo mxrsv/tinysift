@@ -22,6 +22,7 @@ struct BoardContent: Equatable {
     /// What the large tiles show beyond the strips' own values (D350): CPU's last hour, every limit window, the largest apps' bundles.
     var cpuLine = LookLine.empty
     var windows: [BoardAgents.Limit] = []
+    var monitor = BoardMonitor.Facts()
     var appIcons: [String] = []
     /// The tabs a scene marks with a dot.
     var attention: Set<BoardPage> = []
@@ -31,7 +32,9 @@ struct BoardContent: Equatable {
         switch strip {
         case .cleanPage: BoardGrid.clean(storage: system.storage, smart: clean.smart, tools: tools.tiles)
         case .appsPage: BoardGrid.apps(apps, icons: appIcons)
-        case .monitorPage: BoardGrid.monitor(system: system.tiles, limits: agents.tiles, activity: activity, cpuLine: cpuLine, windows: windows)
+        case .monitorPage:
+            BoardMonitor.grained(BoardGrid.monitor(system: system.tiles, limits: agents.tiles, activity: activity, cpuLine: cpuLine, windows: windows),
+                                 facts: monitor)
         }
     }
     /// The top bar's warning chip (D45); nil when no alert stands.
@@ -49,6 +52,11 @@ struct BoardShownPopover: Equatable {
         case memory(BoardMemoryPopover)
         /// A failed or unavailable tile's reason (D150, D151).
         case reason(BoardReason)
+        case ports(BoardPortsDetail)
+        case battery(BoardBatteryDetail)
+        case network(BoardNetworkDetail)
+        case heat(BoardHeatDetail)
+        case claude(BoardClaudeWaitDetail)
     }
 
     let tile: String
@@ -192,7 +200,7 @@ struct BoardWindow: View {
         case .emptyTrash: state.boardEmptyTrashTile()
         case .trashAccess: state.permissions.showGuide(.fullDiskAccess)
         // SYSTEM's strip opens its popovers itself, under their tiles, as every strip opens a tile's reason popover (D150).
-        case .popover, .reason: break
+        case .popover, .detail, .reason: break
         }
     }
 }
@@ -314,8 +322,14 @@ private struct BoardGridHost: View {
         BoardGridStrip(strip: strip, tiles: state.boardTiles(strip, now: now), open: open, asked: Bindable(state).boardPopoverAsked) { tile, close in
             if case .popover(let kind)? = tile.target {
                 BoardReadingPopover(state: state, kind: kind, close: close)
+            } else if case .detail(let detail)? = tile.target {
+                BoardMonitorDetailHost(state: state, detail: detail, close: close)
             } else if let limit = tile.limit {
-                limitPopover(state, limit, close)
+                if MonitorGrainsSwitch.isOn, limit.awaitsReply {
+                    BoardClaudeWaitHost(state: state, limit: limit, close: close)
+                } else {
+                    limitPopover(state, limit, close)
+                }
             } else {
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
@@ -413,9 +427,17 @@ extension AppState {
             BoardGrid.clean(storage: boardStorage, smart: marked(boardClean(now: now).smart, for: .clean), tools: marked(boardTools(now: now).tiles))
         case .appsPage: BoardGrid.apps(boardApps, icons: boardAppIcons, sizing: uninstall.sizing?.isEmpty == false)
         case .monitorPage:
-            BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
-                              cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows)
+            BoardMonitor.grained(BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
+                                                   cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows),
+                                 facts: boardMonitorFacts)
         }
+    }
+
+    private var boardMonitorFacts: BoardMonitor.Facts {
+        guard MonitorGrainsSwitch.isOn else { return BoardMonitor.Facts() }
+        return BoardMonitor.Facts(memoryLine: memoryTotalBytes > 0 ? machine?.memoryLane(range: .hour, totalBytes: memoryTotalBytes).line ?? .empty : .empty,
+                                  batteryLine: machine?.batteryLane().line ?? .empty, networkLine: machine?.networkLane() ?? .empty,
+                                  thermal: statsFacts.thermal.level, ports: ports, sessions: readsAgents && sessionsRead ? boardSessions : [])
     }
 
     fileprivate var boardActivityTiles: [BoardTileContent] {
@@ -607,6 +629,11 @@ extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
             case .reason(let reason): AnyView(BoardReasonPopoverView(reason: reason))
+            case .ports(let detail): AnyView(BoardPortsPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .battery(let detail): AnyView(BoardBatteryPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .network(let detail): AnyView(BoardNetworkPopoverView(detail: detail))
+            case .heat(let detail): AnyView(BoardHeatPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .claude(let detail): AnyView(BoardClaudeWaitPopoverView(detail: detail))
             }
         }
         let inline = content.shown?.tile

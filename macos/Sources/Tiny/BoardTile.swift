@@ -140,7 +140,7 @@ struct BoardTile: View {
 
     private var face: some View {
         Group {
-            if content.state == .neverScanned { door } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
+            if content.grain != nil { GrainTileFace(content: content) } else if content.state == .neverScanned { door } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
         }
         .padding(.vertical, footInset * scale)
         .padding(.horizontal, sideInset * scale)
@@ -165,7 +165,7 @@ struct BoardTile: View {
             .padding(.bottom, footInset * scale)
         }
         .overlay(alignment: .bottomLeading) {
-            if let share = content.barShare, BoardLayout.limitCaptionUnder, !content.tall {
+            if let share = content.barShare, BoardLayout.limitCaptionUnder, !content.tall, content.grain == nil {
                 BoardBar(share: share, projected: content.limit?.runsOut != nil)
                     .padding(.horizontal, BoardLayout.tileSideInset * scale)
                     .padding(.bottom, BoardLayout.tileInset * scale)
@@ -176,9 +176,12 @@ struct BoardTile: View {
         .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
         .overlay(alignment: .top) {
             // The 1 pt highlight along the top edge, between the corners.
-            Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius * scale)
+            Theme.Look.Board.tileHighlight.opacity(content.grain == nil ? 1 : 0).frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius * scale)
         }
-        .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
+        // A Monitor tile in grains is a plain solid card until the pointer is on it (D362).
+        .overlay {
+            shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : content.grain == nil ? Theme.Look.Board.tileRim : Color.clear, lineWidth: 1)
+        }
         .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .overlay {
             shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
@@ -218,8 +221,8 @@ struct BoardTile: View {
         }
     }
 
-    private var sideInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileSideInset }
-    private var footInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileInset }
+    private var sideInset: CGFloat { content.tall || content.grain != nil ? BoardLayout.tallInset : BoardLayout.tileSideInset }
+    private var footInset: CGFloat { content.tall || content.grain != nil ? BoardLayout.tallInset : BoardLayout.tileInset }
 
     /// A reading two rows high (D350): the context row, the figure's row and one caption from the top, then what stands behind the figure along
     /// the foot.
@@ -264,7 +267,7 @@ struct BoardTile: View {
 
     /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
     @ViewBuilder private var tallChart: some View {
-        if content.tall, case .chart(let line)? = content.detail, !content.dimmed {
+        if content.tall, content.grain == nil, case .chart(let line)? = content.detail, !content.dimmed {
             LookLineChart(line: line, color: Theme.Look.Board.cpu, format: { _ in "" }, showsLiveDot: false)
                 // The chart keeps room for its live dot, which is not drawn here.
                 .padding(.trailing, -LookLiveDot.size / 2)
@@ -528,7 +531,7 @@ private struct BoardDoorGlyph: View {
 }
 
 /// The context row's glyph: a white SF Symbol, Smart Clean's broom at the same size and weight, or the ring (D12, D18).
-private struct BoardGlyph: View {
+struct BoardGlyph: View {
     let glyph: BoardTileContent.Glyph
     @Environment(\.boardTileSize) private var size
 

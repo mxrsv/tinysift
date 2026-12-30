@@ -634,6 +634,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardPages.swift"
   "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
+  "$ROOT/macos/Sources/Tiny/GrainLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardMonitorDetails.swift"
   "$ROOT/macos/Sources/Tiny/BoardGrid.swift"
   "$ROOT/macos/Sources/Tiny/LoadingShapes.swift"
   "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
@@ -776,6 +778,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGridTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MonitorGrainsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \

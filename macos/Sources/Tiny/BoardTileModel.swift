@@ -145,6 +145,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The figure is read and what stands under it is still on its way (the Applications tile's icons, D356).
     var awaitsDetail = false
     var largeWords: LargeWords?
+    /// The tile's mark on the Monitor tab in grains (D362), which then draws it with `GrainTileFace`; nil keeps the board's own face.
+    var grain: Grain?
 
     /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.
     struct SessionsMark: Equatable {

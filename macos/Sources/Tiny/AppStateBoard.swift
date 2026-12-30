@@ -246,7 +246,7 @@ extension AppState {
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
         // No popover tile opens these; the board's own do.
-        case .emptyTrash, .trashAccess, .leftovers: screen = .overview
+        case .emptyTrash, .trashAccess, .leftovers, .detail: screen = .overview
         // The popover maps a board tile's reason back to its page (`MenuBarBoard.limitsRow`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }

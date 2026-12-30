@@ -305,6 +305,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   bar of what fills it, **Applications** the icons of the eight largest apps, **CPU** its last hour, and the first agent limit a second window.
 - **Apps** also has **Updates** and **Leftovers**, two doors to the Applications sheet. [**Monitor**](../../macos/Sources/Tiny/BoardMonitor.swift) also has **Battery**,
   **Heat**, **Network** and **Ports**; of these only Heat opens anything, CPU's popover.
+  Not released yet, behind the [`monitorGrains`](../../macos/Sources/Tiny/DevFlags.swift) switch: each opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), and charts over time are drawn in grains.
 - **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the
   disk, the battery, the heat or an agent's limit.
 - What a [scan from before this launch](../../macos/Sources/Tiny/LastScanLook.swift) found is gray, with a clock and its age; the round button on
