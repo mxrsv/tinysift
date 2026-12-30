@@ -98,8 +98,11 @@ if [ "$TINY_UNIVERSAL" = 1 ]; then
   rm -rf "$SYMBOLS"
   build_processor() { # <processor> <scratch folder>
     local products
-    build_swift --arch "$1" --scratch-path "$2" || return 1
     products="$(build_swift --arch "$1" --scratch-path "$2" --show-bin-path)" || return 1
+    # Always linked again: Package.swift hands libtiny_ffi.a to the linker as a flag, which SwiftPM does not watch, and a kept folder
+    # could otherwise ship the last version's Rust.
+    rm -rf "$products/Tiny" "$products/Tiny.dSYM"
+    build_swift --arch "$1" --scratch-path "$2" || return 1
     cp "$products/Tiny" "$EXECUTABLES/$1" || return 1
     if [ -d "$products/Tiny.dSYM" ]; then mkdir -p "$SYMBOLS/$1" && ditto "$products/Tiny.dSYM" "$SYMBOLS/$1/Tiny.dSYM"; fi
   }

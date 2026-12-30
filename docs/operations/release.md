@@ -62,7 +62,7 @@ The goal is under 10 minutes of machine time, from `ship` to the update being of
   lacked the machine: run [`check`](#check-on-the-maintainers-mac) alone before calling it flaky, then `prepare` again.
 - The Rust bridge is compiled for both processors in one run, and the app for both side by side, on a Mac with at least 8 cores and 16 GB.
 - Every version builds in `~/.tinysift-release/src` and is checked in `~/.tinysift-release/checks/src`. Both move to the new commit and
-  keep what is compiled. To build from nothing, delete those two folders. Each version keeps its DMG, notes, log and debug symbols in
+  keep what is compiled, so only one `prepare`, `check` or `publish` runs at a time; a second one stops at once. To build from nothing, delete those two folders. Each version keeps its DMG, notes, log and debug symbols in
   `~/.tinysift-release/<version>`.
 - Two parts are not ours to shorten: Apple's notarization (33 to 42 s in 0.17.2 to 0.17.7, longer on a bad day) and the website going live after
   the feed is pushed (about 30 s in 0.17.7).
@@ -89,7 +89,7 @@ takes the mouse and needs nobody at the Mac.
 
 - `release.yml` and `prepare` accept a `mac-checks` success on exactly the commit they build, recorded by the maintainer's own login
   ([`mac_checks`](../../scripts/release-policy.py)). A commit merged after it needs a new run. The newest record counts: a new run
-  withdraws the earlier success until it ends, and an interrupted one records no result. `prepare` records its own run the same way.
+  withdraws the earlier success until it ends, and an interrupted one records no result (an earlier failure still stands). `prepare` records its own run the same way.
 - Without a result from the Mac, a green full CI run on `main` with the same native inputs counts too. It never outweighs a failure there. Nobody needs to start one for a release.
 - It does not render the scenes, look for cut-off text in them, or run the packaged development app and its scene list check
   (`test-native.sh --packaged-only`), and nothing else in a release does. The release app itself still gets the smoke test. The [app tour](#app-tour) opens every

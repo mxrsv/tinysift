@@ -118,7 +118,11 @@ def mac_checks(commit):
     require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
     # GitHub lists the newest first, so a later failure withdraws an earlier success.
     statuses = gh_json(f'repos/{RELEASES_REPO}/commits/{commit}/statuses?per_page=100')
-    newest = next((status for status in statuses if status.get('context') == MAC_CHECKS), None)
+    records = [status for status in statuses if status.get('context') == MAC_CHECKS]
+    newest = next(iter(records), None)
+    # A run that began but recorded no end withdraws a success, never a failure.
+    if newest and newest.get('state') == 'pending' and next((r['state'] for r in records if r.get('state') != 'pending'), '') == 'failure':
+        return 'failure'
     if newest is None or (newest.get('creator') or {}).get('login') != RELEASES_REPO.split('/')[0]:
         return None
     return newest.get('state')

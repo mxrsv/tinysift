@@ -7,6 +7,7 @@ import plistlib
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -429,6 +430,19 @@ cmd_{command} 0.1.4 {args}
                 self.assertEqual(dmg.exists(), passes)
                 self.assertEqual('so there is no DMG to publish' in result.stderr, not passes, result.stderr)
 
+    def test_nothing_runs_beside_a_release_even_what_a_killed_one_left(self):
+        sleep = shutil.which('sleep')
+        self.run_shell('prepare', extra=self.MAC_BUILD + f'native_checks() {{ :; }}\ntake_lock; {sleep} 300 < /dev/null > /dev/null 2>&1 & echo $! > "$RELEASE_FIXTURE/left"; exit')
+        left = int((self.dir / 'left').read_text())
+        try:
+            for command in ['prepare', 'publish', 'check']:
+                with self.subTest(command=command):
+                    result = self.run_shell(command, extra=self.MAC_BUILD)
+                    self.assert_blocked(result)
+                    self.assertIn('another release-app.sh', result.stderr)
+        finally:
+            os.kill(left, signal.SIGKILL)
+
     def test_a_failed_build_stops_the_checks_beside_it(self):
         sleep = shutil.which('sleep')
         extra = f'''native_checks() {{ {sleep} 300 & echo $! > "$RELEASE_FIXTURE/child"; wait; }}
@@ -757,6 +771,9 @@ prepare_on_mac() {{ until [ -s "$RELEASE_FIXTURE/child" ]; do {sleep} 0.02; done
         # A green CI run counts while the Mac has no result, never against its failure.
         self.assertEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}]).stdout.strip(), swift)
         self.assertNotEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'failure'}]).returncode, 0)
+        # Nor against a failure that a later run, stopped before its end, left behind.
+        self.assertNotEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}] * 2 + [{**good, 'state': 'failure'}, good]).returncode, 0)
+        self.assertEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}, good, {**good, 'state': 'failure'}]).stdout.strip(), swift)
 
     def test_core_ci_accepts_only_green_runs_on_main_for_the_exact_commit(self):
         commit = 'a' * 40
@@ -850,10 +867,9 @@ prepare_on_mac() {{ until [ -s "$RELEASE_FIXTURE/child" ]; do {sleep} 0.02; done
             path.chmod(0o755)
 
         names = ' '.join(self.OVERRIDES)
-        write_script(src / 'scripts/build-native-app.sh', 'for n in ' + names + '; do echo "$n=${!n-unset}"; done >> "$WRITES"\n')
+        write_script(src / 'scripts/build-native-app.sh', 'for n in ' + names + '; do echo "$n=${!n-unset}"; done >> "$WRITES"; mkdir -p macos/.build/symbols/arm64\n')
         write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', '')
         write_script(src / 'scripts/package-dmg.sh', 'mkdir -p macos/.build/dmg && : > macos/.build/dmg/TinySift-0.1.4.dmg\n')
-        (src / 'macos/.build/symbols/arm64').mkdir(parents=True)
         # The symbols of an earlier try of this version.
         (self.work / 'symbols/old').mkdir(parents=True)
         os.symlink(shutil.which('head'), self.bin / 'head')
@@ -872,6 +888,12 @@ prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT}; exit $?"""
         intel = 'intel macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test'
         self.assertEqual(self.writes(), [f'{name}=unset' for name in self.OVERRIDES] + [intel])
         self.assertEqual([p.name for p in (self.work / 'symbols').iterdir()], ['arm64'])
+        # A smoke test that fails still leaves the symbols its crash is read with.
+        write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', 'exit 1\n')
+        failed = self.run_shell('prepare', extra=stubs)
+        self.assertIn('the Mac build failed', failed.stderr)
+        self.assertEqual([p.name for p in (self.work / 'symbols').iterdir()], ['arm64'])
+        write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', '')
         no_target = self.run_shell('prepare', extra=stubs.replace('rust_builds_for_intel() { :;', 'rust_builds_for_intel() { return 1;'))
         self.assertIn('rustup target add x86_64-apple-darwin', no_target.stderr)
         self.assertEqual(self.writes(), [])

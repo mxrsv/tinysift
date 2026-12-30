@@ -86,6 +86,17 @@ CHECKS_JOB=""
 stop_checks() { [ -z "$CHECKS_JOB" ] || kill -TERM -- "-$CHECKS_JOB" 2>/dev/null || true; CHECKS_JOB=""; }
 trap 'cleanup_mount; stop_checks' EXIT
 
+# One prepare, check or publish at a time: they share the worktrees, and a build left over from another run could put its app into this
+# one's DMG. The lock is on an open file, so whatever a killed run left running still holds it.
+take_lock() {
+  [ -z "${LOCK_TAKEN:-}" ] || return 0 # `ship` prepares, then publishes.
+  mkdir -p "$WORK_ROOT"
+  exec 9>>"$WORK_ROOT/lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
+    die "another release-app.sh, or something one left running, is using $WORK_ROOT; wait for it, or find it with: lsof $WORK_ROOT/lock"
+  LOCK_TAKEN=1
+}
+
 # Every policy call sees this Mac's local Rust-check records (require_core_ci).
 release_policy() { TINY_RELEASE_WORK_ROOT="$WORK_ROOT" python3 "$ROOT/scripts/release-policy.py" "$@"; }
 
@@ -204,7 +215,7 @@ preflight() {
 }
 
 prepare_on_mac() {
-  local version="$1" build="$2" src="$3" dir="$4" commit="$5" identity intel_smoke=(true)
+  local version="$1" build="$2" src="$3" dir="$4" commit="$5" identity intel_smoke=(true) built=0
   worktree_clean_at "$src" "$commit" || die "release worktree $src is not clean at ${commit:0:7}"
   identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)"
   [ -n "$identity" ] || die "no Developer ID Application identity"
@@ -213,6 +224,7 @@ prepare_on_mac() {
   # The Intel half starts under Rosetta, where this Mac has it. That is not a check on an Intel Mac.
   if arch -x86_64 /usr/bin/true 2>/dev/null; then intel_smoke=(arch -x86_64 macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test)
   else say "NOT CHECKED: this Mac has no Rosetta, so the app's Intel half was built but never started."; fi
+  rm -rf "$dir/symbols" "$src/macos/.build/symbols"
   # Chained with &&: set -e does not apply inside a subshell whose status is tested.
   (
     cd "$src" &&
@@ -224,11 +236,11 @@ prepare_on_mac() {
     macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test &&
     "${intel_smoke[@]}" &&
     scripts/package-dmg.sh
-  ) > "$dir/build.log" 2>&1 || die "the Mac build failed; see $dir/build.log"
-  worktree_clean_at "$src" "$commit" || die "release worktree $src became dirty during the build"
-  # The next version builds in the same worktree; a crash report of this one needs these.
-  rm -rf "$dir/symbols"
+  ) > "$dir/build.log" 2>&1 || built=$?
+  # The next version builds in the same worktree. A crash report of this one needs these, and so does a failed smoke test.
   [ ! -d "$src/macos/.build/symbols" ] || ditto "$src/macos/.build/symbols" "$dir/symbols"
+  [ "$built" = 0 ] || die "the Mac build failed; see $dir/build.log"
+  worktree_clean_at "$src" "$commit" || die "release worktree $src became dirty during the build"
 }
 
 # The newest status on the commit counts (release-policy.py).
@@ -263,6 +275,7 @@ native_checks() { # <commit> [--full]
 cmd_check() {
   local commit
   [ "${GITHUB_ACTIONS:-}" != true ] || die "check runs on the maintainer's Mac, not on GitHub"
+  take_lock
   git -C "$ROOT" fetch --quiet origin main
   commit="$(git -C "$ROOT" rev-parse origin/main)"
   native_checks "$commit"
@@ -294,6 +307,7 @@ cmd_prepare() {
     case "$flag" in --full) full=--full ;; --skip-checks) full=--skip-checks ;; --local) ;; *) die "unknown option '$flag'" ;; esac
   done
   check_version "$version"
+  take_lock
   dir="$WORK_ROOT/$version"; src="$WORK_ROOT/src"
   [ -n "${TINY_LIVE_FEED:-}" ] || site_repo_root >/dev/null
   git -C "$ROOT" fetch --quiet origin main
@@ -316,7 +330,7 @@ cmd_prepare() {
   rm -f "$dir/TinySift-$version.dmg"
   printf '%s\n' "$commit" > "$dir/commit"
   if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    # set -m gives the job its own process group, so stop_checks reaches everything it started.
+    # set -m gives the job its own process group, so stop_checks reaches what it started.
     set -m
     checks_beside_build "$commit" "$full" < /dev/null &
     CHECKS_JOB=$!
@@ -406,6 +420,7 @@ cmd_publish() {
     die "usage: $0 publish <version> [--dry-run]"
   fi
   check_version "$version"
+  take_lock
   dir="$WORK_ROOT/$version"; src="$WORK_ROOT/src"; dmg="$dir/TinySift-$version.dmg"
   [ -f "$dir/commit" ] || die "nothing prepared for $version; run: $0 prepare $version"
   site_repo_root >/dev/null
