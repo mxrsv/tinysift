@@ -115,7 +115,7 @@ import TinyEngine
         func tile(_ id: String) -> BoardTileContent? { shown.first { $0.id == id } }
         try check(tile(BoardMonitor.portsID)?.target == .detail(.ports) && tile(BoardMonitor.portsID)?.caption == "3 processes", "Ports: \(String(describing: tile(BoardMonitor.portsID)))")
         try check(tile(BoardMonitor.portsID)?.grain == .dots(GrainDots(on: 3, of: 3), .ports), "a port two processes hold is one dot")
-        try check(tile(BoardMonitor.heatID)?.target == .detail(.heat) && tile(BoardMonitor.heatID)?.caption == "Not slowed down", "Heat")
+        try check(tile(BoardMonitor.heatID)?.target == .detail(.heat) && tile(BoardMonitor.heatID)?.caption == "Not slowed", "Heat")
         try check(tile("sessions")?.grain == .dots(GrainDots(on: 1, of: 2), .plain), "one of two works")
         try check(tile("limit-claude")?.grain == nil || tile("limit-claude")?.limit != nil, "a limit keeps its own popover")
         var low = facts

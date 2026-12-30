@@ -337,8 +337,8 @@ struct BoardHeatDetail: Equatable {
     /// The same in a small tile's line.
     static func short(_ level: ThermalLevel) -> String {
         switch level {
-        case .nominal: "Not slowed down"
-        case .fair: "Warmer than usual"
+        case .nominal: "Not slowed"
+        case .fair: "A bit warm"
         case .serious: "May slow down"
         case .critical: "Slowing down"
         }
