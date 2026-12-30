@@ -427,14 +427,10 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title, by: scale) }
 
-    /// A limit that runs low has its figure in orange (D259). The Disk's stays white: its triangle warns, and Smart Clean's blue tile beside
-    /// it is the board's one accent (D366).
-    private var warns: Bool { content.low && content.limit != nil }
-
-    /// White; green for Smart Clean's found total (D8), white on its blue tile (D271), and for what a Clean freed (D272); a reading in warning
-    /// takes its tone (menu bar spec M14).
+    /// White; green for Smart Clean's found total (D8), white on its blue tile (D271), and for what a Clean freed (D272); orange while
+    /// what the tile counts down runs low, but the Disk's (D259, D366); a reading in warning takes its tone (menu bar spec M14).
     private var valueColor: Color {
-        if warns { return Theme.Look.Board.warning }
+        if content.lowFigure { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
         if ready { return Theme.Look.Board.readyInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
@@ -465,7 +461,7 @@ struct BoardTile: View {
             // A toned value keeps its words in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
             func small(_ words: String) -> Text {
                 let text = Text(words).font(.scaled(step.unit, .value, by: scale))
-                return content.severity == .normal && !warns ? text : text.foregroundColor(Theme.Look.Board.label)
+                return content.severity == .normal && !content.lowFigure ? text : text.foregroundColor(Theme.Look.Board.label)
             }
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
         }

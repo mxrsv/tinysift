@@ -311,6 +311,7 @@ import TinyEngine
         let edge = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1),
                                         BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 11, share: 0.11)]).tiles
         try check(edge[0].low && !edge[1].low && edge[0].caption == "of 30-day limit left", "10% is low, 11% is not: \(edge)")
+        try check(edge[0].lowFigure && !edge[1].lowFigure, "a low limit's figure is orange")
         try check(BoardAgents.none.caption == LookAgentsStatus.noAgents, "no agents says so")
         // Multi-account limits get distinct ids, and a waiting limit shows warming rather than disappearing.
         let multi = BoardAgents(limits: [

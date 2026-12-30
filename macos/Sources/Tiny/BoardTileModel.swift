@@ -138,8 +138,10 @@ struct BoardTileContent: Equatable, Identifiable {
     var sessions: SessionsMark?
     var resetMark: String?
     /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. A small orange triangle follows
-    /// its label, on the board and in the Agents sheet, and a limit's figure is orange too.
+    /// its label, on the board and in the Agents sheet.
     var low = false
+    /// The figure is orange too, but not the Disk's: its triangle warns, and Smart Clean's blue tile beside it is the board's one accent (D366).
+    var lowFigure: Bool { low && id != BoardGrid.diskID }
     /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
     var lead = false
 

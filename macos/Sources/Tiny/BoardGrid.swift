@@ -128,7 +128,7 @@ enum BoardGrid {
         return cpu + Array(limits.prefix(1)) + rest + Array(limits.dropFirst()) + network + heat + activity.filter { $0.id != BoardMonitor.networkID }
     }
 
-    private static let diskID = "disk"
+    static let diskID = "disk"
     private static let cpuID = "cpu"
 
     // MARK: Sizes
