@@ -64,7 +64,8 @@ struct GrainTileFace: View {
     private var warning: some View {
         HStack(spacing: Theme.Space.s1 * scale) {
             Image(systemName: "exclamationmark.triangle").font(.icon(.micro, by: scale))
-            if wide { Text("Running low").font(.scaled(.micro, .value, by: scale)) }
+            // Heat runs high, not low, and its line says what that does.
+            if wide, content.id != BoardMonitor.heatID { Text("Running low").font(.scaled(.micro, .value, by: scale)) }
         }
         .foregroundStyle(Theme.Look.Board.Grain.warning)
     }
@@ -135,15 +136,26 @@ struct GrainTileFace: View {
             VStack(alignment: .leading, spacing: BoardLayout.tallRowGap * scale) {
                 ForEach(sessions.filter(\.working).prefix(BoardGrid.detailRows) + sessions.filter { !$0.working }
                     .prefix(max(0, BoardGrid.detailRows - sessions.filter(\.working).count)), id: \.id) { session in
-                    HStack(spacing: Theme.Space.s2) {
-                        GrainDotRow(dots: GrainDots(on: session.working ? 1 : 0, of: 1), tone: .plain, scale: scale)
-                        Text(session.label).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
-                        Spacer(minLength: 0)
-                        Text(session.working ? "Working" : "Idle").foregroundStyle(Theme.Look.Board.caption).fixedSize()
-                    }
-                    .font(.scaled(.caption, by: scale))
+                    GrainSessionRow(session: session, scale: scale).font(.scaled(.caption, by: scale))
                 }
             }
         }
+    }
+}
+
+/// An open session: a dot lit while it works, its folder, and the same in a word.
+struct GrainSessionRow: View {
+    let session: BoardAgents.Session
+    var scale: CGFloat = 1
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s2) {
+            GrainDotRow(dots: GrainDots(on: session.working ? 1 : 0, of: 1), tone: .plain, scale: scale)
+            Text(session.label).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
+            Spacer(minLength: 0)
+            Text(session.working ? "Working" : "Idle").foregroundStyle(Theme.Look.Board.caption).fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(session.label), \(session.working ? "working" : "idle")")
     }
 }

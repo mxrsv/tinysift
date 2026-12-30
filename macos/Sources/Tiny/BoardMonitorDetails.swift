@@ -37,6 +37,8 @@ extension BoardMonitor {
         var thermal = ThermalLevel.nominal
         var ports = PortsDisplay.loading
         var sessions: [BoardAgents.Session] = []
+        /// Anthropic is asked for Claude's limits too, so a reply is not the only way to them.
+        var asksServer = true
     }
 
     static let noLimits = "No limits yet"
@@ -83,7 +85,7 @@ extension BoardMonitor {
                     tile.grain = own.isEmpty ? .bare : .sessions(own)
                     if limit.awaitsReply {
                         tile.state = .value(noLimits)
-                        tile.caption = limitsComeLater
+                        tile.caption = facts.asksServer ? nil : limitsComeLater
                     }
                 }
             }
@@ -186,6 +188,25 @@ struct BoardPortsDetail: Equatable {
         }
     }
 
+    /// The question before a port's process is asked to quit. It names every port the process holds and what it belongs to: a name and a
+    /// PID do not tell two `node`s apart. Nil where the list no longer holds the row, or the process may not quit.
+    static func quitRequest(_ id: String, in ports: PortsDisplay, groups: [AppGroup], sessions: [AgentSession]) -> ActionRequest? {
+        guard case .rows(let rows, _) = ports, let row = rows.first(where: { $0.id == id }), row.blockedReason == nil, let process = row.process else { return nil }
+        let held = Set(rows.filter { $0.process?.identity == process.identity }.map(\.port)).sorted().map { "\($0)" }
+        let names = held.count > 4 ? held.prefix(4) + ["\(held.count - 4) more"] : held
+        let list = names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        let session = sessions.first { $0.members.contains { $0.identity == process.identity } }
+        let app = groups.first { $0.bundlePath != nil && $0.members.contains { $0.identity == process.identity } }
+        let owner = session.map { "It is part of the \($0.tool.displayName) session “\($0.label)”." } ?? app.map { "It is part of \($0.name)." }
+        let message = ["PID \(process.pid) holds port\(held.count == 1 ? "" : "s") \(list).", owner, "Unsaved work in it may be lost."]
+        return ActionRequest(target: .process(process, .graceful), title: "Quit “\(process.name)” on port \(row.port)?",
+                             message: message.compactMap { $0 }.joined(separator: " "), confirmLabel: "Quit", isDestructive: false,
+                             summary: "Quit \(ActionCopy.label(process))")
+    }
+
+    /// The row's process quit or changed since the list was read.
+    static let gone = ActionNotice(tone: .info, text: "That port closed or changed hands since this list was read. Nothing was sent.")
+
     /// A port two processes hold is one open port.
     static func count(_ ports: PortsDisplay) -> Int {
         guard case .rows(let rows, _) = ports else { return 0 }
@@ -228,7 +249,8 @@ struct BoardBatteryDetail: Equatable {
         rows = apps.rows.prefix(BoardPopoverRow.count).map { row in
             var id = "", quits = false
             switch row.id {
-            case .group(let group): (id, quits) = (group, true)
+            // A background process has no bundle, so there is nothing to ask to quit (`AppQuit`).
+            case .group(let group): (id, quits) = (group, row.icon != nil)
             case .session(let session): id = session
             case .agents: id = "agents"
             }
@@ -241,6 +263,13 @@ struct BoardBatteryDetail: Equatable {
         case .unavailable: "This Mac doesn’t report energy by app"
         case .hidden, .waiting, .collecting, .ranked: nil
         }
+    }
+
+    /// The chart in words: where the charge was and where it is.
+    var trend: String {
+        let values = line.runs.joined().map(\.value)
+        guard let first = values.first, let last = values.last else { return "Battery charge" }
+        return "Battery charge from \(Int(first.rounded()))% to \(Int(last.rounded()))% since \(axis.first ?? "TinySift opened")"
     }
 
     /// `falling 14% per hour`.
@@ -325,8 +354,11 @@ struct BoardClaudeWaitDetail: Equatable {
     let offersAsk: Bool
     /// What went wrong last, when something did.
     let note: String?
+    var sessions: [BoardAgents.Session] = []
 
     static let explanation = "Claude Code shares them when it replies in a terminal, not in its desktop app."
+    /// In place of the button once the setting is on: the request runs by itself, and a tile still empty means no answer came.
+    static let asking = "Anthropic is asked every few minutes too. No answer yet."
     static let askTitle = "Ask Anthropic instead"
     static let ask = "Ask Anthropic"
     static let settings = "Agents Settings"

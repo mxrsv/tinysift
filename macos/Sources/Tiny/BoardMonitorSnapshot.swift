@@ -19,7 +19,8 @@ extension BoardFixture {
     }
 
     static let monitorFacts = BoardMonitor.Facts(
-        memoryLine: line { 0.6 + 0.03 * sin($0 * 9) }, batteryLine: charge, networkLine: download, thermal: .nominal, ports: ports(portOwners), sessions: sessions)
+        memoryLine: line { 0.6 + 0.03 * sin($0 * 9) }, batteryLine: charge, networkLine: download, thermal: .nominal, ports: ports(portOwners), sessions: sessions,
+        asksServer: false)
 
     private static let charge = line(minutes: 360) { $0 < 0.3 ? 0.6 + $0 : $0 < 0.7 ? 0.98 : 0.98 - ($0 - 0.7) * 0.67 }
     private static let download = line { 0.12 + 0.75 * exp(-pow(($0 - 0.5) / 0.07, 2)) + 0.1 * abs(sin($0 * 23)) }
@@ -107,7 +108,8 @@ extension BoardFixture {
         board.agents = BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0, waiting: true),
                                             BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1, resets: "Thu 12:36", age: "7d ago")])
         board.windows = []
-        board.shown = BoardShownPopover(tile: board.agents.tiles[0].id, content: .claude(BoardClaudeWaitDetail(offersAsk: true, note: nil)))
+        board.shown = BoardShownPopover(tile: board.agents.tiles[0].id, content: .claude(BoardClaudeWaitDetail(
+            offersAsk: true, note: nil, sessions: monitorFacts.sessions.filter { $0.tool == .claudeCode })))
         return board
     }
 }

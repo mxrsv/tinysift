@@ -151,7 +151,7 @@ final class AppState {
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
     /// The board's Battery popover is open, so the energy its list ranks is read (`batteryWindowWanted`).
-    var boardBatteryOpen = false
+    var boardBatteryOpen: UUID?
     /// True while `screen`'s observer puts the board back (widget-board D68).
     @ObservationIgnored private var bouncingToBoard = false
     var screen: Screen = .overview {

@@ -5,7 +5,7 @@ import Foundation
 extension AppState {
     /// The one case that reads process energy for the window: the Battery screen, or the board's Battery popover while it is open. Hiding the
     /// window, sleeping, leaving the screen, closing the popover or losing the battery all end it.
-    var batteryWindowWanted: Bool { (screen == .battery || boardBatteryOpen) && windowReads && batteryListed }
+    var batteryWindowWanted: Bool { (screen == .battery || boardBatteryOpen != nil) && windowReads && batteryListed }
 
     /// Follows `batteryWindowWanted`: the window's energy baseline starts when it turns true and is dropped when it turns false, so
     /// "since you opened Battery" never spans time the screen was not visible.

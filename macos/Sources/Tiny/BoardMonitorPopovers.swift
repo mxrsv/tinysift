@@ -260,7 +260,7 @@ struct BoardBatteryPopoverView: View {
                     MonitorAxis(labels: detail.axis)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Battery charge since \(detail.axis.first ?? "TinySift opened")")
+                .accessibilityLabel(detail.trend)
             }
             if detail.health != nil || detail.cycles != nil {
                 HStack(spacing: Theme.Space.s6) {
@@ -299,7 +299,7 @@ struct BoardNetworkPopoverView: View {
                     MonitorAxis(labels: detail.axis)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Download over upload in the last hour")
+                .accessibilityLabel("Download over upload since \(detail.axis.first ?? "TinySift opened")")
             }
             if let received = detail.received, let sent = detail.sent, let window = detail.window {
                 HStack(spacing: Theme.Space.s6) {
@@ -349,7 +349,14 @@ struct BoardClaudeWaitPopoverView: View {
         MonitorPopoverPanel(glyph: .tool(.claudeCode), title: AgentTool.claudeCode.displayName, close: close) {
             MonitorFigure(figure: BoardMonitor.noLimits, caption: BoardClaudeWaitDetail.explanation)
             if let note = detail.note { Text(note).fixedSize(horizontal: false, vertical: true) }
-            if detail.offersAsk {
+            if !detail.sessions.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                    ForEach(detail.sessions.prefix(BoardPopoverRow.count), id: \.id) { GrainSessionRow(session: $0) }
+                }
+            }
+            if !detail.offersAsk {
+                Text(BoardClaudeWaitDetail.asking).fixedSize(horizontal: false, vertical: true)
+            } else {
                 VStack(alignment: .leading, spacing: Theme.Space.s1) {
                     Text(BoardClaudeWaitDetail.askTitle).font(.scaled(.body, .title)).foregroundStyle(Theme.Look.Board.value)
                     // What is sent and where, over the button that sends it.
@@ -371,6 +378,8 @@ struct BoardMonitorDetailHost: View {
     let state: AppState
     let detail: BoardMonitorDetail
     let close: () -> Void
+    /// This opening of Battery's popover: one closing late never stops the readings of the one opened after it.
+    @State private var opening = UUID()
 
     var body: some View {
         switch detail {
@@ -384,10 +393,12 @@ struct BoardMonitorDetailHost: View {
             BoardBatteryPopoverView(detail: model, close: close, quit: quitApp, showAll: showAll) { open(BoardMonitor.batterySettings) }
                 // Energy is read only while someone looks at it (R9): `ProcessesView` follows `batteryWindowWanted`.
                 .onAppear {
-                    state.boardBatteryOpen = true
+                    // Ranked from this opening on, never the order of an earlier one.
+                    state.batteryWindowKept = nil
+                    state.boardBatteryOpen = opening
                     state.refreshBatteryHealth()
                 }
-                .onDisappear { state.boardBatteryOpen = false }
+                .onDisappear { if state.boardBatteryOpen == opening { state.boardBatteryOpen = nil } }
         case .network:
             let model = BoardNetworkDetail(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, unit: state.settings.networkUnit,
                                            lines: state.machine?.networkLines() ?? BoardNetworkDetail.Lines(), totals: state.machine.flatMap { OverviewNetwork.totals($0.record) })
@@ -404,14 +415,20 @@ struct BoardMonitorDetailHost: View {
 
     private func quitApp(_ id: String) {
         close()
-        Task { _ = await BoardPopoverQuit.quit(id, groups: state.groups, actions: state.actions) }
+        Task {
+            if await BoardPopoverQuit.quit(id, groups: state.groups, actions: state.actions) == nil {
+                state.actions.post(PopoverAppQuit.gone("That app"))
+            }
+        }
     }
 
     /// The row as the list stands now, not as it was drawn: a port that changed hands meanwhile quits nothing. The app asks first.
     private func quitPort(_ id: String) {
         close()
-        guard case .rows(let rows, _) = state.ports, let row = rows.first(where: { $0.id == id }), row.blockedReason == nil, let process = row.process else { return }
-        state.actions.request(process, kind: .graceful)
+        guard let request = BoardPortsDetail.quitRequest(id, in: state.ports, groups: state.groups, sessions: state.readsAgents ? state.agentSessions : []) else {
+            return state.actions.post(BoardPortsDetail.gone)
+        }
+        state.actions.request(request)
     }
 
     private func showAll() {
@@ -436,8 +453,9 @@ struct BoardClaudeWaitHost: View {
     let close: () -> Void
 
     var body: some View {
-        BoardClaudeWaitPopoverView(detail: BoardClaudeWaitDetail(offersAsk: !state.settings.asksClaudeServer, note: limit.note), close: close, ask: {
-            close()
+        let sessions = (state.readsAgents && state.sessionsRead ? state.boardSessions : []).filter { $0.tool == limit.tool }
+        BoardClaudeWaitPopoverView(detail: BoardClaudeWaitDetail(offersAsk: !state.settings.asksClaudeServer, note: limit.note, sessions: sessions), close: close, ask: {
+            // It stays open: its words turn to what happens now, so a request with no answer does not look like nothing happened.
             // The same setting as Settings › Agents', turned on by the person's own press beside the words that say what is sent (S11).
             state.settings.asksClaudeServer = true
             Task { await state.refreshLimits() }

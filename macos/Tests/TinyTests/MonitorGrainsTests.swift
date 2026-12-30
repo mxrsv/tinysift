@@ -14,14 +14,15 @@ import TinyEngine
         try everyTileOpensSomething()
         try anUnsaidLimitSaysSoOverItsSessions()
         try portsNameTheirHoldersAndLockWhatMayNotQuit()
+        try aPortsQuitSaysWhatItStops()
         try aReusedPIDTakesNoAppsName()
         try batteryFallsOnlyWhileItDoes()
         try networkSaysWhatItMoved()
         try barsRunAgainstTheFirst()
-        print("PASS: 13 Monitor grain checks (peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports and their owners, battery, network, the lists' bars)")
+        print("PASS: 14 Monitor grain checks (peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars)")
     }
 
-    private static func point(_ x: Double, _ y: Double) -> LookLine.Point { LookLine.Point(x: x, y: y, at: Date(timeIntervalSince1970: x), value: y) }
+    private static func point(_ x: Double, _ y: Double) -> LookLine.Point { LookLine.Point(x: x, y: y, at: Date(timeIntervalSince1970: x), value: y * 100) }
 
     private static func aColumnKeepsItsPeakAndAGapStaysEmpty() throws {
         let line = LookLine(runs: [[point(0, 0), point(0.04, 0.9), point(0.08, 0.1)], [point(0.55, 0.2), point(0.95, 0.6)]])
@@ -97,7 +98,7 @@ import TinyEngine
     ], caveat: "Only your own.")
 
     private static var facts: BoardMonitor.Facts {
-        BoardMonitor.Facts(memoryLine: line, batteryLine: line, networkLine: line, thermal: .nominal, ports: ports, sessions: sessions)
+        BoardMonitor.Facts(memoryLine: line, batteryLine: line, networkLine: line, thermal: .nominal, ports: ports, sessions: sessions, asksServer: false)
     }
 
     private static func offLeavesEveryTileAsItWas() throws {
@@ -128,6 +129,10 @@ import TinyEngine
         let tile = BoardMonitor.grained(tiles(limits: [waiting]), facts: facts, on: true).first { $0.limit != nil }
         try check(tile?.figure == BoardMonitor.noLimits && tile?.captionText == BoardMonitor.limitsComeLater, "it says there is none yet: \(String(describing: tile))")
         try check(tile?.grain == .sessions([sessions[0]]), "over the tool's own sessions")
+        var asked = facts
+        asked.asksServer = true
+        let other = BoardMonitor.grained(tiles(limits: [waiting]), facts: asked, on: true).first { $0.limit != nil }
+        try check(other?.captionText != BoardMonitor.limitsComeLater, "a reply is not the only way to them while Anthropic is asked")
         let unreadable = BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0)
         let unread = BoardMonitor.grained(tiles(limits: [unreadable]), facts: facts, on: true).first { $0.limit != nil }
         try check(unread?.state == .unavailable && !unreadable.awaitsReply, "a limit that could not be read is no `not yet`")
@@ -144,6 +149,16 @@ import TinyEngine
         try check(BoardPortsDetail(.empty(caveat: "Only your own."), groups: [], sessions: []).caveat == "Only your own.", "an empty list still says what it cannot see")
         let failed = BoardPortsDetail(.failed("lsof failed"), groups: [], sessions: [])
         try check(failed.figure == nil && !failed.loading && failed.caption == "lsof failed", "a failed read says why")
+    }
+
+    private static func aPortsQuitSaysWhatItStops() throws {
+        let dev = AppGroup(id: "y", name: "Dev", bundlePath: "/Applications/Dev.app", members: [process(10, "node")])
+        let asked = BoardPortsDetail.quitRequest("3001:10", in: ports, groups: [dev], sessions: [])
+        try check(asked?.title == "Quit “node” on port 3001?" && asked?.target == .process(process(10, "node", memory: 400 << 20), .graceful), "\(String(describing: asked))")
+        try check(asked?.message == "PID 10 holds ports 3000 and 3001. It is part of Dev. Unsaved work in it may be lost.", asked?.message ?? "none")
+        try check(BoardPortsDetail.quitRequest("5000:11", in: ports, groups: [], sessions: []) == nil, "a refused process is never asked")
+        try check(BoardPortsDetail.quitRequest("9999:10", in: ports, groups: [], sessions: []) == nil
+            && BoardPortsDetail.quitRequest("3001:10", in: .loading, groups: [], sessions: []) == nil, "a row that left the list asks nothing")
     }
 
     private static func aReusedPIDTakesNoAppsName() throws {
@@ -163,9 +178,11 @@ import TinyEngine
         try check(detail(.charging).caption == "18m to full", "a charging battery is not falling: \(detail(.charging).caption)")
         try check(detail(.low).low && detail(.onBattery).health == "91%" && detail(.onBattery).cycles == nil, "health and cycles are read apart")
         try check(detail(.onBattery).waiting && detail(.onBattery, apps: .quiet).note != nil && !detail(.onBattery, apps: .quiet).waiting, "waiting is no empty list")
-        let rows = [BatteryAppRow(id: .group("g"), name: "Mail", icon: nil, tool: nil, place: 1, ratio: 1, cpuPercent: nil),
+        let rows = [BatteryAppRow(id: .group("g"), name: "Mail", icon: .app(bundlePath: "/Mail.app"), tool: nil, place: 1, ratio: 1, cpuPercent: nil),
+                    BatteryAppRow(id: .group("d"), name: "mds", icon: nil, tool: nil, place: 3, ratio: 0.2, cpuPercent: nil),
                     BatteryAppRow(id: .session("s"), name: "tinysift", icon: nil, tool: .codex, place: 2, ratio: 0.5, cpuPercent: nil)]
-        try check(detail(.onBattery, apps: .ranked(rows)).rows.map(\.quits) == [true, false], "a session has no Quit here")
+        try check(detail(.onBattery, apps: .ranked(rows)).rows.map(\.quits) == [true, false, false], "a background process and a session have no Quit here")
+        try check(detail(.onBattery).trend == "Battery charge from 20% to 60% since 6 h ago", detail(.onBattery).trend)
         try check(BoardBatteryDetail(.unreadable, drain: nil, line: .empty, span: 0, health: nil, apps: .unavailable).figure == nil, "an unread battery has no figure")
     }
 
