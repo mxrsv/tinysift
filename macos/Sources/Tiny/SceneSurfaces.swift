@@ -46,8 +46,6 @@ enum SceneSurface: Equatable {
 
     /// Every scene's surface, keyed by its `--snapshot` name.
     static let byScene: [String: SceneSurface] = table([
-                                                                                                                        (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none",
-                                         "search-words", "search-installed", "search-setting"]),
         (.view("SearchPanelView"), ["search-panel", "search-panel-app", "search-panel-actions", "search-panel-uninstall", "search-panel-none",
             "search-panel-many"]),
                         (.view("PermissionGuideView"), ["permissions-fda", "permissions-fda-observed", "permissions-fda-reopen",

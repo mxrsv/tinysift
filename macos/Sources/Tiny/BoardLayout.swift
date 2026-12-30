@@ -155,7 +155,6 @@ enum BoardLayout {
         static let lift: CGFloat = 1.03
         static let dragStart: CGFloat = 4
         static let dash = StrokeStyle(lineWidth: 1, dash: [4, 4])
-        static var trayRoom: CGFloat { stripRoom ?? Width.four.points + gap + Width.two.points }
     }
 
     /// The CPU and Memory popovers (D27, the Stitch renders): 360 pt wide, a 16 pt inset and 12 pt between parts (`Theme.Space`), the
@@ -176,20 +175,17 @@ enum BoardLayout {
         static let arrow: CGFloat = 14
     }
 
-    /// A tile's width class (D9), and Smart Clean's own on the board (D295).
+    /// A tile's width class (D9).
     enum Width: Equatable, Sendable {
         case one, two, three, four
-        /// 2x and what a pair of strips takes between its tiles beyond a gap, so CLEAN alone in its row is as wide as the pairs.
-        case wide
 
-        /// 100, 210, 320, 430: `n` units and the `n − 1` gaps between them; 240 for `wide`.
+        /// 100, 210, 320, 430: `n` units and the `n − 1` gaps between them.
         var points: CGFloat {
             switch self {
             case .one: Self.spanning(1)
             case .two: Self.spanning(2)
             case .three: Self.spanning(3)
             case .four: Self.spanning(4)
-            case .wide: Self.spanning(2) + BoardLayout.stripGap + 2 * BoardLayout.stripPadding - BoardLayout.gap
             }
         }
 
@@ -200,23 +196,6 @@ enum BoardLayout {
     static func stripWidth(_ tiles: [Width]) -> CGFloat {
         guard !tiles.isEmpty else { return 2 * stripPadding }
         return tiles.reduce(0) { $0 + $1.points } + CGFloat(tiles.count - 1) * gap + 2 * stripPadding
-    }
-
-    /// How much wider a strip's line of tiles may be before the next tile goes under it: four units with the tabs, the widest
-    /// a strip gets there (D310); nil on the one board, whose strips never wrap.
-    static var stripRoom: CGFloat? { BoardTabsSwitch.isOn ? Width.four.points : nil }
-
-    /// Where a strip's tiles stand: `gap` apart on a line, a new line where the next would pass `room` (nil: one line). `size` enlarges it all.
-    static func tileFrames(_ widths: [CGFloat], room: CGFloat?, size: BoardTileSize = .standard) -> [CGRect] {
-        var x: CGFloat = 0, y: CGFloat = 0
-        return widths.map { width in
-            if x > 0, let room, x + width > room {
-                x = 0
-                y += tileHeight + gap
-            }
-            defer { x += width + gap }
-            return CGRect(x: x * size.scale, y: y * size.scale, width: width * size.scale, height: tileHeight * size.scale)
-        }
     }
 
     /// A strip's height: one tile and its padding.
@@ -233,41 +212,10 @@ enum BoardLayout {
     /// A strip's label is tracked 0.04 em (Stitch), upper case.
     static let labelTracking: CGFloat = 0.04
 
-    /// The empty room on each side of the widest row in the window's default size (D49).
-    static let windowMargin: CGFloat = 40
-
-    /// Each strip's tiles with every page listed, Claude's and Codex's limits and a session (D258, D295): the three rows are 810 pt each.
-    static let storageTiles: [Width] = [.three, .one]
-    static let systemTiles: [Width] = [.one, .one]
-    static let agentTiles: [Width] = [.two, .two, .one]
-    /// CLEAN's for the pages a build lists: Smart Clean, then the tools.
-    static func cleanTiles(listed: [AppState.Screen]) -> [Width] {
-        [smartCleanWidth] + toolScreens.filter(listed.contains).map { toolWidth(for: $0, listed: listed) }
-    }
-
-    /// The screens with a scan of their own in display order, and each one's width class: 1x, and Projects 2x where Docker's page is not
-    /// listed, so CLEAN fills its row either way (D295).
+    /// The screens with a scan of their own in display order, and each one's width class in the HIDDEN tray: on the grid `BoardGrid` sizes it.
     static let toolScreens: [AppState.Screen] = [.projects, .largeFiles, .duplicates, .docker, .browsers]
-    /// With the tabs Projects is 2x beside Smart Clean, and Large Files takes Docker's room in TOOLS (D310).
     static func toolWidth(for screen: AppState.Screen, listed: [AppState.Screen]) -> Width {
-        if BoardTabsSwitch.isOn { return screen == .projects || screen == .largeFiles && !listed.contains(.docker) ? .two : .one }
-        return screen == .projects && !listed.contains(.docker) ? .two : .one
-    }
-
-    static var smartCleanWidth: Width { BoardTabsSwitch.isOn ? .two : .wide }
-
-    /// APPS's two.
-    static let appTiles: [Width] = [.two, .one]
-
-    /// Two strips side by side; a strip with no tiles takes no room.
-    static func rowWidth(_ strips: [[Width]]) -> CGFloat {
-        let shown = strips.filter { !$0.isEmpty }.map(stripWidth)
-        return shown.reduce(0, +) + CGFloat(max(shown.count - 1, 0)) * stripGap
-    }
-
-    /// The widest of the board's three rows: 810 pt with every page listed.
-    static func widestRow(listed: [AppState.Screen]) -> CGFloat {
-        max(rowWidth([storageTiles, appTiles]), rowWidth([cleanTiles(listed: listed)]), rowWidth([systemTiles, agentTiles]))
+        screen == .projects || screen == .largeFiles && !listed.contains(.docker) ? .two : .one
     }
 
     /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
@@ -357,8 +305,8 @@ enum BoardLayout {
         static let list: CGFloat = 320
         static let margin: CGFloat = 24
 
-        /// What the field adds to a board whose strips keep `padding` clear above them; nothing while the switch is off.
-        static func room(over padding: CGFloat) -> CGFloat { SearchCommandsSwitch.isOn ? top + height + gap - padding : 0 }
+        /// What the field adds to a board whose strips keep `padding` clear above them.
+        static func room(over padding: CGFloat) -> CGFloat { top + height + gap - padding }
 
         /// The results in the `area` under the top bar.
         static func results(in area: CGSize) -> CGSize {
@@ -373,46 +321,11 @@ enum BoardLayout {
         }
     }
 
-    /// The board's own tile size: a quarter larger with the tabs (D311).
-    static var boardTileSize: BoardTileSize { BoardTabsSwitch.isOn ? .large : .standard }
-    /// The clear room around the strips, inside the scroll.
-    static var boardPadding: CGFloat { BoardTabsSwitch.isOn ? Tabs.margin : stripGap }
+    /// The board's own tile size (D311).
+    static let boardTileSize = BoardTileSize.large
 
-    /// `BoardRowLayout`'s arithmetic: where strips of `sizes` go in `width` (nil: as much as they
-    /// like), and the row's own size. Stacked strips are centred.
-    static func rowFrames(_ sizes: [CGSize], width: CGFloat?) -> (frames: [CGRect], size: CGSize) {
-        let shown = sizes.filter { $0.width > 0 && $0.height > 0 }
-        guard !shown.isEmpty else { return (sizes.map { CGRect(origin: .zero, size: $0) }, .zero) }
-        let gaps = CGFloat(shown.count - 1) * stripGap
-        let across = shown.reduce(0) { $0 + $1.width } + gaps
-        let beside = across <= width ?? .infinity
-        let widest = shown.map(\.width).max() ?? 0
-        var at: CGFloat = 0
-        let frames = sizes.map { size -> CGRect in
-            guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: size) }
-            defer { at += (beside ? size.width : size.height) + stripGap }
-            return CGRect(origin: beside ? CGPoint(x: at, y: 0) : CGPoint(x: (widest - size.width) / 2, y: at), size: size)
-        }
-        return (frames, beside ? CGSize(width: across, height: shown.map(\.height).max() ?? 0)
-            : CGSize(width: widest, height: shown.reduce(0) { $0 + $1.height } + gaps))
-    }
-
-    /// Where the board's rows start in `room` (nil: at its top): in the middle of a taller window, by the rows alone, so the HIDDEN tray
-    /// opening under them in Edit Board never moves them (D258, D262).
-    static func boardTop(rows: CGFloat, room: CGFloat?) -> CGFloat {
-        room.map { max(0, (($0 - rows) / 2).rounded()) } ?? 0
-    }
-
-    /// The rows the window has room for. The board itself takes three; the fourth's room is for the sheets, which take 85% of the
-    /// window's height (D258).
-    static let windowRows = 4
-
-    /// The window's default size (D49, D258): the widest row and 40 pt each side, never under the window's own minimum width, by
-    /// `windowRows` rows' height. Computed from the geometry, never typed; the user can still resize.
-    static func defaultWindow(listed: [AppState.Screen]) -> CGSize {
-        if BoardTabsSwitch.isOn { return CGSize(width: Tabs.width, height: Tabs.height) }
-        return CGSize(width: max(widestRow(listed: listed) + 2 * windowMargin, WindowLayout.minimumWidth), height: height(rows: windowRows))
-    }
+    /// The window's default size (D49, D310). Computed from the geometry, never typed; the user can still resize.
+    static var defaultWindow: CGSize { CGSize(width: Tabs.width, height: Tabs.height) }
 
     // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet's render, D31): 760 pt wide, 85% of the window's height,
     // rising from the bottom edge with its top corners at the strip's radius.

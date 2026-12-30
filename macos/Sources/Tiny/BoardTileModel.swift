@@ -95,7 +95,7 @@ struct BoardTileContent: Equatable, Identifiable {
     var caption: String?
     var graphic: Graphic?
     var valueTone: Tone = .plain
-    /// Only Smart Clean's tile sets it; the menu bar popover's stays `none` unless `PopoverRefreshSwitch` is on.
+    /// Only Smart Clean's tile sets it; the menu bar popover's follows it (M33).
     var emphasis: Emphasis = .none
     /// How much of Smart Clean's blue a tool's tile takes for what its scan found (D292); nil for the plain tile.
     var foundFill: Double?
@@ -324,9 +324,6 @@ struct BoardSystem: Equatable {
     private let extras: [BoardTileContent]
     /// The STORAGE strip's.
     var storage: [BoardTileContent] { [disk] + [trash].compactMap { $0 } }
-
-    static let label = "System"
-    static let storageLabel = "Storage"
 
     /// `usage` is the last machine sample (`AppState.systemUsage`), `capacity` the startup disk's (`storage.diskCapacity`, else the
     /// machine record's); `sampling` is true until the first sample arrives or fails, and `awaitsDisk` until the disk was read once.

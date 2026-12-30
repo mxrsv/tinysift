@@ -5,8 +5,8 @@ import TinyEngine
 /// on the identity it captured. Every subject is looked up again here, so an app or session that ended, or a PID the system gave to
 /// another process, is told so and nothing is sent (PO5). Nothing is silent: a refusal or a missing target posts a notice.
 @MainActor enum SearchActionRunner {
-    /// Whether the modal closes now. A Quit stays open under its confirmation and closes once it is confirmed. A Quit that asked
-    /// nothing (the target ended, or the request was refused) closes it: its notice is a toast on the page, which the modal dims.
+    /// Whether Search closes now. A Quit stays open under its confirmation and closes once it is confirmed. A Quit that asked
+    /// nothing (the target ended, or the request was refused) closes it: its notice is a toast on the page, which Search would cover.
     @discardableResult
     static func perform(_ action: SearchAction, on item: SearchItem, state: AppState) -> Bool {
         switch action {

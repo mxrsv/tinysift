@@ -19,8 +19,8 @@ enum WindowLayout {
     static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
     static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
 
-    /// The board's tabs fit a narrower window (`BoardLayout.Tabs`).
-    static var minimumWidth: CGFloat { BoardTabsSwitch.isOn ? BoardLayout.Tabs.width : sizes.minimumWidth }
+    /// The board fits a narrower window than the policy's (`BoardLayout.Tabs`).
+    static var minimumWidth: CGFloat { BoardLayout.Tabs.width }
     static var minimumHeight: CGFloat { sizes.minimumHeight }
     static var defaultWidth: CGFloat { sizes.defaultWidth }
     static var defaultHeight: CGFloat { sizes.defaultHeight }
@@ -90,8 +90,8 @@ enum Theme {
         /// A mark's square in a table's row (`StatsRowIconView`): an app icon whose artwork, like a tool's logo and a symbol's ink
         /// beside it, is 16 pt (`IconArtwork.share`; the owner's call on 2026-11-22, 14.4 pt in an 18 pt square before).
         static let rowMark: CGFloat = 20
-        /// A search result's row and the mark that leads it (the ⌘K list): larger than a table row, so the page tile and the logo read at a glance.
-        static let searchRow: CGFloat = 46, searchMark: CGFloat = 28
+        /// A search result's row: taller than a table row, so its mark reads at a glance.
+        static let searchRow: CGFloat = 46
         /// Search on the board (D340): a result's mark, and in the detail beside it its larger mark, a fact's row, the filled button and an
         /// action's row.
         static let searchPanelMark: CGFloat = 32, searchDetailMark: CGFloat = 44, searchFact: CGFloat = 32, searchPrimary: CGFloat = 38, searchAction: CGFloat = 31

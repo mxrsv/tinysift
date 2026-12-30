@@ -116,22 +116,6 @@ enum AgentSessions {
         }
     }
 
-    /// The menu bar popover's session tiles' order: the busiest first by the figure a tile shows (cores to one
-    /// decimal), equal figures by id, so sessions that read the same never swap. An unmeasured session goes last.
-    static func tileOrder<Session>(_ sessions: [Session], cpu: (Session) -> Double?, id: (Session) -> String) -> [Session] {
-        let posix = Locale(identifier: "en_US_POSIX")
-        let ranked = sessions.map { session -> (session: Session, shown: Double, id: String) in
-            var shown = -1.0
-            if let percent = cpu(session) { shown = Double(ResourceFormat.decimal(percent / 100, digits: 1, locale: posix)) ?? -1 }
-            return (session, shown, id(session))
-        }
-        let ordered = ranked.sorted { a, b in
-            if a.shown != b.shown { return a.shown > b.shown }
-            return a.id < b.id
-        }
-        return ordered.map { $0.session }
-    }
-
     /// Everything started below `root` that is still attached to it: a process whose parent exited moved to launchd and left
     /// the session on purpose, like a dev server that detaches. A child that started before its parent is a reused PID.
     private static func descendants(of root: FfiProcessInfo, children: [UInt32: [FfiProcessInfo]]) -> [FfiProcessInfo] {

@@ -6,7 +6,7 @@ import SwiftUI
 //   BoardGridStrip(strip:tiles:open:...)   a tab's tiles, with the popover each hangs under itself
 
 /// A tab's tiles on one grid (D350). A tile opens what it holds through `open`, or its popover under it as on the strips: CPU's, Memory's, a
-/// limit's or the reason a scan failed (D27, D136, D150). A popover asked from outside the board opens as `BoardSystemStrip`'s does.
+/// limit's or the reason a scan failed (D27, D136, D150).
 struct BoardGridStrip<Popover: View>: View {
     let strip: BoardStripID
     let tiles: [BoardTileContent]

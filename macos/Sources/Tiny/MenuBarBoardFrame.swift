@@ -36,7 +36,7 @@ struct MenuBarBoardFrame<Results: View>: View {
                 } else {
                     VStack(spacing: MenuBarBoardSize.gap) {
                         strip
-                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp, quit: PopoverRefreshSwitch.isOn ? actions.quitRow : nil,
+                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp, quit: actions.quitRow,
                                  quitHeld: actions.quitHeld, visit: visit, pointed: pointedApp)
                             .padding(.horizontal, MenuBarBoardSize.edge)
                     }
@@ -89,8 +89,8 @@ private struct MenuBarBoardApps: View {
     let apps: [PopoverProcessRow]?
     let rows: Int
     let open: (String) -> Void
-    /// A row's Quit (M34); nil draws none.
-    let quit: ((PopoverProcessRow) -> Void)?
+    /// A row's Quit (M34).
+    let quit: (PopoverProcessRow) -> Void
     let quitHeld: String?
     let visit: Int
     let pointed: String?
@@ -121,7 +121,7 @@ private struct MenuBarBoardApps: View {
             .frame(height: MenuBarBoardSize.listTitle)
             if let apps {
                 ForEach(MenuBarBoardHold.rows(held, now: Array(apps.prefix(rows)))) { row in
-                    MenuBarBoardAppRow(row: row, quit: row.quitKey == nil ? nil : quit.map { quit in { quit(row) } }, quitHeld: quitHeld,
+                    MenuBarBoardAppRow(row: row, quit: row.quitKey == nil ? nil : { quit(row) }, quitHeld: quitHeld,
                                        pointed: row.id == pointed, focus: { on in
                         if on { focused = row.id } else if focused == row.id { focused = nil }
                         hold()

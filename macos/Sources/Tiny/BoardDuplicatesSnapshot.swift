@@ -96,7 +96,7 @@ extension Main {
         let listed = NavigationSections.listed
         // Tall enough to show the ten copies and `Show N more` under them.
         let size = narrow ? NSSize(width: WindowLayout.minimumWidth, height: 1_040)
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {})
                 .overlay {

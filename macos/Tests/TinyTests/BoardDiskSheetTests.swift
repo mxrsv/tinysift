@@ -94,14 +94,14 @@ import TinyEngine
         try check(BoardDiskSheet(inputs: failed, apps: apps).body == .failed("The disk could not be read."), "a failure says why, once")
     }
 
-    /// D31, WF10: the groups by size, each in its shade by rank, `Not measured` last; each group opens its level.
+    /// D31, WF10: the groups by size, each in its own colour (D323), `Not measured` last; each group opens its level.
     private static func groupsComeLargestFirstWithTheGapLast() throws {
         let sheet = BoardDiskSheet(inputs: inputs(), apps: apps)
         guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }
         let groups = rows.filter { if case .group = $0.opens { true } else { false } }
-        let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map { LookDiskGroups.name($0.group) }
-        try check(groups.map(\.name) == sizes, "largest first: \(groups.map(\.name))")
-        try check(groups.enumerated().allSatisfy { $1.fill == .shade($0) }, "each in its rank's shade")
+        let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map(\.group)
+        try check(groups.map(\.name) == sizes.map(LookDiskGroups.name), "largest first: \(groups.map(\.name))")
+        try check(groups.map(\.fill) == sizes.map { .group($0) }, "each in its own colour")
         try check(rows.last?.name == BoardDiskSheet.notMeasured && rows.last?.opens == .notMeasured && rows.last?.quietSize == true
                   && rows.last?.fill == .hatched, "Not measured last, hatched, quiet")
         try check(rows.allSatisfy { $0.detail != nil }, "every row says what it holds")

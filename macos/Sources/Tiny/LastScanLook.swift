@@ -5,15 +5,7 @@ import Foundation
 // `BoardLastScanBanner.swift` draw it.
 //
 // Public API
-//   LastScanSwitch.isOn            on in a development or canary build, off for release
 //   LastScanLook                   the words of a tile and of a sheet's banner
-
-enum LastScanSwitch {
-    /// Checks set it; nil follows the Develop menu.
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.lastScanLook) }
-}
 
 enum LastScanLook {
     static let scanAgain = "Scan Again"

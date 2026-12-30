@@ -2,126 +2,42 @@ import CoreGraphics
 import Foundation
 import Observation
 
-// Edit Board's layout (spec 2026-12-13-widget-board, D4, D24 to D26, D57, D58, D120 to D123, AC7): the order of the rows, the order of the
-// tiles inside each strip and the tiles that are hidden. A logic file: the board's strips draw what `arranged` answers, and Edit Board's
+// Edit Board's layout (spec 2026-12-13-widget-board, D4, D24 to D26, D57, D58, D120 to D123, AC7): the order of the tiles on each page
+// and the tiles that are hidden. A logic file: the board's pages draw what `arranged` answers, and Edit Board's
 // controls call `BoardEditor`.
 //
 // Public API
 //   BoardArrangement.arranged(_:in:)   a strip's tiles as drawn and the ones waiting in the HIDDEN tray
 //   BoardEditor                        the window's arrangement, saved on every change, and the edit session
-//   BoardDragMath                      where a dragged tile would drop
 //   BoardTrayLayout                    the HIDDEN tray's lines
 
-/// One strip of the board.
+/// A page's tiles: its raw value is the key their order is saved under.
 enum BoardStripID: String, CaseIterable, Sendable {
-    case storage, apps, clean, system, agents
-    /// The tools apart from Smart Clean, while the board has its tabs (D310). Not `tools`: a layout saved before D295 has that key.
-    case tools = "cleanTools"
-    case manage, activity
-    /// A tab's one strip while its tiles are in three sizes (D350).
     case cleanPage, appsPage, monitorPage
-
-    /// The strips the board has now.
-    static var allCases: [BoardStripID] {
-        if BoardSizesSwitch.isOn { return pages }
-        return BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storage, .apps, .clean, .system, .agents]
-    }
-
-    private static let pages: [BoardStripID] = [.cleanPage, .appsPage, .monitorPage]
-    /// Its tiles stand on the grid (`BoardGrid`), with no label over them: the tab says what they are.
-    var isGrid: Bool { Self.pages.contains(self) }
 
     var label: String {
         switch self {
-        case .storage: BoardSystem.storageLabel
-        case .system: BoardSystem.label
-        case .clean: BoardClean.label
-        case .apps: BoardApps.label
-        case .agents: BoardAgents.label
-        case .tools: BoardTools.label
-        case .manage: BoardApps.manageLabel
-        case .activity: BoardMonitor.activityLabel
         case .cleanPage: BoardPage.clean.rawValue
         case .appsPage: BoardPage.apps.rawValue
         case .monitorPage: BoardPage.monitor.rawValue
         }
     }
-
-    /// The row the strip is drawn in now.
-    var row: BoardRowID { BoardRowID.allCases.first { $0.strips.contains(self) } ?? .clean }
-}
-
-/// One row of the board, the unit that moves up and down (D26). A layout saved with earlier rows keeps its tiles
-/// (`BoardArrangement.init(from:)`).
-enum BoardRowID: String, CaseIterable, Sendable {
-    case storageAndApps, clean, systemAndAgents
-    /// The tabs' rows (D310), one strip each; CLEAN's is `clean` on both boards.
-    case storage, tools, apps, manage, system, agents, activity
-    /// A tab's one row while its tiles are in three sizes (D350).
-    case cleanPage, appsPage, monitorPage
-
-    /// The rows the board has now, in their first order: CLEAN alone and the others in pairs (D26, D295), or each tab's own.
-    static var allCases: [BoardRowID] {
-        if BoardSizesSwitch.isOn { return [.cleanPage, .appsPage, .monitorPage] }
-        return BoardTabsSwitch.isOn ? [.storage, .clean, .tools, .apps, .manage, .system, .agents, .activity] : [.storageAndApps, .clean, .systemAndAgents]
-    }
-
-    /// The row's strips, in order, and its name to VoiceOver and in the arrows' help.
-    var strips: [BoardStripID] {
-        switch self {
-        case .storageAndApps: [.storage, .apps]
-        case .systemAndAgents: [.system, .agents]
-        case .clean: [.clean]
-        case .storage: [.storage]
-        case .tools: [.tools]
-        case .apps: [.apps]
-        case .manage: [.manage]
-        case .system: [.system]
-        case .agents: [.agents]
-        case .activity: [.activity]
-        case .cleanPage: [.cleanPage]
-        case .appsPage: [.appsPage]
-        case .monitorPage: [.monitorPage]
-        }
-    }
-    var name: String { strips.map(\.label).joined(separator: " and ") }
-
-    /// The tab the row is on; the one board's rows are all on its only page.
-    var page: BoardPage {
-        switch self {
-        case .storageAndApps, .clean, .systemAndAgents, .storage, .tools, .cleanPage: .clean
-        case .apps, .manage, .appsPage: .apps
-        case .system, .agents, .activity, .monitorPage: .monitor
-        }
-    }
 }
 
 struct BoardArrangement: Equatable, Codable, Sendable {
-    /// Rows by raw value, as saved; empty is the default order.
-    private(set) var rows: [String] = []
     /// Tile keys per strip's raw value, hidden ones included, so a restored tile returns to its place.
     private(set) var order: [String: [String]] = [:]
     private(set) var hidden: Set<String> = []
 
     static let standard = BoardArrangement()
 
-    /// The rows D295 replaced, each with the one that took its place.
-    private static let earlierRows = ["storageAndClean": BoardRowID.storageAndApps.rawValue, "toolsAndApps": BoardRowID.clean.rawValue]
-    /// The strip whose tiles D295 moved into CLEAN, after CLEAN's own.
-    private static let earlierTools = "tools"
-
     init() {}
 
-    /// A layout saved before D295 opens in today's strips: its rows keep their order and TOOLS' tiles the order the person gave them.
+    /// A layout saved before the tabs keeps what it hides; the order of its strips' tiles means nothing on a page's grid.
     init(from decoder: Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
-        rows = try saved.decode([String].self, forKey: .rows).map { Self.earlierRows[$0] ?? $0 }
-        order = try saved.decode([String: [String]].self, forKey: .order)
+        order = try saved.decode([String: [String]].self, forKey: .order).filter { BoardStripID(rawValue: $0.key) != nil }
         hidden = try saved.decode(Set<String>.self, forKey: .hidden)
-        if let tools = order.removeValue(forKey: Self.earlierTools) {
-            let clean = order[BoardStripID.clean.rawValue] ?? [Self.key(of: .projects)]
-            order[BoardStripID.clean.rawValue] = clean + tools.filter { !clean.contains($0) }
-        }
     }
 
     /// A tile's key in the saved layout. A tool's tile id is its page's title, which can be renamed, so its key is the page's case name;
@@ -152,14 +68,6 @@ struct BoardArrangement: Equatable, Codable, Sendable {
         default: []
         }
     }
-
-    /// The rows the board has now, in the saved order. The other board's rows, tabs or none, stay in `rows`.
-    var rowOrder: [BoardRowID] {
-        let now = BoardRowID.allCases.map(\.rawValue)
-        return Self.merged(saved: rows.filter(now.contains), defaults: now).compactMap(BoardRowID.init)
-    }
-
-    func rowOrder(on page: BoardPage) -> [BoardRowID] { rowOrder.filter { $0.page == page } }
 
     /// The saved order with every key of `defaults` in it: a key the save does not know goes after the key it follows by default, so a
     /// tile new to the board appears in its default place. A saved key that is absent today keeps its place for when it comes back.
@@ -192,9 +100,7 @@ struct BoardArrangement: Equatable, Codable, Sendable {
     }
 
     private func fullOrder(_ free: [BoardTileContent], in strip: BoardStripID) -> [String] {
-        // TOOLS starts in the order its tiles had in CLEAN on the one board.
-        let saved = order[strip.rawValue] ?? (strip == .tools ? order[BoardStripID.clean.rawValue] : nil) ?? []
-        return Self.merged(saved: saved, defaults: free.map { Self.key($0.id) })
+        Self.merged(saved: order[strip.rawValue] ?? [], defaults: free.map { Self.key($0.id) })
     }
 
     /// The ids of the strip's tiles that can move and are shown, in drawn order.
@@ -246,26 +152,6 @@ struct BoardArrangement: Equatable, Codable, Sendable {
     mutating func hide(keys: [String]) {
         hidden.formUnion(keys)
     }
-
-    /// `drawn` leaves out the rows with no strip today (AGENTS with no limit), so a step always passes a row that shows; nil takes them all.
-    func canMove(_ row: BoardRowID, by step: Int, drawn: Set<BoardStripID>? = nil) -> Bool { neighbour(of: row, by: step, drawn: drawn) != nil }
-
-    /// A row moves among its own page's.
-    mutating func move(_ row: BoardRowID, by step: Int, drawn: Set<BoardStripID>? = nil) {
-        var next = rowOrder
-        guard let other = neighbour(of: row, by: step, drawn: drawn), let from = next.firstIndex(of: row), let to = next.firstIndex(of: other) else { return }
-        next.swapAt(from, to)
-        let shown = next.map(\.rawValue)
-        // The other board's rows stay where they were around CLEAN, the one row both boards have.
-        let clean = rows.firstIndex(of: BoardRowID.clean.rawValue) ?? rows.startIndex
-        rows = rows[..<clean].filter { !shown.contains($0) } + shown + rows[clean...].filter { !shown.contains($0) }
-    }
-
-    private func neighbour(of row: BoardRowID, by step: Int, drawn: Set<BoardStripID>?) -> BoardRowID? {
-        let peers = rowOrder(on: row.page).filter { peer in drawn.map { peer.strips.contains(where: $0.contains) } ?? true }
-        guard let index = peers.firstIndex(of: row), peers.indices.contains(index + step) else { return nil }
-        return peers[index + step]
-    }
 }
 
 /// The window's board layout and its edit session. Every change is saved at once; there is no Cancel.
@@ -283,12 +169,6 @@ final class BoardEditor {
     private(set) var drag: Drag?
     /// The edit controls that hold keyboard focus: while there is one, Return is that control's and not Done.
     private(set) var keyboardFocus: Set<String> = []
-    /// The strips Edit Board draws now.
-    private(set) var drawn: Set<BoardStripID> = []
-
-    func draws(_ strip: BoardStripID, _ on: Bool) {
-        if on { drawn.insert(strip) } else { drawn.remove(strip) }
-    }
 
     struct Drag: Equatable {
         let tileID: String
@@ -321,7 +201,6 @@ final class BoardEditor {
         selected = nil
         drag = nil
         keyboardFocus = []
-        drawn = []
     }
 
     func keyboardFocus(_ control: String, _ focused: Bool) {
@@ -381,24 +260,13 @@ final class BoardEditor {
     /// The gesture ended: the tile drops where its insertion line stood, or stays put after Esc or outside its strip.
     func dropped(_ tileID: String, in strip: BoardStripID, tiles: [BoardTileContent]) {
         defer { drag = nil }
-        guard let drag, drag.tileID == tileID, !drag.cancelled, let target = dropTarget(in: strip, tiles: tiles) else { return }
+        guard let drag, drag.tileID == tileID, !drag.cancelled, let target = drop(in: strip, tiles: tiles)?.index else { return }
         change { $0.move(tileID, to: target, in: strip, tiles: tiles) }
     }
 
-    /// Where the drag under way would put its tile among the strip's other tiles; nil with no drag in this strip, or outside it.
-    func dropTarget(in strip: BoardStripID, tiles: [BoardTileContent]) -> Int? {
-        guard let drag, !drag.cancelled else { return nil }
-        if strip.isGrid { return gridDrop(in: strip, tiles: tiles)?.index }
-        let visible = arrangement.arranged(tiles, in: strip).shown.filter { !BoardArrangement.isLocked($0.id) }
-        guard let from = visible.firstIndex(where: { $0.id == drag.tileID }) else { return nil }
-        let widths = arrangement.arranged(tiles, in: strip).shown.map(\.width)
-        guard BoardDragMath.isInside(drag.location, widths: widths) else { return nil }
-        return BoardDragMath.target(frames: BoardDragMath.frames(ofMovable: arrangement.arranged(tiles, in: strip).shown), from: from,
-                                    translation: drag.translation)
-    }
-
-    /// The same on a grid, with its insertion line.
-    func gridDrop(in strip: BoardStripID, tiles: [BoardTileContent]) -> BoardGrid.Drop? {
+    /// Where the drag under way would put its tile among the page's other tiles, with its insertion line; nil with no drag on this page, or
+    /// off its grid.
+    func drop(in strip: BoardStripID, tiles: [BoardTileContent]) -> BoardGrid.Drop? {
         guard let drag, !drag.cancelled else { return nil }
         return BoardGrid.drop(drag.tileID, at: drag.location, on: BoardGrid.place(arrangement.arranged(tiles, in: strip).shown))
     }
@@ -406,54 +274,6 @@ final class BoardEditor {
     private func save() {
         guard let data = try? JSONEncoder().encode(arrangement) else { return }
         defaults.set(data, forKey: Self.storageKey)
-    }
-}
-
-/// Where a dragged tile drops among its strip's tiles that can move. Everything is in the tiles' own points, before the board enlarges them
-/// (`BoardTileSize`), from the leading top corner of the strip's first tile.
-enum BoardDragMath {
-    /// Where the strip draws the tiles that can move; a locked one may stand before them.
-    static func frames(ofMovable shown: [BoardTileContent]) -> [CGRect] {
-        zip(shown, BoardLayout.tileFrames(shown.map(\.width.points), room: BoardLayout.stripRoom))
-            .filter { !BoardArrangement.isLocked($0.0.id) }.map(\.1)
-    }
-
-    /// Whether `point`, from the leading top corner of the strip's first tile, is on the strip, its padding included. A drop anywhere
-    /// else puts the tile back.
-    static func isInside(_ point: CGPoint, widths: [BoardLayout.Width]) -> Bool {
-        let pad = BoardLayout.stripPadding
-        let tiles = BoardLayout.tileFrames(widths.map(\.points), room: BoardLayout.stripRoom).reduce(CGRect.zero) { $0.union($1) }
-        return tiles.insetBy(dx: -pad, dy: -pad).contains(point)
-    }
-
-    /// The index among the other tiles: how many of them come before the dragged tile's middle, on the lines above it or left of it on its
-    /// own.
-    static func target(frames: [CGRect], from: Int, translation: CGSize) -> Int? {
-        guard frames.indices.contains(from) else { return nil }
-        let x = frames[from].midX + translation.width, y = frames[from].midY + translation.height
-        let line = frames.map(\.midY).min { abs($0 - y) < abs($1 - y) } ?? y
-        return frames.indices.filter { $0 != from && (frames[$0].midY < line || frames[$0].midY == line && frames[$0].midX < x) }.count
-    }
-
-    static func target(widths: [CGFloat], from: Int, translation: CGSize) -> Int? {
-        target(frames: BoardLayout.tileFrames(widths, room: nil), from: from, translation: translation)
-    }
-
-    /// Where the insertion line stands, its top on a line of tiles and its x in the middle of a gap; nil where the drop would change nothing.
-    static func line(frames: [CGRect], from: Int, target: Int) -> CGPoint? {
-        guard frames.indices.contains(from), target != from else { return nil }
-        let others = frames.indices.filter { $0 != from }
-        guard !others.isEmpty, (0...others.count).contains(target) else { return nil }
-        if target < others.count {
-            let next = frames[others[target]]
-            return CGPoint(x: next.minX - BoardLayout.gap / 2, y: next.minY)
-        }
-        let last = frames[others[others.count - 1]]
-        return CGPoint(x: last.maxX + BoardLayout.gap / 2, y: last.minY)
-    }
-
-    static func line(widths: [CGFloat], from: Int, target: Int) -> CGFloat? {
-        line(frames: BoardLayout.tileFrames(widths, room: nil), from: from, target: target)?.x
     }
 }
 

@@ -16,18 +16,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
-    /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
-    case boardTabs = "TinyDevBoardTabs"
-    /// The board's search field, and commands and details in Search (`SearchCommandsSwitch`).
-    case searchCommands = "TinyDevSearchCommands"
-    /// The tabs' tiles in three sizes on one grid (`BoardSizesSwitch`).
-    case boardSizes = "TinyDevBoardSizes"
-    /// The daily disk measurement, the Disk sheet's What Changed and the Disk's coloured bar (`DiskGrowthSwitch`).
-    case diskGrowth = "TinyDevDiskGrowth"
-    /// Figures from before this launch in gray with their age, and Scan Again beside them (`LastScanSwitch`).
-    case lastScanLook = "TinyDevLastScanLook"
-    /// The menu bar popover with the board's Smart Clean, both limits and Quit on Top apps (`PopoverRefreshSwitch`).
-    case popoverRefresh = "TinyDevPopoverRefresh"
 
     var id: String { rawValue }
 
@@ -39,12 +27,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
-        case .boardTabs: "Clean, Apps and Monitor Tabs"
-        case .searchCommands: "Search Field and Commands"
-        case .boardSizes: "Tiles in Three Sizes"
-        case .diskGrowth: "Where the Disk Grew"
-        case .lastScanLook: "Last Scan in Gray"
-        case .popoverRefresh: "Menu Bar Popover Refresh"
         }
     }
 }

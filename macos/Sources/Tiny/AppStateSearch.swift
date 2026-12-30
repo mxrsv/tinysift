@@ -26,11 +26,10 @@ struct SearchRunning {
 }
 
 extension AppState {
-    /// The modal is on screen: search is on in this build and ⌘F or the sidebar's field opened it (SB1, SR1). Off, nothing draws and
-    /// nothing is read (AC-S11).
+    /// The results are on screen: ⌘F, ⌘K or the board's field opened them (SB1, D340). Closed, nothing draws and nothing is read (AC-S11).
     var searchIsShowing: Bool { shows(.search) && statsSearchOpen }
 
-    /// What the modal searches, taken from what the last samples already hold: no read starts here.
+    /// What Search looks through, taken from what the last samples already hold: no read starts here.
     func searchSources(locked: Bool = false) -> SearchSources {
         var ports: [PortRow] = []
         // A port lands on Network's list (`SearchLanding.page`), so ports are searched only while the build lists Network: none since

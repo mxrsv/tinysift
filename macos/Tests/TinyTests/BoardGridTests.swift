@@ -2,16 +2,9 @@ import AppKit
 import Foundation
 import TinyEngine
 
-/// The tabs' tiles in three sizes on one grid (spec 2026-12-13-widget-board, D350). Both switches are off in every other suite.
+/// The tabs' tiles in three sizes on one grid (spec 2026-12-13-widget-board, D350).
 @MainActor enum BoardGridTests {
     static func run() throws {
-        BoardTabsSwitch.override = true
-        BoardSizesSwitch.override = true
-        defer {
-            BoardTabsSwitch.override = nil
-            BoardSizesSwitch.override = nil
-        }
-        try eachTabIsOneStrip()
         try theFirstOrderIsTheApprovedOne()
         try noSetOfTilesLeavesAHole()
         try aLoneSmallTileNeverStretches()
@@ -25,7 +18,7 @@ import TinyEngine
         try theRoundButtonStandsInTheFiguresRow()
         try aSmallNetworkTileKeepsItsRate()
         try theArrowsCrossALargeTile()
-        print("PASS: 13 board grid checks (one strip a tab, the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, the arrow keys)")
+        print("PASS: 13 board grid checks (the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, the arrow keys)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -59,15 +52,6 @@ import TinyEngine
     /// `id@column,row widthxheight` for each tile.
     private static func places(_ tiles: [BoardTileContent]) -> [String] {
         BoardGrid.place(tiles).map { "\($0.id)@\($0.cell.column),\($0.cell.row) \($0.cell.width)x\($0.cell.height)" }
-    }
-
-    private static func eachTabIsOneStrip() throws {
-        try check(BoardStripID.allCases == [.cleanPage, .appsPage, .monitorPage] && BoardStripID.allCases.allSatisfy(\.isGrid), "a strip for each tab")
-        for page in BoardPage.allCases { try check(BoardArrangement().rowOrder(on: page).count == 1, "\(page) has one row") }
-        try check(!BoardArrangement().canMove(.cleanPage, by: 1), "which moves nowhere")
-        BoardTabsSwitch.override = false
-        defer { BoardTabsSwitch.override = true }
-        try check(!BoardSizesSwitch.isOn && !BoardStripID.allCases.contains(where: \.isGrid), "without the tabs there is no grid")
     }
 
     private static func theFirstOrderIsTheApprovedOne() throws {
@@ -124,11 +108,11 @@ import TinyEngine
         var layout = BoardArrangement()
         layout.hide("trash")
         let tiles = clean()
-        try check(!layout.arranged(tiles, in: .cleanPage).shown.contains { $0.id == "trash" }, "a tile hidden on the strips is hidden on the grid")
+        try check(!layout.arranged(tiles, in: .cleanPage).shown.contains { $0.id == "trash" }, "a hidden tile is not on the grid")
         layout.move("disk", to: 5, in: .cleanPage, tiles: tiles)
         let shown = layout.arranged(tiles, in: .cleanPage).shown.map(\.id)
         try check(shown.first == "smart-clean" && shown.last != "smart-clean" && shown.firstIndex(of: "disk") == 6, "a tile moves past the others, Smart Clean stays: \(shown)")
-        try check(layout.order["storage"] == nil && layout.order["clean"] == nil, "and the strips keep their order")
+        try check(Array(layout.order.keys) == [BoardStripID.cleanPage.rawValue], "and the other pages keep their order")
     }
 
     private static func aDragDropsBesideTheTileUnderIt() throws {
@@ -200,12 +184,10 @@ import TinyEngine
         }
         let words: [(CleanSizeMark, String)] = [(.exact, "found"), (.atLeast, "found at least"), (.upTo, "found at most"), (.both, "found, estimated")]
         for (mark, found) in words {
-            let large = BoardGrid.place([smart(mark)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
-            try check(large.tall && large.figure == "992 MB" && large.caption == "\(found) · 21 hours ago", "\(mark): \(large.figure ?? "nil"), \(large.caption ?? "nil")")
+            let large = BoardGrid.place([smart(mark, cleanable: true)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
+            try check(large.tall && large.figure == "992 MB" && large.caption == "\(found) · review and clean", "\(mark): \(large.figure ?? "nil"), \(large.caption ?? "nil")")
             guard case .rows(let rows)? = large.detail else { throw CheckFailure(message: "its rows") }
             try check(rows[0].amount == "992 MB" && rows[0].spoken == CleanFigure(bytes: 992_000_000, mark: mark).spoken, "a row's mark is said: \(rows)")
-            let fresh = BoardGrid.place([smart(mark, cleanable: true)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
-            try check(fresh.caption == "\(found) · review and clean", "a fresh result says what the button does: \(fresh.caption ?? "nil")")
         }
         let queued = BoardGrid.place([smart(.upTo).queued(after: "app updates", opens: nil)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
         try check(queued.tall && queued.figure == WaitingCopy.nextTile && queued.caption == "after app updates" && queued.detail == nil,
@@ -216,8 +198,6 @@ import TinyEngine
 
     /// D353 on the grid: the number alone in gray, when that scan ran under it, and the button that scans again.
     private static func aLargeSmartCleanFromBeforeThisLaunch() throws {
-        LastScanSwitch.override = true
-        defer { LastScanSwitch.override = nil }
         let now = Date()
         func large(waiting: Bool = false) -> BoardTileContent {
             let card = SmartCleanCard(id: "logs", name: "Logs", family: .cachesLogs, categoryIDs: [], available: CleanFigure(bytes: 992_000_000, mark: .upTo),

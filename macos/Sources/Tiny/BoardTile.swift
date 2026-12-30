@@ -25,7 +25,7 @@ extension EnvironmentValues {
 private struct BoardTileSizeKey: EnvironmentKey { static let defaultValue = BoardTileSize.standard }
 
 extension EnvironmentValues {
-    /// `large` on the main window's strips while the board has its tabs (D311); a popover opened from one takes `standard` again.
+    /// `large` on the main window's strips (D311); a popover opened from one takes `standard` again.
     var boardTileSize: BoardTileSize {
         get { self[BoardTileSizeKey.self] }
         set { self[BoardTileSizeKey.self] = newValue }
@@ -925,26 +925,12 @@ struct BoardStrip<Tiles: View>: View {
                     .padding(.leading, BoardLayout.stripPadding * scale)
                     .accessibilityAddTraits(.isHeader)
             }
-            Group { if grid { tiles } else { BoardTileLine { tiles } } }
+            Group { if grid { tiles } else { HStack(alignment: .top, spacing: BoardLayout.gap * scale) { tiles } } }
                 .padding(BoardLayout.stripPadding * scale)
                 .boardStripSurface(scale: scale)
         }
         .fixedSize()
         .accessibilityElement(children: .contain)
-    }
-}
-
-/// A strip's tiles from the left; with the tabs they go on under the first line where they would pass four units (`BoardLayout.stripRoom`).
-struct BoardTileLine<Tiles: View>: View {
-    @ViewBuilder let tiles: Tiles
-    @Environment(\.boardTileSize) private var size
-
-    var body: some View {
-        if size == .large {
-            BoardTileFlow(size: size) { tiles }
-        } else {
-            HStack(alignment: .top, spacing: BoardLayout.gap) { tiles }
-        }
     }
 }
 
@@ -974,24 +960,5 @@ private struct BoardGridLayout: Layout {
         for (subview, frame) in zip(subviews, frames) {
             subview.place(at: CGPoint(x: bounds.minX + frame.minX * scale, y: bounds.minY + frame.minY * scale), proposal: .unspecified)
         }
-    }
-}
-
-private struct BoardTileFlow: Layout {
-    let size: BoardTileSize
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let all = frames(subviews).reduce(CGRect.zero) { $0.union($1) }
-        return all.size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, frames(subviews)) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .unspecified)
-        }
-    }
-
-    private func frames(_ subviews: Subviews) -> [CGRect] {
-        BoardLayout.tileFrames(subviews.map { $0.sizeThatFits(.unspecified).width / size.scale }, room: BoardLayout.stripRoom, size: size)
     }
 }

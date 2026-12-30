@@ -241,14 +241,13 @@ extension AppState {
             openDiskSheet()
         case .popover(let kind):
             openBoardPopover(kind)
-        case .session(let id): open(.item(.agents, .session(id, directory: agentSessions.first { $0.id == id }?.directory)))
         case .screen(.largeFiles): openLargeFiles()
-        // A limit and More open Agents at its limits, as the old popover's Agents column did.
+        // A limit and the Sessions tile open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
         // No popover tile opens these; the board's own do.
         case .emptyTrash, .trashAccess, .leftovers: screen = .overview
-        // The popover maps a board tile's reason back to its page (`MenuBarBoard.agentTiles`); a reason itself opens the window's board.
+        // The popover maps a board tile's reason back to its page (`MenuBarBoard.limitsRow`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }
     }
@@ -859,8 +858,7 @@ extension AppState {
                                      record: machine?.diskRecord ?? DiskRecord(), smartCleanFound: found, accessObserved: observed,
                                      measureHeld: breakdown.isMeasuring ? nil : breakdown.heldReason, cleanedAt: boardLastCleanAt,
                                      now: now, folder: folder, sort: sort, query: query,
-                                     installed: listed.map(BoardDiskSheet.Installed.init), coloured: DiskGrowthSwitch.isOn,
-                                     history: DiskGrowthSwitch.isOn ? breakdown.history : nil, list: list, span: span)
+                                     installed: listed.map(BoardDiskSheet.Installed.init), history: breakdown.history, list: list, span: span)
     }
 
     /// When Smart Clean's last run ended, while its report stands (the Result sheet's run): a measurement from before it is out of date

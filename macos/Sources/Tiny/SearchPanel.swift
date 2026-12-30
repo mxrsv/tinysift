@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Search open on the board's field, on live state (D340): what the query finds in what the app holds now, and the keys. A new sample redraws it,
-/// as the old modal; the selection is kept apart in `SearchPanelKeys`. Only the row held comes back here: a busy list that changes
+/// Search open on the board's field, on live state (D340): what the query finds in what the app holds now, and the keys. A new sample redraws it;
+/// the selection is kept apart in `SearchPanelKeys`. Only the row held comes back here: a busy list that changes
 /// order never drops it.
 struct SearchPanel: View {
     let state: AppState

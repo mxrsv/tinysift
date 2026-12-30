@@ -21,10 +21,10 @@ import TinyEngine
         try aRowActsOnThePlaceThatChanged()
         try aCacheNamesTheGroupThatTakesIt()
         try reviewOpensTheToolAtItsGroup()
-        try await aFinishedMeasurementIsKeptOnlyWhileOn()
+        try await aFinishedMeasurementIsKept()
         try aMeasurementIsDueOnceADay()
         try await theScheduleMeasuresOnceAndStepsAside()
-        print("PASS: 19 disk growth checks (the sheet's What Changed, why it has nothing to list, a row acts on its own place, a cache's group, Review opens the tool, one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history only while on, due once a day, the schedule measures once and steps aside)")
+        print("PASS: 19 disk growth checks (the sheet's What Changed, why it has nothing to list, a row acts on its own place, a cache's group, Review opens the tool, one measurement a day for a week, the nearest earlier one compared, access never mixed, file round trip, rows add up, folders out of their item, opposite changes both show, folders crossing the listed size invent nothing, one row for one thing, an app's data, the tool named, history kept and saved, due once a day, the schedule measures once and steps aside)")
     }
 
     private static let base = Date(timeIntervalSince1970: 1_798_000_000)
@@ -325,7 +325,7 @@ import TinyEngine
 
     // MARK: Measuring
 
-    private static func aFinishedMeasurementIsKeptOnlyWhileOn() async throws {
+    private static func aFinishedMeasurementIsKept() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tinysift-disk-growth-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = DiskGrowthStore(file: folder.appendingPathComponent(DiskGrowthStore.fileName))
@@ -333,15 +333,11 @@ import TinyEngine
         await engine.use(DiskBreakdownTests.report())
         let clock = TestClock(base)
         let state = DiskBreakdownState(engine: engine, now: { clock.date })
-        var isOn = false
-        state.keepHistory(in: store, isOn: { isOn })
-        await state.measure()?.value
-        try check(state.history.entries.isEmpty && !FileManager.default.fileExists(atPath: store.file.path), "off, nothing is written")
-        isOn = true
+        state.keepHistory(in: store)
         let measuring = state.measure()
         clock.date = base.addingTimeInterval(30)
         await measuring?.value
-        try check(state.history.entries.count == 1 && state.history.entries[0].seconds == 30, "on, the measurement and how long it took are kept")
+        try check(state.history.entries.count == 1 && state.history.entries[0].seconds == 30, "the measurement and how long it took are kept")
         try check(state.history.entries[0].used == state.result?.report.usedBytes, "with the disk's own figure")
         try check(store.load(now: clock.date) == state.history, "and saved")
         await engine.fail(.Busy)
@@ -380,13 +376,8 @@ import TinyEngine
         app.breakdown.accessObserved = { hasAccess }
         app.breakdown.showsDisk = false
         let clock = TestClock(Date())
-        var isOn = false
-        let schedule = DiskMeasureSchedule(state: app, power: power, defaults: defaults, isOn: { isOn }, now: { clock.date })
-        hasAccess = true
-        try check(schedule.check() == nil, "off, nothing starts")
-        isOn = true
-        hasAccess = false
-        try check(schedule.check() == nil && schedule.verdict() == .noAccess, "nor without Full Disk Access")
+        let schedule = DiskMeasureSchedule(state: app, power: power, defaults: defaults, now: { clock.date })
+        try check(schedule.check() == nil && schedule.verdict() == .noAccess, "nothing starts without Full Disk Access")
         hasAccess = true
 
         await engine.hold()
@@ -396,7 +387,7 @@ import TinyEngine
         let started = clock.date
         clock.date += DiskMeasureSchedule.retryAfter - 60
         let relaunched = DiskMeasureSchedule(state: AppState(storageEngine: engine, markerDirectory: markers, cleanDefaults: defaults), power: power,
-                                             defaults: defaults, isOn: { true }, now: { clock.date })
+                                             defaults: defaults, now: { clock.date })
         try check(relaunched.verdict() == .notDue, "the app quit in the middle does not start again at every launch")
         clock.date += 120
         try check(relaunched.verdict() != .notDue, "but tries again in an hour, not a day")

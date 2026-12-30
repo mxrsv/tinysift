@@ -71,7 +71,7 @@ struct BoardKeptListView: View {
 
     private var banner: Bool { Self.hasBanner(scanning: scanning) }
     /// The banner says how old the list is and scans again; a running scan's words take its place.
-    static func hasBanner(scanning: Bool) -> Bool { LastScanSwitch.isOn && !scanning }
+    static func hasBanner(scanning: Bool) -> Bool { !scanning }
 
     /// A heading stands past the tick's column, so its rows keep that column too.
     private var hasGroups: Bool { list.rows.contains { $0.group != nil } }
