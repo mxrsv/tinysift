@@ -23,8 +23,9 @@ import TinyEngine
         try theFieldMakesRoomOnTheBoard()
         try aCommandOpensWhatItsButtonOpens()
         try whatNeedsAnAnswerAsksFirst()
+        try await scanEverythingKeepsAnUndo()
         try searchStandsOnTheBoardAlone()
-        print("PASS: 19 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab)")
+        print("PASS: 20 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, Scan Everything beside an Undo, closed by a sheet or a tab)")
     }
 
     // MARK: Sources
@@ -371,6 +372,23 @@ import TinyEngine
         }
     }
 
+    /// D340: a scan asked for keeps a move that can still be undone.
+    private static func scanEverythingKeepsAnUndo() async throws {
+        let engine = FakeLargeFilesEngine()
+        await engine.use([FfiLargeFile(id: "l1-0", path: "/Users/alice/Downloads/big.dmg", name: "big", group: "installers", reason: "installed",
+                                       freesBytes: 2_000_000_000, freesIsExact: true, matchedAppPath: nil)])
+        let (state, cleanup) = make(largeFiles: engine)
+        defer { cleanup() }
+        await state.largeFiles.scan()?.value
+        state.largeFiles.toggle(state.largeFiles.found[0].id)
+        var shown = ""
+        await state.largeFiles.requestMove { shown = $1 }?.value
+        await state.largeFiles.finishConfirmation(true, previewId: shown)?.value
+        try check(state.largeFiles.canUndo, "a move stands")
+        _ = state.run(.scanEverything)
+        try check(state.everything.phase == .idle && state.boardSheet == .largeFiles && state.largeFiles.canUndo, "its sheet opens and nothing scans: \(state.everything.phase)")
+    }
+
     private static func searchStandsOnTheBoardAlone() throws {
         let (state, cleanup) = make()
         defer { cleanup() }
@@ -389,11 +407,11 @@ import TinyEngine
         try check(!state.searchFits, "nor while the tiles are edited")
     }
 
-    private static func make() -> (AppState, () -> Void) {
+    private static func make(largeFiles: FakeLargeFilesEngine = FakeLargeFilesEngine()) -> (AppState, () -> Void) {
         let name = "tinysift-search-commands-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
-        return (AppState(cleanEngine: FakeCleanEngine(), markerDirectory: directory, cleanDefaults: defaults), {
+        return (AppState(cleanEngine: FakeCleanEngine(), largeFilesEngine: largeFiles, markerDirectory: directory, cleanDefaults: defaults), {
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: name)
         })

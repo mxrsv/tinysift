@@ -18,8 +18,10 @@ enum LastScanLook {
     /// `Results from 2 days ago`: a sheet's banner.
     static func bannerTitle(_ age: String) -> String { "Results from \(age)" }
 
-    /// A sheet's header words without the scan's age, which the banner under them says: `Home folder · scanned 2 days ago` keeps its scope.
+    /// A sheet's header words without the scan's age, which the banner under them says: `Home folder · scanned 2 days ago` keeps its scope,
+    /// and `scanned 2 days ago` alone leaves none.
     static func scope(of header: String) -> String {
+        if header.hasPrefix("\(BoardTools.scanned) ") { return "" }
         guard let age = header.range(of: " · \(BoardTools.scanned) ", options: .backwards) else { return header }
         return String(header[..<age.lowerBound])
     }

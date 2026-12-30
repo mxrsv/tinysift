@@ -89,7 +89,6 @@ extension Main {
                                      exists: { !$0.hasSuffix(goneName) })
             })
         }
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
             : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         try await renderInTitledWindow(

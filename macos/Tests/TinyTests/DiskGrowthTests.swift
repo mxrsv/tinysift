@@ -46,8 +46,8 @@ import TinyEngine
 
     /// `used` is what the places and the gap hold, plus `other` MB in items too small to be listed.
     private static func entry(_ days: Double, _ places: [DiskGrowthEntry.Place] = [], notMeasured: Double = 0, other: Double = 0,
-                              withAccess: Bool = true) -> DiskGrowthEntry {
-        DiskGrowthEntry(at: base.addingTimeInterval(days * day), seconds: 40, withAccess: withAccess,
+                              withAccess: Bool = true, total: UInt64? = nil) -> DiskGrowthEntry {
+        DiskGrowthEntry(at: base.addingTimeInterval(days * day), seconds: 40, withAccess: withAccess, total: total,
                         used: places.reduce(megabytes(notMeasured + other)) { $0 + $1.bytes }, notMeasured: megabytes(notMeasured), places: places)
     }
 
@@ -72,6 +72,8 @@ import TinyEngine
         history.append(entry(12.01, other: 5), calendar: utc)
         try check(history.entries.count == 8 && history.entries.last?.used == megabytes(5), "a day's newest measurement replaces its earlier one")
         history.append(entry(6), calendar: utc)
+        try check(DiskGrowthHistory([entry(0, total: 500), entry(1, total: 1_000)], calendar: utc).pair(.day) == nil
+                  && DiskGrowthHistory([entry(0), entry(1, total: 1_000)], calendar: utc).pair(.day) != nil, "another Mac's disk is not compared")
         try check(DiskGrowthHistory([entry(0), entry(0.79)], calendar: utc).pair(.day) != nil, "two of one date far enough apart to compare both stay")
         try check(history.entries.map(\.at) == [5, 6].map { base.addingTimeInterval($0 * day) }, "a clock set back drops what is dated after it")
     }
@@ -202,6 +204,9 @@ import TinyEngine
             let film = try unwrap(try rows(BoardDiskSheet(inputs: inputs, level: .disk, apps: apps)).first)
             try check(film.picture == picture && !film.isFolder, "a file's own picture, only where macOS lets the app read it: \(film)")
         }
+        let packages = [place("~/Library/pnpm", 1_300), place("~/.cargo", 6_000, inside: [("registry", 6_000)])]
+        let merged = try growth(entry(0, [place("~/Library/pnpm", 1_000), place("~/.cargo", 1_000, inside: [("registry", 1_000)])]), entry(1, packages))
+        try check(merged.grew.first?.tool == .smartClean(category: "cargo"), "a row of several places opens the tool of the one that changed most: \(merged.grew)")
         inputs.history = history
         let gone = try unwrap(sheet.shrank.first)
         try check(gone.name == "com.example.gone" && gone.reveal == nil, "what is gone is not offered in Finder")

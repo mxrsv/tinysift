@@ -57,7 +57,6 @@ extension Main {
                 editor.reset()
                 editor.change { $0.hide(keys: ["applications", "updates", "login-items", "leftovers"]) }
             }
-            let listed = NavigationSections.listed
             let window = BoardLayout.defaultWindow
             // Room for the HIDDEN tray under the rows.
             let height = BoardLayout.Tabs.height(rows: BoardLayout.Tabs.rows + 1)
@@ -89,7 +88,6 @@ extension Main {
             case .boardMonitorWorst: BoardFixture.monitorWorst()
             default: BoardFixture.busy()
             }
-            let listed = NavigationSections.listed
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
                 : NSSize(width: BoardLayout.defaultWindow.width,
                          height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
@@ -383,8 +381,7 @@ extension BoardFixture {
             apps: BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .unchecked),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 100, share: 1, resets: "Wed 23:45"),
                                          BoardAgents.Limit(tool: .codex, account: "work", window: "30-day", percentLeft: 6, share: 0.06, resets: "Wed 23:45"),
-                                         BoardAgents.Limit(tool: .codex, account: "a-long-account-name", window: nil, percentLeft: 0, share: 0)],
-                                sessions: [BoardAgents.Session(id: "long", tool: .claudeCode, label: "an-agent-project-with-a-very-long-folder-name", cpu: 1234)]),
+                                         BoardAgents.Limit(tool: .codex, account: "a-long-account-name", window: nil, percentLeft: 0, share: 0)]),
             attention: [.monitor],
             chip: BoardChip.diskFull(used: StorageState.usedBytes(worstDisk), total: worstDisk.totalBytes, alertOn: true, level: nil))
     }

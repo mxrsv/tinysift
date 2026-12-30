@@ -275,6 +275,7 @@ enum SearchCommands {
         item.title = "\(force ? "Force Quit" : "Quit") \(app.title)…"
         item.detail = app.about?.facts.first { $0.label == memoryLabel }.map { "\($0.value) of memory" } ?? app.detail
         item.opening = force ? .forceQuit : .quit
+        item.subjectName = app.title
         return item
     }
 
@@ -284,6 +285,7 @@ enum SearchCommands {
             id: "uninstall:\(app.path)", group: .actions, mark: .app(bundlePath: app.path), title: "Uninstall \(app.name)…", names: [app.name],
             detail: "And what it leaves behind", value: size, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
             opening: .run(.uninstall(path: app.path, name: app.name), "Review and Uninstall…"), revealPath: app.path)
+        item.subjectName = app.name
         item.about = SearchDetail(title: "Uninstall \(app.name)", status: openNow(app), facts: appFacts(app),
                                   note: (app.running == true ? "\(app.name) is open. TinySift asks it to quit first. " : "") + "You see every file before anything moves to the Trash.")
         // An app that runs is quit from its own row, by what it is now.
@@ -302,6 +304,7 @@ enum SearchCommands {
             id: "update:\(app.path)", group: .actions, mark: .app(bundlePath: app.path), title: "Update \(app.name)…", names: [app.name],
             detail: openNow(app), value: app.update, landing: .installed(path: app.path), destination: AppState.Screen.apps.title,
             opening: .run(.updateApp(path: app.path), "Review Update…"), revealPath: app.path)
+        item.subjectName = app.name
         item.about = SearchDetail(title: "Update \(app.name)", status: openNow(app), facts: appFacts(app))
         return item
     }

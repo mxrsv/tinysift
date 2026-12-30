@@ -41,21 +41,24 @@ struct DiskGrowthEntry: Codable, Equatable, Sendable {
     let seconds: TimeInterval
     /// Two measurements compare only when both had Full Disk Access or neither had it.
     let withAccess: Bool
+    /// The disk's whole size, which tells another disk (a Mac set up from this one's backup); nil in a file from before it was kept.
+    let total: UInt64?
     let used: UInt64
     let notMeasured: UInt64
     let places: [Place]
 
-    init(at: Date, seconds: TimeInterval, withAccess: Bool, used: UInt64, notMeasured: UInt64, places: [Place]) {
+    init(at: Date, seconds: TimeInterval, withAccess: Bool, total: UInt64? = nil, used: UInt64, notMeasured: UInt64, places: [Place]) {
         self.at = at
         self.seconds = seconds
         self.withAccess = withAccess
+        self.total = total
         self.used = used
         self.notMeasured = notMeasured
         self.places = places
     }
 
     init(_ result: DiskBreakdownState.Result, seconds: TimeInterval) {
-        self.init(at: result.at, seconds: seconds, withAccess: result.measuredWithAccess, used: result.report.usedBytes,
+        self.init(at: result.at, seconds: seconds, withAccess: result.measuredWithAccess, total: result.report.containerBytes, used: result.report.usedBytes,
                   notMeasured: result.report.notMeasuredBytes,
                   places: result.report.groups.flatMap(\.items).filter { $0.bytes >= Self.minimumBytes }.map { item in
                       Place(name: item.name, path: item.path, kind: Self.kind(item.kind), bytes: item.bytes,
@@ -109,7 +112,7 @@ struct DiskGrowthHistory: Equatable, Sendable {
     func pair(_ span: DiskGrowthSpan) -> (from: DiskGrowthEntry, to: DiskGrowthEntry)? {
         guard let to = entries.last else { return nil }
         let age = { (entry: DiskGrowthEntry) in to.at.timeIntervalSince(entry.at) }
-        return entries.dropLast().filter { $0.withAccess == to.withAccess && age($0) >= Self.minimumSpan }
+        return entries.dropLast().filter { $0.withAccess == to.withAccess && ($0.total ?? to.total) == to.total && age($0) >= Self.minimumSpan }
             .min { abs(age($0) - span.length) < abs(age($1) - span.length) }
             .map { ($0, to) }
     }

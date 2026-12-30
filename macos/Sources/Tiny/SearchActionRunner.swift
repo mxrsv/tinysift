@@ -24,10 +24,10 @@ import TinyEngine
             state.actions.post(ActionNotice(tone: .success, text: "Copied PID \(pid)."))
             return true
         case .revealInFinder:
-            return reveal(item.revealPath, name: item.title, state: state)
+            return reveal(item.revealPath, name: item.subjectName ?? item.title, state: state)
         case .openRepo:
             guard let directory = Finder.existing(item.repoPath) else {
-                state.actions.post(ActionNotice(tone: .info, text: "The folder of “\(item.title)” is not there any more."))
+                state.actions.post(ActionNotice(tone: .info, text: "The folder of “\(item.subjectName ?? item.title)” is not there any more."))
                 return true
             }
             NSWorkspace.shared.open(URL(fileURLWithPath: directory))
@@ -46,7 +46,7 @@ import TinyEngine
 
     private static func ask(_ action: SearchAction, item: SearchItem, state: AppState) {
         guard let target = state.searchTarget(of: item.subject) else {
-            state.actions.post(ActionNotice(tone: .info, text: "“\(item.title)” is no longer running. Nothing was sent."))
+            state.actions.post(ActionNotice(tone: .info, text: "“\(item.subjectName ?? item.title)” is no longer running. Nothing was sent."))
             return
         }
         let plan = ResourceActions(target: target, running: state.actions.isRunning)

@@ -130,14 +130,30 @@ struct BoardArrangement: Equatable, Codable, Sendable {
 
     /// Whether Move Left (`-1`) or Move Right (`1`) has somewhere to go (D26).
     func canMove(_ tileID: String, by step: Int, in strip: BoardStripID, tiles: [BoardTileContent]) -> Bool {
-        let visible = movable(tiles, in: strip)
-        guard let index = visible.firstIndex(of: tileID) else { return false }
-        return visible.indices.contains(index + step)
+        destination(tileID, by: step, in: strip, tiles: tiles) != nil
+    }
+
+    /// The nearest index that way where the board looks different: the grid fills a gap with the next tile that fits, so two orders can draw
+    /// the same board, and a move between them would seem to do nothing.
+    private func destination(_ tileID: String, by step: Int, in strip: BoardStripID, tiles: [BoardTileContent]) -> Int? {
+        let visible = movable(tiles, in: strip), now = cells(tiles, in: strip)
+        guard step != 0, var index = visible.firstIndex(of: tileID).map({ $0 + step }) else { return nil }
+        while visible.indices.contains(index) {
+            var moved = self
+            moved.move(tileID, to: index, in: strip, tiles: tiles)
+            if moved.cells(tiles, in: strip) != now { return index }
+            index += step
+        }
+        return nil
+    }
+
+    private func cells(_ tiles: [BoardTileContent], in strip: BoardStripID) -> [String: BoardGrid.Cell] {
+        Dictionary(BoardGrid.place(arranged(tiles, in: strip).shown).map { ($0.id, $0.cell) }, uniquingKeysWith: { first, _ in first })
     }
 
     mutating func move(_ tileID: String, by step: Int, in strip: BoardStripID, tiles: [BoardTileContent]) {
-        guard canMove(tileID, by: step, in: strip, tiles: tiles), let index = movable(tiles, in: strip).firstIndex(of: tileID) else { return }
-        move(tileID, to: index + step, in: strip, tiles: tiles)
+        guard let index = destination(tileID, by: step, in: strip, tiles: tiles) else { return }
+        move(tileID, to: index, in: strip, tiles: tiles)
     }
 
     mutating func hide(_ tileID: String) {

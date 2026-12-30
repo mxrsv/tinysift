@@ -109,7 +109,6 @@ extension Main {
             _ = await ItemIconLoader.shared.load(.app(URL(fileURLWithPath: listed.path)),
                                                  points: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture), scale: 2)
         }
-        let listed = NavigationSections.listed
         let size = scene == .boardApplicationsMany ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         let face = sheet.face

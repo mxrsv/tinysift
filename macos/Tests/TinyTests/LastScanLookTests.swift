@@ -100,7 +100,8 @@ import TinyEngine
 
     private static func theWords() throws {
         try check(LastScanLook.bannerTitle("2 days ago") == "Results from 2 days ago", "the banner")
-        try check(LastScanLook.scope(of: "Home folder · scanned 2 days ago") == "Home folder" && LastScanLook.scope(of: "Home folder") == "Home folder",
+        try check(LastScanLook.scope(of: "Home folder · scanned 2 days ago") == "Home folder" && LastScanLook.scope(of: "Home folder") == "Home folder"
+                  && LastScanLook.scope(of: "scanned 2 days ago").isEmpty,
                   "the header keeps its scope")
         let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
         let figure = "\(CleanFigure.amount(987_600_000_000, mark: .upTo)) \(BoardClean.found)"

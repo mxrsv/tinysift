@@ -80,7 +80,6 @@ extension Main {
         // Finder stands for the one installed app: it is on every Mac a scene is drawn on.
         let apps = LookDiskApps { $0 == "ru.keepcoder.Telegram" ? "/System/Library/CoreServices/Finder.app" : nil }
         let sheet = scene == .boardDiskSystem ? BoardDiskSheet(inputs: inputs, level: level, apps: apps) : BoardDiskSheet(inputs: inputs, level: level)
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: BoardLayout.defaultWindow.width,
                      // The items must scroll (scripts/table-scenes.txt). A window this short keeps its nine rows taller than their list.
