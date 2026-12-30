@@ -91,6 +91,8 @@ struct SearchItem: Identifiable, Equatable, Sendable {
     var group: SearchGroup
     let mark: SearchMark
     var title: String
+    /// The app a command's row is about (`Uninstall Spotify…`), for what is said of it.
+    var subjectName: String?
     /// Matched against the query, each at its full strength: the title's own words and any alternate (a session's folder).
     var names: [String] = []
     /// Everyday words that lead here (`SearchWords`); the row does not show which one matched.

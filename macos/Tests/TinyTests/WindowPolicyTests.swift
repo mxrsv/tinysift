@@ -29,7 +29,8 @@ import Foundation
         let moved = WindowPolicy.frame(visible: small, saved: CGRect(x: 500, y: 300, width: 1000, height: 900), storedVersion: WindowPolicy.version)
         try check(small.contains(moved), "moving to a smaller display brings the window fully onto it")
 
-        try check(!WindowPolicySwitch.isOn && WindowLayout.minimumWidth == 1024 && WindowLayout.defaultWidth == 1440 && WindowLayout.maximumWidth > 100_000, "the policy is off in every build: landscape sizes")
+        try check(!WindowPolicySwitch.isOn && WindowLayout.minimumWidth == BoardLayout.Tabs.width && WindowLayout.defaultWidth == 1440 && WindowLayout.maximumWidth > 100_000,
+                  "the policy is off in every build: landscape sizes, down to the board's own width")
         let off = WindowLayout.sizes(policyOn: false), on = WindowLayout.sizes(policyOn: true)
         try check(off.minimumWidth == 1024 && off.minimumHeight == 640 && off.defaultWidth == 1440 && off.defaultHeight == 850 && off.maximumWidth > 100_000,
                   "policy off: the old 1024 x 640 minimum, 1440 x 850 default and no width cap")

@@ -41,7 +41,6 @@ extension Main {
         case .boardLoginItemsLocked: login.toggle("system:/Library/LaunchDaemons/com.google.keystone.daemon.plist")
         default: break
         }
-        let listed = NavigationSections.listed
         let worst = scene == .boardLoginItemsWorst
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: Self.boardLoginItemsTall)
             : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)

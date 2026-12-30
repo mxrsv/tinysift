@@ -51,16 +51,20 @@ struct DiskGrowth: Equatable {
         total = Self.difference(new.used, old.used)
 
         var rows: [String: Row] = [:]
+        /// The largest change in each row: where one row stands for several places, its tool is that place's.
+        var largest: [String: UInt64] = [:]
         let before = Dictionary(old.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let after = Dictionary(new.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for id in Set(before.keys).union(after.keys) {
+        for id in Set(before.keys).union(after.keys).sorted() {
             guard let place = after[id] ?? before[id] else { continue }
             for part in Self.parts(of: place, from: before[id], to: after[id]) {
                 let row = DiskGrowthNames.row(for: place, folder: part.folder, change: part.change, now: part.now, apps: apps)
+                let leads = row.change.magnitude > largest[row.id] ?? 0
+                if leads { largest[row.id] = row.change.magnitude }
                 if var held = rows[row.id] {
                     held.change += row.change
                     held.now += row.now
-                    rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: held.tool,
+                    rows[row.id] = Row(id: held.id, name: held.name, detail: held.detail, change: held.change, now: held.now, tool: leads ? row.tool : held.tool,
                                        path: held.path == row.path ? held.path : nil, app: held.app ?? row.app, mark: held.mark)
                 } else {
                     rows[row.id] = row
@@ -192,7 +196,8 @@ enum DiskGrowthNames {
             return appData(place.name, apps: apps).map { row("data:\($0.name.lowercased())", $0.name, "App data", path: path, app: $0.path, mark: .appData) }
                 ?? row("container:\(place.name)", UUID(uuidString: place.name) == nil ? place.name : "Unnamed container", "App data", path: path, mark: .missingApp)
         case .file:
-            return row("path:\(place.id)", place.name, nil, path: path, mark: .file)
+            let own = place.name.hasPrefix("~/") && !place.name.hasPrefix("~/.") && !place.name.hasPrefix("~/Library")
+            return row("path:\(place.id)", own ? String(place.name.dropFirst(2)) : place.name, nil, own ? .largeFiles : nil, path: path, mark: .file)
         case .folder:
             break
         }

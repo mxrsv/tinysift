@@ -122,15 +122,20 @@ extension AppState {
         case .uninstall(let path, let name): boardUninstall(BoardUninstallAsk(path: path, name: name))
         case .scanEverything:
             // The button's first press scans; asked for by name it scans again as well.
-            let again = everything.phase == .ended
-            openEverything()
-            if again { scanEverything() }
+            // A move that can still be undone keeps its list, as in one tool's scan below: the last results open, or the sheet with that Undo.
+            let undo = [AppState.Screen.largeFiles, .duplicates].first(where: undoStands), again = everything.phase == .ended
+            if let undo, everything.phase == .idle {
+                openOnBoard(undo)
+            } else {
+                openEverything()
+                if again, undo == nil { scanEverything() }
+            }
         case .scan(let tool):
             // The sheet comes up either way: it says what a scan that cannot start waits for, and asks what a first scan asks.
             let home = leaveFolderList(tool), asks = tool == .largeFiles && permissions.asksBeforeScan && largeFiles.root == nil && largeFiles.phase == .idle
             // A move that can still be undone keeps its list, also while its Undo waits for another scan: the sheet says a new scan ends that,
             // beside its Scan Again.
-            let undo = tool == .largeFiles && largeFiles.lastMove?.moveID != nil || tool == .duplicates && duplicates.lastRun?.moveID != nil
+            let undo = undoStands(tool)
             openOnBoard(tool)
             if home, !asks, !undo, boardRetryHeld(.scan(tool)) == nil { boardRetry(.scan(tool)) }
         case .editBoard: boardEditor.begin()
@@ -138,6 +143,10 @@ extension AppState {
         case .turn, .turnLoginItem, .stopSmartClean, .type: break
         }
         return true
+    }
+
+    private func undoStands(_ tool: AppState.Screen) -> Bool {
+        tool == .largeFiles && largeFiles.lastMove?.moveID != nil || tool == .duplicates && duplicates.lastRun?.moveID != nil
     }
 
     private func review(_ updates: BoardUpdateAsk) {

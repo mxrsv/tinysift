@@ -68,6 +68,19 @@ import Foundation
         try check(shown(layout, system) == ["cpu", "disk", "pressure", "memory"], "Move Left")
         try check(!layout.canMove("cpu", by: -1, in: .monitorPage, tiles: system) && !layout.canMove("memory", by: 1, in: .monitorPage, tiles: system),
                   "an edge tile's Move Left or Move Right is off (D26)")
+        // Two orders of Updates and Leftovers draw one board here: the move goes on to the next one that looks different, or is off.
+        let apps = [tile("applications", .two), tile("login-items"), tile("updates", .two), tile("leftovers")]
+        func cells(_ layout: BoardArrangement) -> [String: BoardGrid.Cell] {
+            Dictionary(uniqueKeysWithValues: BoardGrid.place(layout.arranged(apps, in: .appsPage).shown).map { ($0.id, $0.cell) })
+        }
+        for id in apps.map(\.id) {
+            for step in [-1, 1] {
+                var moved = BoardArrangement.standard
+                moved.move(id, by: step, in: .appsPage, tiles: apps)
+                let can = BoardArrangement.standard.canMove(id, by: step, in: .appsPage, tiles: apps)
+                try check(can == (cells(moved) != cells(.standard)), "\(id) by \(step): a move that is offered is seen")
+            }
+        }
     }
 
     private static func aTileNeverCrossesStrips() throws {

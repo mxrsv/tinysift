@@ -137,6 +137,10 @@ fn shared_folders_descend_and_loose_files_name_themselves() {
         "~/Library/.localized"
     );
     assert_eq!(place("Users/.localized", false).0, DiskGroup::OtherUsers);
+    // A file that is an item of its own is a file; one inside a folder that is stays that folder's.
+    assert_eq!(place("Users/me/film.mov", false).2, ItemKind::File);
+    assert_eq!(place("Users/me/film.mov", true).2, ItemKind::Folder);
+    assert_eq!(place("Users/me/Movies/film.mov", false).2, ItemKind::Folder);
 }
 
 #[test]

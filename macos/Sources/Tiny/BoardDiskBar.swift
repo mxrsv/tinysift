@@ -56,14 +56,14 @@ struct BoardDiskBar: Equatable {
         let measuredAt = legend.isEmpty ? nil : measuredAt
         age = measuredAt.map { CleanLastScan.age(of: $0, at: now) }
         old = measuredAt.map { now.timeIntervalSince($0) >= Self.oldAfter } ?? false
-        let moved = Self.change(free: free, record: record, now: now)
+        let moved = Self.change(free: free, total: capacity.totalBytes, record: record, now: now)
         change = moved.map { "\($0.size) \($0.freed ? "freed" : "used") \($0.when)" }
         spokenChange = moved.map { "\($0.size) \($0.freed ? "freed" : "more used") \($0.when)" }
     }
 
-    /// From the oldest sample of the last week to the figure on the tile: both are free space, so a clean shows in it at once.
-    private static func change(free: UInt64, record: DiskRecord, now: Date) -> (freed: Bool, size: String, when: String)? {
-        guard let oldest = record.samples.first(where: { now.timeIntervalSince($0.at) <= DiskRecord.retention }) else { return nil }
+    /// From the oldest sample of the last week, on this disk (another size is another Mac's), to the figure on the tile: both are free space, so a clean shows in it at once.
+    private static func change(free: UInt64, total: UInt64, record: DiskRecord, now: Date) -> (freed: Bool, size: String, when: String)? {
+        guard let oldest = record.samples.first(where: { $0.total == total && now.timeIntervalSince($0.at) <= DiskRecord.retention }) else { return nil }
         let span = now.timeIntervalSince(oldest.at)
         let moved = free > oldest.free ? free - oldest.free : oldest.free - free
         guard span >= minimumSpan, moved >= minimumChange else { return nil }

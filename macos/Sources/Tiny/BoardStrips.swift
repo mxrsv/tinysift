@@ -534,7 +534,7 @@ struct BoardTools: Equatable {
 /// The APPS strip (D13): Applications 2x with the installed count and the updates ready, Login Items 1x with the items turned on.
 struct BoardApps: Equatable {
     let tiles: [BoardTileContent]
-    /// MANAGE's, on the Apps tab (D310); empty on the one board.
+    /// Leftovers, after the tab's own tiles (D310).
     let manage: [BoardTileContent]
 
     static let applicationsID = "applications"

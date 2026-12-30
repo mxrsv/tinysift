@@ -253,6 +253,14 @@ private struct SearchDetailView: View {
     let picked: Int?
     let run: (SearchAction) -> Void
     @Environment(\.lookMaterial) private var material
+    /// Once a scan has stopped, Scan Again stands where Stop Scanning was: a double-click on Stop must not press it.
+    @State private var stopped = StopClickGuard()
+
+    private func press(_ action: SearchAction) {
+        guard stopped.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+        if case .run(.stopSmartClean, _) = action { stopped.started() }
+        run(action)
+    }
 
     var body: some View {
         let about = item.about ?? SearchDetail(title: item.title, status: item.detail)
@@ -281,10 +289,10 @@ private struct SearchDetailView: View {
             .layoutPriority(1)
             Spacer(minLength: Theme.Space.s3)
             VStack(alignment: .leading, spacing: 0) {
-                SearchPrimaryButton(title: actions[0].title, lit: picked == 0) { run(actions[0]) }
+                SearchPrimaryButton(title: actions[0].title, lit: picked == 0) { press(actions[0]) }
                     .padding(.bottom, Theme.Space.s1)
                 ForEach(Array(actions.enumerated().dropFirst()), id: \.offset) { index, action in
-                    SearchActionRow(action: action, picked: picked == index) { run(action) }
+                    SearchActionRow(action: action, picked: picked == index) { press(action) }
                 }
             }
             .layoutPriority(2)

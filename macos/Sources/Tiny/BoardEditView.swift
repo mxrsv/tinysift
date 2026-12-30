@@ -35,6 +35,8 @@ struct BoardArranged<Content: View>: View {
                 BoardEditStrip(strip: strip, tiles: tiles, editor: editor)
             } else if !shown.isEmpty {
                 content(shown)
+            } else if !tiles.isEmpty {
+                Text(BoardEditCopy.emptyPage).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize()
             }
         }
     }
@@ -323,4 +325,6 @@ enum BoardEditCopy {
     static let alreadyReset = "The board is already in its first order."
     /// A strip whose tiles are all hidden: where they went.
     static let emptyStrip = "All hidden. Add them back from Hidden."
+    /// The same tab outside Edit Board.
+    static let emptyPage = "Every tile here is hidden. Edit Board adds them back."
 }
