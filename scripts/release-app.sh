@@ -95,6 +95,8 @@ take_lock() {
   python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null ||
     die "another release-app.sh, or something one left running, is using $WORK_ROOT; wait for it, or find it with: lsof $WORK_ROOT/lock"
   LOCK_TAKEN=1
+  # A fetch would leave git's own cleanup running behind it, holding the lock.
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=gc.auto GIT_CONFIG_VALUE_0=0 GIT_CONFIG_KEY_1=maintenance.auto GIT_CONFIG_VALUE_1=false
 }
 
 # Every policy call sees this Mac's local Rust-check records (require_core_ci).
@@ -238,7 +240,7 @@ prepare_on_mac() {
     scripts/package-dmg.sh
   ) > "$dir/build.log" 2>&1 || built=$?
   # The next version builds in the same worktree. A crash report of this one needs these, and so does a failed smoke test.
-  [ ! -d "$src/macos/.build/symbols" ] || ditto "$src/macos/.build/symbols" "$dir/symbols"
+  [ ! -d "$src/macos/.build/symbols" ] || ditto "$src/macos/.build/symbols" "$dir/symbols" || say "NOT KEPT: the debug symbols could not be copied to $dir/symbols"
   [ "$built" = 0 ] || die "the Mac build failed; see $dir/build.log"
   worktree_clean_at "$src" "$commit" || die "release worktree $src became dirty during the build"
 }
