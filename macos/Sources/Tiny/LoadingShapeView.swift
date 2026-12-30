@@ -23,6 +23,8 @@ struct LoadingShape: View {
             .frame(width: width, height: height)
             // The animation holds the opacity alone, so a sheet or a popover still growing never carries the shape's place into the loop.
             .animation(reduceMotion ? nil : Theme.Motion.breath) { $0.opacity(full || reduceMotion ? 1 : Theme.Look.Board.loadingFaded) }
+            // Reduce Motion turned on meanwhile draws a new, still shape in place of the breathing one.
+            .id(reduceMotion)
             .onAppear { full = true }
             .accessibilityHidden(true)
     }

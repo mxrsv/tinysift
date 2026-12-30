@@ -7,6 +7,7 @@ import Foundation
 // Public API
 //   LoadingShapesSwitch              whether the shapes stand in for the words
 //   LoadingShapes.replaces(_:)       whether a state's words are ones the shapes stand in for
+//   LoadingShapes.counted(_:)        the Applications tile's count while its list is still being read
 //   BoardTileContent.loads           whether a tile draws them, and `loadingFoot` what stands along a large tile's foot
 
 /// Whether gray shapes stand in for `Collecting…`: on in development and canary builds, where the Develop menu turns it off and on; off in a
