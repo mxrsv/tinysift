@@ -63,9 +63,15 @@ enum BoardMonitor {
         return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol("point.3.connected.trianglepath.dotted"), width: .one, state: state)
     }
 
-    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that.
-    static func sessions(_ sessions: [BoardAgents.Session]) -> BoardTileContent {
-        var tile = BoardAgents.sessionsTile(sessions)
+    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that. `sessions` is nil until they were first read,
+    /// awaited while `sampling`: an unread list is never `0 open` (D17).
+    static func sessions(_ sessions: [BoardAgents.Session]?, sampling: Bool = false) -> BoardTileContent {
+        var tile = BoardAgents.sessionsTile(sessions ?? [])
+        guard let sessions else {
+            tile.state = sampling ? .warming : .unavailable
+            tile.caption = nil
+            return tile
+        }
         tile.state = .value("\(sessions.count) \(BoardFigure.open)")
         if sessions.isEmpty { tile.caption = nil }
         return tile
