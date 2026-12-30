@@ -152,15 +152,17 @@ import TinyEngine
             result("f", "user-caches", 70, .skipped(reason: .missing, detail: nil), extent: .notRemoved, cause: .alreadyGone),
             result("g", "user-caches", 80, .failed(reason: .toolFailed, detail: raw, sourceStillPresent: true), extent: .notRemoved, left: 80, cause: .other, raw: raw),
             result("h", "user-caches", 90, .notAttempted, extent: .notRemoved),
+            result("i", "user-logs", 15, .failed(reason: .trashFailed, detail: raw, sourceStillPresent: true), extent: .notRemoved, left: 15, cause: .diskFull, raw: raw),
         ]
         let groups = CleanFailureGroup.groups(report(results), trashRows: ["t1"])
         let byKind = Dictionary(uniqueKeysWithValues: groups.map { ($0.kind, $0) })
-        try check(groups.count == 8 && byKind.keys.count == 8, "one group per cause; a run's Stop leaves none: \(groups.map(\.kind))")
+        try check(groups.count == 9 && byKind.keys.count == 9, "one group per cause; a run's Stop leaves none: \(groups.map(\.kind))")
         try check(byKind[.noPermission]?.action == .allowAccess && byKind[.automation]?.action == .automationSettings
                   && byKind[.inUse]?.action == .scanAgain && byKind[.changedSinceScan]?.action == .scanAgain
                   && byKind[.needsAdministrator]?.action == .copyCommand("sudo rm -rf '/u/c'")
                   && byKind[.protectedByMacos]?.action == .reveal("/u/d") && byKind[.other]?.action == .reveal("/u/g")
                   && byKind[.alreadyGone]?.action == nil, "one action per cause")
+        try check(byKind[.diskFull]?.sentence.contains("the disk is full") == true && byKind[.diskFull]?.action == .scanAgain, "a full disk is named, not `couldn’t be removed`")
         try check(byKind[.automation]?.bytes == 50 && byKind[.noPermission]?.bytes == 10, "the denied Empty Trash is Automation's, not Full Disk Access's")
         let coreSaysAutomation = result("t2", "trash", 7, .failed(reason: .automationDenied, detail: raw, sourceStillPresent: true),
                                         extent: .notRemoved, left: 7, cause: .automationDenied, raw: raw)
@@ -183,7 +185,7 @@ import TinyEngine
                   "a process-held row's line: \(String(describing: CleanCopy.causeLine(held, trashRows: [])))")
         try check(CleanCopy.outcome(held.outcome) == "Skipped: a running process is using it (zsh)", "the outcome names the process: \(CleanCopy.outcome(held.outcome))")
         let model = CleanDoneModel(freedBytes: 1, failures: groups)
-        try check(model.couldntBytes == 10 + 50 + 20 + 30 + 35 + 60 + 80, "already gone is counted, not a failure")
+        try check(model.couldntBytes == 10 + 50 + 20 + 30 + 35 + 60 + 80 + 15, "already gone is counted, not a failure")
     }
 
     /// A move to the Trash that another owner refused must not be answered with `sudo rm -rf`: the person agreed to a move they

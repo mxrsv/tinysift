@@ -73,23 +73,19 @@ import TinyEngine
     }
 
     private static func smartCleanLeadsItsStrip() throws {
-        // Smart Clean leads CLEAN, under the Trash's row (D295), and stays there.
+        // Smart Clean leads the Clean tab (D350) and stays there.
         let smart = tile(BoardClean.smartCleanID), projects = tile(AppState.Screen.projects.rawValue)
-        let strip = BoardClean.strip(smart: smart, tools: [projects])
-        try check(strip.map(\.id) == [smart.id, projects.id], "Smart Clean first: \(strip.map(\.id))")
-        let shown = BoardArrangement().arranged(strip, in: .clean).shown
-        try check(shown.map(\.id) == [smart.id, projects.id], "and the saved layout keeps it there: \(shown.map(\.id))")
-        try check(BoardDragMath.frames(ofMovable: shown).first?.minX == smart.width.points + BoardLayout.gap, "a drag's line counts from the first tile that can move")
-        try check(BoardClean.strip(smart: smart, tools: []).map(\.id) == ["smart-clean"], "alone without the tools")
+        let strip = BoardGrid.clean(storage: [tile("disk"), tile(BoardTrash.id)], smart: smart, tools: [projects]), order = [smart.id, "disk", projects.id, BoardTrash.id]
+        try check(strip.map(\.id) == order, "Smart Clean first: \(strip.map(\.id))")
+        let shown = BoardArrangement().arranged(strip, in: .cleanPage).shown
+        try check(shown.map(\.id) == order, "and the saved layout keeps it there: \(shown.map(\.id))")
     }
 
     private static func theDiskLeadsBesideTheTrash() throws {
         let capacity = FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 500 * gb, availableBytes: 100 * gb)
         let system = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false, trash: BoardTrash.tile(.reading))
-        try check(system.storage.map(\.id) == ["disk", BoardTrash.id] && system.storage.map(\.width) == BoardLayout.storageTiles,
-                  "the Disk then the Trash, in the layout's widths: \(system.storage.map(\.width))")
+        try check(system.storage.map(\.id) == ["disk", BoardTrash.id], "the Disk then the Trash: \(system.storage.map(\.id))")
         guard case .dots = system.disk.graphic, system.disk.lead else { throw CheckFailure(message: "the Disk leads the board, with its large dots (D258, D295)") }
-        try check(BoardLayout.rowWidth([BoardLayout.storageTiles, BoardLayout.appTiles]) == 810, "beside APPS it fills the row")
         let plain = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: false)
         try check(plain.storage.map(\.id) == ["disk"] && plain.disk == system.disk, "with no Trash tile the Disk is the same")
     }
@@ -240,10 +236,12 @@ import TinyEngine
     private static func theFlightLeavesTheCleanedTile() async throws {
         let (state, _, storage, cleanup) = try await make(holding: holds(300, 1))
         defer { cleanup() }
-        for tile in ["smart-clean", "Projects", "Large Files", "applications"] {
+        for tile in ["smart-clean", "Projects", "Large Files"] {
             state.boardRemoved(BoardRemoval(tile: tile, moved: gb))
             try check(state.boardFlight?.streams.map(\.from) == [tile], "from \(tile)")
         }
+        state.boardRemoved(BoardRemoval(tile: "applications", moved: gb))
+        try check(state.boardFlight?.streams.map(\.from) == ["Large Files"], "Applications stands on another tab: nothing flies from it")
         let reads = await storage.capacityReads
         state.trackedWriteEnded()
         await state.boardFlightTask?.value

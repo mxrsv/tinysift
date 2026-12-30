@@ -1,6 +1,6 @@
 use super::clean::truncate;
 use crate::cli::UninstallOpts;
-use crate::util::format_bytes;
+use crate::util::{format_bytes, plural};
 use anyhow::{Context, Result};
 use dialoguer::{theme::ColorfulTheme, Confirm, MultiSelect, Select};
 use tiny_core::uninstall::*;
@@ -139,14 +139,6 @@ fn confirm_hard_delete(plans: &[Plan]) -> Result<bool> {
         .default(false)
         .interact()
         .context("hard-delete confirm prompt failed")
-}
-
-fn plural(n: usize, label: &str) -> String {
-    if n == 1 {
-        format!("{} {}", n, label)
-    } else {
-        format!("{} {}s", n, label)
-    }
 }
 
 fn run_removal(

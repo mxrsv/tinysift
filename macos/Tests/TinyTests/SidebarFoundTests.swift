@@ -220,7 +220,7 @@ import TinyEngine
         let relaunched = make(defaults, clock: clock, storage: storage, largeFiles: largeFiles)
         let tile = BoardTools(listed: [.largeFiles], found: relaunched.boardToolsFound, docker: nil, largeFilesFloor: "100 MB",
                               now: clock.date).tiles.first
-        try check(tile?.state == .nothing && tile?.captionText?.hasPrefix(BoardClean.nothing) == true,
-                  "after a relaunch the tile says Nothing to clean: \(String(describing: tile))")
+        try check(tile?.state == .neverScanned && tile?.captionText == "scanned 2 days ago",
+                  "after a relaunch the tile says when it ran, not that nothing is there now (D353): \(String(describing: tile))")
     }
 }

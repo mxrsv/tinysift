@@ -68,7 +68,7 @@ struct BoardCPUPopover: Equatable {
     /// Before the first process sample, what the rows' place says instead (`AppState.unsampledWords`).
     let waiting: String?
     /// `Thermal state Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
-    /// it is not, and with the toasts' switch off.
+    /// it is not.
     let heat: Heat?
 
     struct Heat: Equatable {
@@ -80,7 +80,7 @@ struct BoardCPUPopover: Equatable {
          thermal: ThermalLevel = .nominal) {
         tile = BoardSystem.cpu(usage, missing: sampling ? .warming : .unavailable)
         let severity = ActiveWarnings.severity(of: thermal)
-        heat = MenuBarToastSwitch.isOn && severity != .normal ? Heat(word: thermal.word, severity: severity) : nil
+        heat = severity != .normal ? Heat(word: thermal.word, severity: severity) : nil
         self.line = line
         self.rows = rows
         self.waiting = waiting

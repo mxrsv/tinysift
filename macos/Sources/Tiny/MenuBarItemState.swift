@@ -19,18 +19,11 @@ struct MenuBarItemState: Hashable, Sendable {
     /// The logo image (alone; with the warning dot on its corner while the disk is almost full).
     var usesLogo: Bool { style == .logo }
 
-    /// The startup disk almost full in `Numbers` with Free disk not shown: a drive icon with the warning dot comes first, the only
-    /// warning that widens the item (owner, 2026-12-15, spec M27: a dot on another reading's icon read as that reading's warning). While Free
-    /// disk is shown it says it itself by its colour and its own dot (SE-54).
-    /// With the toasts' switch on the drive icon is gone: the disk's toast says it, and the item never draws more than the two
-    /// readings chosen (menubar-board M28; the cut-over deletes the icon).
-    var showsDiskMark: Bool { warning && !usesLogo && !values.contains { $0.reading == .freeDisk } && !MenuBarToastSwitch.isOn }
-
-    /// A template image tints for every appearance and wallpaper; it is used while nothing is coloured: no warning dot and every
-    /// reading at its normal state. Otherwise the image is drawn for one appearance and redrawn when it changes.
+    /// A template image tints for every appearance and wallpaper; it is used while nothing is coloured: every reading at its
+    /// normal state, or the logo with no warning dot. Otherwise the image is drawn for one appearance and redrawn when it changes.
     var isTemplate: Bool {
         if usesLogo { return !warning }
-        return !showsDiskMark && values.allSatisfy { $0.severity == .normal }
+        return values.allSatisfy { $0.severity == .normal }
     }
 
     /// What VoiceOver says for the item (BR4): its name, then each reading with its name and value.
@@ -85,7 +78,8 @@ struct MenuBarItemState: Hashable, Sendable {
             (" bytes/s", " bytes per second"), (" TB/s", " terabytes per second"), (" GB/s", " gigabytes per second"), (" MB/s", " megabytes per second"),
             (" KB/s", " kilobytes per second"), (" Gbps", " gigabits per second"), (" Mbps", " megabits per second"),
             (" Kbps", " kilobits per second"), (" bps", " bits per second"), (" TB", " terabytes"), (" GB", " gigabytes"),
-            (" MB", " megabytes"), (" KB", " kilobytes"), ("%", " percent")
+            (" MB", " megabytes"), (" KB", " kilobytes"),
+            (" TiB", " tebibytes"), (" GiB", " gibibytes"), (" MiB", " mebibytes"), (" KiB", " kibibytes"), ("%", " percent")
         ]
         guard text != MenuBarReadingValue.dash else { return "not measured" }
         for (unit, spoken) in units where text.hasSuffix(unit) { return String(text.dropLast(unit.count)) + spoken }

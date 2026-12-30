@@ -12,11 +12,12 @@ import TinyEngine
 //   BoardMonitor.sessions(_:)           how many agent sessions are open
 
 enum BoardMonitor {
-    static let activityLabel = "Activity"
     static let batteryID = "battery"
     static let heatID = "heat"
     static let networkID = "network"
     static let portsID = "ports"
+    /// The word after the rate down.
+    static let down = " down"
 
     /// `78%` over `3h 12m left`, orange when macOS calls it low; nil where there is no battery, and before the first read.
     static func battery(_ availability: BatteryAvailability?) -> BoardTileContent? {
@@ -46,7 +47,7 @@ enum BoardMonitor {
                                     state: sampling || usage?.networkWarmingUp == true ? .warming : .unavailable)
         if !line.isEmpty { tile.graphic = .line(line) }
         guard let usage, !usage.networkWarmingUp, let rates = usage.network else { return tile }
-        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit)) down")
+        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit))\(down)")
         tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit)) up"
         return tile
     }
@@ -62,9 +63,15 @@ enum BoardMonitor {
         return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol("point.3.connected.trianglepath.dotted"), width: .one, state: state)
     }
 
-    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that.
-    static func sessions(_ sessions: [BoardAgents.Session]) -> BoardTileContent {
-        var tile = BoardAgents.sessionsTile(sessions)
+    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that. `sessions` is nil until they were first read,
+    /// awaited while `sampling`: an unread list is never `0 open` (D17).
+    static func sessions(_ sessions: [BoardAgents.Session]?, sampling: Bool = false) -> BoardTileContent {
+        var tile = BoardAgents.sessionsTile(sessions ?? [])
+        guard let sessions else {
+            tile.state = sampling ? .warming : .unavailable
+            tile.caption = nil
+            return tile
+        }
         tile.state = .value("\(sessions.count) \(BoardFigure.open)")
         if sessions.isEmpty { tile.caption = nil }
         return tile

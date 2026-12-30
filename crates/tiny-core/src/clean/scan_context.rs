@@ -15,6 +15,7 @@ use crate::engine_error;
 use crate::error::Result;
 
 use super::freed_size::SharedBlocks;
+use super::left_out::LeftOutFolders;
 use super::process::{AppProbe, PgrepChecker};
 use super::providers::launch_agents::LaunchAgents;
 use super::providers::project_activity::Activity;
@@ -70,6 +71,8 @@ pub enum LockReason {
     DriveDisconnected { drive: String },
     /// Chrome runs without a window.
     HeadlessChromeRunning,
+    /// A program in it runs.
+    PackageRunning,
     /// Something in it changed less than a day ago.
     UsedRecently,
     /// A safety check gave no answer.
@@ -122,8 +125,13 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
+    /// Roots the person added (`CleanOptions::project_folders`): their walk
+    /// steps over packages and cloud apps' folders.
+    added_roots: Vec<PathBuf>,
     /// Whether held folders are measured (`CleanOptions::measure_held`).
     measures_held: bool,
+    /// Folders nothing is listed in (`CleanOptions::left_out`).
+    left_out: LeftOutFolders,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -152,7 +160,9 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
+            added_roots: Vec::new(),
             measures_held: false,
+            left_out: LeftOutFolders::default(),
             activities: RefCell::default(),
             repositories: RefCell::default(),
             quiet: QuietAnswers::default(),
@@ -195,6 +205,16 @@ impl<'a> ScanContext<'a> {
         }
     }
 
+    /// The folders the person added to the project folders. Below them the walk
+    /// steps over packages, whose build output is the app's own, and over a
+    /// cloud app's folder: Desktop and Downloads can hold either.
+    pub fn with_added_roots(self, added: &[PathBuf]) -> Self {
+        Self {
+            added_roots: added.to_vec(),
+            ..self
+        }
+    }
+
     /// Give held folders their size (`CleanOptions::measure_held`).
     pub fn measuring_held(self, measures: bool) -> Self {
         Self {
@@ -203,12 +223,29 @@ impl<'a> ScanContext<'a> {
         }
     }
 
+    /// List nothing in `folders`, nor a folder that holds one.
+    pub fn leaving_out(self, folders: LeftOutFolders) -> Self {
+        Self {
+            left_out: folders,
+            ..self
+        }
+    }
+
+    pub(crate) fn left_out(&self) -> &LeftOutFolders {
+        &self.left_out
+    }
+
     pub(crate) fn measures_held(&self) -> bool {
         self.measures_held
     }
 
-    pub(crate) fn skips_packages(&self) -> bool {
-        self.skips_packages
+    /// Whether the walk of `root` steps over packages.
+    pub(crate) fn skips_packages(&self, root: &Path) -> bool {
+        self.skips_packages || self.is_added(root)
+    }
+
+    pub(crate) fn is_added(&self, root: &Path) -> bool {
+        self.added_roots.iter().any(|added| added == root)
     }
 
     pub fn protected_home(&self) -> Option<&Path> {

@@ -117,6 +117,7 @@ extension AppState {
         state.heldBy = { [weak self] in self?.runningWrite(besides: own) }
         state.scanElsewhere = { [weak self] in self?.runningScan(besides: own)?.holdsUp }
         state.buildOutputIdleDays = { [weak self] in self?.clean.buildOutputIdleDays() ?? AppSettings.Default.buildOutputIdleDays }
+        state.projectFolders = { [weak self] in self?.clean.projectFolders() ?? [] }
         // The app sets the report store after this (`AppUpdater`) and gives the pages the same one.
         Self.recordRuns(state.runRecorder, as: clean.runRecorder)
         state.runFreed = { [weak self] in self?.clean.runFreed($0, $1) }

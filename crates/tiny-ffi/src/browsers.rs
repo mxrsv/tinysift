@@ -42,6 +42,7 @@ use tiny_core::browsers::privacy::{
 };
 use tiny_core::browsers::{self, ai_model, extensions, Browser, BrowserKind, BrowserProfile};
 use tiny_core::clean::fs_safe::dir_size_checked;
+use tiny_core::clean::left_out::LeftOutFolders;
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::providers::browser_caches::{profile_space_folders, SpacePart};
 use tiny_core::clean::scan_context::ScanContext;
@@ -89,15 +90,24 @@ struct ProfileKey {
 pub(crate) struct StoredProfile {
     pub(crate) profile: BrowserProfile,
     pub(crate) privacy: ProfilePrivacy,
-    /// A Privacy clean already ran on this consent: it is spent.
+    /// A Privacy clean already ran on this consent, or the folders to leave
+    /// alone changed since the scan: it is spent.
     pub(crate) cleaned: bool,
+}
+
+impl StoredProfile {
+    fn spend(&mut self) {
+        self.cleaned = true;
+        self.privacy.cookies_to_remove = Default::default();
+        self.privacy.history_to_remove = Default::default();
+    }
 }
 
 impl BrowsersState {
     /// The profile `generation` scanned, as the consent basis of a privacy
-    /// write: `PreviewInvalid` when a newer scan replaced it, none ran or a
-    /// clean already spent it, `InvalidInput` for a profile that scan did
-    /// not list.
+    /// write: `PreviewInvalid` when a newer scan replaced it, none ran, or a
+    /// clean or a new list of folders to leave alone spent it, `InvalidInput`
+    /// for a profile that scan did not list.
     pub(crate) fn consented(
         &self,
         generation: u64,
@@ -114,7 +124,9 @@ impl BrowsersState {
         let stored = scan.profile(kind, profile_id)?;
         if stored.cleaned {
             return Err(FfiError::PreviewInvalid {
-                detail: "that profile was already cleaned; scan again".into(),
+                detail:
+                    "that profile was cleaned, or the folders to leave alone changed; scan again"
+                        .into(),
             });
         }
         Ok(stored)
@@ -148,11 +160,16 @@ impl BrowsersState {
             .filter(|scan| scan.generation == generation)
             .and_then(|scan| scan.profiles.get_mut(&key))
         {
-            stored.cleaned = true;
-            stored.privacy.cookies_to_remove.clear();
-            stored.privacy.cookies_to_remove.shrink_to_fit();
-            stored.privacy.history_to_remove.clear();
-            stored.privacy.history_to_remove.shrink_to_fit();
+            stored.spend();
+        }
+    }
+
+    /// Spends every consent of the last scan. The profiles stay, because an
+    /// Undo finds its folder through them (`scanned`).
+    fn spend_all(&mut self) {
+        let scans = self.scan.iter_mut();
+        for stored in scans.flat_map(|scan| scan.profiles.values_mut()) {
+            stored.spend();
         }
     }
 }
@@ -203,13 +220,38 @@ impl TinySession {
     /// gate, so it answers while a scan or a write runs.
     pub fn browsers_discover(&self) -> Result<Vec<FfiDiscoveredBrowser>, FfiError> {
         let home = self.clean_home()?;
-        Ok(discovered(&home))
+        Ok(discovered(&home, &self.left_out_folders()))
     }
 }
 
+/// The browsers under `home` without the profiles whose data is in, or holds,
+/// a folder the user leaves alone; a browser with nothing else goes too.
+fn discover(home: &Path, left_out: &LeftOutFolders) -> Vec<Browser> {
+    let mut found = browsers::discover(home);
+    if left_out.is_empty() {
+        return found;
+    }
+    found.retain_mut(|browser| {
+        if browser.profiles.is_empty() {
+            return !left_out.covers(&browser.data_root);
+        }
+        browser
+            .profiles
+            .retain(|profile| !left_out.touched_by(&profile.data_dir));
+        for profile in &mut browser.profiles {
+            profile.cache_dir = profile
+                .cache_dir
+                .take()
+                .filter(|dir| !left_out.touched_by(dir));
+        }
+        !browser.profiles.is_empty()
+    });
+    found
+}
+
 /// `browsers_discover` with its home passed in (the test seam).
-pub(crate) fn discovered(home: &Path) -> Vec<FfiDiscoveredBrowser> {
-    browsers::discover(home)
+pub(crate) fn discovered(home: &Path, left_out: &LeftOutFolders) -> Vec<FfiDiscoveredBrowser> {
+    discover(home, left_out)
         .iter()
         .map(|browser| FfiDiscoveredBrowser {
             kind: browser.kind.into(),
@@ -220,6 +262,11 @@ pub(crate) fn discovered(home: &Path) -> Vec<FfiDiscoveredBrowser> {
 }
 
 impl TinySession {
+    /// Nothing of the last scan can be cleaned any more; an Undo stays.
+    pub(crate) fn forget_browsers_scan(&self) {
+        self.browsers_state().spend_all();
+    }
+
     pub(crate) fn browsers_state(&self) -> MutexGuard<'_, BrowsersState> {
         self.browsers.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -237,7 +284,8 @@ impl TinySession {
         let _gate = self.begin_scan(ScanSlot::Browsers)?;
         let store = UndoStore::for_home(home);
         let ctx = ScanContext::new(Some(token.flag()), probe);
-        let found = browsers::discover(home);
+        let left_out = self.left_out_folders();
+        let found = discover(home, &left_out);
         let total = found.iter().map(|b| b.profiles.len() as u64).sum();
         let now_unix = now
             .duration_since(UNIX_EPOCH)
@@ -269,9 +317,12 @@ impl TinySession {
                 completed += 1;
             }
             token.check()?;
-            let model = ai_model::folders(browser).iter().fold(0u64, |sum, dir| {
-                sum.saturating_add(dir_size_checked(dir, &ctx))
-            });
+            let model = ai_model::folders(browser)
+                .iter()
+                .filter(|dir| !left_out.touched_by(dir))
+                .fold(0u64, |sum, dir| {
+                    sum.saturating_add(dir_size_checked(dir, &ctx))
+                });
             records.push(browser_record(browser, probe, profiles, model));
         }
         // A flag set after the last checkpoint still discards the scan.

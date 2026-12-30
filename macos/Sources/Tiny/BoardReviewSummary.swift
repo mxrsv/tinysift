@@ -49,7 +49,7 @@ struct BoardReviewSummary: Equatable {
     let selected: String?
     /// Something is ticked: the words are in ink, not gray.
     let hasTicks: Bool
-    let parts: [Part]
+    private(set) var parts: [Part]
     let split: [Split]
     /// The whole block for VoiceOver.
     let spoken: String
@@ -69,6 +69,12 @@ struct BoardReviewSummary: Equatable {
         self.split = hasTicks ? split : []
         let amounts = self.split.map { [$0.words, $0.figure].filter { !$0.isEmpty }.joined(separator: " ") }
         spoken = ([["\(spokenFigure) \(Self.foundWord)"], selected.map { [$0] } ?? [], amounts].flatMap { $0 }).joined(separator: ", ")
+    }
+
+    /// The parts in the order the list draws its lines; one the list does not draw keeps its place after them.
+    mutating func order(like lines: [String]) {
+        let place = Dictionary(lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        parts = parts.enumerated().sorted { (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset) }.map(\.element)
     }
 
     /// `up to 9.3 GB`: the found figure in one piece.

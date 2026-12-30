@@ -57,8 +57,8 @@ struct BoardDuplicatesSheetView: View {
     var body: some View {
         let sheet = BoardDuplicatesSheet.make(page: page, folder: folder, now: now, saved: saved, held: heldBy)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: sheet.caption, scanning: page.isScanning,
-                            offersScan: page.phase != .notScanned || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: page.isScanning,
+                            offersScan: !banner && (page.phase != .notScanned || shownKept != nil), scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.duplicatesPickHelp)
@@ -92,7 +92,7 @@ struct BoardDuplicatesSheetView: View {
                                 action: actions.move) { EmptyView() }
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
-                                  picture: .file)
+                                  picture: .file, now: now, scan: scan)
             } else {
                 BoardSheetCentred { message }
             }
@@ -100,6 +100,7 @@ struct BoardDuplicatesSheetView: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
 
+    private var banner: Bool { !BoardDuplicatesSheet.lists(page) && shownKept != nil && BoardKeptListView.hasBanner(scanning: page.isScanning) }
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {
         guard folder == nil else { return nil }
@@ -296,7 +297,7 @@ struct BoardDuplicatesSheetView: View {
 }
 
 /// One copy of an open group (D112): its tick under the group's symbol, its Keep radio at the name's edge, its path with its date and
-/// note, and what it frees. Quick Look and Reveal in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
+/// note, and what it frees. Quick Look and Show in Finder for this copy show on hover or keyboard focus; Space is Quick Look.
 private struct BoardDuplicatesCopyLine: View {
     let copy: BoardDuplicatesSheet.Copy
     let editable: Bool
@@ -342,8 +343,8 @@ private struct BoardDuplicatesCopyLine: View {
                 }
             }
             if hovering || focused {
-                BoardRowButton(title: BoardDuplicatesSheet.quickLook, action: look)
-                BoardRowButton(title: BoardDuplicatesSheet.reveal) { Finder.reveal(copy.path) }
+                // Hidden from VoiceOver: the line itself offers both as actions.
+                BoardFilePeek(quickLook: look) { Finder.reveal(copy.path) }.accessibilityHidden(true)
             }
             if let figure = copy.figure {
                 Text(verbatim: figure).font(copy.isKeeper ? .scaled(.body) : .scaled(.body, .value)).numerals().lineLimit(1).fixedSize()

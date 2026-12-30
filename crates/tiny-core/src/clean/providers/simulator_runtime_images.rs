@@ -28,7 +28,7 @@ const LABEL: &str = "Simulator runtimes";
 const PLUTIL: &str = "/usr/bin/plutil";
 const REGISTRY: &str = "/Library/Developer/CoreSimulator/Images/images.plist";
 /// The only folder whose disk images are sized.
-const ASSETS: &str = "/System/Library/AssetsV2";
+pub(super) const ASSETS: &str = "/System/Library/AssetsV2";
 /// Bounds the `plutil` calls one scan makes.
 const MAX_IMAGES: usize = 64;
 const REPORT_ONLY: &str =

@@ -139,7 +139,6 @@ enum DuplicatesCopy {
     static let ready = "Ready to review"
     static let noneFound = "No duplicates found"
     static let movingStatus = "Moving to the Trash"
-    static let movedStatus = "Moved to the Trash"
     static let unreadPill = "Some folders couldn’t be read"
     static let busyTitle = "Another operation is running"
     static let busyLine = "Nothing was scanned. Scan again when it finishes."
@@ -160,7 +159,6 @@ enum DuplicatesCopy {
     static let undo = "Undo"
     static let keepFact = "The ticked copies go to the Trash. Undo puts them back."
     static let staysTrailing = "stays"
-    static let showCopies = "Show copies"
     static let keepThis = "Keep this copy"
     static let cloneLocked = "clone, frees nothing"
     static let cloneTogether = "clone of the other, frees one copy together"
@@ -193,8 +191,12 @@ enum DuplicatesCopy {
         let unit = whole.parts.unit
         let scale: Double = switch unit {
         case "TB": 1e12
+        case "TiB": 1_099_511_627_776
         case "GB": 1e9
+        case "GiB": 1_073_741_824
         case "MB": 1e6
+        case "MiB": 1_048_576
+        case "KiB": 1_024
         default: 1e3
         }
         let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
@@ -228,9 +230,6 @@ enum DuplicatesCopy {
     static func modalSubtitle(files: Int, each: String, under: String?) -> String {
         "\(Self.files(files)) · \(each) each" + (under.map { " · all under \($0)" } ?? "")
     }
-
-    /// The modal foot: `2 of 2 · 6,24 GB`.
-    static func modalFoot(ticked: Int, of all: Int, figure: String) -> String { "\(count(ticked)) of \(count(all)) · \(figure)" }
 
     static func showMore(_ count: Int) -> String { "Show \(Self.count(count)) more" }
 
@@ -358,8 +357,6 @@ extension ConfirmationCopy {
 enum DuplicatesLimits {
     /// The confirmation names at most five keepers (R8).
     static let confirmPaths = 5
-    /// The modal draws eight copies, then `Show N more` (spec worst case).
-    static let modalCopies = 8
 }
 
 /// How the page writes a copy's place (mock `keeperLine`, `common`): home-relative, the folder of a path, and the folder every copy of

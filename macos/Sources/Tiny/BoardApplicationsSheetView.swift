@@ -393,7 +393,7 @@ private struct BoardApplicationsRow: View {
 
     @ViewBuilder private var size: some View {
         if row.loading {
-            Text("Calculating…").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+            ProgressView().controlSize(.mini).accessibilityLabel("Calculating")
         } else if row.unread {
             Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("The size could not be read")
         } else {
@@ -419,7 +419,7 @@ private struct BoardApplicationsRow: View {
             } else {
                 BoardApplicationsRowAction(symbol: "arrow.up.forward.app", label: "Open \(row.app.name)", focus: focus, id: actionID("open"), action: open)
             }
-            BoardApplicationsRowAction(symbol: "folder", label: "Show in Finder", focus: focus, id: actionID("reveal"), action: reveal)
+            BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: actionID("reveal"), action: reveal)
             // An app that can never be uninstalled has no button, only its reason after the name; a wait keeps the button, gray.
             if row.app.blockedReason == nil {
                 BoardApplicationsRowAction(title: inFlight ? "Quitting…" : "Uninstall…", label: "Uninstall \(row.app.name)",
@@ -465,6 +465,8 @@ private struct BoardApplicationsRow: View {
 struct BoardApplicationsRowAction: View {
     var symbol: String?
     var title: String?
+    /// Show in Finder: Finder's own icon, with no circle until the pointer is on it (`BoardFinderButton`).
+    var finder = false
     let label: String
     /// The words' or symbol's colour while the action is on.
     var ink = Theme.Look.Board.value
@@ -477,7 +479,10 @@ struct BoardApplicationsRowAction: View {
 
     var body: some View {
         Group {
-            if let symbol {
+            if finder {
+                Image(nsImage: BoardFinderButton.image).resizable().interpolation(.high)
+                    .frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
+            } else if let symbol {
                 Image(systemName: symbol).font(.icon(.micro, .value)).frame(width: BoardLayout.rowButton, height: BoardLayout.rowButton)
             } else if let title {
                 Text(title).font(.scaled(.caption, .value)).lineLimit(1).fixedSize()
@@ -485,7 +490,7 @@ struct BoardApplicationsRowAction: View {
             }
         }
         .foregroundStyle(enabled ? ink : Theme.Look.Board.caption)
-        .background(hovering && enabled ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
+        .background(hovering && enabled ? Theme.Look.Board.buttonHover : finder ? .clear : Theme.Look.Board.button, in: Capsule())
         .statsActivatable(cornerRadius: BoardLayout.rowButton / 2, focus: focus, id: id, action: action)
         .onHover { hovering = $0 }
         .help(help ?? label)
@@ -559,6 +564,15 @@ struct BoardApplicationsSheetHost: View {
             sheet.ask(ask)
         }
         .onChange(of: sheet.canAnswer, initial: true) { _, ready in if ready { sheet.answer(running: state.runningBundlePaths) } }
+        // Search's `Update…` (D340) waits as an uninstall's ask does.
+        .onChange(of: state.boardUpdateAsk, initial: true) { _, ask in
+            guard let ask else { return }
+            state.boardUpdateAsk = nil
+            sheet.ask(ask)
+        }
+        // Settings took the window: no review opens behind it.
+        .onChange(of: state.settingsShowing) { _, showing in if showing { sheet.dismiss(.ask) } }
+        .onChange(of: sheet.canAnswerUpdate, initial: true) { _, ready in if ready { sheet.answerUpdate(running: state.runningBundlePaths) } }
         // Search's `Show in Applications` (D284).
         .onChange(of: state.boardAppShown, initial: true) { _, path in
             guard let path else { return }

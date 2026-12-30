@@ -17,11 +17,6 @@ import TinyEngine
 
     // MARK: Fixtures
 
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     private static func usage(cpu: Float? = 38, cores: UInt32? = 12) -> FfiSystemUsage {
         FfiSystemUsage(cpuPercent: cpu, cpuWarmingUp: false, memoryUsedBytes: 1, memoryTotalBytes: 2, memoryAppsBytes: nil, memoryWiredBytes: nil,
                        memoryCompressedBytes: nil, cpuCores: [10, 20], cpuBrand: nil, logicalCores: cores,

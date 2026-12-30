@@ -59,6 +59,14 @@ final class AgentWorktreesState {
         return read(keeping: nil)
     }
 
+    /// The folders to leave alone changed and core forgot its list: a list on the card is read again, and nothing of the old one stays.
+    func forgetList() {
+        guard !isMoving, model.phase != .waiting || reading != nil else { return }
+        pending = nil
+        model = .waiting
+        _ = read(keeping: nil)
+    }
+
     /// The page closed: a read still running is dropped when it returns. A move goes on.
     func close() {
         reading?.cancel()
@@ -129,7 +137,8 @@ final class AgentWorktreesState {
         let count = rows.count
         let summary = AgentWorktreesMoveCopy.summary(count)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else { return .refused(actions.notice?.text ?? ActionCopy.busy.text) }
+        let planned = rows.map { PlannedRemoval(path: $0.id, bytes: $0.bytes) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else { return .refused(actions.notice?.text ?? ActionCopy.busy.text) }
         close()
         model.problem = nil
         model.moving = AgentWorktreesModel.Moving(total: count)

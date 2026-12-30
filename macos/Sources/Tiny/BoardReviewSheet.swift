@@ -42,6 +42,8 @@ struct BoardReviewSheetView: View {
         /// The header's `Auto:` menu: a step picked, and Settings › Clean.
         var pickSchedule: (ScanSchedule) -> Void = { _ in }
         var scheduleSettings: () -> Void = {}
+        /// A group's menu: `Leave Out of Smart Clean`.
+        var leaveOut: (BoardReview.Row) -> Void = { _ in }
     }
 
     let review: BoardReview
@@ -130,6 +132,15 @@ struct BoardReviewSheetView: View {
             // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let notice = review.notice { noticeLine(notice) }
+            if !alone, let age = review.lastScanAge {
+                BoardLastScanBanner(age: age, held: review.locked) {
+                    // A job in the way is said in the footer, with the button that waits for it.
+                    if review.footerHold(hold) == nil {
+                        BoardScanAgainButton(title: BoardReview.scanAgain, held: review.locked, leads: true, scan: actions.scanAgain)
+                    }
+                }
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
             if let rescan = review.rescan { SmartCleanRescanLine(line: rescan, share: review.scanShare) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
@@ -150,7 +161,7 @@ struct BoardReviewSheetView: View {
                 .id(review.scanList != nil)
                 .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
             }
-            if !alone { footer }
+            if !alone, review.lastScanAge == nil || review.footerHold(hold) != nil { footer }
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
@@ -166,6 +177,9 @@ struct BoardReviewSheetView: View {
         }
     }
 
+    /// The list is of an earlier scan: one runs over it, or none ran since this launch (D353).
+    private var past: Bool { review.rescan != nil || review.lastScanAge != nil }
+
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
         if let led {
@@ -174,7 +188,7 @@ struct BoardReviewSheetView: View {
         } else if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
-                .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+                .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
         }
         if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
@@ -293,7 +307,7 @@ struct BoardReviewSheetView: View {
                     .accessibilityHidden(true)
                 BoardSheetButton(title: BoardReview.stop, action: actions.stop).help("Stop the scan").padding(.top, Theme.Space.s3)
             } else {
-                aloneWords(CleanStageCopy.idleTitle, SmartCleanPlaces.idleLine)
+                aloneWords(CleanStageCopy.idleTitle, SmartCleanPlaces.idleLine(review.places))
                 BoardActionButton(title: CleanStageCopy.idleTitle, action: actions.scanAgain).disabled(review.locked != nil)
                     .help(review.locked ?? "")
                     .padding(.top, Theme.Space.s3)
@@ -315,9 +329,10 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var listBody: some View {
         switch review.body {
         case .groups, .kept:
-            groups.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
-            openApps.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
-            leftovers.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+            groups.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
+            openApps.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
+            leftovers.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
+            groupsOff
         case .scanning:
             if let list = review.scanList {
                 SmartCleanScanListView(list: list, line: review.scan, share: review.scanShare)
@@ -328,6 +343,7 @@ struct BoardReviewSheetView: View {
             message(review.nothingWords)
             openApps
             leftovers
+            groupsOff
         case .never:
             message(review.subtitle)
         }
@@ -348,22 +364,79 @@ struct BoardReviewSheetView: View {
     private var groupRows: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let check = review.allCheck { selectAll(check) }
-            BoardRows(review.rows) { row in
-                // Only the open group's items are built: the model walks every candidate of the group.
-                let opened = open == row.id ? items(row.id) : nil
-                BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
-                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                   tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
-                                   disclose: row.discloses ? { disclose(row.id) } : nil) {
-                    if let opened {
-                        BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
-                                             tickPart: actions.tickPart, places: places, motion: motion,
-                                             showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
-                    }
-                }
-                .id(row.id)
+            if let sections = review.sections {
+                if let ready = sections.ready { foundSection(ready, openApps: nil) }
+                if let rest = sections.rest { foundSection(rest, openApps: sections.openApps) }
+            } else {
+                BoardRows(review.rows) { groupRow($0) }
             }
         }
+    }
+
+    /// `Ready to clean` or `Also found, not selected` with its total, over its groups.
+    @ViewBuilder private func foundSection(_ section: FoundMoreSections.Section, openApps: FoundMoreSections.OpenApps?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            sectionLabel(section.title)
+            Spacer(minLength: Theme.Space.s3)
+            Text(section.total).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                .padding(.trailing, BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3)
+        }
+        .accessibilityElement(children: .combine)
+        BoardRows(section.lines) { line in
+            switch line {
+            case .group(let id):
+                if let row = review.rows.first(where: { $0.id == id }) { groupRow(row) }
+            case .openApps:
+                if let openApps { openAppsRow(openApps) }
+            }
+        }
+    }
+
+    /// What open apps hold back, in one quiet line with no box; its Show lists them, each with what can be done about it.
+    private func openAppsRow(_ apps: FoundMoreSections.OpenApps) -> some View {
+        // A Quit or Stop under way keeps its row, with its Cancel.
+        let shown = showsOpenApps || review.adding != nil
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BoardLayout.sheetRowSpace) {
+                Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
+                Image(systemName: FoundMoreSections.OpenApps.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                    .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
+                Text(FoundMoreSections.OpenApps.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+                // The apps' names may be any length.
+                Text(apps.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(apps.about)
+                Spacer(minLength: Theme.Space.s3)
+                Text(apps.figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                BoardRowButton(title: shown ? "Hide" : "Show") { showsOpenApps.toggle() }.disabled(review.adding != nil)
+                    .accessibilityLabel(shown ? "Hide the open apps" : "Show the open apps")
+            }
+            .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetRow)
+            if shown {
+                ForEach(review.openApps) { app in
+                    Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
+                        .padding(.horizontal, BoardLayout.sheetRowInset)
+                    SmartCleanHeldLineView(line: app.line, locked: review.locked ?? review.adding) { actions.held(app.line) }
+                }
+            }
+        }
+        .boardRowFace()
+        .accessibilityElement(children: .contain)
+    }
+
+    private func groupRow(_ row: BoardReview.Row) -> some View {
+        // Only the open group's items are built: the model walks every candidate of the group.
+        let opened = open == row.id ? items(row.id) : nil
+        return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
+                                  sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
+                                  tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
+                                  disclose: row.discloses ? { disclose(row.id) } : nil,
+                                  leaveOut: review.canLeaveOut.contains(row.id) ? { actions.leaveOut(row) } : nil) {
+            if let opened {
+                BoardReviewItemsList(items: opened, ticked: ticked, locked: review.locked, expanded: $expanded, tick: actions.tickItem,
+                                     tickPart: actions.tickPart, places: places, motion: motion,
+                                     showFewer: { pin = BoardReviewPlaces.moreID(row.id) })
+            }
+        }
+        .id(row.id)
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
@@ -446,6 +519,21 @@ struct BoardReviewSheetView: View {
 
     /// The items' motion: `base`, none under Reduce Motion.
     private var motion: Animation? { reduceMotion ? nil : Theme.Motion.base }
+
+    /// The groups turned off are not in this list, so it says so, with the way to them.
+    @ViewBuilder private var groupsOff: some View {
+        if let line = SmartCleanGroups.offLine(review.groupsOff) {
+            HStack(spacing: Theme.Space.s3) {
+                Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals()
+                Spacer(minLength: Theme.Space.s3)
+                BoardRowButton(title: "Settings", action: actions.scheduleSettings)
+                    .accessibilityLabel("Choose \(SmartCleanGroups.title) in Settings")
+            }
+            .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetItemRow)
+            .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+            .padding(.top, BoardLayout.sheetBlockGap)
+        }
+    }
 
     /// What open apps hold, when nothing else was found: the confirmation's one line, its Show listing them.
     @ViewBuilder private var openApps: some View {
@@ -611,11 +699,17 @@ private struct BoardReviewRowView<Items: View>: View {
     let tick: () -> Void
     /// Opens or closes the items; nil when the row has none to show.
     let disclose: (() -> Void)?
+    /// The row's menu turns its group off in Smart Clean; nil where it cannot.
+    let leaveOut: (() -> Void)?
     @ViewBuilder let items: () -> Items
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            line.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
+            line.boardRowOpens(disclose).onHover { hovering = $0 }.boardReviewPlace(BoardReviewPlaces.lineID(row.id), in: places)
+                .contentShape(Rectangle())
+                .contextMenu { if let leaveOut { Button(SmartCleanGroups.leaveOut, action: leaveOut) } }
+                .accessibilityActions { if let leaveOut { Button(SmartCleanGroups.leaveOut, action: leaveOut) } }
             ForEach(row.locked) { cache in
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                     .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
@@ -636,7 +730,7 @@ private struct BoardReviewRowView<Items: View>: View {
             }
         }
         .clipped()
-        .boardRowFace()
+        .boardRowFace(hovering && disclose != nil ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }
@@ -826,7 +920,11 @@ struct BoardReviewSheetHost: View {
                     state.settings.scanSchedule = schedule
                 }
             },
-            scheduleSettings: { state.showSettings(.clean) }
+            scheduleSettings: { state.showSettings(.clean) },
+            leaveOut: { row in
+                guard state.setSmartCleanGroup(row.id, on: false) else { return }
+                state.actions.post(ActionNotice(tone: .info, text: SmartCleanGroups.leftOut(row.name)))
+            }
         )
     }
 }

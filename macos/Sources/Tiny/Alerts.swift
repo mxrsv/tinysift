@@ -43,24 +43,6 @@ enum AlertKind: String, CaseIterable, Sendable {
         case .memoryCritical, .hot, .limitRunOut: nil
         }
     }
-
-    /// Where a click on its notification opens the window (AL1, AL4).
-    var page: AlertPage {
-        switch self {
-        case .diskFull, .scheduledScan: .smartClean
-        case .limitLow, .limitRunOut: .agents
-        case .cpuMaxed, .hot: .cpu
-        case .memoryCritical: .ram
-        }
-    }
-
-    /// How long the reading stays at its level before the notification goes out (AL3: CPU after 5 minutes).
-    var holds: TimeInterval { self == .cpuMaxed ? AlertEpisodes.cpuHold : 0 }
-}
-
-/// A page a notification opens. Smart Clean is its own case because the app reaches it through `openCleanReview`.
-enum AlertPage: Equatable, Sendable {
-    case smartClean, agents, cpu, ram
 }
 
 /// `Alert at`: a whole number in a range, with the words after it ("95% used").
@@ -125,13 +107,13 @@ struct AlertReadings: Equatable, Sendable {
 /// The words of each notification (AL4). Figures are formatted the way the window formats them.
 enum AlertCopy {
     static func notice(_ kind: AlertKind, subject: String, readings: AlertReadings, limit: AlertReadings.Limit? = nil,
-                       at now: Date = Date(), stepUp: Bool = false) -> AlertNotice {
+                       at now: Date = Date(), stepUp: Bool = false, tuning: AlertTuning = .standard) -> AlertNotice {
         let id = subject.isEmpty ? kind.rawValue : "\(kind.rawValue).\(subject)"
-        return AlertNotice(id: id, kind: kind, title: kind.title, body: body(kind, readings: readings, limit: limit, at: now),
-                           toast: MenuBarToastCopy.toast((id, kind), readings: readings, limit: limit, at: now), stepUp: stepUp)
+        return AlertNotice(id: id, kind: kind, title: tuning.title(kind, readings: readings), body: body(kind, readings: readings, limit: limit, at: now, tuning: tuning),
+                           toast: MenuBarToastCopy.toast((id, kind), readings: readings, limit: limit, at: now, tuning: tuning), stepUp: stepUp)
     }
 
-    private static func body(_ kind: AlertKind, readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date) -> String {
+    private static func body(_ kind: AlertKind, readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date, tuning: AlertTuning) -> String {
         switch kind {
         case .diskFull:
             guard let used = readings.diskUsed, let total = readings.diskTotal, total > 0 else { return kind.title }
@@ -141,10 +123,11 @@ enum AlertCopy {
             let resets = limit.resetsAt.formatted(date: .omitted, time: .shortened)
             return "\(limit.tool.displayName) \(AgentLimitWindow.label(minutes: limit.minutes)): \(percent(100 - limit.usedPercent))% left, resets \(resets)"
         case .cpuMaxed:
-            return "\(percent(readings.cpu ?? 0))% of all cores for 5 minutes"
+            return "\(percent(readings.cpu ?? 0))% of all cores for \(AlertTuning.words(tuning.cpuMinutes))"
         case .memoryCritical:
-            guard let used = readings.memoryUsed, let total = readings.memoryTotal else { return "Memory pressure is critical" }
-            return "Memory pressure is critical, \(ResourceFormat.bytes(Double(used))) of \(ResourceFormat.bytes(Double(total))) used"
+            let pressure = readings.memoryPressure == .warning ? "high" : "critical"
+            guard let used = readings.memoryUsed, let total = readings.memoryTotal else { return "Memory pressure is \(pressure)" }
+            return "Memory pressure is \(pressure), \(ResourceFormat.bytes(Double(used))) of \(ResourceFormat.bytes(Double(total))) used"
         case .hot:
             return "macOS is slowing your Mac down to cool it"
         case .scheduledScan:

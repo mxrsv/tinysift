@@ -41,7 +41,7 @@ struct BoardSessionPopoverView: View {
         }
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 
@@ -165,7 +165,7 @@ struct BoardSessionPopoverView: View {
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.action).lineLimit(1).fixedSize()
+        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1).fixedSize()
             .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
             .handCursor()
             .accessibilityAddTraits(.isButton)

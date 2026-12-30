@@ -37,6 +37,8 @@ struct PopoverProcessRow: Identifiable, Equatable, Sendable {
     /// 0 to 1 against the busiest row; `nil` draws an empty track.
     let share: Double?
     let memory: String
+    /// The app's lead process, which its Quit holds it by; nil shows no Quit (`PopoverSearchApp.quits`).
+    var quitKey: PopoverProcessKey?
 
     /// At most one decimal, none when it is zero (`15.2%`, `8%`, `0.3%`), so a quiet process does not read as `0%`.
     static func cpuFigure(_ percent: Double) -> String {
@@ -54,7 +56,7 @@ struct PopoverProcessRow: Identifiable, Equatable, Sendable {
             let value = whole(app)
             return PopoverProcessRow(id: app.id, name: app.name, icon: app.icon, cpu: value.map(Self.cpuFigure) ?? PopoverReadings.unavailable,
                                      share: value.map { top > 0 ? min(1, max(0, $0 / top)) : 0 },
-                                     memory: app.memoryFigure ?? PopoverReadings.unavailable)
+                                     memory: app.memoryFigure ?? PopoverReadings.unavailable, quitKey: app.quits ? app.key : nil)
         }
     }
 }
@@ -173,13 +175,7 @@ struct PopoverReadings: Equatable, Sendable {
     /// `18 GB free of 494 GB`, as Finder counts.
     var diskFreeLine: String? {
         guard let free = diskFree, let total = diskTotal else { return nil }
-        return "\(LookOverviewModel.decimalGB(free)) GB free of \(LookOverviewModel.decimalGB(total)) GB"
-    }
-
-    /// `476 GB used of 494 GB`, the line under the figure while the card leads with what is available.
-    var diskUsedLine: String? {
-        guard let used = diskUsed, let total = diskTotal else { return nil }
-        return "\(LookOverviewModel.decimalGB(used)) GB used of \(LookOverviewModel.decimalGB(total)) GB"
+        return "\(LookOverviewModel.decimalGB(free)) \(ResourceFormat.gb) free of \(LookOverviewModel.decimalGB(total)) \(ResourceFormat.gb)"
     }
 
     /// Memory's figure, `11.2` (GB), and its share of the Mac for the bar.

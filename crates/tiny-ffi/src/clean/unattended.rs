@@ -18,8 +18,13 @@ const AGENT_RELEASES: &str = "agent-releases";
 impl TinySession {
     /// A preview of what a scheduled Clean may take from the home's last
     /// scan, `None` when that is nothing. Every item moves to the Trash. Run
-    /// it with `clean_remove`.
-    pub fn clean_preview_unattended(&self) -> Result<Option<FfiPreview>, FfiError> {
+    /// it with `clean_remove`. `skipping` names categories the person turned
+    /// off in Smart Clean: the last scan may still hold what it found there,
+    /// for the sake of the folders around it.
+    pub fn clean_preview_unattended(
+        &self,
+        skipping: Vec<String>,
+    ) -> Result<Option<FfiPreview>, FfiError> {
         let ids: Vec<_> = self
             .clean_state()
             .slot(CleanScope::Home)
@@ -29,7 +34,9 @@ impl TinySession {
             })?
             .candidates
             .iter()
-            .filter(|(_, candidate)| may_go_unattended(candidate))
+            .filter(|(_, candidate)| {
+                may_go_unattended(candidate) && !skipping.contains(&candidate.item.category_id)
+            })
             .map(|(id, _)| id.clone())
             .collect();
         if ids.is_empty() {

@@ -222,8 +222,8 @@ struct ProcessDetailClustersModel: Equatable, Sendable {
     /// `5.7 GB` from a gigabyte up, whole megabytes below it (`420 MB`, never under `1 MB`), as the mock writes memory.
     static func memoryText(_ bytes: Double) -> String {
         let megabytes = bytes / mebibyte
-        return megabytes >= 1_024 ? "\(ResourceFormat.decimal(megabytes / 1_024, digits: 1)) GB"
-            : "\(ResourceFormat.decimal(max(1, megabytes), digits: 0)) MB"
+        return megabytes >= 1_024 ? "\(ResourceFormat.decimal(megabytes / 1_024, digits: 1)) \(ResourceFormat.gb)"
+            : "\(ResourceFormat.decimal(max(1, megabytes), digits: 0)) \(ResourceFormat.mb)"
     }
 
     private static let mebibyte: Double = 1_048_576

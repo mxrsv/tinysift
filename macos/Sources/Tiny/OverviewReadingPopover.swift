@@ -16,11 +16,6 @@ enum OverviewPopoverAction: Equatable {
     }
 }
 
-/// The readings of the board that open a popover (OV10).
-enum OverviewReading: String {
-    case cpu = "CPU", ram = "RAM", disk = "Disk", network = "Network", battery = "Battery"
-}
-
 /// What a reading's popover lists (OV10): a header, a few facts and at most one button. Choosing a tile opens it; Esc or a click
 /// outside closes it.
 struct OverviewReadingPopover: Equatable {

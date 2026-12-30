@@ -128,16 +128,17 @@ A notification when the disk or an agent limit runs low. CPU, memory and heat ar
 <td width="50%" valign="top">
 <img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the words free up space, with Smart Clean as the first result"><br>
 <b>Search</b><br>
-⌘K, then what you want to do in your own words. It opens the right place and changes nothing.
+⌘K, then what you want to do in your own words: scan, update, uninstall or quit. What deletes or quits asks first.
 </td>
 </tr>
 </table>
 
-Applications also updates the apps you installed with Homebrew, and the full process list opens from CPU or Memory.
+**Applications** also finds newer versions of your apps, with or without Homebrew ([how each one updates](docs/user/desktop.md#sheets)). The full process
+list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: the new board, Trash on the board, Intel Macs, From Disk to the right tool, Build output in Smart Clean and Scan Everything. You are here, 0.17.4. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Build output in Smart Clean, Scan Everything, A calmer first scan, Uninstall Homebrew apps, Updates for more apps and File previews. You are here, 0.17.5. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
@@ -147,12 +148,11 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 | Next, being built now | Later, decided |
 | --- | --- |
-| **Uninstall Homebrew apps** from the same list as every other app | **What filled the disk**: compare it with last week and see which folders grew |
-| **Updates for more apps**, not only the ones from Homebrew | **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles |
-| **A calmer first scan** that says which folders macOS will ask about, and why | **Leftovers of removed apps**: files left by apps no longer on your Mac |
 | **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
 | **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
-| **File previews** for photos, videos and PDFs in the lists | **When space runs low**: a scan below a level you set, off until you turn it on |
+| **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles | **When space runs low**: a scan below a level you set, off until you turn it on |
+| **What filled the disk**: compare it with last week and see which folders grew | |
+| **Leftovers of removed apps**: files left by apps no longer on your Mac | |
 
 </details>
 
@@ -183,7 +183,7 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
   Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
   looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
-  from its developer or its public GitHub releases, asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
+  from its developer or its public GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
   from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).

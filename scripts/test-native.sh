@@ -289,6 +289,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/CaskModels.swift"
   "$ROOT/macos/Sources/Tiny/AppReleases.swift"
   "$ROOT/macos/Sources/Tiny/ElectronFeed.swift"
+  "$ROOT/macos/Sources/Tiny/ElectronAppUpdate.swift"
   "$ROOT/macos/Sources/Tiny/AppReleasesState.swift"
   "$ROOT/macos/Sources/Tiny/CaskEngine.swift"
   "$ROOT/macos/Sources/Tiny/CaskState.swift"
@@ -335,13 +336,13 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
   "$ROOT/macos/Sources/Tiny/LaunchPresentation.swift"
-  "$ROOT/macos/Sources/Tiny/FirstRunLook.swift"
   "$ROOT/macos/Sources/Tiny/WindowAppearance.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarCloseNotice.swift"
   "$ROOT/macos/Sources/Tiny/AppStateResources.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
   "$ROOT/macos/Sources/Tiny/KeptList.swift"
+  "$ROOT/macos/Sources/Tiny/LastScanLook.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarReadingsModel.swift"
@@ -365,6 +366,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppQuitControl.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldQuit.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanHeldCaches.swift"
+  "$ROOT/macos/Sources/Tiny/FoundMore.swift"
   "$ROOT/macos/Sources/Tiny/CleanHighlight.swift"
   "$ROOT/macos/Sources/Tiny/FoundFill.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanNextStep.swift"
@@ -381,6 +383,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProblemReport.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSupport.swift"
   "$ROOT/macos/Sources/Tiny/ConfirmDialog.swift"
+  "$ROOT/macos/Sources/Tiny/BoardFinderButton.swift"
   "$ROOT/macos/Sources/Tiny/ConfirmDialogCard.swift"
   "$ROOT/macos/Sources/Tiny/CutText.swift"
   "$ROOT/macos/Sources/Tiny/HandCursor.swift"
@@ -494,6 +497,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/StatsOpenRequest.swift"
   "$ROOT/macos/Sources/Tiny/SearchIndex.swift"
   "$ROOT/macos/Sources/Tiny/SearchWords.swift"
+  "$ROOT/macos/Sources/Tiny/SearchCommands.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateSearchCommands.swift"
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
   "$ROOT/macos/Sources/Tiny/SearchSampleData.swift"
@@ -533,6 +538,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookStorageModel.swift"
   "$ROOT/macos/Sources/Tiny/DiskBreakdownState.swift"
   "$ROOT/macos/Sources/Tiny/DiskBreakdownStore.swift"
+  "$ROOT/macos/Sources/Tiny/BoardDiskBar.swift"
+  "$ROOT/macos/Sources/Tiny/DiskGrowth.swift"
+  "$ROOT/macos/Sources/Tiny/DiskGrowthHistory.swift"
+  "$ROOT/macos/Sources/Tiny/DiskMeasureSchedule.swift"
   "$ROOT/macos/Sources/Tiny/LookDiskBreakdown.swift"
   "$ROOT/macos/Sources/Tiny/StorageLevels.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStorageLevels.swift"
@@ -603,6 +612,13 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BrowsersState.swift"
   # Look v2 region projects: the page's switch, model and state
   "$ROOT/macos/Sources/Tiny/DockerPageSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/CleanChoices.swift"
+  "$ROOT/macos/Sources/Tiny/AlertTuning.swift"
+  "$ROOT/macos/Sources/Tiny/ProcessOrder.swift"
+  "$ROOT/macos/Sources/Tiny/SizeUnit.swift"
+  "$ROOT/macos/Sources/Tiny/ProjectFolders.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsSearch.swift"
+  "$ROOT/macos/Sources/Tiny/SettingsFile.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanBuildOutput.swift"
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
@@ -618,6 +634,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardPages.swift"
   "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
+  "$ROOT/macos/Sources/Tiny/BoardGrid.swift"
+  "$ROOT/macos/Sources/Tiny/LoadingShapes.swift"
   "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
   "$ROOT/macos/Sources/Tiny/BoardArrangement.swift"
   "$ROOT/macos/Sources/Tiny/BoardFocusMove.swift"
@@ -644,6 +662,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ProjectsState.swift"
   "$ROOT/macos/Sources/Tiny/ProjectsCleanCopy.swift"
   "$ROOT/macos/Sources/Tiny/CleanHistory.swift"
+  "$ROOT/macos/Sources/Tiny/InterruptedRuns.swift"
   # End of look v2 region projects
   # Open tabs and whole-browser usage
   "$ROOT/macos/Sources/Tiny/BrowserTabSource.swift"
@@ -671,6 +690,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FakeCaskEngine.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppReleasesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/ElectronAppUpdateTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppUpdatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CaskAdapterTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTabsTests.swift" \
@@ -728,6 +748,10 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanReviewPanelTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanReviewFlowTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanIdleDaysTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/CleanChoicesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DeeperSettingsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SettingsFileTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SettingsSearchTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanDoneTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRunReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanRoundButtonTests.swift" \
@@ -751,6 +775,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/DevFlagsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardGridTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \
@@ -775,6 +801,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanBuildOutputTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsWorktreeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CleanHistoryTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/InterruptedRunsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProjectsCleanCopyTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BrowserTabsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoginItemsTests.swift" \
@@ -817,6 +844,9 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardDiskBarTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LastScanLookTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/DiskGrowthTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DiskRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ChangeArrowTests.swift" \
   "$ROOT/macos/Tests/TinyTests/PopoverContentTests.swift" \
@@ -828,6 +858,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LimitHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/OverviewBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SearchIndexTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SearchCommandsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \
@@ -864,11 +895,12 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SmartCleanHeldCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SandboxAndWebCachesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanLockedCachesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/FoundMoreTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
-  "$ROOT/macos/Tests/TinyTests/FirstRunLookTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ProblemReportTests.swift" \
   "$ROOT/macos/Tests/TinyTests/UninstallTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \

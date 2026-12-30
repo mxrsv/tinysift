@@ -46,8 +46,8 @@ enum SceneSurface: Equatable {
 
     /// Every scene's surface, keyed by its `--snapshot` name.
     static let byScene: [String: SceneSurface] = table([
-                                                                                                                        (.view("SearchModalView"), ["search-results", "search-actions", "search-confirm", "search-none",
-                                         "search-words", "search-installed", "search-setting"]),
+        (.view("SearchPanelView"), ["search-panel", "search-panel-app", "search-panel-actions", "search-panel-uninstall", "search-panel-none",
+            "search-panel-many"]),
                         (.view("PermissionGuideView"), ["permissions-fda", "permissions-fda-observed", "permissions-fda-reopen",
                                                         "permissions-finder"]),
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
@@ -60,7 +60,7 @@ enum SceneSurface: Equatable {
         (.settings(.general), ["settings-general", "settings-general-login-off", "settings-general-shortcut",
             "settings-general-recording", "settings-general-keypad", "settings-general-shortcut-set",
             "settings-general-approval"]),
-        (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed"]),
+        (.settings(.alerts), ["settings-alerts-widest", "settings-alerts", "settings-alerts-denied", "settings-alerts-allowed", "settings-search"]),
         (.settings(.menuBar), ["settings-menu-bar", "settings-menu-bar-numbers", "settings-menu-bar-warn", "settings-menu-bar-wide"]),
         (.settings(.monitor), ["settings-monitor"]),
         (.settings(.agents), ["settings-agents"]),
@@ -85,7 +85,7 @@ enum SceneSurface: Equatable {
                         // The widget board: the main window.
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-apps", "board-apps-worst", "board-monitor", "board-monitor-worst",
-                                "board-first-scan", "board-scanning", "board-cleaning", "board-running", "board-ready", "board-freed", "board-worst",
+                                "board-first-scan", "board-scanning", "board-cleaning", "board-last-scan", "board-running", "board-ready", "board-freed", "board-worst",
                                 "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
@@ -94,7 +94,8 @@ enum SceneSurface: Equatable {
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),
         (.view("BoardDiskSheetView"), ["board-disk", "board-disk-never", "board-disk-group", "board-disk-folder",
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
-                                       "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos"]),
+                                       "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos",
+                                       "board-disk-changed", "board-disk-changed-first"]),
         (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
                                          "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
                                          "board-review-after-clean", "board-review-items", "board-review-items-worst",
@@ -104,7 +105,7 @@ enum SceneSurface: Equatable {
                                          "board-review-unread-open",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",
                                          "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
-                                         "board-review-open-apps-all", "board-review-locked",
+                                         "board-review-open-apps-all", "board-review-locked", "board-review-found-more", "board-review-found-more-open",
                                          "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
                                          "board-waiting", "board-waiting-next"]),
         (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",
@@ -124,6 +125,7 @@ enum SceneSurface: Equatable {
                                            "board-projects-scanning", "board-projects-empty", "board-projects-failed", "board-projects-more",
                                            "board-projects-move", "board-projects-moved", "board-projects-empty-trash", "board-projects-reasons"]),
         (.view("BoardCleanHistorySheetView"), ["board-clean-history"]),
+        (.view("BoardInterruptedSheetView"), ["board-interrupted"]),
         (.view("BoardLoginItemsSheetView"), ["board-login-items", "board-login-items-undo", "board-login-items-pending",
             "board-login-items-locked", "board-login-items-reading", "board-login-items-empty", "board-login-items-failed",
             "board-login-items-worst"]),

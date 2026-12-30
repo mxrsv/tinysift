@@ -10,6 +10,7 @@ use crate::tui::styled_line::{Role, StyledLine};
 use crate::tui::widgets::size_format::{format_count, format_size};
 use crate::tui::widgets::spinner::spinner_line;
 use crate::tui::widgets::text_fit::{middle_ellipsis, wrap, wrap_path};
+use crate::util::shown_path;
 
 /// Cells before the path: lead (2), size (10), age (7), gap (2).
 const BEFORE_PATH: usize = 21;
@@ -198,15 +199,6 @@ pub fn folders(roots: &[PathBuf]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// `path` with the home folder written as `~`.
-pub fn shown_path(path: &Path, home: Option<&Path>) -> String {
-    match home.and_then(|home| path.strip_prefix(home).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => path.display().to_string(),
-    }
 }
 
 /// The engine's error with the home folder written as `~`.

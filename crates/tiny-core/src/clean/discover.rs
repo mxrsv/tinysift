@@ -539,6 +539,15 @@ fn discover_each(
         );
         let outcome = discover_one(provider.as_ref(), ctx);
         let mut findings = ctx.take_findings();
+        let outcome = match outcome {
+            Some(Ok(items)) => Some(Ok(without_left_out(
+                provider.as_ref(),
+                ctx,
+                items,
+                &mut findings,
+            ))),
+            other => other,
+        };
         if ctx.is_cancelled() {
             // The provider's walk stopped early; its result is partial.
             return Discovering {
@@ -748,6 +757,40 @@ fn discover_one(
     Some(provider.discover(ctx).map_err(|e| CategoryOutcome::Failed {
         error: e.to_string(),
     }))
+}
+
+/// `items` and `findings` without what would take, or only name, something in
+/// a folder the user left out.
+fn without_left_out(
+    provider: &dyn CleanProvider,
+    ctx: &ScanContext<'_>,
+    mut items: Vec<CleanItem>,
+    findings: &mut super::scan_context::ScanFindings,
+) -> Vec<CleanItem> {
+    let left_out = ctx.left_out();
+    if left_out.is_empty() {
+        return items;
+    }
+    // An item that names no file: what its tool may delete, or all of it when
+    // the tool cannot say.
+    let tool_reaches = std::cell::LazyCell::new(|| match provider.tool_works_in() {
+        Ok(paths) => paths.iter().any(|path| left_out.touched_by(path)),
+        Err(_) => true,
+    });
+    items.retain(|item| match item.path.is_absolute() {
+        true => !left_out.touched_by(&item.path),
+        false => !*tool_reaches,
+    });
+    findings.held.retain(|path, _| !left_out.touched_by(path));
+    findings
+        .refused
+        .retain(|path, _| !left_out.touched_by(path));
+    findings
+        .locked
+        .retain(|cache| !left_out.touched_by(&cache.path));
+    // A folder above one of the list was still read for the rest of it.
+    findings.unreadable.retain(|path, _| !left_out.covers(path));
+    items
 }
 
 fn found(

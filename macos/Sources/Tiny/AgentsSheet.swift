@@ -212,7 +212,7 @@ struct AgentsSheetView: View {
         .font(.scaled(.body))
         .padding(.horizontal, BoardLayout.stripPadding)
         .padding(.vertical, Theme.Space.s3)
-        .background(Theme.Look.Board.sheet, in: shape)
+        .lookSurface(.board(.inset), in: shape)
         .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
     }
 
@@ -306,7 +306,7 @@ private struct AgentsRepoRow: View {
             .padding(.vertical, Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetRow)
             .contentShape(Rectangle())
-            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: toggle)
+            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, onDoubleClick: {}, action: toggle)
             .handCursor()
             .accessibilityElement(children: .combine)
             .accessibilityLabel(AgentsSheetModel.spoken(row))
@@ -476,7 +476,7 @@ struct AgentsLimitPopover: View {
         .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
         .padding(BoardLayout.Popover.inset)
         .frame(width: BoardLayout.Popover.width, alignment: .leading)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .environment(\.colorScheme, .dark)
     }
 

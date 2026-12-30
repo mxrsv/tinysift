@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use super::browser_offline_data::CACHE_STORAGE;
 use super::electron_app_caches::{
-    check_app_folder, discover_app_folders, is_chromium, item_app, known_not_running,
-    listed_elsewhere, real_below, ProvenProfiles,
+    check_app_folder, discover_app_folders, item_app, known_not_running, listed_elsewhere,
+    real_below, ProvenProfiles,
 };
 use super::{home, web_profiles, CleanProvider};
 use crate::clean::open_files::OpenFiles;
@@ -41,9 +41,15 @@ impl AppOfflineData {
 
     fn discover_in(&self, ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
         let open_files = self.open_files.as_ref();
-        discover_app_folders(open_files, ctx, home, ID, LABEL, true, &|app| {
-            offline_copies(home, app, &is_chromium)
-        })
+        discover_app_folders(
+            open_files,
+            ctx,
+            home,
+            ID,
+            LABEL,
+            Some(|_, _| true),
+            &|app| offline_copies(home, app, &|p| self.proven.check(p)),
+        )
     }
 
     fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
@@ -258,5 +264,21 @@ mod tests {
         let shared = AppOfflineData::new(Arc::new(HeldPaths::default()), proven);
         assert_eq!(shared.check_in(h, &copies), Ok(()));
         assert!(offline(HeldPaths::default()).check_in(h, &copies).is_err());
+
+        // A second scan and Clean, after the first took the caches.
+        let idle = MockChecker::none();
+        let ctx = ScanContext::new(None, &idle);
+        assert_eq!(
+            paths(&shared.discover_in(&ctx, h)),
+            std::slice::from_ref(&copies)
+        );
+        assert_eq!(shared.check_in(h, &copies), Ok(()));
+
+        // Another folder at the path has proved nothing.
+        let app = h.join("Library/Application Support/Notion");
+        fs::rename(&app, h.join("moved")).unwrap();
+        write(h, "Notion/Service Worker/CacheStorage");
+        assert!(shared.discover_in(&ctx, h).is_empty());
+        assert!(shared.check_in(h, &copies).is_err());
     }
 }

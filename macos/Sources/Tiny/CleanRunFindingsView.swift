@@ -13,7 +13,7 @@ import SwiftUI
         case .automationSettings: permissions?.openSystemSettings(.finderAutomation)
         case .scanAgain: scanAgain()
         case .copyCommand(let command): SmartCleanManual.copy(command, to: .general)
-        case .reveal(let path): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        case .reveal(let path): Finder.reveal(path)
         }
     }
 }

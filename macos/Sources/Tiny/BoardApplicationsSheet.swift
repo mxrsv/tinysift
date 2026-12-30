@@ -10,7 +10,7 @@ import TinyEngine
 // Public API
 //   BoardApplicationsSheet         the sheet's state: its face, filter and sort, the row and toolbar presses, Back and Close
 //   BoardApplicationsSheet.Line    the result line under the header: an update running or done, an uninstall's result, a refused quit, a wait
-//   BoardApplicationsSheet.Segment what the list lists: the installed apps, or what removed ones left (`LeftoversSwitch`)
+//   BoardApplicationsSheet.Segment what the list lists: the installed apps, or what removed ones left
 //   BoardApplicationsSheet.caption the header's caption: how many apps, in the tile's words
 
 @MainActor @Observable
@@ -65,7 +65,7 @@ final class BoardApplicationsSheet {
         return "\(count) \(count == 1 ? "app" : "apps")"
     }
 
-    /// The segment picked. The Leftovers one draws only with its switch on (`shownLeftovers`).
+    /// The segment picked.
     /// Picking one, a filter or a sort lets go of the row Search opened the sheet at, and it or a held press (`waitPressed`) drops an ask
     /// from another sheet: the person has moved on (D300, D284).
     var segment = Segment.installed { didSet { if segment != oldValue { movedOn() } } }
@@ -84,11 +84,13 @@ final class BoardApplicationsSheet {
     /// The app whose `Uninstall…` was pressed and only a command in Terminal removes (D321); its line carries the command.
     private(set) var onlyTerminal: FfiInstalledApp?
     /// A press on a control held by other work: the result line names the wait while it lasts.
-    var waitPressed = false { didSet { if waitPressed { asked = nil } } }
+    var waitPressed = false { didSet { if waitPressed { (asked, askedUpdate) = (nil, nil) } } }
     /// The review on its way or on screen was asked for by another sheet (`answer`): Back goes to that sheet, not to the list.
     private(set) var returnsOnBack = false
     /// Another sheet's `Uninstall…`, until it can be answered.
     private(set) var asked: BoardUninstallAsk?
+    /// Search's `Update…` (D340), until it can be answered.
+    private(set) var askedUpdate: BoardUpdateAsk?
     /// Counts the asks and the times the sheet closed: a quit under way opens its review only while this has not moved.
     @ObservationIgnored private var generation = 0
     /// Show Details was pressed: the report takes the sheet's place while the run's result stands (D213).
@@ -169,13 +171,14 @@ final class BoardApplicationsSheet {
     private func movedOn() {
         shownApp = nil
         asked = nil
+        askedUpdate = nil
     }
 
     // MARK: Segments
 
-    /// The Leftovers list on screen; nil while the installed apps are, or with its switch off.
+    /// The Leftovers list on screen; nil while the installed apps are.
     var shownLeftovers: LeftoversState? { segment == .leftovers && offersLeftovers ? leftovers : nil }
-    var offersLeftovers: Bool { leftovers != nil && LeftoversSwitch.isOn }
+    var offersLeftovers: Bool { leftovers != nil }
 
     /// How many apps a segment lists; nil until it is known.
     func count(_ segment: Segment) -> Int? {
@@ -245,11 +248,14 @@ final class BoardApplicationsSheet {
 
     var updateAllControl: AppsTableControl {
         let failed = if case .failed = cask.outdated { true } else { false }
-        let checking = cask.outdated == .loading || cask.outdated == .idle
-        let asking = releases.map { $0.checking || $0.checkedAt == nil } ?? false
         // Homebrew is one source of several: missing or failed, it only stands in the way when nothing else has an update.
         return AppsTableModel.updateAll(count: updateCount, checkFailed: updateCount == 0 && (failed || releases?.incomplete == true),
-                                        checking: homebrewOn && checking || asking, busy: updateBusy, wait: wait)
+                                        checking: checkingUpdates, busy: updateBusy, wait: wait)
+    }
+
+    private var checkingUpdates: Bool {
+        let checking = cask.outdated == .loading || cask.outdated == .idle
+        return homebrewOn && checking || (releases.map { $0.checking || $0.checkedAt == nil } ?? false)
     }
 
     func rowUpdateControl(_ row: AppsTableRow, _ update: CaskUpdate) -> AppsTableControl {
@@ -281,7 +287,39 @@ final class BoardApplicationsSheet {
         returnsOnBack = false
         segment = .installed
         shownApp = nil
+        askedUpdate = nil
         asked = ask
+    }
+
+    /// Search's `Update…` (D340): waits until the list, and for every app the update check, is read; the person moving on drops it.
+    /// A run under way or its result keeps the sheet: opening a review would close a result nobody has seen.
+    func ask(_ ask: BoardUpdateAsk) {
+        segment = .installed
+        shownApp = nil
+        asked = nil
+        let holds = cask.isExecuting || cask.report != nil || releases?.isRunning == true || releases?.report != nil
+        askedUpdate = holds ? nil : ask
+    }
+
+    var canAnswerUpdate: Bool {
+        guard let askedUpdate, namesAreIn, face == .list, !updateBusy, wait == nil else { return false }
+        return askedUpdate != .all || !checkingUpdates
+    }
+
+    /// Answers it as this sheet's own press: the review opens, or the result line says what holds it. An app with no update any more stays a row.
+    @discardableResult
+    func answerUpdate(running: Set<String>) -> Task<Void, Never>? {
+        guard canAnswerUpdate, let ask = askedUpdate else { return nil }
+        askedUpdate = nil
+        switch ask {
+        case .all: return updateAllPressed()
+        case .app(let path):
+            query = ""
+            guard let row = rows(running: running).first(where: { $0.app.path == path }) else { return nil }
+            if let update = row.update { return updatePressed(row, update) }
+            if let release = row.release { updatePressed(release) }
+            return nil
+        }
     }
 
     var namesAreIn: Bool {
@@ -388,6 +426,7 @@ final class BoardApplicationsSheet {
     @discardableResult
     func updateAllPressed() -> Task<Void, Never>? {
         asked = nil
+        askedUpdate = nil
         let control = updateAllControl
         guard control.enabled else {
             if control.waits { waitPressed = true }
@@ -528,6 +567,7 @@ final class BoardApplicationsSheet {
         closeUpdateReview()
         reportOpen = false
         asked = nil
+        askedUpdate = nil
         generation += 1
         return true
     }
@@ -539,13 +579,24 @@ final class BoardApplicationsSheet {
 
     // MARK: Result line
 
+    /// What an ask that cannot be answered yet is for.
+    private var waitingAsk: String? {
+        if let asked { return canAnswer ? nil : asked.name }
+        guard let askedUpdate, !canAnswerUpdate else { return nil }
+        switch askedUpdate {
+        case .all: return AppsTableCopy.appUpdates
+        case .app(let path): return listed(path)?.name ?? AppsTableCopy.appUpdates
+        }
+    }
+
     var line: Line? {
         // Over rows on screen: a list still being read says so itself.
-        if let asked, sizing || !uninstall.apps.isEmpty, !canAnswer {
+        if let name = waitingAsk, sizing || !uninstall.apps.isEmpty {
             // What holds it keeps its own Stop.
             let stop: Line.Action? = if wait == .measurement { .stopMeasurement } else if cask.isExecuting { .stopUpdate(enabled: !cask.stopping) }
                 else if let releases, releases.isRunning { .stopUpdate(enabled: !releases.stopping) } else { nil }
-            return Line(mark: .running, title: "\(wait?.text ?? AppsTableCopy.busy).", detail: AppsTableCopy.opensAfter(asked.name), action: stop,
+            let reason = wait?.text ?? (askedUpdate == .all && !updateBusy && checkingUpdates ? AppsTableCopy.checking : AppsTableCopy.busy)
+            return Line(mark: .running, title: "\(reason).", detail: AppsTableCopy.opensAfter(name), action: stop,
                         dismiss: .ask)
         }
         if waitPressed, let wait {
@@ -626,7 +677,9 @@ final class BoardApplicationsSheet {
     func dismiss(_ what: Line.Dismiss) {
         switch what {
         case .wait: waitPressed = false
-        case .ask: asked = nil
+        case .ask:
+            asked = nil
+            askedUpdate = nil
         case .quit: quitLine = nil
         case .homebrew: onlyTerminal = nil
         case .payoff: uninstall.dismissPayoff()

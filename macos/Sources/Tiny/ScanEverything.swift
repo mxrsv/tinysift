@@ -176,7 +176,8 @@ struct ScanEverythingFound: Equatable {
     var items: [Item] = []
     /// Some of its folders or files could not be read, so it may hold more.
     var unread = false
-    /// An open app's caches were passed over (#360): said, but no part of any figure or its mark, as on Smart Clean's own sheet.
+    /// An open app's caches were passed over (#360) and are in no figure or its mark: said, as on Smart Clean's own sheet. Those its figure
+    /// counts (`FoundMore.heldBytes`) are not among them.
     var skipsOpenApps = false
 }
 
@@ -372,7 +373,7 @@ struct BoardEverythingSheet: Equatable {
     static let didNotFinish = "Did not finish"
     static let couldNotStart = "Could not start"
     static let scanningNow = "Scanning…"
-    static let unreadLine = "Some folders could not be read, so there may be more. Open a tool to see which."
+    static let unreadLine = "Some folders could not be read or checked, so there may be more. Open a tool to see which."
     static let openAppsLine = "Open apps were skipped, so there may be more."
     /// A job elsewhere that held a tool's scan up, and what comes next for that scan.
     struct Waited: Hashable {

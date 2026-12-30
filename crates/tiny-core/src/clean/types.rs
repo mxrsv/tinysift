@@ -93,6 +93,11 @@ pub enum Evidence {
         version: String,
         build: String,
     },
+    /// Simulators of the runtime that were started before, and Xcode Previews'
+    /// and test devices: they stay, and work again once it is back.
+    SimulatorsUse { count: u64 },
+    /// The packages `npx` made the folder for (`@acme/server`).
+    NpxPackages { names: Vec<String> },
     /// One of the Trash's largest top-level items: its name in `~/.Trash`,
     /// the space it takes on disk, and when it arrived there (`None` when the
     /// volume does not record it).
