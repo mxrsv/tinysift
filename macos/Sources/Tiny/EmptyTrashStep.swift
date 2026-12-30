@@ -193,7 +193,7 @@ struct EmptiedTrash: Equatable {
     let startedAt: Date?
 }
 
-/// The line that takes the move's place on that sheet: `7.4 GB freed` over `Free now 53.8 GB · was 46.4 GB`.
+/// The line that takes the move's place on that sheet: `7.4 GB freed` beside `53.8 GB free now, was 46.4 GB`.
 struct TrashFreed: Equatable {
     let title: String
     let detail: String?
@@ -205,7 +205,7 @@ struct TrashFreed: Equatable {
         guard let record, record.startedAt == emptied.startedAt, record.freeSpace.count > 1 else { return TrashFreed(title: title, detail: nil) }
         let space = LookSmartCleanFreeSpace(before: record.freeSpace.first?.freeBytes, now: record.freeSpace.last?.freeBytes, capacity: nil)
         let held = CleanDoneModel(freedBytes: emptied.freed, upperBound: emptied.upperBound, freeRise: record.freeRise).holdsSpaceLine
-        let lines = [space?.line, held].compactMap { $0 }
+        let lines = [space?.aside, held].compactMap { $0 }
         return TrashFreed(title: title, detail: lines.isEmpty ? nil : lines.joined(separator: "\n"))
     }
 }

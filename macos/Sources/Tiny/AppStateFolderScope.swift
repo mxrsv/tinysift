@@ -42,7 +42,8 @@ extension AppState {
         folderClean.runRemoved = { [weak self] in self?.clean.runRemoved() }
         folderClean.reportArrived = { [weak self] in
             self?.trashEmptied(by: $0)
-            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash,
+                                            wentWrong: $0.failedCount > 0 || $0.skippedCount > 0 || $0.stopped != nil))
         }
         folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
