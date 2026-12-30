@@ -66,7 +66,8 @@ The goal is under 10 minutes of machine time, from `ship` to the update being of
   `~/.tinysift-release/<version>`.
 - Two parts are not ours to shorten: Apple's notarization (33 to 42 s in 0.17.2 to 0.17.7, longer on a bad day) and the website going live after
   the feed is pushed (about 30 s in 0.17.7).
-- 0.17.7, with every step after the other and no native checks, took 10 min 22 s for `prepare` and 1 min 4 s for `publish`.
+- 0.17.7, with every step after the other and no native checks, took 10 min 22 s for `prepare` and 1 min 4 s for `publish`. Measured on that Mac
+  on 2026-12-30: build and signing 4 to 5 min, the checks beside them 5 min 20 s. The DMG and Apple add about a minute to the first of the two.
 
 The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean lists: one tick would take the
 build. Releases up to 0.17.1 used `~/Library/Caches/tinysift-release`; nothing reads it now.

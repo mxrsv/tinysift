@@ -906,7 +906,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SceneSurfaceTests.swift" \
   -o "$BIN/native-checks"
-"$BIN/native-checks"
+# The figures a check expects are written as "5.0 GB"; on a Mac set to Vietnam's region the app rightly writes "5,0 GB". CI's region, everywhere.
+"$BIN/native-checks" -AppleLocale en_US
 # Exercise real Sparkle startup with a bundle, without checking a feed or touching the dev app.
 CHECK_APP="$UPDATER_CHECK_DIR/Updater Check.app"
 mkdir -p "$CHECK_APP/Contents/MacOS" "$CHECK_APP/Contents/Frameworks"

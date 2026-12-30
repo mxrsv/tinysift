@@ -332,7 +332,8 @@ cmd_prepare() {
   rm -f "$dir/TinySift-$version.dmg"
   printf '%s\n' "$commit" > "$dir/commit"
   if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    # set -m gives the job its own process group, so stop_checks reaches what it started.
+    # set -m gives the job its own process group, so stop_checks reaches what it started. Without it a background job ignores SIGINT, and
+    # so do the commands the Rust tests start and interrupt: three of them fail.
     set -m
     checks_beside_build "$commit" "$full" < /dev/null &
     CHECKS_JOB=$!
