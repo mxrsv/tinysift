@@ -1,8 +1,8 @@
 import Foundation
 import TinyEngine
 
-/// What the search modal finds, ranks and groups (SR2, mock `search.html`): agent sessions, apps and processes, ports and pages.
-/// Pure: the modal hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
+/// What Search finds, ranks and groups (SR2, mock `search.html`): agent sessions, apps and processes, ports and pages.
+/// Pure: the panel hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
 enum SearchGroup: Int, CaseIterable, Sendable {
     /// Declaration order is the tie order of two groups with an equally good match.
     case suggested, actions, sessions, apps, onThisMac, processes, installed, ports, pages, settings, busy
@@ -23,7 +23,7 @@ enum SearchGroup: Int, CaseIterable, Sendable {
         }
     }
 
-    /// Listed before anything is typed. Installed apps and settings answer a query only; the commands' groups (D340) are not the ⌘K list's.
+    /// Listed before anything is typed. Installed apps, settings and what the commands add (D340) answer a query only.
     var showsUnasked: Bool { [.sessions, .apps, .ports, .pages].contains(self) }
 }
 
@@ -48,7 +48,7 @@ enum SearchMark: Equatable, Sendable {
     case command(Glyph)
 }
 
-/// What ⌘K lists for a result (SR5). Quit and Force Quit only ask: `ConfirmDialog` shows first (PO5).
+/// What a result offers (SR5). Quit and Force Quit only ask: `ConfirmDialog` shows first (PO5).
 enum SearchAction: Equatable, Sendable {
     /// `Open in <page>`, named by the page it opens.
     case open(String)
@@ -152,9 +152,6 @@ struct SearchItem: Identifiable, Equatable, Sendable {
         if repoPath != nil { list.append(.openRepo) }
         return list
     }
-
-    /// Whether ⌘K has more than ↵'s own action. A page or a setting (D284) has none, so the bar names no `Actions` for it.
-    var offersActions: Bool { opening == nil || actions.count > 1 }
 }
 
 /// The ranked, grouped answer to a query: groups with the best match first, at most four items each.

@@ -128,7 +128,7 @@ A notification when the disk or an agent limit runs low. CPU, memory and heat ar
 <td width="50%" valign="top">
 <img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the words free up space, with Smart Clean as the first result"><br>
 <b>Search</b><br>
-⌘K, then what you want to do in your own words. It opens the right place and changes nothing.
+⌘K, then what you want to do in your own words: scan, update, uninstall or quit. What deletes or quits asks first.
 </td>
 </tr>
 </table>

@@ -76,7 +76,7 @@ struct MenuBarPopover: View {
         }
         // A Top apps row's Quit says how it went over the list's foot, as a result's does over the results'.
         .overlay {
-            if !searching, PopoverRefreshSwitch.isOn {
+            if !searching {
                 PopoverResultLine(banner: state.popoverQuit?.banner(state.actions, visit: state.popoverVisit)) { state.actions.dismissNotice() }
                     .padding(.horizontal, MenuBarBoardSize.inset)
                     .padding(.bottom, MenuBarBoardSize.inset + MenuBarBoardSize.footer + MenuBarBoardSize.gap)

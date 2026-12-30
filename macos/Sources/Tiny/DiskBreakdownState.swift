@@ -45,10 +45,9 @@ final class DiskBreakdownState {
     @ObservationIgnored private let now: () -> Date
     /// Where a finished measurement is saved (A16); nil keeps results for the run only, as checks and scenes do.
     @ObservationIgnored private var store: DiskBreakdownStore?
-    /// The last week's measurements, one a day, for What Changed (D313); empty until `keepHistory(in:isOn:)`.
+    /// The last week's measurements, one a day, for What Changed (D313); empty until `keepHistory(in:)`.
     private(set) var history = DiskGrowthHistory()
     @ObservationIgnored private var historyStore: DiskGrowthStore?
-    @ObservationIgnored private var keepsHistory: () -> Bool = { false }
     @ObservationIgnored private var startedAt = Date.distantPast
     @ObservationIgnored private var asked = true
     /// Something else holds Storage's scan slot or core's gate (a folder scan, a write elsewhere): measuring waits. Set by `AppState`.
@@ -66,11 +65,10 @@ final class DiskBreakdownState {
         if result == nil, !isMeasuring, let saved = store.load(now: now()) { result = saved }
     }
 
-    /// Adds every finished measurement to the history in `store` from now on, whoever started it, while `isOn`.
-    func keepHistory(in store: DiskGrowthStore, isOn: @escaping () -> Bool = { DiskGrowthSwitch.isOn }) {
+    /// Adds every finished measurement to the history in `store` from now on, whoever started it.
+    func keepHistory(in store: DiskGrowthStore) {
         historyStore = store
-        keepsHistory = isOn
-        if isOn() { history = store.load(now: now()) }
+        history = store.load(now: now())
     }
 
     var isMeasuring: Bool { phase == .measuring }
@@ -147,7 +145,7 @@ final class DiskBreakdownState {
         let result = Result(report: report, at: now(), measuredWithAccess: startedWithAccess)
         self.result = result
         if store?.save(result) == false, asked { toast = Self.saveFailedMessage }
-        if let historyStore, keepsHistory() {
+        if let historyStore {
             // Read again when it was off at launch: what the file holds is not lost to the first measurement after.
             if history.entries.isEmpty { history = historyStore.load(now: result.at) }
             history.append(DiskGrowthEntry(result, seconds: result.at.timeIntervalSince(startedAt)))

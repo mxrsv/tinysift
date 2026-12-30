@@ -195,7 +195,7 @@ import TinyEngine
     private(set) var globalShortcut: GlobalShortcutController?
     /// CA2: the scheduled scan; it reads only and starts the same scan the user's own button starts.
     private var scheduledScan: ScheduledScan?
-    /// The daily disk measurement (D314), idle while `DiskGrowthSwitch` is off.
+    /// The daily disk measurement (D314).
     private var diskMeasure: DiskMeasureSchedule?
 #endif
 

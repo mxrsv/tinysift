@@ -117,7 +117,7 @@ extension AppState {
         // Nor has Applications a place on the Clean tab.
         flight.streams.removeAll {
             hidden.contains(BoardArrangement.key($0.from)) || hidden.contains(BoardArrangement.key($0.to))
-                || BoardTabsSwitch.isOn && $0.from == BoardApps.applicationsID
+                || $0.from == BoardApps.applicationsID
         }
         guard !flight.streams.isEmpty else { return }
         guard boardUncovered else {

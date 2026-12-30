@@ -10,7 +10,7 @@ extension Main {
     ]
 
     @MainActor static func renderSearchPanel(_ scene: SnapshotScene, to url: URL) async throws {
-        let window = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+        let window = BoardLayout.defaultWindow
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {}, search: AnyView(SearchPanelScene(scene: scene)))
                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),

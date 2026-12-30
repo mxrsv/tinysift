@@ -58,9 +58,9 @@ extension Main {
                 editor.change { $0.hide(keys: ["applications", "updates", "login-items", "leftovers"]) }
             }
             let listed = NavigationSections.listed
-            let window = BoardLayout.defaultWindow(listed: listed)
+            let window = BoardLayout.defaultWindow
             // Room for the HIDDEN tray under the rows.
-            let height = BoardTabsSwitch.isOn ? BoardLayout.Tabs.height(rows: BoardLayout.Tabs.rows + 1) : BoardLayout.height(rows: 6)
+            let height = BoardLayout.Tabs.height(rows: BoardLayout.Tabs.rows + 1)
             try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), editor: editor, openSearch: {}, shows: boardPage(scene))
                                                 .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                            size: NSSize(width: window.width, height: height), to: url)
@@ -90,9 +90,9 @@ extension Main {
             default: BoardFixture.busy()
             }
             let listed = NavigationSections.listed
-            let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardTabsSwitch.isOn ? BoardLayout.Tabs.height : BoardLayout.height(rows: 4))
-                : NSSize(width: BoardLayout.defaultWindow(listed: listed).width,
-                         height: BoardLayout.defaultWindow(listed: listed).height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
+            let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
+                : NSSize(width: BoardLayout.defaultWindow.width,
+                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
             try await renderInTitledWindow(BoardView(content: content, openSearch: {}, shows: boardPage(scene))
@@ -128,9 +128,8 @@ enum BoardFixture {
         FfiDiskCapacity(name: "Macintosh HD", mountPoint: "/", totalBytes: 494_384_795_648, availableBytes: UInt64(freeGB * 1_000_000_000))
     }
 
-    /// The Disk tile's bar while its switch is on (D323): the sheet's own fixture measurement, or none yet, and 18.6 GB more used in a week.
-    static func diskBar(freeGB: Double, measured: Bool = true, at measuredAt: Date = now.addingTimeInterval(-600)) -> BoardDiskBar? {
-        guard DiskGrowthSwitch.isOn else { return nil }
+    /// The Disk tile's bar (D323): the sheet's own fixture measurement, or none yet, and 18.6 GB more used in a week.
+    static func diskBar(freeGB: Double, measured: Bool = true, at measuredAt: Date = now.addingTimeInterval(-600)) -> BoardDiskBar {
         let capacity = disk(freeGB: freeGB)
         var record = DiskRecord()
         record.append(DiskSample(at: now.addingTimeInterval(-DiskRecord.retention + 60), free: capacity.availableBytes + 18_600_000_000,
@@ -187,14 +186,12 @@ extension BoardFixture {
 
     /// Battery and Heat, as the busy Mac has them (D312).
     static func monitorTiles(percent: Int = 78, state: BatteryPowerState = .onBattery, minutes: Int = 192, heat: ThermalLevel = .nominal) -> [BoardTileContent] {
-        guard BoardTabsSwitch.isOn else { return [] }
         let reading = BatteryReading(percent: percent, state: state, minutes: minutes)
         return [BoardMonitor.battery(.reading(reading)), BoardMonitor.heat(heat)].compactMap { $0 }
     }
 
     /// ACTIVITY's tiles: the sessions, a download with its last hour, and the open ports.
     static func activity(down: UInt64 = 2_400_000, up: UInt64 = 120_000, ports: Int = 6, unit: NetworkSpeedUnit = .bytes) -> [BoardTileContent] {
-        guard BoardTabsSwitch.isOn else { return [] }
         var usage = usage(cpu: 36, memoryGiB: 14.8, pressure: .normal, swapGiB: 0)
         usage.network = FfiNetworkThroughput(receivedBytesPerSecond: down, sentBytesPerSecond: up)
         usage.networkWarmingUp = false
@@ -234,7 +231,7 @@ extension BoardFixture {
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3)),
-            agents: BoardAgents(limits: limits, sessions: sessions),
+            agents: BoardAgents(limits: limits),
             activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
             appIcons: apps, chip: nil)
     }
@@ -268,7 +265,7 @@ extension BoardFixture {
             clean: BoardClean(phase: .never, cards: [], lastScan: nil, pills: pills, now: now),
             tools: BoardTools(listed: listed, found: [:], docker: .idle, largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading),
-            agents: BoardAgents(limits: [], sessions: []),
+            agents: BoardAgents(limits: []),
             chip: nil)
     }
 
@@ -286,7 +283,7 @@ extension BoardFixture {
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .scanning, largeFilesFloor: "100 MB", now: now),
             apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0)),
-            agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)], sessions: Array(sessions.prefix(2))),
+            agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]),
             chip: nil)
     }
 

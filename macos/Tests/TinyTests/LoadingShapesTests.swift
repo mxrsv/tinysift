@@ -4,12 +4,8 @@ import TinyEngine
 /// What stands in for a figure not read yet (spec 2026-12-13-widget-board, D356). The switch is off in every other suite.
 @MainActor enum LoadingShapesTests {
     static func run() throws {
-        BoardTabsSwitch.override = true
-        BoardSizesSwitch.override = true
         LoadingShapesSwitch.override = true
         defer {
-            BoardTabsSwitch.override = nil
-            BoardSizesSwitch.override = nil
             LoadingShapesSwitch.override = nil
         }
         try onlyAFirstReadingLoads()

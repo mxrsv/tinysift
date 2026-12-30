@@ -11,8 +11,6 @@ import TinyEngine
 extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
-        case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
         case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
              searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
         // Permissions onboarding
@@ -273,10 +271,6 @@ extension Main {
         }
         if searchPanelScenes.contains(scene) {
             try await renderSearchPanel(scene, to: url)
-            return
-        }
-        if searchScenes.contains(scene) {
-            try await renderSearch(scene, to: url)
             return
         }
         if agentsSheetScenes.contains(scene) {

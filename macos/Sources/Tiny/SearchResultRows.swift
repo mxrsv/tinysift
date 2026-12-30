@@ -24,26 +24,6 @@ struct SearchKeyCap: View {
     }
 }
 
-/// The mark in front of a result: a page wears its System Settings tile in the page's tone (DESIGN.md "Sidebar rows lead with a deep
-/// System Settings tile"), an app its own icon, a tool its logo, a process or a port a filled symbol with no tile.
-struct SearchResultMark: View {
-    let mark: SearchMark
-    var size = Theme.LookSize.searchMark
-
-    var body: some View {
-        switch mark {
-        case .tool(let tool): StatsRowIconView(icon: .tool(tool), size: size)
-        case .process: StatsRowIconView(icon: .item(.symbol("cpu.fill")), size: size)
-        case .app(let path): StatsRowIconView(icon: .item(.app(bundlePath: path)), size: size)
-        case .port: StatsRowIconView(icon: .item(.symbol("arrow.up.arrow.down")), size: size)
-        case .settings(let section): StatsRowIconView(icon: .item(.symbol(section.symbol)), size: size)
-        case .command(let glyph): LookCategoryTile(glyph: glyph, size: size, icon: .medium)
-        case .page(let screen):
-            LookCategoryTile(glyph: SidebarRowFace.filled(screen.glyph), size: size, icon: .medium, tone: Theme.Look.pageTile(screen))
-        }
-    }
-}
-
 /// `text` with the part the query matched drawn bold in `matched`, the rest in `base`.
 struct SearchHighlight {
     static func attributed(_ text: String, query: String, step: TypeScale.Step, weight: TypeScale.Weight = .text, base: Color, matched: Color) -> AttributedString {
@@ -57,48 +37,5 @@ struct SearchHighlight {
             result[start..<end].foregroundColor = matched
         }
         return result
-    }
-}
-
-/// One result: mark, title, a muted line (`PID 59953`, a port's owner), the reading at the end, and `↵` on the chosen one.
-struct SearchResultRow: View {
-    let item: SearchItem
-    let query: String
-    let selected: Bool
-    let choose: () -> Void
-    let point: () -> Void
-
-    /// Muted grey falls under 4.5:1 on the selection fill, so the selected row lifts its detail and value one step.
-    private var quiet: Color { selected ? Theme.textSecondary : Theme.textMuted }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
-        HStack(spacing: 10) {
-            SearchResultMark(mark: item.mark).frame(width: Theme.LookSize.searchMark)
-            // A page's line is a sentence, so every row puts its detail under its title (D284).
-            VStack(alignment: .leading, spacing: 1) {
-                Text(SearchHighlight.attributed(item.title, query: query, step: .body, base: Theme.text, matched: Theme.text))
-                    .lineLimit(1).truncationMode(.tail).mayCutOff()
-                if let detail = item.detail {
-                    Text(SearchHighlight.attributed(detail, query: query, step: .caption, base: quiet, matched: Theme.text))
-                        .lineLimit(1).truncationMode(.tail)
-                }
-            }
-            Spacer(minLength: 0)
-            if let value = item.value {
-                Text(verbatim: value).font(.scaled(.caption)).monospacedDigit().foregroundStyle(quiet).lineLimit(1)
-            }
-            if selected { SearchKeyCap(key: "↵") }
-        }
-        .padding(.horizontal, 10).frame(height: Theme.LookSize.searchRow)
-        .background(selected ? Theme.Selection.pickRow : .clear, in: shape)
-        .padding(.horizontal, Theme.Space.s2)
-        .contentShape(shape).handCursor()
-        .onTapGesture(perform: choose)
-        .onContinuousHover { phase in if case .active = phase { point() } }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel([item.title, item.detail, item.value].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, choose)
     }
 }

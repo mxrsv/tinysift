@@ -63,11 +63,9 @@ extension Main {
             capacity: BoardFixture.disk(freeGB: 69.5),
             record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held,
             cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now,
-            folder: folderInputs, coloured: DiskGrowthSwitch.isOn)
-        if DiskGrowthSwitch.isOn {
-            inputs.history = [.boardDisk, .boardDiskChanged].contains(scene) ? BoardDiskFixture.history(to: inputs.measuredAt ?? BoardFixture.now)
-                : DiskGrowthHistory()
-        }
+            folder: folderInputs)
+        inputs.history = [.boardDisk, .boardDiskChanged].contains(scene) ? BoardDiskFixture.history(to: inputs.measuredAt ?? BoardFixture.now)
+            : DiskGrowthHistory()
         if [.boardDiskChanged, .boardDiskChangedFirst].contains(scene) { inputs.list = .changed }
         if scene == .boardDiskApplications {
             // As many apps as the group holds: its six largest and the 84 smaller ones.
@@ -84,9 +82,9 @@ extension Main {
         let sheet = scene == .boardDiskSystem ? BoardDiskSheet(inputs: inputs, level: level, apps: apps) : BoardDiskSheet(inputs: inputs, level: level)
         let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width,
+            : NSSize(width: BoardLayout.defaultWindow.width,
                      // The items must scroll (scripts/table-scenes.txt). A window this short keeps its nine rows taller than their list.
-                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight * 0.8 : BoardLayout.defaultWindow(listed: listed).height)
+                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight * 0.8 : BoardLayout.defaultWindow.height)
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {})

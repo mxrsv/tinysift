@@ -2,11 +2,9 @@ import Foundation
 import TinyEngine
 
 /// Search that acts (widget-board D340): the verbs, what an empty field, a name, a verb and nothing found list, what the detail offers, what each
-/// command opens, and that none of them deletes, quits or updates by itself. The switch is off in every other suite.
+/// command opens, and that none of them deletes, quits or updates by itself.
 @MainActor enum SearchCommandsTests {
     static func run() async throws {
-        SearchCommandsSwitch.override = true
-        defer { SearchCommandsSwitch.override = nil }
         try aVerbIsAWholeWord()
         try anEmptyFieldSuggestsWhatThereIsToDo()
         try smartCleanSaysWhereItStands()
@@ -26,8 +24,7 @@ import TinyEngine
         try aCommandOpensWhatItsButtonOpens()
         try whatNeedsAnAnswerAsksFirst()
         try searchStandsOnTheBoardAlone()
-        try offKeepsTheOldSearch()
-        print("PASS: 20 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab, unchanged while off)")
+        print("PASS: 19 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, closed by a sheet or a tab)")
     }
 
     // MARK: Sources
@@ -317,19 +314,10 @@ import TinyEngine
 
     private static func theFieldMakesRoomOnTheBoard() throws {
         typealias Search = BoardLayout.Search
-        for tabs in [true, false] {
-            BoardTabsSwitch.override = tabs
-            defer { BoardTabsSwitch.override = nil }
-            let with = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
-            SearchCommandsSwitch.override = false
-            defer { SearchCommandsSwitch.override = true }
-            let without = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
-            try check(with.width == without.width && with.height - without.height == Search.top + Search.height + Search.gap - BoardLayout.boardPadding,
-                      "tabs \(tabs): the window is taller by the field alone: \(without) to \(with)")
-        }
+        try check(Search.room(over: BoardLayout.Tabs.margin) == Search.top + Search.height + Search.gap - BoardLayout.Tabs.margin, "the window has the field's own room")
         try check(Search.results(in: CGSize(width: 1000, height: 900)) == CGSize(width: Search.width, height: Search.results), "the results are as wide as the field")
         try check(Search.results(in: CGSize(width: 500, height: 500)) == CGSize(width: 452, height: 410), "they give way to a small window")
-        let window = BoardLayout.defaultWindow(listed: BoardLayout.toolScreens)
+        let window = BoardLayout.defaultWindow
         try check(Search.results(in: CGSize(width: window.width, height: window.height - BoardLayout.topBar)).height == Search.results, "whole in the window it opens with")
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
         let grown = Search.frame(from: CGRect(x: 100, y: 200, width: 800, height: 700), needed: 760, in: screen)
@@ -386,8 +374,6 @@ import TinyEngine
     private static func searchStandsOnTheBoardAlone() throws {
         let (state, cleanup) = make()
         defer { cleanup() }
-        BoardTabsSwitch.override = true
-        defer { BoardTabsSwitch.override = nil }
         state.statsRegions = StatsPagesSwitch.built
         try check(state.searchFits, "the board alone has it")
         state.statsSearchOpen = true
@@ -401,16 +387,6 @@ import TinyEngine
         state.showBoard()
         state.boardEditor.begin()
         try check(!state.searchFits, "nor while the tiles are edited")
-    }
-
-    private static func offKeepsTheOldSearch() throws {
-        let (state, cleanup) = make()
-        defer { cleanup() }
-        SearchCommandsSwitch.override = false
-        defer { SearchCommandsSwitch.override = true }
-        try check(!state.searchHasCommands && BoardLayout.Search.room(over: 20) == 0, "off: no field and no room for one")
-        let old = SearchIndex.results(for: SearchIndex.items(SearchSampleData.sources()), query: "")
-        try check(old.sections.allSatisfy { ![.suggested, .actions, .onThisMac, .processes, .busy].contains($0.group) }, "and no command in the old list")
     }
 
     private static func make() -> (AppState, () -> Void) {

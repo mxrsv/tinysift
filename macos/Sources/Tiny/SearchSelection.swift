@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the keys are in the modal (SR1, SR5): the chosen result, and ⌘K's list with its own chosen action. The result is kept by
+/// Where the keys are in Search (SR1, SR5): the chosen result, and its actions with their own chosen one. The result is kept by
 /// its identity, so a new sample that reorders equal matches never moves the choice under the user's hand.
 struct SearchSelection: Equatable, Sendable {
     var selected: String?
@@ -48,18 +48,6 @@ struct SearchSelection: Equatable, Sendable {
         actionIndex = 0
     }
 
-    /// ↑↓ in ⌘K's list wraps too.
-    mutating func moveAction(_ step: Int, count: Int) {
-        guard count > 0 else { return }
-        actionIndex = (actionIndex + step + count) % count
-    }
-
-    /// ⌘K opens the list for the chosen result, or closes it; with nothing chosen it stays closed.
-    mutating func toggleActions(hasResult: Bool) {
-        actionsOpen = actionsOpen ? false : hasResult
-        actionIndex = 0
-    }
-
     /// → goes to the actions beside the list, on the first that ↵ does not already do (D340).
     mutating func enterActions(of item: SearchItem) {
         let actions = item.sideActions
@@ -67,9 +55,11 @@ struct SearchSelection: Equatable, Sendable {
         stand(on: actions[1], of: item)
     }
 
+    /// ↑↓ among the actions wraps too.
     mutating func moveAction(_ step: Int, of item: SearchItem) {
         let actions = item.sideActions
-        moveAction(step, count: actions.count)
+        guard !actions.isEmpty else { return }
+        actionIndex = (actionIndex + step + actions.count) % actions.count
         if actions.indices.contains(actionIndex) { action = actions[actionIndex] }
     }
 
@@ -124,7 +114,7 @@ struct SearchSelection: Equatable, Sendable {
         actionsOpen = false
     }
 
-    /// Esc closes ⌘K's list first, then the modal; returns whether the modal closes.
+    /// Esc leaves the actions first, then closes Search; returns whether Search closes.
     mutating func escape() -> Bool {
         guard actionsOpen else { return true }
         actionsOpen = false

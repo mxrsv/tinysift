@@ -355,7 +355,7 @@ private struct SearchActionRow: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         Button(action: run) {
             HStack(spacing: Theme.Space.s2) {
-                Image(systemName: SearchActionsPanel.symbol(action)).font(.icon(.small)).frame(width: Theme.LookSize.logo)
+                Image(systemName: action.symbol).font(.icon(.small)).frame(width: Theme.LookSize.logo)
                     .foregroundStyle(action.isDestructive ? Theme.critical.text : Theme.Look.ink3)
                 Text(verbatim: action.title).font(.scaled(.label)).foregroundStyle(action.isDestructive ? Theme.critical.text : Theme.Look.ink)
                 Spacer(minLength: 0)
@@ -371,4 +371,28 @@ private struct SearchActionRow: View {
 
 private struct SearchRule: View {
     var body: some View { Rectangle().fill(Theme.Look.hairline).frame(height: 1) }
+}
+
+extension SearchAction {
+    /// One symbol per action, each with one meaning.
+    var symbol: String {
+        switch self {
+        case .open, .openPage, .showIn, .openSettings: "arrow.up.right"
+        case .quit: "power"
+        case .forceQuit: "xmark.circle"
+        case .copyPID: "doc.on.doc"
+        case .revealInFinder: "folder"
+        case .openRepo: "arrow.triangle.branch"
+        case .run(let command, _):
+            switch command {
+            case .uninstall, .emptyTrash: "trash"
+            case .updateApps, .updateApp: "arrow.down.circle"
+            case .scanSmartClean, .scanEverything, .scan: "viewfinder"
+            case .stopSmartClean: "stop.circle"
+            case .turn, .turnLoginItem: "power"
+            case .settings: "slider.horizontal.3"
+            case .reviewSmartClean, .editBoard, .type: "arrow.up.right"
+            }
+        }
+    }
 }

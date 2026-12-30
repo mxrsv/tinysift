@@ -5,18 +5,9 @@ import Foundation
 // it is for, never by its figure. A logic file: `BoardGridStrip` and Edit Board draw what `place` answers.
 //
 // Public API
-//   BoardSizesSwitch                 whether the tabs draw this grid
 //   BoardGrid.clean, apps, monitor   a page's tiles in their first order, with what a large one shows under its figure
 //   BoardGrid.place(_:)              the shown tiles at their sizes, and where each stands
 //   BoardGrid.drop(...)              where a dragged tile would land
-
-/// Whether the tabs draw their tiles in three sizes on one grid: on in development and canary builds, where the Develop menu turns it off
-/// and on; off in a release until the owner says it is on. It needs the tabs (`BoardTabsSwitch`). Checks set `override`.
-enum BoardSizesSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { BoardTabsSwitch.isOn && (override ?? DevFlags.shared.isOn(.boardSizes)) }
-}
 
 extension BoardTileContent {
     /// What a large tile shows under its figure.

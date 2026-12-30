@@ -98,8 +98,7 @@ import TinyEngine
     }
 
     private static func theSheetTakesTheSameColours() throws {
-        var inputs = BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: DiskBreakdownTests.report(), measuredAt: now, now: now)
-        inputs.coloured = true
+        let inputs = BoardDiskSheet.Inputs(diskName: "Macintosh HD", report: DiskBreakdownTests.report(), measuredAt: now, now: now)
         let sheet = BoardDiskSheet(inputs: inputs)
         try check(sheet.parts.filter { $0.fill != .free }.map(\.fill) == bar().parts.filter { $0.fill != .free }.map(\.fill), "the tile's parts, in its order: \(sheet.parts)")
         guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }

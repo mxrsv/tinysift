@@ -9,9 +9,6 @@ import TinyEngine
 //   AppState.run(_: SearchCommand)        runs one; whether Search closes
 
 extension AppState {
-    /// The board's search field shows, and Search has its commands.
-    var searchHasCommands: Bool { SearchCommandsSwitch.isOn && shows(.search) }
-
     /// Search stands on the board alone: over a sheet, a card or Settings it would cover what the person is doing.
     var searchFits: Bool { shows(.search) && boardSheet == nil && guidedCard == nil && !settingsShowing && !boardEditor.editing }
 

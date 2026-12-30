@@ -315,7 +315,7 @@ struct BoardReview: Equatable {
                 return BoardReview(body: .never, subtitle: folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle, rows: [])
             }
             var review = kept(saved, age: age, held: clean.lastScan?.held ?? 0)
-            if LastScanSwitch.isOn { review.lastScanAge = clean.lastScan?.age(at: now) }
+            review.lastScanAge = clean.lastScan?.age(at: now)
             return review
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)

@@ -50,7 +50,7 @@ extension Main {
             content.tools = content.tools.queued(AppState.Screen.browsers.rawValue)
             sheet = nil
         }
-        let window = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+        let window = BoardLayout.defaultWindow
         try await renderInTitledWindow(
             BoardView(content: content, openSearch: {})
                 .overlay { if let sheet { BoardSheetFrame(close: {}) { sheet } } }

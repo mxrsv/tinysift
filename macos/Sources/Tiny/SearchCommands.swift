@@ -6,20 +6,11 @@ import TinyEngine
 // the same sheet, review or confirmation its own button on the board opens.
 //
 // Public API
-//   SearchCommandsSwitch          whether the board has its search field and Search has commands
 //   SearchCommand                 what a command does
 //   SearchDetail / SearchFact     the head and the facts beside the list
 //   SearchVerb                    a verb typed before an app's name, `uninstall spot`, or alone
 //   SearchCommandSources          what the commands and the details are built from
 //   SearchCommands.results(...)   the grouped answer to a query
-
-/// The board's search field and Search's commands: on in development and canary builds, where the Develop menu turns them off and on; off in a
-/// release until the owner says they are on. Checks set `override`.
-enum SearchCommandsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.searchCommands) }
-}
 
 /// A switch in Settings that Search turns where it stands. One that starts deleting for good, sends a sign-in token or asks macOS for something
 /// stays in Settings, beside the words that say so.

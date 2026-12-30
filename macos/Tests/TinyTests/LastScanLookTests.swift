@@ -2,11 +2,9 @@ import Foundation
 import TinyEngine
 
 /// Figures of a scan from before this launch (spec 2026-12-13-widget-board, D353): gray, dated, with Scan Again beside them; this launch's
-/// own scans and a build with the switch off keep the look they have.
+/// own scans keep the look they have.
 @MainActor enum LastScanLookTests {
     static func run() throws {
-        LastScanSwitch.override = true
-        defer { LastScanSwitch.override = nil }
         try smartCleanScansAgainFromItsButton()
         try smartCleanStaysAsItIsForItsOwnScan()
         try aToolLeadsWithTheAge()
@@ -52,10 +50,6 @@ import TinyEngine
         try check(!own.fromLastScan && !own.dimmed && own.graphic == .go && own.target == .smartClean, "this launch's scan: \(own)")
         let scanning = clean(phase: .scanning).smart
         try check(!scanning.fromLastScan && scanning.graphic == .stop, "a scan that runs has its own look: \(scanning)")
-        LastScanSwitch.override = false
-        defer { LastScanSwitch.override = true }
-        let off = clean().smart
-        try check(!off.dimmed && off.caption == "scanned 2 days ago" && off.graphic == .go, "off, a kept scan looks as it did: \(off)")
     }
 
     private static func tool(_ found: BoardTools.Found) -> BoardTileContent? {
@@ -81,12 +75,8 @@ import TinyEngine
     private static func theMenuBarFollows() throws {
         let tile = MenuBarBoard.smartClean(clean())
         try check(tile.figure == clean().smart.figure && tile.dimmed && tile.caption == "Last scan 2 days ago", "gray there too: \(tile)")
-        try check(tile.graphic == .go && tile.target == .smartClean, "and it starts nothing (M17)")
-        defer { PopoverRefreshSwitch.override = nil }
-        PopoverRefreshSwitch.override = true
-        let refreshed = MenuBarBoard.smartClean(clean())
-        try check(refreshed.captionDates && refreshed.graphic == .rescan && refreshed.target == .smartCleanScan && refreshed.faceTarget == .smartClean,
-                  "with the refresh its button scans again (menu bar spec M35): \(refreshed)")
+        try check(tile.captionDates && tile.graphic == .rescan && tile.target == .smartCleanScan && tile.faceTarget == .smartClean,
+                  "and its button scans again (menu bar spec M35): \(tile)")
     }
 
     private static func theReviewSheetHasTheBanner() throws {
@@ -112,7 +102,7 @@ import TinyEngine
         try check(LastScanLook.bannerTitle("2 days ago") == "Results from 2 days ago", "the banner")
         try check(LastScanLook.scope(of: "Home folder · scanned 2 days ago") == "Home folder" && LastScanLook.scope(of: "Home folder") == "Home folder",
                   "the header keeps its scope")
-        let room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
+        let room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
         let figure = "\(CleanFigure.amount(987_600_000_000, mark: .upTo)) \(BoardClean.found)"
         try check(BoardLayout.valueWidth(figure, step: BoardFigure.steps.last ?? .subfigure) <= room, "the longest figure fits beside the button")
     }

@@ -12,7 +12,6 @@ import TinyEngine
 //   BoardMonitor.sessions(_:)           how many agent sessions are open
 
 enum BoardMonitor {
-    static let activityLabel = "Activity"
     static let batteryID = "battery"
     static let heatID = "heat"
     static let networkID = "network"

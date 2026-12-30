@@ -90,23 +90,22 @@ import AppKit
 /// window, after macOS restored the kept frame. A size the person gives it from then on stays.
 @MainActor private final class OnceSizing {
     /// The board's tabs draw in a smaller window than the one board did (`BoardLayout.Tabs`).
-    static let tabs = OnceSizing(doneKey: "board.tabsSized", isOn: { BoardTabsSwitch.isOn }, frame: BoardLayout.Tabs.frame)
+    static let tabs = OnceSizing(doneKey: "board.tabsSized", frame: BoardLayout.Tabs.frame)
     /// The board's search field takes a line of its own (`BoardLayout.Search`).
-    static let search = OnceSizing(doneKey: "board.searchSized", isOn: { SearchCommandsSwitch.isOn }, frame: { kept, visible in
-        BoardLayout.Search.frame(from: kept, needed: BoardLayout.defaultWindow(listed: NavigationSections.listed).height, in: visible)
+    static let search = OnceSizing(doneKey: "board.searchSized", frame: { kept, visible in
+        BoardLayout.Search.frame(from: kept, needed: BoardLayout.defaultWindow.height, in: visible)
     })
 
     private let doneKey: String
-    private let isOn: () -> Bool
     private let frame: (_ kept: CGRect, _ visible: CGRect) -> CGRect
     private var waiting: NSObjectProtocol?
 
-    private init(doneKey: String, isOn: @escaping () -> Bool, frame: @escaping (CGRect, CGRect) -> CGRect) {
-        (self.doneKey, self.isOn, self.frame) = (doneKey, isOn, frame)
+    private init(doneKey: String, frame: @escaping (CGRect, CGRect) -> CGRect) {
+        (self.doneKey, self.frame) = (doneKey, frame)
     }
 
     func attach(to window: NSWindow) {
-        guard isOn(), waiting == nil, !UserDefaults.standard.bool(forKey: doneKey) else { return }
+        guard waiting == nil, !UserDefaults.standard.bool(forKey: doneKey) else { return }
         size(window)
         waiting = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak window] _ in
             MainActor.assumeIsolated { if let window { self.firstTurn(of: window) } }

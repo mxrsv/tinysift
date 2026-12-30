@@ -46,7 +46,7 @@ struct BoardDiskBar: Equatable {
         let total = Double(max(capacity.totalBytes, 1))
         let free = min(capacity.availableBytes, capacity.totalBytes)
         let used = Double(capacity.totalBytes - free) / total
-        let measured = report.map { BoardDiskSheet.usedParts($0, coloured: true) } ?? []
+        let measured = report.map { BoardDiskSheet.usedParts($0) } ?? []
         let sum = measured.reduce(0.0) { $0 + Double($1.bytes) }
         let split = sum > 0 ? measured.map { Part(name: $0.name, share: Double($0.bytes) / sum * used, fill: $0.fill) }
             : [Part(name: "Used", share: used, fill: .shade(0))]
