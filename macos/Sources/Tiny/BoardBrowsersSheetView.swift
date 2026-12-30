@@ -510,13 +510,9 @@ struct BoardBrowsersSheetView: View {
         } else {
             switch tabs.phase(browser.kind) {
             case nil, .checking?, .loading?:
-                if LoadingShapesSwitch.isOn {
-                    ProgressView().controlSize(.mini).accessibilityLabel(BrowsersCopy.readingTabs)
-                        .padding(.horizontal, BoardLayout.sheetRowInset)
-                        .frame(maxWidth: .infinity, minHeight: BoardLayout.rowButton, alignment: .leading)
-                } else {
-                    quietLine(BrowsersCopy.readingTabs)
-                }
+                ProgressView().controlSize(.mini).accessibilityLabel(BrowsersCopy.readingTabs)
+                    .padding(.horizontal, BoardLayout.sheetRowInset)
+                    .frame(maxWidth: .infinity, minHeight: BoardLayout.rowButton, alignment: .leading)
             case .needsAccess?, .asking?:
                 gate(title: BrowsersCopy.allowTitle(name), detail: BrowsersCopy.allowDetail, action: BrowsersCopy.allowAction,
                      pending: tabs.phase(browser.kind) == .asking) { tabs.allow(Self.target(browser)) }

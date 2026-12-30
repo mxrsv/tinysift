@@ -16,8 +16,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
-    /// Gray shapes in place of `Collecting…` (`LoadingShapesSwitch`).
-    case loadingShapes = "TinyDevLoadingShapes"
 
     var id: String { rawValue }
 
@@ -29,7 +27,6 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
-        case .loadingShapes: "Shapes While Loading"
         }
     }
 }

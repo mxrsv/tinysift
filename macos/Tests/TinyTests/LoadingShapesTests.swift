@@ -1,18 +1,13 @@
 import Foundation
 import TinyEngine
 
-/// What stands in for a figure not read yet (spec 2026-12-13-widget-board, D356). The switch is off in every other suite.
+/// What stands in for a figure not read yet (spec 2026-12-13-widget-board, D356).
 @MainActor enum LoadingShapesTests {
     static func run() throws {
-        LoadingShapesSwitch.override = true
-        defer {
-            LoadingShapesSwitch.override = nil
-        }
         try onlyAFirstReadingLoads()
         try aLargeTileLoadsWhatItWillShow()
         try theCountComesBeforeTheIcons()
-        try theWordsStayWithTheSwitchOff()
-        print("PASS: 4 loading shape checks (only a first reading loads, VoiceOver keeps the words, a large tile's foot, the app count before its icons, the switch off)")
+        print("PASS: 3 loading shape checks (only a first reading loads, VoiceOver keeps the words, a large tile's foot, the app count before its icons)")
     }
 
     private static func tile(_ id: String, _ state: BoardTileContent.State, tall: Bool = false) -> BoardTileContent {
@@ -64,13 +59,5 @@ import TinyEngine
         try check(read.loadingFoot == nil && read.detail == .apps(["/Applications/A.app"]), "the icons take the shapes' place")
         let failed = try applications(.failed)
         try check(failed.loadingFoot == nil, "a list that failed waits for nothing")
-    }
-
-    private static func theWordsStayWithTheSwitchOff() throws {
-        LoadingShapesSwitch.override = false
-        defer { LoadingShapesSwitch.override = true }
-        try check(!tile("ports", .warming).loads && !LoadingShapes.replaces(LookRegionStatus.collecting), "the words stand")
-        let sizing = try applications(LoadingShapes.counted(60), sizing: true)
-        try check(sizing.state == .warming && sizing.loadingFoot == nil, "the tile waits for the sizes, in words, with no foot")
     }
 }
