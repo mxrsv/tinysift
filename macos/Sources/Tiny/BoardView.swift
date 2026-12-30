@@ -451,7 +451,15 @@ extension AppState {
     fileprivate func boardTools(now: Date) -> BoardTools {
         BoardTools(listed: NavigationSections.listed, found: boardToolsFound, docker: boardDocker,
                    dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
-                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, now: now)
+                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, marks: boardMarks(now: now), now: now)
+    }
+
+    /// What Large Files and Browsers found last, as icons (D366): their kept lists, which every finished scan replaces.
+    private func boardMarks(now: Date) -> [Screen: BoardTileMarks] {
+        var marks: [Screen: BoardTileMarks] = [:]
+        marks[.largeFiles] = BoardTileMarks.largeFiles(keptList(.largeFiles, now: now), drawn: { BoardFileKind.hasIcon($0) })
+        marks[.browsers] = BoardTileMarks.browsers(keptList(.browsers, now: now))
+        return marks
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -483,7 +491,16 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly)
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly,
+                         updateMarks: boardUpdateMarks(updates ?? 0))
+    }
+
+    /// The apps with an update, as the Updates tile's icons (D366).
+    private func boardUpdateMarks(_ count: Int) -> BoardTileMarks? {
+        guard count > 0 else { return nil }
+        let apps = uninstall.sizing ?? uninstall.apps
+        let paths = cask.updates.compactMap(\.appPath) + (releases?.offered(in: apps, besides: cask.updates).map(\.path) ?? [])
+        return BoardTileMarks.updates(paths: paths, apps: apps, count: count)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {

@@ -23,7 +23,7 @@ extension AppState {
         sources.files = largeFiles.found.map { .init(name: $0.name, path: $0.path, size: $0.freesBytes == 0 ? nil : LargeFilesFigure(files: [$0]).text,
                                                              onDisk: LargeFilesElsewhereCopy.onDisk($0)) }
         sources.logins = loginItems.rows.map {
-            .init(id: $0.id, name: $0.name, owner: $0.ownerName, on: $0.on, running: $0.running,
+            .init(id: $0.id, name: $0.said, owner: $0.ownerName, identifier: $0.name, on: $0.on, running: $0.running,
                   starts: LoginItemsCopy.starts($0.start, on: $0.on), locked: $0.lock.map(LoginItemsCopy.lockedHelp))
         }
         sources.tools = Self.searchScans.filter(listedScreens.contains).map {

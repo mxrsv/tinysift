@@ -82,9 +82,11 @@ struct SearchPanelView: View {
             SearchRule()
             foot
         }
-        .lookSurface(.floating(.deep), in: shape, clips: true)
+        // Solid on Liquid Glass too (D368): it hangs over the board's tiles, and a blue one behind quiet words left them unreadable. A solid
+        // face has no shadow of its glass, so it casts the strips' in both materials.
+        .lookSurface(.floating(.panel), in: shape, clips: true)
         .overlay(shape.strokeBorder(Theme.Look.border).allowsHitTesting(false))
-        .lookCastShadow(radius: 35, y: 26)
+        .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
     }
 
     private var input: some View {

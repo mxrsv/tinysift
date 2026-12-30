@@ -151,11 +151,12 @@ import TinyEngine
         clean.setTrashesRebuilt(true)
         try check(review().nextStep?.ids == ["ya-1"], "nor what has no Trash route while Settings moves rebuilt items there")
         clean.setTrashesRebuilt(false)
+        let left = try require(review().leftToClean, "the head says what is left")
         step.select(in: clean)
         try check(clean.selection == ["ya-1", "hb-1"] && clean.phase == .ready && state.boardCleanRun == nil, "Select ticks and starts nothing: \(clean.selection)")
         try check(review().nextStep == nil && review().canClean && review().cleanTitle == step.title.replacingOccurrences(of: "Select", with: "Clean") + "…",
                   "then Clean is the button, with the same figure: \(step.title), \(review().cleanTitle)")
-        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftUnlisted == nil, "a tick leaves the head as it was")
+        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftToClean == left, "a tick leaves the head as it was")
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         try check(review().nextStep == step, "clearing the ticks brings Select back")
         // What the next run fails on is not offered, and what the run before failed on is again.

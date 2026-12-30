@@ -142,7 +142,7 @@ struct LookSurfaceRole: Equatable {
         case .sheet: Self(.floating, .color(Theme.Look.cardBottom), glass: .glass())
         // Mock `.lgtoast-in`: `field` with a faint edge; glass on Liquid Glass.
         case .notice: Self(.floating, .color(Theme.Look.field), edge: Theme.Look.hairline, glass: .glass())
-        // A detail panel laid over a page's content (`statsDetailOverlay`): a card's face in Default, where a card is opaque. On
+        // A panel of words laid over other content (Search's results, D368): a card's face in Default, where a card is opaque. On
         // Liquid Glass it keeps that solid face, no glass and no blur (owner, 2026-11-22; LV-G2): a card there is a plate, white at
         // 5%, made to sit on the page, and over content it let the page's cards show through the panel.
         case .panel: Self(.floating, card(.raised).face.fill, edge: card(.raised).face.edge, glass: .solid)

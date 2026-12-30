@@ -105,7 +105,7 @@ struct BoardBrowsersSheetView: View {
 
     private var segments: some View {
         LookSegmented(items: BoardBrowsersSegment.allCases.map { LookSegmented<BoardBrowsersSegment>.Item(id: $0, title: $0.title) },
-                      picked: segment, label: "Browsers sections", compact: true, pickedFill: Theme.Look.Board.action) { segment = $0 }
+                      picked: segment, label: "Browsers sections", compact: true) { segment = $0 }
             .fixedSize()
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)

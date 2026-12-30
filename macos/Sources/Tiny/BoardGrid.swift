@@ -138,12 +138,10 @@ enum BoardGrid {
     static func size(_ tile: BoardTileContent, firstLimit: Bool) -> (width: Int, height: Int) {
         switch tile.id {
         case BoardClean.smartCleanID, diskID, cpuID, BoardApps.applicationsID: return (2, 2)
-        case AppState.Screen.projects.rawValue, AppState.Screen.largeFiles.rawValue, updatesID: return (2, 1)
+        case AppState.Screen.projects.rawValue, AppState.Screen.largeFiles.rawValue, BoardApps.updatesID: return (2, 1)
         default: return tile.limit == nil ? (1, 1) : (2, firstLimit ? 2 : 1)
         }
     }
-
-    private static let updatesID = "updates"
 
     /// The tiles on the grid, in their order: each at the first place it fits, then the short lines widened, so the grid has no hole. Large
     /// tiles give up a row, the last one first, while something would stand empty, a small tile would be wider than two columns, or the page
@@ -210,7 +208,10 @@ enum BoardGrid {
     }
 
     private static func placed(_ tiles: [BoardTileContent], _ cells: [Cell]) -> [Placed] {
-        zip(tiles, cells).map { tile, cell in
+        let figures = Set(tiles.filter { $0.figure != nil }.map(\.id))
+        return zip(tiles, cells).map { tile, cell in
+            var tile = tile
+            if let other = tile.captionSaidBy, figures.contains(other) { tile.caption = nil }
             let line = zip(tiles, cells).filter { $1.height == 1 && $1.row == cell.row }.map(\.0)
             return Placed(tile: fitted(tile, cell), cell: cell, lane: cell.height == 1 && line.contains(where: \.barLane))
         }

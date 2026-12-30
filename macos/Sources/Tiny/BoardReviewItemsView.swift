@@ -31,6 +31,11 @@ struct BoardReviewItemsList: View {
 
     /// Where an item's tick starts: under the group's symbol, after the group's tick and its gap.
     static let lead = BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace
+    /// Where an item's name starts, after its own tick; an app's icon stands there first.
+    static let name = lead + BoardLayout.glyph + BoardLayout.sheetRowSpace
+    /// An app's name's room up to its note, which starts where the group's does, and a file's up to its own, wider one.
+    static let appName = BoardLayout.sheetNoteColumn - name - BoardLayout.glyph - 2 * BoardLayout.sheetRowSpace
+    static let fileName = BoardLayout.sheetFileNoteColumn - name - BoardLayout.sheetRowSpace
     /// Where an item's size ends: at the group's figure, before the row's open button and its gap.
     static let trail = BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace
 
@@ -49,7 +54,7 @@ struct BoardReviewItemsList: View {
                 }
                 let shown = items.shown(expanded: expanded)
                 ForEach(shown) { item in
-                    BoardReviewItemRow(item: item, showsTool: items.showsTool, mark: item.mark(ticked), locked: locked,
+                    BoardReviewItemRow(item: item, cardID: items.cardID, mark: item.mark(ticked), locked: locked,
                                        keep: keep(item),
                                        focus: $focused, tick: { tick(item) })
                 }
@@ -185,11 +190,11 @@ private struct BoardReviewPartRow: View {
     }
 }
 
-/// One item: its tick (none for a held, report-only or Kept item), the name cut at its end, one line (the tool when the group spans
-/// several, the fact, the folder when the items do not share one), Show in Finder and `Always keep…` on hover or keyboard focus, the size.
+/// One item in the sheet's columns (D367): its tick (none for a held, report-only or Kept item), its app's icon in a group that lists apps, the
+/// name cut at its end, one quiet line, Show in Finder and `Always keep…` on hover or keyboard focus, the size. The path is the tooltip.
 private struct BoardReviewItemRow: View {
     let item: BoardReviewItems.Item
-    let showsTool: Bool
+    let cardID: String
     let mark: ListCheck
     let locked: String?
     let keep: CleanReviewKeep?
@@ -203,10 +208,6 @@ private struct BoardReviewItemRow: View {
     private var showsActions: Bool { hovering || focused || previewed == item.id }
     /// A tickable item left unticked reads gray, as the group's figure does.
     private var quiet: Bool { item.tickable && mark == .off }
-
-    private var line: String {
-        [item.row.line(head: showsTool), item.row.folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
@@ -223,16 +224,10 @@ private struct BoardReviewItemRow: View {
                 }
             }
             .frame(width: BoardLayout.glyph)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: item.row.name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
-                    .lineLimit(1).mayCutOff().help(item.row.name)
-                if !line.isEmpty {
-                    Text(verbatim: line).font(.scaled(.caption))
-                        .foregroundStyle(item.warns ? Theme.Look.Board.warning : Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                        .help(line)
-                }
-            }
-            Spacer(minLength: Theme.Space.s2)
+            if let app = item.face.app { appIcon(app) }
+            BoardReviewItemWords(name: item.face.title, note: item.face.note, width: item.face.app == nil ? BoardReviewItemsList.fileName : BoardReviewItemsList.appName,
+                                 quiet: quiet, warns: item.warns)
+                .help([item.face.tip, item.face.note].filter { !$0.isEmpty }.joined(separator: "\n"))
             if showsActions { actions }
             Text(verbatim: item.row.size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .foregroundStyle(quiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
@@ -245,7 +240,7 @@ private struct BoardReviewItemRow: View {
         .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id,
                           onSpace: quickLook, onReturn: tick) { focus.wrappedValue = item.id }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.row.name, line, item.row.size].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([item.face.title, item.face.spoken, item.row.size].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(item.tickable ? CleanReviewTick.spoken(mark) : "")
         .accessibilityAddTraits(item.tickable ? .isToggle : [])
         .accessibilityAction(.default) { if item.tickable, locked == nil { tick() } }
@@ -257,6 +252,18 @@ private struct BoardReviewItemRow: View {
             if let keep { Button(CleanReviewRowView.keepTitle, action: keep.open).disabled(!keep.enabled) }
         }
         .modifier(KeepAction(keep: keep))
+    }
+
+    /// The app's own icon; an app that is not on this Mac has its group's symbol, never another product's icon.
+    private func appIcon(_ app: BoardReviewItems.Owner) -> some View {
+        Group {
+            if let image = BoardOwnerIcon.image(app) {
+                Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                Image(systemName: SmartCleanGroupSymbol.of(cardID)).font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
+            }
+        }
+        .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
     }
 
     /// Show in Finder, and `Always keep…` where the item can be kept (off, with the app's reason, while the rules are held).
@@ -298,13 +305,7 @@ private struct BoardReviewTrashRow: View {
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             Color.clear.frame(width: BoardLayout.glyph, height: 1)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff().help(item.name)
-                if let added = item.added {
-                    Text(verbatim: added).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
-                }
-            }
-            Spacer(minLength: Theme.Space.s2)
+            BoardReviewItemWords(name: item.name, note: item.added ?? "", width: BoardReviewItemsList.fileName).help(item.name)
             if hovering || focused, Finder.existing(item.path) != nil {
                 BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
@@ -332,6 +333,45 @@ private struct BoardReviewTrashRow: View {
     private func quickLook() {
         guard let path = Finder.existing(item.path) else { return }
         QuickLookPanel.shared.show(path)
+    }
+}
+
+/// An item's name and its quiet line, each in its column.
+private struct BoardReviewItemWords: View {
+    let name: String
+    let note: String
+    let width: CGFloat
+    var quiet = false
+    var warns = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
+            Text(verbatim: name).font(.scaled(.body)).foregroundStyle(quiet ? Theme.Look.Board.label : Theme.Look.Board.value)
+                .lineLimit(1).mayCutOff().frame(width: width, alignment: .leading)
+            Text(verbatim: note).font(.scaled(.caption)).foregroundStyle(warns ? Theme.Look.Board.warning : Theme.Look.Board.caption)
+                .lineLimit(1).mayCutOff().frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The icon of the app a cache belongs to, looked up once per run: by the bundle ids its folders name, else by its name where apps are kept.
+@MainActor private enum BoardOwnerIcon {
+    private static var icons: [BoardReviewItems.Owner: NSImage?] = [:]
+    private static let places = ["/Applications", NSHomeDirectory() + "/Applications", "/System/Applications", "/System/Applications/Utilities"]
+
+    static func image(_ app: BoardReviewItems.Owner) -> NSImage? {
+        if let kept = icons[app] { return kept }
+        let image = find(app)
+        icons[app] = .some(image)
+        return image
+    }
+
+    private static func find(_ app: BoardReviewItems.Owner) -> NSImage? {
+        for id in app.bundleIDs {
+            if let image = BoardAppIcon.image(id) { return image }
+        }
+        let path = places.map { "\($0)/\(app.name).app" }.first { FileManager.default.fileExists(atPath: $0) }
+        return path.map { InstalledAppIcons.icon(for: $0) }
     }
 }
 
