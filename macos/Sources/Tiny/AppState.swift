@@ -181,11 +181,11 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
-    /// The board's page, while it has them (`BoardTabsSwitch`).
+    /// The board's page (`BoardPage`).
     var boardPage = BoardPage.clean
     /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
     @ObservationIgnored var boardAppsOnLeftovers = false
-    /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
+    /// Search is open (SB1, D340): the board's field, ⌘F and ⌘K open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
     /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
@@ -193,7 +193,10 @@ final class AppState {
         didSet {
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
-            if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications {
+                boardUninstallAsk = nil
+                boardUpdateAsk = nil
+            }
             if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
@@ -231,6 +234,8 @@ final class AppState {
     var boardTrail: [BoardSheet] = []
     /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
     var boardUninstallAsk: BoardUninstallAsk?
+    /// Search's `Update…`, taken by the Applications sheet.
+    var boardUpdateAsk: BoardUpdateAsk?
     /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
     var boardAppShown: String?
     /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.

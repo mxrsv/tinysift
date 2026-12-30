@@ -2,9 +2,8 @@
 # (a lowercase group name such as `board` renders that group). Each name is a `--snapshot` scene: the `SnapshotScene` raw value in
 # macos/Sources/Tiny/Snapshot.swift, plus `-light` (light appearance), `-glass` (Liquid Glass), `-1024` (the smallest window) or `-min`.
 # Scenes are named by the screen they show, never by a redesign; the scene check (`--check-scenes`) fails on one the app cannot reach.
-# The window search.
-SEARCH_SCENES=(search-results search-actions search-confirm search-none search-results-light search-actions-light search-confirm-light
-  search-none-light search-words search-installed search-setting)
+# Search on the board's field.
+SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
@@ -30,8 +29,8 @@ BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks
 # The widget board, its Agents sheet and an agent session's popover.
 BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
   agents-sheet-session-popover board-session-popover-worst
-  board board-first-scan board-scanning board-cleaning board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
-  board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
+  board board-first-scan board-scanning board-cleaning board-last-scan board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
+  board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-changed board-disk-changed-first board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
   board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
   board-clean-tick board-clean-ticked board-clean-ticked-apps

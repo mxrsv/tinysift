@@ -137,6 +137,10 @@ fn shared_folders_descend_and_loose_files_name_themselves() {
         "~/Library/.localized"
     );
     assert_eq!(place("Users/.localized", false).0, DiskGroup::OtherUsers);
+    // A file that is an item of its own is a file; one inside a folder that is stays that folder's.
+    assert_eq!(place("Users/me/film.mov", false).2, ItemKind::File);
+    assert_eq!(place("Users/me/film.mov", true).2, ItemKind::Folder);
+    assert_eq!(place("Users/me/Movies/film.mov", false).2, ItemKind::Folder);
 }
 
 #[test]
@@ -301,6 +305,74 @@ fn groups_and_the_gap_add_up_to_the_used_space() {
         .any(|item| item.name == "Swap (VM volume)" && item.bytes == 60 << 20));
     let macos = group(&report, DiskGroup::MacOs);
     assert_eq!(macos.items[0].name, "System volume");
+}
+
+/// A sparse file would hold no blocks, so the fixture writes what a spot needs.
+const LARGE: usize = 12_000_000;
+
+fn inside(report: &DiskBreakdown, item: &str) -> Vec<(String, u64)> {
+    report
+        .groups
+        .iter()
+        .flat_map(|group| &group.items)
+        .find(|found| found.name == item)
+        .map(|found| {
+            found
+                .inside
+                .iter()
+                .map(|spot| (spot.name.clone(), spot.bytes))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_item_names_the_large_folders_two_levels_inside_it() {
+    let fx = Fixture::new();
+    let deep = fx.file(
+        "Users/me/Library/Developer/Xcode/DerivedData/App/Build/o",
+        LARGE,
+    );
+    let beside = fx.file("Users/me/Library/Developer/Xcode/small", SIZE);
+    let loose = fx.file("Users/me/Downloads/film.mov", LARGE);
+    let report = fx.measure(
+        &fx.container(
+            [&deep, &beside, &loose]
+                .iter()
+                .map(|path| allocated(path))
+                .sum(),
+        ),
+    );
+    assert_eq!(
+        inside(&report, "~/Library/Developer"),
+        [
+            ("Xcode".into(), allocated(&deep) + allocated(&beside)),
+            ("Xcode/DerivedData".into(), allocated(&deep)),
+        ],
+        "a folder holds what is under it, and nothing is named deeper than two levels"
+    );
+    assert_eq!(
+        inside(&report, "~/Downloads"),
+        [],
+        "a file directly in the item is the item's own"
+    );
+}
+
+#[test]
+fn a_hard_link_is_inside_the_folder_that_owns_it() {
+    let fx = Fixture::new();
+    let original = fx.file("Users/me/.cache/a/x/big", LARGE);
+    let other = fx.root().join("Users/me/.cache/b/y");
+    fs::create_dir_all(&other).unwrap();
+    fs::hard_link(&original, other.join("big")).unwrap();
+    let report = fx.measure(&fx.container(allocated(&original)));
+    let bytes = allocated(&original);
+    assert_eq!(
+        inside(&report, "~/.cache"),
+        [("a".into(), bytes), ("a/x".into(), bytes)],
+        "once, in the first folder"
+    );
+    assert_eq!(group(&report, DiskGroup::Developer).bytes, bytes);
 }
 
 #[test]

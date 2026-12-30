@@ -489,6 +489,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var sizeSpoken: String?
     /// A size that frees nothing from here, or an unticked row: gray.
     var sizeQuiet = false
+    /// The row is from a scan before this launch: its words are gray, its buttons are not (D353).
+    var past = false
     var tick: BoardToolTick?
     /// What stands in the tick's place when there is no box.
     var mark: BoardToolRowMark?
@@ -630,7 +632,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
             }
             Text(verbatim: size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
                 .frame(minWidth: sizeWidth, alignment: .trailing)
-                .foregroundStyle(sizeQuiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
+                .foregroundStyle(sizeQuiet && !past ? Theme.Look.Board.caption : Theme.Look.Board.value)
+                .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
                 .frame(minWidth: columns.sizeWidth, alignment: .trailing)
                 .accessibilityHidden(true)
             if let accessory { accessory }
@@ -661,7 +664,9 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     /// A tag joins its name (`node:20-alpine`); any other detail stands a space after it.
     static func joiner(detail: String) -> String { detail.hasPrefix(":") ? "" : " " }
 
-    private var label: some View {
+    private var label: some View { words.opacity(past ? Theme.Look.Board.dimmedFigure : 1) }
+
+    private var words: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             if pictureWidth > 0 {
                 picture().frame(width: pictureWidth, height: BoardLayout.sheetFilePicture.height).accessibilityHidden(true).padding(.leading, indent)

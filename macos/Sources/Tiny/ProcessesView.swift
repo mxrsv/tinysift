@@ -15,8 +15,6 @@ struct ProcessesView: View {
         .environment(\.lookSearchShowing, state.searchIsShowing)
         .tint(Theme.accentFill)
         .foregroundStyle(Theme.text)
-        // The search modal over the whole window while the search region is on (SR1).
-        .overlay { if state.searchIsShowing { SearchModal(state: state) } }
         .permissionSheet(
             state.permissions,
             relaunchActivity: {
@@ -90,17 +88,13 @@ struct ProcessesView: View {
 
     private var watchesLimits: Bool { startsPolling && state.limitsOnScreen }
 
-    /// The board's minimum width: AGENTS wraps
-    /// below SYSTEM with three limits, and the strips scroll (spec 2026-12-13-widget-board, D42, D52).
+    /// The board's minimum width: its four columns (spec 2026-12-13-widget-board, D350).
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
     /// The board opens at its own size (spec 2026-12-13-widget-board, D49).
-    static var defaultWidth: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).width }
-    /// The board's three rows never scroll in a wide window at its minimum height (D49, D52, D258).
-    /// With the tabs a window dragged shorter than its three rows scrolls them.
-    static var minimumHeight: CGFloat {
-        BoardTabsSwitch.isOn ? WindowLayout.minimumHeight : max(WindowLayout.minimumHeight, BoardLayout.height(rows: BoardRowID.allCases.count))
-    }
-    static var defaultHeight: CGFloat { BoardLayout.defaultWindow(listed: NavigationSections.listed).height }
+    static var defaultWidth: CGFloat { BoardLayout.defaultWindow.width }
+    /// A window dragged shorter than the board scrolls its tiles.
+    static var minimumHeight: CGFloat { WindowLayout.minimumHeight }
+    static var defaultHeight: CGFloat { BoardLayout.defaultWindow.height }
 }
 
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).

@@ -1,14 +1,19 @@
 import Foundation
 import TinyEngine
 
-/// What the search modal finds, ranks and groups (SR2, mock `search.html`): agent sessions, apps and processes, ports and pages.
-/// Pure: the modal hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
+/// What Search finds, ranks and groups (SR2, mock `search.html`): agent sessions, apps and processes, ports and pages.
+/// Pure: the panel hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
 enum SearchGroup: Int, CaseIterable, Sendable {
     /// Declaration order is the tie order of two groups with an equally good match.
-    case sessions, apps, installed, ports, pages, settings
+    case suggested, actions, sessions, apps, onThisMac, processes, installed, ports, pages, settings, busy
 
     var title: String {
         switch self {
+        case .suggested: "Suggested"
+        case .actions: "Actions"
+        case .onThisMac: "Also on this Mac"
+        case .processes: "Processes"
+        case .busy: "Using the most now"
         case .sessions: "Agent sessions"
         case .apps: "Apps & processes"
         case .installed: "Apps on this Mac"
@@ -18,8 +23,8 @@ enum SearchGroup: Int, CaseIterable, Sendable {
         }
     }
 
-    /// Listed before anything is typed. Installed apps and settings answer a query only.
-    var showsUnasked: Bool { self != .installed && self != .settings }
+    /// Listed before anything is typed. Installed apps, settings and what the commands add (D340) answer a query only.
+    var showsUnasked: Bool { [.sessions, .apps, .ports, .pages].contains(self) }
 }
 
 /// Where ↵ goes (SR3, SR4): a page, or a page with one item's popover.
@@ -39,9 +44,11 @@ enum SearchMark: Equatable, Sendable {
     /// An application: its own icon, from its bundle.
     case app(bundlePath: String)
     case settings(SettingsSection)
+    /// A command (D340): its glyph on a flat grey tile, as only an app's own logo has colour.
+    case command(Glyph)
 }
 
-/// What ⌘K lists for a result (SR5). Quit and Force Quit only ask: `ConfirmDialog` shows first (PO5).
+/// What a result offers (SR5). Quit and Force Quit only ask: `ConfirmDialog` shows first (PO5).
 enum SearchAction: Equatable, Sendable {
     /// `Open in <page>`, named by the page it opens.
     case open(String)
@@ -49,6 +56,8 @@ enum SearchAction: Equatable, Sendable {
     /// `Open Settings`.
     case openPage(String), showIn(String), openSettings
     case quit, forceQuit, copyPID, revealInFinder, openRepo
+    /// A command and the words its button says (D340).
+    case run(SearchCommand, String)
 
     var title: String {
         switch self {
@@ -61,10 +70,12 @@ enum SearchAction: Equatable, Sendable {
         case .copyPID: "Copy PID"
         case .revealInFinder: "Show in Finder"
         case .openRepo: "Open repo"
+        case .run(_, let title): title
         }
     }
 
     var isDestructive: Bool { self == .forceQuit }
+    var isUninstall: Bool { if case .run(.uninstall, _) = self { true } else { false } }
 }
 
 /// What an action acts on, by identity: it is looked up again when the action runs, so an app or session that ended, or a PID
@@ -76,10 +87,12 @@ enum SearchSubject: Equatable, Sendable {
 }
 
 struct SearchItem: Identifiable, Equatable, Sendable {
-    let id: String
-    let group: SearchGroup
+    var id: String
+    var group: SearchGroup
     let mark: SearchMark
-    let title: String
+    var title: String
+    /// The app a command's row is about (`Uninstall Spotify…`), for what is said of it.
+    var subjectName: String?
     /// Matched against the query, each at its full strength: the title's own words and any alternate (a session's folder).
     var names: [String] = []
     /// Everyday words that lead here (`SearchWords`); the row does not show which one matched.
@@ -105,6 +118,29 @@ struct SearchItem: Identifiable, Equatable, Sendable {
     /// Core does not refuse the bound process: Quit and Force Quit are listed only then (PO2). `AppQuit` and core decide again when
     /// the action runs.
     var canQuit = false
+    /// What the side beside the list says (D340); nil says the row's own title and line.
+    var about: SearchDetail?
+    /// Its own commands, after ↵'s and Quit (D340).
+    var extra: [SearchAction] = []
+    /// A switch at the row's end; nil for a row with none (D340).
+    var isOn: Bool?
+
+    /// One running app, not a lone process.
+    var isApp: Bool { if case .app = mark { true } else { false } }
+
+    /// What the side beside the list offers (D340): ↵'s own first, Force Quit last, none twice.
+    var sideActions: [SearchAction] {
+        var list = [opens]
+        if canQuit { list.append(.quit) }
+        list += extra.filter { !$0.isUninstall }
+        if revealPath != nil { list.append(.revealInFinder) }
+        if repoPath != nil { list.append(.openRepo) }
+        list += extra.filter(\.isUninstall)
+        // An app is many processes: each one's own row copies its PID.
+        if pid != nil, !isApp { list.append(.copyPID) }
+        if canQuit { list.append(.forceQuit) }
+        return list.enumerated().filter { index, action in !list[..<index].contains(action) }.map(\.element)
+    }
 
     /// What ↵ and a click do.
     var opens: SearchAction { opening ?? .open(destination) }
@@ -118,9 +154,6 @@ struct SearchItem: Identifiable, Equatable, Sendable {
         if repoPath != nil { list.append(.openRepo) }
         return list
     }
-
-    /// Whether ⌘K has more than ↵'s own action. A page or a setting (D284) has none, so the bar names no `Actions` for it.
-    var offersActions: Bool { opening == nil || actions.count > 1 }
 }
 
 /// The ranked, grouped answer to a query: groups with the best match first, at most four items each.
@@ -248,7 +281,7 @@ enum SearchIndex {
     }
 
     /// The process a row's PID describes: the group's oldest, which started the others.
-    private static func mainProcess(of group: AppGroup) -> FfiProcessInfo? {
+    static func mainProcess(of group: AppGroup) -> FfiProcessInfo? {
         group.members.min { ($0.startTime, $0.pid) < ($1.startTime, $1.pid) }
     }
 
@@ -394,24 +427,31 @@ enum SearchIndex {
     }
 
     /// Groups with the best match first (equal matches keep the declared order), each with its four best items (equal matches keep the
-    /// index's order, which is by CPU). A typo is forgiven only when nothing matched as typed.
-    static func results(for items: [SearchItem], query: String) -> SearchResults {
+    /// index's order, which is by CPU). A typo is forgiven only when nothing matched as typed. `keep`: see `cut`. `weigh` changes how good a group's best
+    /// match counts as when the groups are put in order.
+    static func results(for items: [SearchItem], query: String, keep: String? = nil, weigh: (SearchGroup, Int) -> Int = { $1 }) -> SearchResults {
         let query = query.trimmingCharacters(in: .whitespaces)
-        let exact = results(for: items, query: query, typos: false)
-        return exact.sections.isEmpty ? results(for: items, query: query, typos: true) : exact
+        let exact = results(for: items, query: query, typos: false, keep: keep, weigh: weigh)
+        return exact.sections.isEmpty ? results(for: items, query: query, typos: true, keep: keep, weigh: weigh) : exact
     }
 
-    private static func results(for items: [SearchItem], query: String, typos: Bool) -> SearchResults {
+    private static func results(for items: [SearchItem], query: String, typos: Bool, keep: String?, weigh: (SearchGroup, Int) -> Int) -> SearchResults {
         let prepared = Query(query)
         let sections = SearchGroup.allCases.compactMap { group -> (section: SearchResults.Section, best: Int)? in
             let ranked = items.filter { $0.group == group }.enumerated().map { (index: $0.offset, item: $0.element, score: rank($0.element, query: query, prepared: prepared, typos: typos)) }
                 .filter { $0.score > 0 }.sorted { ($1.score, $0.index) < ($0.score, $1.index) }
             guard let best = ranked.first?.score else { return nil }
-            return (SearchResults.Section(group: group, items: ranked.prefix(itemsPerGroup).map(\.item)), best)
+            return (SearchResults.Section(group: group, items: cut(ranked.map(\.item), to: itemsPerGroup, keep: keep)), weigh(group, best))
         }
         // `sorted` is not stable, so the declared order breaks a tie explicitly.
         let ordered = sections.enumerated().sorted { ($1.element.best, $0.offset) < ($0.element.best, $1.offset) }
         return SearchResults(sections: ordered.map(\.element.section))
+    }
+
+    /// The first `count`, with `keep` in the last place when it stands further down: the row a person is on stays while others pass it.
+    static func cut(_ items: [SearchItem], to count: Int, keep: String?) -> [SearchItem] {
+        guard let kept = items.dropFirst(count).first(where: { $0.id == keep }) else { return Array(items.prefix(count)) }
+        return items.prefix(count - 1) + [kept]
     }
 
     /// The stretches of `text` a result draws in bold: the whole query where it is found, else each word of it where found.

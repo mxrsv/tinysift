@@ -51,6 +51,11 @@ import TinyEngine
         }
         state.leaveLargeFilesFolder()
         try check(state.largeFilesFolder == nil, "the sheet's Whole Home leaves the folder")
+
+        await state.openLargeFiles(folder: folderPath, fromStorage: false)?.value
+        state.boardSheet = nil
+        _ = state.run(.scan(.largeFiles))
+        try check(state.boardSheet == .largeFiles && state.largeFilesFolder == nil && state.largeFiles.isScanning, "a scan asked for in Search shows the list it fills")
     }
 
     private static func displayPath() throws {

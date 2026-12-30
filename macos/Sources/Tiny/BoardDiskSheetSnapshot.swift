@@ -14,11 +14,14 @@ import TinyEngine
 /// `board-disk-applications` (D300): Applications with the way to its tool, Cursor's row as under the pointer with `Uninstall…`.
 /// `board-disk-macos`: macOS, which has none and says so.
 /// `board-disk-system` (D293): System Data's items, each kind on its tile, an installed app's own icon and an app that is gone.
+/// `board-disk-changed` (D345): What Changed over a week, both spans, a Review on what a tool cleans, and what shrank. `board-disk-changed-first`:
+/// What Changed after the first measurement, with nothing to compare.
 /// `board-disk-folder` (D102): tinysift-core opened at its folder level with its own summary, crumb and Sort.
 extension Main {
     static let boardDiskScenes: Set<SnapshotScene> = [.boardDisk, .boardDiskNever, .boardDiskGroup, .boardDiskFolder, .boardDiskNotMeasured,
                                                       .boardDiskWorst, .boardDiskMeasuring, .boardDiskFailed, .boardDiskHeld,
-                                                      .boardDiskAfterClean, .boardDiskSystem, .boardDiskApplications, .boardDiskMacOS]
+                                                      .boardDiskAfterClean, .boardDiskSystem, .boardDiskApplications, .boardDiskMacOS,
+                                                      .boardDiskChanged, .boardDiskChangedFirst]
 
     @MainActor static func renderBoardDisk(_ scene: SnapshotScene, to url: URL) async throws {
         let worst = scene == .boardDiskWorst
@@ -52,7 +55,7 @@ extension Main {
         let found = board.clean.foundAmount
         var inputs = BoardDiskSheet.Inputs(
             diskName: worst ? "A Startup Disk Someone Named At Great Length For No Reason" : "Macintosh HD", report: report,
-            measuredAt: report == nil ? nil : (scene == .boardDisk ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo),
+            measuredAt: report == nil ? nil : ([.boardDisk, .boardDiskChanged].contains(scene) ? BoardFixture.now.addingTimeInterval(-600) : BoardFixture.twoDaysAgo),
             measuring: scene == .boardDiskMeasuring,
             progress: scene == .boardDiskMeasuring
                 ? FfiProgress(operation: "disk-breakdown", completed: 1_284_312, total: 9_500_000, message: "Library") : nil,
@@ -61,6 +64,9 @@ extension Main {
             record: BoardDiskFixture.record(freeGB: 69.5, usedInDayGB: 3.2), smartCleanFound: found, measureHeld: held,
             cleanedAt: scene == .boardDiskAfterClean ? BoardFixture.now.addingTimeInterval(-120) : nil, now: BoardFixture.now,
             folder: folderInputs)
+        inputs.history = [.boardDisk, .boardDiskChanged].contains(scene) ? BoardDiskFixture.history(to: inputs.measuredAt ?? BoardFixture.now)
+            : DiskGrowthHistory()
+        if [.boardDiskChanged, .boardDiskChangedFirst].contains(scene) { inputs.list = .changed }
         if scene == .boardDiskApplications {
             // As many apps as the group holds: its six largest and the 84 smaller ones.
             let group = report?.groups.first { $0.group == .applications }
@@ -74,11 +80,10 @@ extension Main {
         // Finder stands for the one installed app: it is on every Mac a scene is drawn on.
         let apps = LookDiskApps { $0 == "ru.keepcoder.Telegram" ? "/System/Library/CoreServices/Finder.app" : nil }
         let sheet = scene == .boardDiskSystem ? BoardDiskSheet(inputs: inputs, level: level, apps: apps) : BoardDiskSheet(inputs: inputs, level: level)
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width,
+            : NSSize(width: BoardLayout.defaultWindow.width,
                      // The items must scroll (scripts/table-scenes.txt). A window this short keeps its nine rows taller than their list.
-                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight * 0.8 : BoardLayout.defaultWindow(listed: listed).height)
+                     height: scene == .boardDiskGroup ? WindowLayout.minimumHeight * 0.8 : BoardLayout.defaultWindow.height)
         let notice = worst ? DiskBreakdownState.busyMessage : nil
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {})
@@ -93,6 +98,28 @@ extension Main {
 }
 
 enum BoardDiskFixture {
+    /// Three measurements a day and a week apart, the newest one the fixture report's own used space: 18.6 GB more in the week.
+    static func history(to measuredAt: Date) -> DiskGrowthHistory {
+        typealias Entry = DiskGrowthEntry
+        let gigabyte = 1_000_000_000.0
+        func entry(daysAgo: Double, usedGB: Double, build: Double, packages: Double, downloads: Double, chrome: Double, macOS: Double, trash: Double) -> Entry {
+            func place(_ name: String, _ gb: Double, _ kind: Entry.Place.Kind = .folder, inside: [(String, Double)] = []) -> Entry.Place {
+                Entry.Place(name: name, path: kind == .volume ? nil : name.replacingOccurrences(of: "~", with: NSHomeDirectory()), kind: kind,
+                            bytes: UInt64(gb * gigabyte), inside: inside.map { Entry.Folder(name: $0.0, bytes: UInt64($0.1 * gigabyte)) })
+            }
+            return Entry(at: measuredAt.addingTimeInterval(-daysAgo * 86_400), seconds: 60, withAccess: false, used: UInt64(usedGB * gigabyte),
+                         notMeasured: UInt64(101 * gigabyte), places: [
+                             place("~/Library/Developer", build + 6, inside: [("Xcode", build), ("Xcode/DerivedData", build)]),
+                             place("~/.npm", packages), place("~/Downloads", downloads), place("~/Developer", 18.3 - daysAgo * 0.37, inside: [("tinysift", 18.3 - daysAgo * 0.37)]),
+                             place("~/Library/Caches", chrome, inside: [("Example Browser", chrome)]), place("System volume", macOS, .volume), place("~/.Trash", trash)])
+        }
+        return DiskGrowthHistory([
+            entry(daysAgo: 7, usedGB: 406.3, build: 15.4, packages: 2.7, downloads: 9.7, chrome: 2.5, macOS: 61.9, trash: 4.0),
+            entry(daysAgo: 1, usedGB: 421.6, build: 22.9, packages: 5.6, downloads: 12.8, chrome: 4.1, macOS: 62.8, trash: 4.0),
+            entry(daysAgo: 0, usedGB: 424.9, build: 24.6, packages: 6.1, downloads: 12.8, chrome: 4.2, macOS: 62.8, trash: 1.2),
+        ])
+    }
+
     /// Two samples a day apart: `usedInDayGB` more used since, so `Last 24 hours` and `Full in about N days` show.
     static func record(freeGB: Double, usedInDayGB: Double) -> DiskRecord {
         var record = DiskRecord()

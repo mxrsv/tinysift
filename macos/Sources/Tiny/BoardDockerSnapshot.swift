@@ -34,9 +34,8 @@ extension Main {
             running = docker.remove(docker.picked, generation: report.generation)
             if scene == .boardDockerDone { await running?.value } else { try await Task.sleep(for: .milliseconds(300)) }
         }
-        let listed = NavigationSections.listed
         let size = scene == .boardDockerMore ? NSSize(width: WindowLayout.minimumWidth, height: Self.boardDockerTall)
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         // The runtime counts as installed, whatever this Mac has, so the render always shows `Open Docker Desktop`.
         let actions = BoardDockerSheetView.Actions(open: { _ in {} })
         try await renderInTitledWindow(

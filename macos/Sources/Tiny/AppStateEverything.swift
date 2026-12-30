@@ -326,12 +326,26 @@ extension AppState {
             boardFollow(.review(.top))
         case .projects: boardFollow(.projects)
         case .largeFiles:
-            if let files = largeFilesFolder?.files, !files.isScanning, files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
+            leaveFolderList(.largeFiles)
             boardFollow(.largeFiles)
         case .duplicates:
-            if let copies = duplicatesFolder?.state, !copies.isScanning, copies.lastRun?.moveID == nil { leaveDuplicatesFolder() }
+            leaveFolderList(.duplicates)
             boardFollow(.duplicates)
         case .browsers: boardFollow(.browsers)
+        }
+    }
+
+    /// Puts the whole home's list back in a tool's sheet; false when a folder's stays, for its scan or its Undo.
+    @discardableResult
+    func leaveFolderList(_ tool: Screen) -> Bool {
+        switch tool {
+        case .largeFiles:
+            if let files = largeFilesFolder?.files, !files.isScanning, files.lastMove?.moveID == nil { leaveLargeFilesFolder() }
+            return largeFilesFolder == nil
+        case .duplicates:
+            if let copies = duplicatesFolder?.state, !copies.isScanning, copies.lastRun?.moveID == nil { leaveDuplicatesFolder() }
+            return duplicatesFolder == nil
+        default: return true
         }
     }
 }

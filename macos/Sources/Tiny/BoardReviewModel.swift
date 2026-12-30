@@ -152,6 +152,8 @@ struct BoardReview: Equatable {
     var rescan: SmartCleanScanLine?
     /// `scanned 2 days ago`; nil for a folder's Smart Clean, which keeps no scan.
     var age: String?
+    /// A scan from before this launch: how old it is, `2 days ago`, for the banner over its gray list (D353); nil otherwise.
+    var lastScanAge: String?
     /// The figure over the list (D254); nil when no group is listed.
     var summary: BoardReviewSummary?
     /// The groups the last scan could not read in full (D255); nil when it read them all, while a scan runs, and on a kept scan.
@@ -191,6 +193,7 @@ struct BoardReview: Equatable {
     /// The header's words under D254: the scan's age, or what the sheet waits for; the figures stand under it.
     var caption: String? {
         switch body {
+        case .kept where lastScanAge != nil: stopped ? Self.scanStopped : nil
         case .groups, .kept, .nothing: afterStop(age)
         case .scanning, .never: afterStop(subtitle)
         }
@@ -311,7 +314,9 @@ struct BoardReview: Equatable {
             guard folder == nil, let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty else {
                 return BoardReview(body: .never, subtitle: folder != nil ? FolderScopeCopy.idleTitle : CleanStageCopy.idleTitle, rows: [])
             }
-            return kept(saved, age: age, held: clean.lastScan?.held ?? 0)
+            var review = kept(saved, age: age, held: clean.lastScan?.held ?? 0)
+            review.lastScanAge = clean.lastScan?.age(at: now)
+            return review
         case .scanning, .results:
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
