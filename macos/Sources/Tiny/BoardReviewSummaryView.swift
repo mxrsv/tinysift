@@ -58,7 +58,7 @@ struct BoardReviewSummaryView: View {
                 Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] + BoardLayout.sheetRowLine }
             }
-            let words = Text(selected).fontWeight(summary.hasTicks ? .value : nil)
+            let words = Text(selected).fontWeight(summary.hasTicks ? TypeScale.Weight.value.font : nil)
                 .foregroundStyle(summary.hasTicks ? Theme.Look.Board.value : Theme.Look.Board.caption)
             let rest = summary.rest.map { " · \($0)" }.joined()
             Text("\(words)\(Text(verbatim: rest).foregroundStyle(Theme.Look.Board.caption))")
