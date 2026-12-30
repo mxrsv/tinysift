@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import TinyEngine
 
 // A clean that ends in front of the board shows where it went, once (spec 2026-12-13-widget-board, D277 to D279, D294): what was deleted for good
@@ -9,6 +9,7 @@ import TinyEngine
 //   BoardFlight.make(_:at:)         the flight for a removal; nil under `least`
 //   BoardFlight.dots(at:)           where every dot is, as shares of its two tiles
 //   AppState.boardRemoved(_:)       the runs' one way in: a flight over the open board, or a glow once the sheet over it closes
+//   AppState.boardSheetReturns()    the sheet that stepped aside for a flight is back in view (D360)
 //   AppState.boardReturned()        the person is back at the board: what ended while they were away plays now (D294)
 
 /// What a run that ended took, and the tile it was started from.
@@ -17,6 +18,8 @@ struct BoardRemoval: Equatable, Sendable {
     /// Deleted for good, so the disk has it back.
     var freed: UInt64 = 0
     var moved: UInt64 = 0
+    /// Something in the run failed, was left out or stopped it: the open sheet says what, so it stays in view.
+    var wentWrong = false
 }
 
 /// One flight's dots. Everything is fixed by its number, so a scene draws the same picture each time.
@@ -47,6 +50,8 @@ struct BoardFlight: Equatable, Identifiable {
     let id: UUID
     var startedAt: Date
     var streams: [Stream]
+    /// The sheet its clean ended under while the person was away: only that one steps aside on their return.
+    var under: BoardSheet.Kind?
 
     /// A smaller part only changes the figures.
     static let least: UInt64 = 100_000_000
@@ -99,17 +104,23 @@ struct BoardGlow: Equatable, Identifiable {
 
 extension AppState {
     /// Nothing covers or edits the board, wherever the person is.
-    private var boardUncovered: Bool {
-        screen == .overview && boardSheet == nil && guidedCard == nil && !statsSearchOpen && !boardEditor.editing
+    private var boardUncovered: Bool { boardSheet == nil && onlyASheetCovers }
+
+    private var onlyASheetCovers: Bool { screen == .overview && guidedCard == nil && !statsSearchOpen && !boardEditor.editing }
+
+    /// The open sheet can step aside for a flight (D360): it alone covers the board, and nothing under way in it needs it in view.
+    private var sheetMayStepAside: Bool {
+        SheetStepsAsideSwitch.isOn && boardSheet != nil && onlyASheetCovers && permissions.sheet == nil && trash.press == .none
+            && !boardCleanAsks.contains { $0.ask.isWaiting } && ConfirmDialog.isFree && !usesSheet()
     }
 
     /// The person looks at the tab a flight crosses, or could: the window is on screen, in front, and not on Settings, Apps or Monitor.
     private var atBoard: Bool { visible && isFront() && !settingsShowing && boardShowsClean }
 
-    /// A run ended and its report is in (D277). In front of the board it flies once from its tile; under an open sheet nothing flies, and
-    /// the tiles it filled light up when the sheet closes. A clean takes long enough to go and do something else: one that ends while the
-    /// window is covered, another app is in front or Settings shows keeps its flight for when the person is back (`boardReturned`). Reduce
-    /// Motion shows none.
+    /// A run ended and its report is in (D277). In front of the board it flies once from its tile. An open sheet steps aside for the flight
+    /// (D360); one that has to stay in view keeps it from flying, and the tiles it filled light up when that sheet closes. A clean takes
+    /// long enough to go and do something else: one that ends while the window is covered, another app is in front or Settings shows keeps
+    /// its flight for when the person is back (`boardReturned`). Reduce Motion shows none.
     func boardRemoved(_ removal: BoardRemoval) {
         guard !reducesMotion(), var flight = BoardFlight.make(removal, at: Date()) else { return }
         // A tile hidden in Edit Board has no place on the board to fly from or to.
@@ -121,7 +132,17 @@ extension AppState {
         }
         guard !flight.streams.isEmpty else { return }
         guard boardUncovered else {
-            if boardSheet != nil { boardGlowWaits.formUnion(flight.reaches) }
+            guard boardSheet != nil else { return }
+            guard !removal.wentWrong, boardShowsClean, sheetMayStepAside else {
+                boardGlowWaits.formUnion(flight.reaches)
+                return
+            }
+            if atBoard {
+                stepAside(for: flight)
+            } else {
+                flight.under = boardSheet?.kind
+                boardFlightWaits = flight
+            }
             return
         }
         guard atBoard else {
@@ -129,6 +150,19 @@ extension AppState {
             return
         }
         play(flight)
+    }
+
+    /// The open sheet goes out of sight, the dots fly, and it is back where it was once they have landed (`play`).
+    private func stepAside(for flight: BoardFlight) {
+        // Out of sight already for an earlier flight: nothing to wait for.
+        let fades = boardSheetAside ? .zero : boardFlightTimes.fades
+        boardSheetAside = true
+        play(flight, after: fades)
+    }
+
+    /// The sheet that stepped aside is in view again: the flight ended, the person clicked, or another sheet or none takes its place.
+    func boardSheetReturns() {
+        if boardSheetAside { boardSheetAside = false }
     }
 
     /// The window came back on screen, the app to the front or the board in place of Settings: a flight that waited plays, once the window
@@ -145,26 +179,31 @@ extension AppState {
             boardResultWaits = nil
             if boardUncovered, !reducesMotion() {
                 play(flight)
+            } else if let sheet = boardSheet, sheet.kind == flight.under, !reducesMotion(), sheetMayStepAside {
+                stepAside(for: flight)
             } else if boardSheet != nil {
                 boardGlowWaits.formUnion(flight.reaches)
             }
-            if let mark { showCleanEndAfterFlight(mark) }
+            if let mark { showCleanEndAfterFlight(mark, overReview: flight.under == .review) }
         }
     }
 
-    private func play(_ waited: BoardFlight) {
+    /// `delay`: what covers the tiles goes first. Its dots leave after it, and everything that waits for a flight waits from now.
+    private func play(_ waited: BoardFlight, after delay: Duration = .zero) {
         var flight = waited
-        flight.startedAt = Date()
+        flight.startedAt = Date().addingTimeInterval(delay / .seconds(1))
         boardFlight = flight
         boardFlightTask?.cancel()
         let times = boardFlightTimes
         boardFlightTask = Task { [weak self, flight] in
-            try? await Task.sleep(for: times.lands)
+            try? await Task.sleep(for: delay + times.lands)
             guard let self, boardFlight?.id == flight.id else { return }
             boardGlow = BoardGlow(tiles: flight.reaches)
             readDiskAndTrash()
             try? await Task.sleep(for: times.rest)
-            if boardFlight?.id == flight.id { boardFlight = nil }
+            guard boardFlight?.id == flight.id else { return }
+            boardFlight = nil
+            if !boardResultFollows { boardSheetReturns() }
         }
     }
 
@@ -172,10 +211,12 @@ extension AppState {
     func boardRemoved(by report: FfiRemovalReport) {
         let emptied = report.results.filter { $0.outcome == .trashEmptied }.count
         if emptied > 0, emptied == report.results.count {
-            boardRemoved(BoardRemoval(tile: BoardTrash.id, freed: report.bytesFreed))
+            boardRemoved(BoardRemoval(tile: BoardTrash.id, freed: report.bytesFreed, wentWrong: report.stopped != nil))
         } else if SmartCleanRefreshState.ranHere(clean) {
             if report.bytesMovedToTrash > 0 { trash.smartCleanMoved() }
-            boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: report.bytesFreed, moved: report.bytesMovedToTrash))
+            // An item that failed keeps no sheet: the Result sheet opens after the flight and says it.
+            boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: report.bytesFreed, moved: report.bytesMovedToTrash,
+                                      wentWrong: report.stopped != nil))
         }
     }
 
@@ -206,10 +247,29 @@ extension AppState {
     }
 }
 
+/// Whether an open sheet steps aside for a clean's dots: on in development and canary builds, where the Develop menu turns it off and on;
+/// off in a release until the owner says it is on. Checks set `override`.
+enum SheetStepsAsideSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.sheetStepsAside) }
+}
+
+enum SheetStepsAside {
+    /// The person types in the window, has a popover of it open, or listens to it with VoiceOver, which would lose its place.
+    @MainActor static var inUse: Bool {
+        if NSWorkspace.shared.isVoiceOverEnabled { return true }
+        guard let key = NSApp?.keyWindow else { return false }
+        return key !== NSApp?.mainWindow || key.firstResponder is NSText
+    }
+}
+
 /// How long a flight's steps take; checks shorten them.
 struct BoardFlightTimes {
     /// From the person's return until a flight that waited starts: macOS slides or fades the window in first.
     var settles = Duration.milliseconds(500)
+    /// From the end of a clean under an open sheet until its dots leave: the sheet fades first.
+    var fades = Duration.milliseconds(250)
     var lands = Duration.seconds(BoardFlight.lands)
     /// From the landing until the Result sheet may open.
     var rest = Duration.seconds(BoardFlight.holds - BoardFlight.lands)

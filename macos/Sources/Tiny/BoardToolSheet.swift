@@ -13,7 +13,7 @@ import SwiftUI
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
 //   BoardToolRow(...)                          one 32 pt row; its details open inside it, one row at a time
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
-//   BoardToolResult(mark:title:detail:actions:)   the result line under the header (D92, D104): a × only without Undo, so Undo is never dropped
+//   BoardToolResult(mark:title:detail:actions:)   the result line in the summary card, or under the header (D92, D104, D361): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
 //   BoardToolFooter(words:...)                 the selection's words and the blue button that names its action and size
 //   BoardSheetCentred { ... }                 a body with no list, in the middle of the room under the header
@@ -127,8 +127,18 @@ struct BoardToolSummary: View {
     var note: String?
     /// The whole card for VoiceOver, since its pieces are one reading.
     let spoken: String
+    /// The result lines at the card's foot (D361); nil with none.
+    var results: AnyView?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            reading
+            if let results { results.environment(\.boardResultInCard, true) }
+        }
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+    }
+
+    private var reading: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
@@ -149,7 +159,6 @@ struct BoardToolSummary: View {
         // The rows' inset at the sides, so the figure, the bar and the legend start and end where the rows' ticks and chevrons do.
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.vertical, BoardLayout.sheetCard)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
@@ -790,8 +799,18 @@ struct BoardToolMoreLine: View {
     }
 }
 
-/// The result line (D92, D104): one line under the header with the figures and the actions the code has, and a × only when it carries no
-/// Undo. It wraps, never cuts.
+private struct BoardResultInCardKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// The result line stands at the foot of the summary card (D361), under a hairline and in the card's own fill.
+    var boardResultInCard: Bool {
+        get { self[BoardResultInCardKey.self] }
+        set { self[BoardResultInCardKey.self] = newValue }
+    }
+}
+
+/// The result line (D92, D104, D361): the figures and the actions the code has, and a × only when it carries no Undo. It is the last line of
+/// the summary card where the sheet shows one, and a card of its own under the header elsewhere. It wraps, never cuts.
 struct BoardToolResult: View {
     struct Action: Identifiable {
         let title: String
@@ -806,51 +825,98 @@ struct BoardToolResult: View {
     var detail: String?
     /// The title says what was freed: the board's green (D72).
     var titleIsCleanable = false
-    /// With a detail line, the mark stays on the title's line (Duplicates); false keeps the mark centred on the buttons whatever the
-    /// detail (Large Files).
-    var markFollowsTitle = false
     var actions: [Action] = []
     /// A × at the line's end, for a line that carries no Undo (D104); nil draws none.
     var dismiss: (() -> Void)?
-
-    private var lineHeight: CGFloat { markFollowsTitle && detail != nil ? BoardLayout.glyph : BoardLayout.sheetButton }
+    @Environment(\.boardResultInCard) private var inCard
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Space.s3) {
-            Group {
-                switch mark {
-                case .running: ProgressView().progressViewStyle(.circular).controlSize(.small)
-                case .symbol(let name): Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
-                case .warning: Image(systemName: Severity.warning.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.warning)
-                }
+        if inCard {
+            VStack(spacing: 0) {
+                Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1)
+                line
             }
-            .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            // One line is centred on the buttons; with a second line the mark may stay on the first.
-            .frame(minHeight: lineHeight)
-            .accessibilityHidden(true)
+        } else {
+            line
+                .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+                .padding(.horizontal, BoardLayout.sheetInset)
+                .padding(.bottom, Theme.Space.s3)
+        }
+    }
+
+    /// The mark, the first line of words and the buttons share one height, so they stand on one line whatever follows under it.
+    private var line: some View {
+        HStack(alignment: .top, spacing: Theme.Space.s2) {
+            markView
+                .frame(width: BoardLayout.glyph, height: BoardLayout.sheetButton)
+                .accessibilityHidden(true)
             // The words take every point the buttons leave, so they wrap at the width they are drawn at and the line grows with them.
             // A spacer beside them split that room, and a detail measured on one line drew on two past the line's top and foot.
-            VStack(alignment: .leading, spacing: Theme.Space.s1) {
-                CountUpText(text: title, counts: mark == .symbol("checkmark"))
-                    .font(.scaled(.body)).foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
-                    .numerals().fixedSize(horizontal: false, vertical: true)
-                if let detail {
-                    Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: lineHeight, alignment: .leading)
+            words.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Theme.Space.s2) {
                 ForEach(actions) { action in
                     BoardSheetButton(title: action.title, action: action.run).disabled(!action.enabled).help(action.help ?? "")
                 }
-                if let dismiss { BoardSheetButton(symbol: "xmark", label: "Dismiss", action: dismiss).help("Dismiss") }
+                if let dismiss {
+                    BoardSheetButton(symbol: "xmark", label: "Dismiss", size: BoardLayout.rowButton, filled: false, action: dismiss).help("Dismiss")
+                }
             }
+            .frame(minHeight: BoardLayout.sheetButton)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s1)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.bottom, Theme.Space.s3)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var markView: some View {
+        switch mark {
+        case .running: ProgressView().progressViewStyle(.circular).controlSize(.small)
+        case .symbol("checkmark") where titleIsCleanable:
+            Image(systemName: "checkmark.circle.fill").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.cleanable)
+        case .symbol(let name): Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+        case .warning: Image(systemName: Severity.warning.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.warning)
+        }
+    }
+
+    /// The detail stands beside the title where both fit on one line, else under it.
+    @ViewBuilder private var words: some View {
+        if let detail {
+            if detail.contains("\n") {
+                stacked(detail)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                        titleText.lineLimit(1)
+                        detailText(detail).lineLimit(1)
+                    }
+                    .frame(minHeight: BoardLayout.sheetButton)
+                    stacked(detail)
+                }
+            }
+        } else {
+            titleLine
+        }
+    }
+
+    private func stacked(_ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            titleLine
+            detailText(detail).fixedSize(horizontal: false, vertical: true).padding(.bottom, Theme.Space.s1)
+        }
+    }
+
+    private var titleLine: some View {
+        titleText.fixedSize(horizontal: false, vertical: true).frame(minHeight: BoardLayout.sheetButton)
+    }
+
+    private var titleText: some View {
+        CountUpText(text: title, counts: mark == .symbol("checkmark"))
+            .font(.scaled(.body, titleIsCleanable ? .value : .text))
+            .foregroundStyle(titleIsCleanable ? Theme.Look.Board.cleanable : Theme.Look.Board.value)
+            .numerals()
+    }
+
+    private func detailText(_ detail: String) -> some View {
+        Text(detail).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).monospacedDigit()
     }
 }
 
@@ -886,7 +952,7 @@ struct BoardTrashFreedLine: View {
 
     var body: some View {
         BoardToolResult(mark: .symbol("checkmark"), title: freed.title, detail: freed.detail, titleIsCleanable: true,
-                        markFollowsTitle: true, dismiss: dismiss)
+                        dismiss: dismiss)
     }
 }
 
