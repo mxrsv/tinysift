@@ -13,6 +13,8 @@ import TinyEngine
         case .open, .openPage, .showIn, .openSettings:
             state.open(item.landing)
             return true
+        case .run(let command, _):
+            return state.run(command)
         case .quit, .forceQuit:
             ask(action, item: item, state: state)
             return state.actions.pending == nil

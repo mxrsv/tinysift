@@ -13,6 +13,8 @@ extension Main {
         // Search
         case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
              searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
+        case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
+             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -265,6 +267,10 @@ extension Main {
         if try await renderLookV2Scene(scene, markers: markers, to: url) { return }
         if statsPagesScenes.contains(scene) {
             try await renderStatsPages(scene, to: url)
+            return
+        }
+        if searchPanelScenes.contains(scene) {
+            try await renderSearchPanel(scene, to: url)
             return
         }
         if searchScenes.contains(scene) {

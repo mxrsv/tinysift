@@ -15,8 +15,8 @@ struct ProcessesView: View {
         .environment(\.lookSearchShowing, state.searchIsShowing)
         .tint(Theme.accentFill)
         .foregroundStyle(Theme.text)
-        // The search modal over the whole window while the search region is on (SR1).
-        .overlay { if state.searchIsShowing { SearchModal(state: state) } }
+        // The search modal over the whole window while the search region is on (SR1); with its commands, Search opens on the board's field (D340).
+        .overlay { if state.searchIsShowing, !state.searchHasCommands { SearchModal(state: state) } }
         .permissionSheet(
             state.permissions,
             relaunchActivity: {

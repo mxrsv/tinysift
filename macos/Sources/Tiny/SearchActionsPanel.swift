@@ -42,7 +42,7 @@ struct SearchActionsPanel: View {
     }
 
     /// One symbol per action, each with one meaning.
-    private static func symbol(_ action: SearchAction) -> String {
+    static func symbol(_ action: SearchAction) -> String {
         switch action {
         case .open, .openPage, .showIn, .openSettings: "arrow.up.right"
         case .quit: "power"
@@ -50,6 +50,16 @@ struct SearchActionsPanel: View {
         case .copyPID: "doc.on.doc"
         case .revealInFinder: "folder"
         case .openRepo: "arrow.triangle.branch"
+        case .run(let command, _):
+            switch command {
+            case .uninstall, .emptyTrash: "trash"
+            case .updateApps, .updateApp: "arrow.down.circle"
+            case .scanSmartClean, .scanEverything, .scan: "viewfinder"
+            case .stopSmartClean: "stop.circle"
+            case .turn, .turnLoginItem: "power"
+            case .settings: "slider.horizontal.3"
+            case .reviewSmartClean, .editBoard, .type: "arrow.up.right"
+            }
         }
     }
 }

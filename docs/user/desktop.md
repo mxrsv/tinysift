@@ -108,6 +108,9 @@ smaller window sizes.
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
   everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
   Clean, and an app that is not running or a setting is found by name. Return opens the place; Search itself changes nothing.
+  A coming version, off in releases for now, gives the board a [search field](../../macos/Sources/Tiny/SearchBoardField.swift) and lets Search
+  [act](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
+  or updates still opens its own review or question first.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found

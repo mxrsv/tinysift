@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The widget board's window (spec 2026-12-13-widget-board, build steps 1 and 2): the top bar and the five strips, the app's only main
@@ -69,6 +70,7 @@ struct BoardWindow: View {
     var body: some View {
         let onSettings = state.settingsShowing
         let boardPage = BoardTabsSwitch.isOn ? state.boardPage : .clean
+        let commands = state.searchHasCommands
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
@@ -88,8 +90,12 @@ struct BoardWindow: View {
             },
             tray: { BoardTrayHost(state: state, page: boardPage) },
             shows: boardPage,
+            field: commands,
+            search: commands && state.searchIsShowing ? AnyView(SearchPanel(state: state)) : nil,
             page: onSettings ? (settingsPage?() ?? AnyView(EmptyView())) : nil
         )
+        // Search stands on the board alone: a sheet, a card or Settings opened from outside closes it.
+        .onChange(of: state.searchFits) { _, fits in if commands, !fits { state.closeSearch() } }
         // The open sheet's tile shows the ring an open popover's does.
         .environment(\.boardOpenTiles, state.boardSheet?.tiles ?? [])
         // A sheet covers the board, dimmed behind it (D31). It enters on its own (`BoardSheetFrame`) and fades out as it closes, or as
@@ -458,15 +464,13 @@ extension AppState {
         case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
         case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
         }
-        // A source that was not asked, or did not answer, may have more; one dead feed alone does not count here either.
-        let partly = others == nil || releases?.incomplete == true || (listed == nil && cask.homebrew != .missing)
         let on: BoardApps.Count = switch loginItems.phase {
         case .loaded: .count(loginItems.rows.filter(\.on).count)
         case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: partly)
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
@@ -489,6 +493,10 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     @ViewBuilder let tray: () -> Tray
     /// The tab whose rows are drawn (D310); the one board has them all on `clean`.
     var shows = BoardPage.clean
+    /// The search field stands over the strips (D340).
+    var field = false
+    /// Search, open on that field, its results hanging over the strips.
+    var search: AnyView? = nil
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
@@ -503,47 +511,61 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             } else {
                 topBar()
             }
-            // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
-            // HIDDEN tray (D42, D52). The top bar stays.
-            // A window taller than the board stands it in the middle (D258); a scene's popover needs the room below, so there it stays at the top.
-            GeometryReader { area in
-                // With the tabs the first row stands at one height on each of them, whatever a tab holds.
-                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.boardPadding) { _, _ in
-                    BoardRowsLayout(room: inlinePopover == nil && !BoardTabsSwitch.isOn ? area.size.height - 2 * BoardLayout.stripGap : nil,
-                                    gap: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
-                        ForEach((editor?.arrangement ?? .standard).rowOrder(on: shows), id: \.self) { row in
-                            BoardRowLayout { ForEach(row.strips, id: \.self) { strip($0) } }
-                        }
-                        if editor?.editing == true { tray().layoutValue(key: BoardUnderRows.self, value: true) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .environment(\.boardTileSize, BoardLayout.boardTileSize)
-                    .id(shows)
-                    // Outside the id: a new tab's strips must not take the focus as a board that opens does.
-                    .boardArrowKeys(takesBack: true, page: shows)
+            VStack(spacing: 0) {
+                if field {
+                    // Open, Search draws the field itself, here.
+                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch).opacity(search == nil ? 1 : 0)
+                        .padding(.top, BoardLayout.Search.top)
                 }
-            }
-            // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
-            // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
-            .mask {
-                VStack(spacing: 0) {
-                    // A mask reads only alpha: the window's own token, from none of it to all of it.
-                    LinearGradient(colors: [Theme.Look.Board.window.opacity(0), Theme.Look.Board.window], startPoint: .top, endPoint: .bottom)
-                        .frame(height: BoardLayout.stripGap)
-                    Rectangle()
+                // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
+                // HIDDEN tray (D42, D52). The top bar stays.
+                // A window taller than the board stands it in the middle (D258); a scene's popover needs the room below, so there it stays at the top.
+                GeometryReader { area in
+                    let top = field ? BoardLayout.Search.gap : BoardLayout.boardPadding
+                    // With the tabs the first row stands at one height on each of them, whatever a tab holds.
+                    BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.boardPadding, top: top) { _, _ in
+                        BoardRowsLayout(room: inlinePopover == nil && !BoardTabsSwitch.isOn ? area.size.height - top - BoardLayout.stripGap : nil,
+                                        gap: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
+                            ForEach((editor?.arrangement ?? .standard).rowOrder(on: shows), id: \.self) { row in
+                                BoardRowLayout { ForEach(row.strips, id: \.self) { strip($0) } }
+                            }
+                            if editor?.editing == true { tray().layoutValue(key: BoardUnderRows.self, value: true) }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .environment(\.boardTileSize, BoardLayout.boardTileSize)
+                        .id(shows)
+                        // Outside the id: a new tab's strips must not take the focus as a board that opens does.
+                        .boardArrowKeys(takesBack: true, page: shows)
+                    }
+                }
+                // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
+                // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
+                .mask {
+                    VStack(spacing: 0) {
+                        // A mask reads only alpha: the window's own token, from none of it to all of it.
+                        LinearGradient(colors: [Theme.Look.Board.window.opacity(0), Theme.Look.Board.window], startPoint: .top, endPoint: .bottom)
+                            .frame(height: BoardLayout.stripGap)
+                        Rectangle()
+                    }
                 }
             }
             .opacity(page == nil ? 1 : 0)
             .allowsHitTesting(page == nil)
-            .disabled(page != nil)
-            .accessibilityHidden(page != nil)
-            .overlay { if let page { page } }
+            .disabled(page != nil || search != nil)
+            // The board is in sight beside the results: the wheel must not slide it under them.
+            .scrollDisabled(search != nil)
+            .accessibilityHidden(page != nil || search != nil)
+            .overlay { if let page { page } else if let search { search } }
         }
         .background { Color.clear.lookSurface(.board(.window), in: Rectangle()).ignoresSafeArea() }
         // A clean's dots fly over the strips, from tile to tile (D277).
         .overlayPreferenceValue(BoardTileAnchors.self) { anchors in if page == nil { BoardFlightLayer(anchors: anchors) } }
         // ⌘K opens Search from anywhere on the board (D23); the `…` menu shows the key.
-        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true, action: openSearch))
+        .background(MenuShortcut(key: "k", disabled: !searchable || editor?.editing == true) {
+            // Held down, the press that closed Search does not open it again.
+            if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+            openSearch()
+        })
         .environment(\.boardEditor, editor)
     }
 }
@@ -553,6 +575,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
 struct BoardScroll<Content: View>: View {
     var inlinePopover: AnyView? = nil
     var padding = BoardLayout.stripGap
+    /// The clear room above the content where it is not `padding`.
+    var top: CGFloat?
     @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
 
     var body: some View {
@@ -570,7 +594,8 @@ struct BoardScroll<Content: View>: View {
                                 }
                             }
                         }
-                        .padding(padding)
+                        .padding([.horizontal, .bottom], padding)
+                        .padding(.top, top ?? padding)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
@@ -638,8 +663,10 @@ private struct BoardRowsLayout: Layout {
 extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
     /// Snapshot and plain-value entry point: draws the strips of `shows` from one `BoardContent` value.
     init(content: BoardContent, editor: BoardEditor? = nil, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
-         openSearch: @escaping () -> Void, shows: BoardPage = .clean, page: AnyView? = nil) {
+         openSearch: @escaping () -> Void, shows: BoardPage = .clean, search: AnyView? = nil, page: AnyView? = nil) {
         self.editor = editor
+        self.search = search
+        field = SearchCommandsSwitch.isOn
         self.shows = shows
         self.page = page
         self.searchable = searchable

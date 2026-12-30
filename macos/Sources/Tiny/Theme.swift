@@ -92,6 +92,9 @@ enum Theme {
         static let rowMark: CGFloat = 20
         /// A search result's row and the mark that leads it (the ⌘K list): larger than a table row, so the page tile and the logo read at a glance.
         static let searchRow: CGFloat = 46, searchMark: CGFloat = 28
+        /// Search on the board (D340): a result's mark, and in the detail beside it its larger mark, a fact's row, the filled button and an
+        /// action's row.
+        static let searchPanelMark: CGFloat = 32, searchDetailMark: CGFloat = 44, searchFact: CGFloat = 32, searchPrimary: CGFloat = 38, searchAction: CGFloat = 31
         /// A sidebar row's tile and the row that holds it (DESIGN.md: a 24 pt tile, rows 8 pt apart).
         static let sidebarTile: CGFloat = 24, sidebarRow: CGFloat = 34
         /// A page header's height, and on Applications and Storage (NL-U03).

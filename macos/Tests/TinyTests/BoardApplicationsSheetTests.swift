@@ -29,7 +29,8 @@ import TinyEngine
         try await anAskThatCannotOpenSaysWhy()
         try await aHeldAskWaitsThenOpens()
         try await aNewerAskEndsTheOneStillQuitting()
-        print("PASS: 22 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a cask only Terminal removes said with its command and no quit, a Homebrew result with Try Again until Homebrew has let go, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, an ask from the disk sheet opening that review with Back to the disk, an ask that cannot open saying why, a held ask waiting then opening, a newer ask ending the one still quitting, the row Search opened the sheet at)")
+        try await searchsUpdateOpensTheReviewOnceItIsRead()
+        print("PASS: 23 board Applications sheet checks (the caption's app count, a quiet app's review at once, a running app asked before it quits with nothing sent on Cancel, the review only after the quit, a refused quit said and reviewed on the next press, no review after the sheet closed, a blocked app's reason, a cask only Terminal removes said with its command and no quit, a Homebrew result with Try Again until Homebrew has let go, a held press naming the wait with Stop for the measurement, Close dropping a review and refused mid-move, the result line with Show Details and the report in place, the update review in place with Back, a quit for an uninstall holding the update controls and opening no review over an update flow, a refused quit said once on the line with no toast, an action's focus id mapped to its row, the tile opening the sheet, an ask from the disk sheet opening that review with Back to the disk, an ask that cannot open saying why, a held ask waiting then opening, a newer ask ending the one still quitting, the row Search opened the sheet at)")
     }
 
     /// D284: the sheet opened from Search marks that app's row and presses nothing; a filter, a sort, another row or an uninstall lets go of it.
@@ -276,6 +277,44 @@ import TinyEngine
                                           actions: rig.actions, measuring: { false }, isLive: { _ in false }, resolveQuit: { _, _ in .ready(target) })
         idle.ask(BoardUninstallAsk(path: discord, name: "Discord"))
         try check(!idle.canAnswer && idle.line == nil, "no answer before the names are in; the list says it is reading")
+    }
+
+    /// Search's `Update…` (D340) waits for the list and the check, opens the review and updates nothing; closing the sheet drops it.
+    private static func searchsUpdateOpensTheReviewOnceItIsRead() async throws {
+        let rig = await make()
+        defer { rig.cleanup() }
+        rig.sheet.ask(.all)
+        try check(!rig.sheet.canAnswerUpdate, "every app waits for the check")
+        await rig.sheet.cask.loadOutdated()?.value
+        try check(rig.sheet.canAnswerUpdate, "which is in")
+        await rig.sheet.answerUpdate(running: [])?.value
+        let executed = await rig.cask.executeCount
+        try check(rig.sheet.face == .updates && rig.sheet.askedUpdate == nil && executed == 0, "the review opens and updates nothing")
+        rig.sheet.back()
+        await rig.cask.useUpdates([CaskUpdate(id: "discord", name: "Discord", from: "1.0", to: "1.1", isRunning: false, appPath: discord)])
+        await rig.sheet.cask.loadOutdated()?.value
+        rig.sheet.query = "zzz"
+        rig.sheet.ask(.app(path: discord))
+        await rig.sheet.answerUpdate(running: [])?.value
+        try check(rig.sheet.face == .updates && rig.sheet.cask.updatePreview?.updates.count == 1, "one app's review, whatever the filter held")
+        await rig.sheet.updateChosen(running: [])?.value
+        try check(rig.sheet.cask.report != nil, "the run ended")
+        rig.sheet.ask(.all)
+        try check(rig.sheet.askedUpdate == nil && rig.sheet.cask.report != nil, "a result nobody has closed is not closed by an ask")
+        rig.sheet.cask.close()
+        rig.sheet.back()
+        rig.sheet.ask(.app(path: "/Applications/Gone.app"))
+        try check(rig.sheet.answerUpdate(running: []) == nil && rig.sheet.face == .list, "an app that is gone opens nothing")
+        rig.sheet.uninstall.scanElsewhere = { "Homebrew’s lists are loading" }
+        rig.sheet.ask(.app(path: discord))
+        try check(!rig.sheet.canAnswerUpdate && rig.sheet.answerUpdate(running: []) == nil && rig.sheet.line == BoardApplicationsSheet.Line(
+            mark: .running, title: "Homebrew’s lists are loading.", detail: "The review of Discord opens after that.", dismiss: .ask),
+                  "a held one waits and says for what: \(String(describing: rig.sheet.line))")
+        rig.sheet.dismiss(.ask)
+        rig.sheet.uninstall.scanElsewhere = { nil }
+        try check(rig.sheet.askedUpdate == nil && rig.sheet.line == nil && rig.sheet.face == .list, "its × drops it, and nothing opens later")
+        rig.sheet.ask(.all)
+        try check(rig.sheet.close() && rig.sheet.askedUpdate == nil && !rig.sheet.canAnswerUpdate, "a closed sheet drops the ask")
     }
 
     /// A newer ask, or closing the sheet, ends the one whose app is still quitting: its review never opens over what was asked next.

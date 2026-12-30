@@ -67,6 +67,13 @@ struct BoardUninstallAsk: Equatable {
     let name: String
 }
 
+/// The updates Search asks the Applications sheet to review (D340).
+enum BoardUpdateAsk: Equatable {
+    case all
+    /// One app, by its bundle path.
+    case app(path: String)
+}
+
 /// One step of a sheet's crumb (D158): the sheet's name and how many steps back it is.
 struct BoardCrumbStep: Equatable {
     let name: String
@@ -168,6 +175,13 @@ extension AppState {
                           waiting: status.isWaiting, cleaning: boardCleaning(now: now), cleanable: status.mode == .results,
                           heldTicks: clean.holdsUnshownStart, locked: trash.press == .none && clean.locksCleanTile, freed: boardFreed, list: SmartCleanScanList.of(clean),
                           places: clean.smartScanIDs.count, held: FoundMore.heldBytes(in: clean, kept: kept), now: now)
+    }
+
+    /// The update count is the least there is (`8+`): a source was not asked yet, or did not answer. One dead feed alone does not count.
+    var updatesPartly: Bool {
+        let listed = if case .loaded = cask.outdated { true } else { false }
+        return releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates) == nil || releases?.incomplete == true
+            || (!listed && cask.homebrew != .missing)
     }
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
