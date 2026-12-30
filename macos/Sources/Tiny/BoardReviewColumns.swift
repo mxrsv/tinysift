@@ -117,7 +117,8 @@ extension BoardReviewItems {
             // Two rows of one app are told apart by their folders, by what is inside where they share one, or by the kind of cache where that
             // only repeats the app's name.
             let alike = titles[title] ?? []
-            let inside = alike.count { $0.cache.folder == cache.folder } > 1 ? row.path.map { ($0 as NSString).lastPathComponent } : nil
+            let shares = cache.count == nil && alike.count { $0.cache.folder == cache.folder } > 1
+            let inside = shares ? row.path.flatMap { path in path.range(of: "/\(cache.folder)/").map { String(path[$0.upperBound...]) } } : nil
             let own = inside ?? cache.folder
             let folder = alike.count < 2 ? nil : own != title ? own : row.tool
             let owner = cache.unclaimed && known ? CleanReviewPanesModel.noOwner : nil

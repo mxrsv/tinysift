@@ -262,11 +262,11 @@ import TinyEngine
         // An item with no tick is not said to go anywhere.
         let kept = BoardReviewItems.faces([(caches.items[0].id, caches.items[0].row, .init(owner: "Paint", folder: "f", fact: "Kept", route: nil))], route: nil, known: true, home: "/u")
         try check(kept.values.map(\.spoken) == ["Kept"] && kept.values.map(\.note) == ["Kept"], "\(kept.values.map(\.spoken))")
-        let twins = BoardReviewItems.faces(["GPUCache", "Code Cache"].map { name in
+        let twins = BoardReviewItems.faces(["Code Cache", "Partitions/notion/Code Cache"].map { name in
             (name, .init(id: name, name: name, fact: "Kept", folder: nil, size: "1 MB", path: "/u/Library/Application Support/Notion/\(name)", showsCheckbox: false,
                          icon: caches.items[0].row.icon), .init(owner: "Notion", folder: "Notion", fact: "Kept", route: nil))
         }, route: nil, known: true, home: "/u")
-        try check(twins["GPUCache"]?.note == "Kept · GPUCache" && twins["Code Cache"]?.note == "Kept · Code Cache", "two rows in one app's folder: \(twins.values.map(\.note))")
+        try check(twins["Code Cache"]?.note == "Kept · Code Cache" && twins["Partitions/notion/Code Cache"]?.note == "Kept · Partitions/notion/Code Cache", "two rows in one app's folder: \(twins.values.map(\.note))")
         let shared = BoardReviewItems.Owner(name: "Paint", folders: ["group.com.acme.paint"])
         try check(shared.bundleIDs == ["group.com.acme.paint", "com.acme.paint"], "a shared folder's app: \(shared.bundleIDs)")
     }
