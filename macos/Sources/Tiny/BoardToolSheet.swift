@@ -489,6 +489,8 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     var sizeSpoken: String?
     /// A size that frees nothing from here, or an unticked row: gray.
     var sizeQuiet = false
+    /// The size is being measured (D356): a small spinner in its place, and `size` in words for VoiceOver.
+    var sizing = false
     /// The row is from a scan before this launch: its words are gray, its buttons are not (D353).
     var past = false
     var tick: BoardToolTick?
@@ -630,12 +632,18 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     .frame(width: column.width, alignment: .trailing)
                     .accessibilityHidden(true)
             }
-            Text(verbatim: size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
-                .frame(minWidth: sizeWidth, alignment: .trailing)
-                .foregroundStyle(sizeQuiet && !past ? Theme.Look.Board.caption : Theme.Look.Board.value)
-                .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
-                .frame(minWidth: columns.sizeWidth, alignment: .trailing)
-                .accessibilityHidden(true)
+            Group {
+                if sizing {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Text(verbatim: size).font(.scaled(.body, .value)).numerals().lineLimit(1).fixedSize()
+                }
+            }
+            .frame(minWidth: sizeWidth, alignment: .trailing)
+            .foregroundStyle(sizeQuiet && !past ? Theme.Look.Board.caption : Theme.Look.Board.value)
+            .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
+            .frame(minWidth: columns.sizeWidth, alignment: .trailing)
+            .accessibilityHidden(true)
             if let accessory { accessory }
             if let disclose = heldDisclose {
                 BoardSheetButton(symbol: open ? "chevron.down" : "chevron.right", label: Self.discloseLabel(open: open, name: name),

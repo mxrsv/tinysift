@@ -175,6 +175,23 @@ enum BoardLayout {
         static let arrow: CGFloat = 14
     }
 
+    /// The gray shapes in place of what is not read yet (D356), in a small tile's points.
+    enum Loading {
+        static let figure: CGFloat = 50
+        static let tallFigure: CGFloat = 82
+        static let caption: CGFloat = 46
+        static let tallCaption: CGFloat = 64
+        static let icon: CGFloat = 27
+        static let chartLine: CGFloat = 2
+        /// A list row's name at its widest, its figure, and how high both are.
+        static let name: CGFloat = 150
+        static let rowFigure: CGFloat = 32
+        static let line: CGFloat = 8
+        /// A shape's height as a share of the type size, and its corner as a share of its height.
+        static let capitals: CGFloat = 0.7
+        static let corner: CGFloat = 0.28
+    }
+
     /// A tile's width class (D9).
     enum Width: Equatable, Sendable {
         case one, two, three, four

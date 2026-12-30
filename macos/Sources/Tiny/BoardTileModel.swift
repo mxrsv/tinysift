@@ -142,6 +142,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// Two rows high (`BoardGrid`), with `detail` under the figure and the caption.
     var tall = false
     var detail: Detail?
+    /// The figure is read and what stands under it is still on its way (the Applications tile's icons, D356).
+    var awaitsDetail = false
     var largeWords: LargeWords?
 
     /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.

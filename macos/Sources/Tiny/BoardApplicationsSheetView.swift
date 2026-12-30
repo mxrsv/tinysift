@@ -393,7 +393,7 @@ private struct BoardApplicationsRow: View {
 
     @ViewBuilder private var size: some View {
         if row.loading {
-            Text("Calculating…").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
+            ProgressView().controlSize(.mini).accessibilityLabel("Calculating")
         } else if row.unread {
             Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("The size could not be read")
         } else {

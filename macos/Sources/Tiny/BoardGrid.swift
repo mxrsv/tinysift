@@ -94,12 +94,14 @@ enum BoardGrid {
         return [smart] + disk + pick(lead) + storage.filter { $0.id != diskID } + pick(last)
     }
 
-    /// `icons`: the installed apps' bundle paths, the largest app first.
-    static func apps(_ apps: BoardApps, icons: [String]) -> [BoardTileContent] {
+    /// `icons`: the installed apps' bundle paths, the largest app first. `sizing`: the apps are counted and their sizes, which order the
+    /// icons, are still being read.
+    static func apps(_ apps: BoardApps, icons: [String], sizing: Bool = false) -> [BoardTileContent] {
         (apps.tiles + apps.manage).map { tile in
-            guard tile.id == BoardApps.applicationsID, !icons.isEmpty else { return tile }
+            guard tile.id == BoardApps.applicationsID else { return tile }
             var tile = tile
-            tile.detail = .apps(Array(icons.prefix(detailApps)))
+            tile.awaitsDetail = sizing && icons.isEmpty
+            if !icons.isEmpty { tile.detail = .apps(Array(icons.prefix(detailApps))) }
             return tile
         }
     }

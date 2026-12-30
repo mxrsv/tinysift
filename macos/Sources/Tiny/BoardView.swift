@@ -397,7 +397,7 @@ extension AppState {
         switch strip {
         case .cleanPage:
             BoardGrid.clean(storage: boardStorage, smart: marked(boardClean(now: now).smart, for: .clean), tools: marked(boardTools(now: now).tiles))
-        case .appsPage: BoardGrid.apps(boardApps, icons: boardAppIcons)
+        case .appsPage: BoardGrid.apps(boardApps, icons: boardAppIcons, sizing: uninstall.sizing?.isEmpty == false)
         case .monitorPage:
             BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
                               cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows)
@@ -425,7 +425,7 @@ extension AppState {
         let installed: BoardApps.Count = switch uninstall.listing {
         case .loaded(let apps): .count(apps.count)
         case .failed: .failed
-        case .idle, .loading, .waiting: .reading
+        case .idle, .loading, .waiting: LoadingShapes.counted(uninstall.sizing?.count)
         }
         // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
         let others = releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates)

@@ -156,9 +156,14 @@ private struct BoardProcessesLaneView: View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                    Text(lane.figure)
-                        .font(lane.isState ? .scaled(.lead, .title) : Theme.number(.figure))
-                        .foregroundStyle(lane.isState ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
+                    if LoadingShapes.replaces(lane.figure) {
+                        LoadingFigure(step: .figure, width: BoardLayout.Loading.tallFigure)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(lane.figure)
+                    } else {
+                        Text(lane.figure)
+                            .font(lane.isState ? .scaled(.lead, .title) : Theme.number(.figure))
+                            .foregroundStyle(lane.isState ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
+                    }
                     if let caption = lane.caption {
                         Text(caption).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                             .truncationMode(.tail)
@@ -177,7 +182,9 @@ private struct BoardProcessesLaneView: View {
             }
             ZStack {
                 LookLineChart(line: lane.line, color: tone, format: { kind == .cpu ? ResourceFormat.percent($0) : ResourceFormat.bytes($0) })
-                if let note = lane.note {
+                if LoadingShapes.replaces(lane.note) {
+                    LoadingShape(height: BoardLayout.Loading.chartLine)
+                } else if let note = lane.note {
                     Text(note).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
                 }
             }
@@ -203,6 +210,8 @@ private struct BoardProcessesLaneView: View {
 private struct BoardProcessesBreakdownView: View {
     let kind: BoardPopoverKind
     let breakdown: BoardProcessesBreakdown
+    /// The first reading is on its way (D356): a shape in the legend's line.
+    let loads: Bool
     @Binding var lit: StatsCategory?
 
     private func tone(_ part: BoardProcessesBreakdown.Part) -> Color {
@@ -246,13 +255,15 @@ private struct BoardProcessesBreakdownView: View {
                     }
                     Spacer(minLength: 0)
                 }
+            } else if loads {
+                LoadingFigure(step: .caption, width: BoardLayout.Loading.name)
             } else {
                 // An empty bar says why in words, not only to VoiceOver (before the first sample, or no split from macOS).
                 Text(BoardProcessesSheet.noBreakdown).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(breakdown.parts.isEmpty ? BoardProcessesSheet.noBreakdown : "Breakdown: \(breakdown.spoken)")
+        .accessibilityLabel(loads ? LookRegionStatus.collecting : breakdown.parts.isEmpty ? BoardProcessesSheet.noBreakdown : "Breakdown: \(breakdown.spoken)")
     }
 
     /// An 8 pt dot in the part's tint; the rest (idle, free) is outlined, since its fill is the track's (D224).
@@ -309,7 +320,8 @@ struct BoardProcessesTableView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProcessesSheet.title, caption: caption, offersScan: false, scanAgain: {}, stop: {}, close: actions.close,
+            // A blank keeps the caption's line, so the sheet does not move when the first sample comes.
+            BoardToolHeader(title: BoardProcessesSheet.title, caption: LoadingShapes.replaces(caption) ? " " : caption, offersScan: false, scanAgain: {}, stop: {}, close: actions.close,
                             trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(symbol: "arrow.clockwise", label: "Refresh", action: actions.refresh)
                     .keyboardShortcut("r", modifiers: .command)
@@ -337,7 +349,7 @@ struct BoardProcessesTableView: View {
                                     label: "Measure", pick: actions.pickMeasure)
                 .fixedSize()
             BoardProcessesLaneView(kind: kind, lane: lane, range: range, covered: covered, pickRange: actions.pickRange)
-            BoardProcessesBreakdownView(kind: kind, breakdown: breakdown, lit: $lit)
+            BoardProcessesBreakdownView(kind: kind, breakdown: breakdown, loads: breakdown.parts.isEmpty && LoadingShapes.replaces(lane.figure), lit: $lit)
             HStack(alignment: .top, spacing: Theme.Space.s3) {
                 filterField
                 BoardToolChips(chips: chips) { id in pickTab(BoardProcessesSheet.tab(forChip: id)) }
@@ -395,7 +407,16 @@ struct BoardProcessesTableView: View {
     }
 
     @ViewBuilder private var tableRows: some View {
-        if let empty {
+        if let empty, LoadingShapes.replaces(empty.text) {
+            VStack(spacing: 0) {
+                ForEach(0..<LoadingShapes.rows, id: \.self) { index in
+                    LoadingRow(index: index, picture: BoardLayout.sheetPicture, height: BoardLayout.sheetRow, gap: BoardLayout.sheetRowSpace)
+                }
+            }
+            .padding(.horizontal, BoardLayout.sheetRowInset)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(empty.text)
+        } else if let empty {
             Text(empty.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).frame(maxWidth: .infinity, minHeight: BoardLayout.sheetRow)
         }
         // Direct children of the list's lazy stack, so a long table builds only the rows that scroll into view.
