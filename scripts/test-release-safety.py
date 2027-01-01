@@ -7,8 +7,10 @@ import plistlib
 import re
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -109,6 +111,9 @@ elif name=='gh':
   (s/'published-notes.md').write_text(notes_path.read_text())
   write('release');state['released']=True;save()
  elif a[:1]==['api']:
+  if a[1:3]==['-X','POST'] and '/statuses/' in a[3]:
+   write('status '+a[3].split('/')[-1][:7]+' '+' '.join(v for v in a if v.startswith(('state=','context='))))
+   sys.exit(1 if 'state='+state.get('status_fail','') in a else 0)
   if '-X' in a:
    if state.get('cask_cas_fail'):write('cask-conflict');sys.exit(1)
    body=json.loads(pathlib.Path(a[a.index('--input')+1]).read_text())
@@ -125,6 +130,7 @@ elif name=='gh':
     'prerelease':state.get('prerelease',False),
     'assets':[{'name':'TinySift-0.1.4.dmg','digest':'sha256:'+state.get('sha','a'*64)}],
    }))
+  elif endpoint.endswith('/statuses?per_page=100'):print(json.dumps(state.get('statuses',[])))
   elif endpoint.endswith('/releases/latest'):
    if not state.get('released'):
     print('gh: Not Found (HTTP 404)',file=sys.stderr);sys.exit(1)
@@ -196,9 +202,10 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.state = {'feed': feed(), 'releases_json': releases_json('0.1.3'), 'ci': 'success', 'released': False, 'head': COMMIT}
         (self.dir / 'candidate.xml').write_text(feed('0.1.4', 4))
         self.work = self.dir / 'work' / '0.1.4'
-        tool = self.work / 'src/macos/.build/artifacts/sparkle/Sparkle/bin'
+        tool = self.dir / 'work/src/macos/.build/artifacts/sparkle/Sparkle/bin'
         tool.mkdir(parents=True)
         shutil.copy2(self.bin / 'generate_appcast', tool / 'generate_appcast')
+        self.work.mkdir()
         (self.work / 'commit').write_text(COMMIT + '\n')
         (self.work / 'notes.md').write_text('Release notes')
         (self.work / 'TinySift-0.1.4.dmg').write_bytes(DMG_BYTES)
@@ -247,11 +254,13 @@ cmd_{command} 0.1.4 {args}
         self.assert_blocked(self.run_shell())
 
     def test_non_green_ci_blocks_prepare_and_publish(self):
-        for command in ['prepare', 'publish']:
-            with self.subTest(command=command):
-                self.state['ci'] = 'failure'
-                self.state['dirty'] = ' M Cargo.toml\n'
-                self.assert_blocked(self.run_shell(command))
+        self.state['ci'] = 'failure'
+        self.state['dirty'] = ' M Cargo.toml\n'
+        self.assert_blocked(self.run_shell())
+        result = self.run_shell('prepare', extra=self.MAC_BUILD)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('is not clean at it', result.stderr)
+        self.assertFalse((self.work / 'TinySift-0.1.4.dmg').exists())
 
     def test_local_rust_checks_stand_in_for_ci(self):
         self.state['ci'] = 'failure'
@@ -388,20 +397,75 @@ cmd_{command} 0.1.4 {args}
         self.state['cask_version'] = '0.1.5'
         self.assert_blocked(self.run_shell())
 
+    # The signed build is a stand-in that leaves a DMG where package-dmg.sh does.
+    MAC_BUILD = '''prepare_on_mac() { echo "mac $1 $2" >> "$RELEASE_FIXTURE/writes"; mkdir -p "$3/macos/.build/dmg"; echo built > "$3/macos/.build/dmg/TinySift-$1.dmg"; }
+'''
+
     def test_prepare_builds_on_this_mac_with_supported_flags(self):
-        mac = 'prepare_on_mac() {{ echo "mac $*" >> \'{}\'; }}'.format(self.dir / 'writes')
-        for args in ['', '--local', '--full', '--skip-checks']:
-            with self.subTest(args=args):
+        mac = self.MAC_BUILD + 'native_checks() { echo "native ${2:-}" >> "$RELEASE_FIXTURE/writes"; }'
+        passed = [{'context': 'mac-checks', 'state': 'success', 'creator': {'login': 'mxrsv'}}]
+        # No CI run covers the commit: `git diff` is no command of the fake git.
+        for args, statuses, native in [('', [], ['native ']), ('--local', [], ['native ']), ('--full', [], ['native --full']),
+                                       ('--skip-checks', [], []), ('', passed, []), ('--full', passed, ['native --full'])]:
+            with self.subTest(args=args, passed=bool(statuses)):
+                self.state['statuses'] = statuses
                 result = self.run_shell('prepare', extra=mac, args=args)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(len(self.writes()), 1, self.writes())
-                self.assertTrue(self.writes()[0].startswith('mac 0.1.4 4 '), self.writes())
-                if args in ('--full', '--skip-checks'):
-                    self.assertTrue(self.writes()[0].endswith(f' {args}'), self.writes())
+                self.assertEqual(sorted(self.writes()), ['mac 0.1.4 4', *native])
+                self.assertEqual((self.work / 'TinySift-0.1.4.dmg').read_text(), 'built\n')
         self.assertNotEqual(self.run_shell('prepare', extra=mac, args='--bogus').returncode, 0)
 
+    def test_the_checks_run_beside_the_build_and_a_failure_leaves_no_dmg(self):
+        dmg = self.work / 'TinySift-0.1.4.dmg'
+        # Each side waits for the other to start, so one after the other would never end.
+        meet = 'meet() { : > "$RELEASE_FIXTURE/$1"; for _ in $(seq 500); do [ ! -e "$RELEASE_FIXTURE/$2" ] || return 0; ' + shutil.which('sleep') + ' 0.02; done; return 1; }\n'
+        build = meet + self.MAC_BUILD.replace('{ echo', '{ meet build checks || die "the build ran alone"; echo', 1)
+        for checks, passes in [('return 0', True), ('die "a check failed"', False)]:
+            with self.subTest(checks=checks):
+                for side in ['build', 'checks']:
+                    (self.dir / side).unlink(missing_ok=True)
+                result = self.run_shell('prepare', extra=build + 'native_checks() { meet checks build || die "the checks ran alone"; ' + checks + '; }')
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertEqual(self.writes(), ['mac 0.1.4 4'])
+                self.assertEqual(dmg.exists(), passes)
+                self.assertEqual('so there is no DMG to publish' in result.stderr, not passes, result.stderr)
+
+    def test_nothing_runs_beside_a_release_even_what_a_killed_one_left(self):
+        sleep = shutil.which('sleep')
+        self.run_shell('prepare', extra=self.MAC_BUILD + f'native_checks() {{ :; }}\ntake_lock; {sleep} 300 < /dev/null > /dev/null 2>&1 & echo $! > "$RELEASE_FIXTURE/left"; exit')
+        left = int((self.dir / 'left').read_text())
+        try:
+            for command in ['prepare', 'publish', 'check']:
+                with self.subTest(command=command):
+                    result = self.run_shell(command, extra=self.MAC_BUILD)
+                    self.assert_blocked(result)
+                    self.assertIn('another release-app.sh', result.stderr)
+        finally:
+            os.kill(left, signal.SIGKILL)
+
+    def test_a_failed_build_stops_the_checks_beside_it(self):
+        sleep = shutil.which('sleep')
+        extra = f'''native_checks() {{ {sleep} 300 & echo $! > "$RELEASE_FIXTURE/child"; wait; }}
+prepare_on_mac() {{ until [ -s "$RELEASE_FIXTURE/child" ]; do {sleep} 0.02; done; die "the Mac build failed"; }}'''
+        result = self.run_shell('prepare', extra=extra)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('the Mac build failed', result.stderr)
+        self.assertFalse((self.work / 'TinySift-0.1.4.dmg').exists())
+        child = int((self.dir / 'child').read_text())
+
+        def running():
+            state = subprocess.run(['ps', '-o', 'stat=', '-p', str(child)], text=True, capture_output=True).stdout.strip()
+            return state and not state.startswith('Z')
+
+        deadline = time.monotonic() + 10
+        while running() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(running(), 'the checks outlived the failed build')
+
     def test_prepare_on_github_reads_the_live_feed_and_builds_the_given_commit(self):
-        mac = 'prepare_on_mac() {{ echo "mac $*" >> \'{}\'; }}'.format(self.dir / 'writes')
+        mac = self.MAC_BUILD
+        self.env['GITHUB_ACTIONS'] = 'true'
+        self.state['statuses'] = [{'context': 'mac-checks', 'state': 'success', 'creator': {'login': 'mxrsv'}}]
         # No site checkout: any use of it fails.
         shutil.rmtree(self.site)
         self.env.update(TINY_LIVE_FEED='1', TINY_RELEASE_COMMIT='d' * 40)
@@ -409,7 +473,7 @@ cmd_{command} 0.1.4 {args}
         result = self.run_shell('prepare', extra=mac)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.work / 'commit').read_text().strip(), 'd' * 40)
-        self.assertTrue(self.writes()[0].startswith('mac 0.1.4 4 '), self.writes())
+        self.assertEqual(self.writes(), ['mac 0.1.4 4'])
         for broken in [{'live_feed_fail': True}, {'feed': '<html></html>'}, {'not_on_main': True}, {'feed': feed('0.1.4', 4)}]:
             with self.subTest(broken=broken):
                 good, self.state = self.state, {**self.state, **broken}
@@ -448,27 +512,74 @@ cmd_{command} 0.1.4 {args}
                 result = self.run_shell(command, extra=cargo)
                 self.assert_blocked(result)
                 self.assertIn('no green CI run on main', result.stderr)
-        result = self.run_shell('prepare', extra=f"app_ci_covering() {{ return 1; }}\nprepare_on_mac 0.1.4 4 x '{self.work}' {COMMIT} ''; exit $?")
+        self.state['ci'] = 'success'
+        result = self.run_shell('prepare', extra=self.MAC_BUILD + 'app_ci_covering() { return 1; }')
         self.assert_blocked(result)
-        self.assertIn('no green full CI run on main', result.stderr)
+        self.assertIn('the native checks did not pass', result.stderr)
 
-    def test_only_github_may_skip_ci_and_only_when_asked(self):
+    def test_check_records_what_the_native_checks_found_on_the_commit(self):
+        src = self.dir / 'work/checks/src'
+        (src / 'scripts').mkdir(parents=True)
+        script = src / 'scripts/test-native.sh'
+        extra = 'worktree_clean_at() { [ -z "${DIRTY:-}" ]; }\nnode() { [ "$*" = "scripts/export-site-metadata.mjs --check" ]; }'
+        check = extra + '\ncmd_check; exit $?'
+
+        def run(body, check=check):
+            script.write_text('#!/bin/bash\necho "checks $*"\n' + body)
+            script.chmod(0o755)
+            return self.run_shell('check', extra=check)
+
+        pending, success, failure = (f'status bbbbbbb state={state} context=mac-checks' for state in ['pending', 'success', 'failure'])
+        self.state['statuses'] = [{'context': 'mac-checks', 'state': 'success', 'creator': {'login': 'mxrsv'}}]
+        result = run('exit 0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.writes(), [pending, success])
+        self.assertEqual((self.dir / 'work/checks/check.log').read_text(), 'checks --quick\n')
+        result = run('exit 1')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.writes(), [pending, failure])
+        # `prepare --full` runs the scenes too.
+        run('exit 0', extra + f'\nnative_checks {COMMIT} --full; exit $?')
+        self.assertEqual((self.dir / 'work/checks/check.log').read_text(), 'checks \n')
+        # A crash of the checks is a finding.
+        self.assertNotEqual(run('exit 133').returncode, 0)
+        self.assertEqual(self.writes(), [pending, failure])
+        # Ctrl-C reaches test-native.sh, which exits 130: no result, and no earlier success left standing.
+        result = run('exit 130')
+        self.assertIn('interrupted', result.stderr)
+        self.assertEqual(self.writes(), [pending])
+        # A record another login made is not one a release accepts.
+        self.state['statuses'][0]['creator']['login'] = 'other'
+        self.assertIn('would not accept the record', run('exit 0').stderr)
+        self.state['status_fail'] = 'pending'
+        self.assertIn("did not take the record 'pending'", run('exit 0').stderr)
+        self.assertEqual(self.writes(), [pending])
+        self.state['status_fail'] = 'success'
+        self.assertIn("did not take the record 'success'", run('exit 0').stderr)
+        del self.state['status_fail']
+        self.env['DIRTY'] = '1'
+        self.assertIn('changed while the checks ran', run('exit 0').stderr)
+        self.assertEqual(self.writes(), [pending])
+        del self.env['DIRTY']
+        self.env['GITHUB_ACTIONS'] = 'true'
+        self.assert_blocked(run('exit 0'))
+
+    def test_only_github_leaves_the_rust_checks_to_another_job(self):
         self.state['ci'] = 'failure'
         extra = 'cargo() { echo cargo >> "$RELEASE_FIXTURE/writes"; return 1; }\nworktree_clean_at() { :; }\nsleep() { :; }\n'
-        extra += 'prepare_on_mac() { echo "mac $*" >> "$RELEASE_FIXTURE/writes"; }'
-        self.env.update(GITHUB_ACTIONS='true', TINY_SKIP_CI='1')
+        extra += self.MAC_BUILD
+        self.env.update(GITHUB_ACTIONS='true', TINY_RUST_JOB='1')
         result = self.run_shell('prepare', extra=extra, args='--skip-checks')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.writes()), 1, self.writes())
-        self.assertTrue(self.writes()[0].endswith(' --skip-checks'), self.writes())
+        self.assertEqual(self.writes(), ['mac 0.1.4 4'])
         result = self.run_shell()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.writes(), ['release', 'feed', 'cask'])
         self.state['released'] = False
-        self.env['TINY_SKIP_CI'] = ''
+        self.env['TINY_RUST_JOB'] = ''
         self.assert_blocked(self.run_shell('prepare', extra=extra))
         # On the signing Mac the variable changes nothing: the Rust checks run there, and here they fail.
-        self.env['TINY_SKIP_CI'] = '1'
+        self.env['TINY_RUST_JOB'] = '1'
         del self.env['GITHUB_ACTIONS']
         result = self.run_shell('prepare', extra=extra, args='--skip-checks')
         self.assertNotEqual(result.returncode, 0)
@@ -547,10 +658,16 @@ cmd_{command} 0.1.4 {args}
         self.assertNotIn('secrets', jobs['try'] + tour)
         self.assertIn('    needs: [build, rust, try]\n', jobs['publish'])
         self.assertEqual(re.findall(r'^    if: (.*)$', jobs['publish'], re.M),
-                         ["${{ !cancelled() && needs.build.result == 'success' && (needs.rust.result == 'success' || "
-                          "(needs.rust.result == 'skipped' && !inputs.skip_ci)) }}"])
-        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['rust'], re.M), ['inputs.skip_ci'])
-        # A release that skips CI still runs every command of CI's Rust job.
+                         ["${{ !cancelled() && needs.build.result == 'success' && needs.rust.result == 'success' }}"])
+        # Always there: `build` and `publish` leave the Rust checks to it (TINY_RUST_JOB).
+        self.assertEqual(re.findall(r'^    if: (.*)$', jobs['rust'], re.M), [])
+        self.assertEqual([name for name, body in jobs.items() if 'TINY_RUST_JOB: "1"' in body], ['build', 'publish'])
+        for job in ['check', 'build']:
+            self.assertIn('      statuses: read\n', jobs[job])
+        # Only `skip_ci` releases without the native checks.
+        self.assertIn('        if: ${{ !inputs.skip_ci }}\n', jobs['check'])
+        self.assertIn('run: python3 scripts/release-policy.py app-ci . "$GITHUB_SHA"\n', jobs['check'])
+        # Every release runs every command of CI's Rust job.
         rust = ci[ci.index('\n  rust:\n'):ci.index('\n  messages:\n')]
         self.assertEqual(re.findall(r'^      - run: (.*)$', jobs['rust'], re.M), re.findall(r'^      - run: (.*)$', rust, re.M))
         self.assertIn('    environment:\n      name: release-publish\n', jobs['publish'])
@@ -603,6 +720,8 @@ cmd_{command} 0.1.4 {args}
             '  [ "$*" = "$want" ] || { echo "UNEXPECTED gh $*" >&2; exit 97; }\n'
             '  [ -z "$GH_FAIL" ] || exit 1\n'
             '  printf \'%s\' "$GH_RUNS"\n'
+            'elif [ "$1" = "api" ] && [ "$2" = "repos/mxrsv/tinysift/commits/$GH_TARGET/statuses?per_page=100" ]; then\n'
+            '  printf \'%s\' "$GH_STATUSES"\n'
             'elif [ "$1" = "api" ]; then\n'
             '  id="${2##*runs/}"; id="${id%%/jobs}"\n'
             '  if [ "$id" = "99" ]; then\n'
@@ -616,9 +735,10 @@ cmd_{command} 0.1.4 {args}
         )
         (policy_bin / 'gh').chmod(0o755)
 
-        def app_ci(runs, target, fail=''):
+        def app_ci(runs, target, fail='', statuses=()):
             payload = [{'event': 'workflow_dispatch', **r} if isinstance(r, dict) else {'headSha': r, 'databaseId': 1, 'event': 'workflow_dispatch'} for r in runs]
-            env = {**os.environ, 'PATH': str(policy_bin), 'GH_RUNS': json.dumps(payload), 'GH_FAIL': fail}
+            env = {**os.environ, 'PATH': str(policy_bin), 'GH_RUNS': json.dumps(payload), 'GH_FAIL': fail,
+                   'GH_TARGET': target, 'GH_STATUSES': json.dumps(statuses)}
             return subprocess.run(
                 [shutil.which('python3'), str(ROOT / 'scripts/release-policy.py'), 'app-ci', str(repo), target],
                 env=env, text=True, capture_output=True,
@@ -641,6 +761,19 @@ cmd_{command} 0.1.4 {args}
         self.assertEqual(app_ci([{'headSha': checked, 'databaseId': 1, 'event': 'push'}], docs).stdout.strip(), checked)
         self.assertNotEqual(app_ci([{'headSha': checked, 'databaseId': 1, 'event': 'pull_request'}], docs).returncode, 0)
         self.assertNotEqual(app_ci([checked], docs, fail='1').returncode, 0)
+        # The maintainer's Mac: its newest status on the exact commit, recorded by the maintainer's own login.
+        good = {'context': 'mac-checks', 'state': 'success', 'creator': {'login': 'mxrsv'}}
+        self.assertEqual(app_ci([], swift, statuses=[{**good, 'context': 'other', 'state': 'failure'}, good]).stdout.strip(), swift)
+        for statuses in [[{**good, 'state': 'failure'}, good], [{**good, 'state': 'pending'}], [{**good, 'context': 'other'}],
+                         [{**good, 'creator': {'login': 'github-actions[bot]'}}], [{**good, 'creator': None}]]:
+            with self.subTest(statuses=statuses):
+                self.assertNotEqual(app_ci([], swift, statuses=statuses).returncode, 0)
+        # A green CI run counts while the Mac has no result, never against its failure.
+        self.assertEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}]).stdout.strip(), swift)
+        self.assertNotEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'failure'}]).returncode, 0)
+        # Nor against a failure that a later run, stopped before its end, left behind.
+        self.assertNotEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}] * 2 + [{**good, 'state': 'failure'}, good]).returncode, 0)
+        self.assertEqual(app_ci([swift], swift, statuses=[{**good, 'state': 'pending'}, good, {**good, 'state': 'failure'}]).stdout.strip(), swift)
 
     def test_core_ci_accepts_only_green_runs_on_main_for_the_exact_commit(self):
         commit = 'a' * 40
@@ -725,7 +858,7 @@ cmd_{command} 0.1.4 {args}
     OVERRIDES = ['TINY_UPDATE_FEED_URL', 'TINY_UPDATE_PUBLIC_KEY', 'TINY_CORE_PATH']
 
     def test_a_mac_build_never_takes_feed_key_or_core_path_from_the_shell(self):
-        src = self.work / 'src'
+        src = self.dir / 'work/src'
         (src / 'scripts').mkdir(parents=True, exist_ok=True)
 
         def write_script(path, body):
@@ -734,24 +867,33 @@ cmd_{command} 0.1.4 {args}
             path.chmod(0o755)
 
         names = ' '.join(self.OVERRIDES)
-        write_script(src / 'scripts/build-native-app.sh', 'for n in ' + names + '; do echo "$n=${!n-unset}"; done >> "$WRITES"\n')
+        write_script(src / 'scripts/build-native-app.sh', 'for n in ' + names + '; do echo "$n=${!n-unset}"; done >> "$WRITES"; mkdir -p macos/.build/symbols/arm64\n')
         write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', '')
         write_script(src / 'scripts/package-dmg.sh', 'mkdir -p macos/.build/dmg && : > macos/.build/dmg/TinySift-0.1.4.dmg\n')
+        # The symbols of an earlier try of this version.
+        (self.work / 'symbols/old').mkdir(parents=True)
         os.symlink(shutil.which('head'), self.bin / 'head')
         for name in self.OVERRIDES:
             self.env[name] = 'https://test.invalid/' + name
         self.env['WRITES'] = str(self.dir / 'writes')
-        stubs = f"""app_ci_covering() {{ echo {COMMIT}; }}
+        stubs = f"""ditto() {{ cp -R "$1" "$2"; }}
 arch() {{ [ "$1" = -x86_64 ] && {{ [ "$2" = /usr/bin/true ] || echo "intel ${{*:2}}" >> "$WRITES"; }}; }}
 security() {{ echo '  1) ABC "Developer ID Application: Fixture"'; }}
 xcrun() {{ :; }}
 rust_builds_for_intel() {{ :; }}
-prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT} ''; exit $?"""
+prepare_on_mac 0.1.4 4 '{src}' '{self.work}' {COMMIT}; exit $?"""
         result = self.run_shell('prepare', extra=stubs)
         log = (self.work / 'build.log').read_text() if (self.work / 'build.log').exists() else ''
         self.assertEqual(result.returncode, 0, result.stderr + log)
         intel = 'intel macos/.build/TinySift.app/Contents/MacOS/Tiny --smoke-test'
         self.assertEqual(self.writes(), [f'{name}=unset' for name in self.OVERRIDES] + [intel])
+        self.assertEqual([p.name for p in (self.work / 'symbols').iterdir()], ['arm64'])
+        # A smoke test that fails still leaves the symbols its crash is read with.
+        write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', 'exit 1\n')
+        failed = self.run_shell('prepare', extra=stubs)
+        self.assertIn('the Mac build failed', failed.stderr)
+        self.assertEqual([p.name for p in (self.work / 'symbols').iterdir()], ['arm64'])
+        write_script(src / 'macos/.build/TinySift.app/Contents/MacOS/Tiny', '')
         no_target = self.run_shell('prepare', extra=stubs.replace('rust_builds_for_intel() { :;', 'rust_builds_for_intel() { return 1;'))
         self.assertIn('rustup target add x86_64-apple-darwin', no_target.stderr)
         self.assertEqual(self.writes(), [])
@@ -793,6 +935,52 @@ export_commit {COMMIT} '{src}'
         result = subprocess.run(['/bin/bash', str(harness)], env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.writes(), ['worktree-add'])
+
+    def test_a_worktree_moves_to_the_next_commit_and_keeps_its_build(self):
+        repo, src, tools = self.dir / 'repo', self.dir / 'kept/src', self.dir / 'tools'
+        repo.mkdir()
+        (tools / 'bin').mkdir(parents=True)
+        (tools / 'bin/swift').write_text('#!/bin/bash\n')
+        (tools / 'bin/swift').chmod(0o755)
+
+        def git(*args, at=repo):
+            return subprocess.run(['git', '-C', str(at), '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', *args],
+                                  check=True, text=True, capture_output=True).stdout.strip()
+
+        def commit(text):
+            (repo / 'source').write_text(text)
+            (repo / '.gitignore').write_text('/target\n')
+            git('add', '.')
+            git('commit', '-qm', text)
+            return git('rev-parse', 'HEAD')
+
+        definitions = (self.app / 'scripts/release-app.sh').read_text().rsplit('\ncase "${1:-}" in', 1)[0]
+        harness = self.app / 'scripts/export-harness.sh'
+
+        def export(revision):
+            harness.write_text(definitions + f"\nROOT='{repo}'\nexport_commit {revision} '{src}'\n")
+            env = {**os.environ, 'PATH': f"{tools / 'bin'}:{os.environ['PATH']}"}
+            result = subprocess.run(['/bin/bash', str(harness)], env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((git('rev-parse', 'HEAD', at=src), git('status', '--porcelain', at=src)), (revision, ''))
+
+        git('init', '-q')
+        first, second = commit('one'), commit('two')
+        export(first)
+        (src / 'target').mkdir()
+        (src / 'target/product').write_text('compiled')
+        (src / 'source').write_text('edited')
+        (src / 'stray').write_text('')
+        export(second)
+        self.assertEqual((src / 'source').read_text(), 'two')
+        self.assertFalse((src / 'stray').exists())
+        self.assertEqual((src / 'target/product').read_text(), 'compiled')
+        # A folder that is no worktree is replaced: git would otherwise act on a repository around it.
+        shutil.rmtree(src)
+        src.mkdir()
+        (src / 'target').mkdir()
+        export(second)
+        self.assertFalse((src / 'target').exists())
 
 
 if __name__ == '__main__':

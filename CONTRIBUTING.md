@@ -26,7 +26,7 @@ cargo test --workspace --all-targets --locked
 # Native macOS app and FFI bindings
 node scripts/export-site-metadata.mjs --check
 scripts/build-tiny-ffi.sh
-# Agents need explicit permission for each local run (AGENTS.md).
+# Agents: not on the maintainer's Mac, except for a release (AGENTS.md).
 scripts/test-native.sh
 ```
 
