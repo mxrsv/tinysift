@@ -299,7 +299,7 @@ enum BoardTrayLayout {
         var lines: [[BoardTileContent]] = []
         var used: CGFloat = 0
         for tile in tiles {
-            let width = tile.width.points
+            let width = tile.points
             if let last = lines.indices.last, used + BoardLayout.gap + width <= room {
                 lines[last].append(tile)
                 used += BoardLayout.gap + width

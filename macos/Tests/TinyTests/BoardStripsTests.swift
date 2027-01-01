@@ -129,10 +129,8 @@ import TinyEngine
     }
 
     /// D292: the largest find takes the deepest share, half of Smart Clean's blue, and a board of small finds stays pale; a tile with no
-    /// current figure stays gray, as every tile does with the switch off.
+    /// current figure stays gray.
     private static func aToolIsBluerTheMoreItFound() throws {
-        defer { FoundFillSwitch.override = nil }
-        FoundFillSwitch.override = true
         func found(_ bytes: UInt64) -> BoardTools.Found { BoardTools.Found(page: .found(FoundTotal(bytes: bytes, mark: .exact)), kept: nil) }
         func tools(_ pages: [AppState.Screen: BoardTools.Found], docker: BoardTools.Docker? = nil) -> [String: BoardTileContent] {
             let built = BoardTools(listed: [.projects, .largeFiles, .duplicates, .browsers, .docker], found: pages, docker: docker,
@@ -164,9 +162,6 @@ import TinyEngine
         let working = BoardTools(listed: [.projects, .largeFiles], found: pages, docker: nil, largeFilesFloor: "100 MB", runs: [.projects: .puttingBack], now: now)
         try check(working.tiles.first?.foundFill == nil && working.tiles.last?.foundFill == half, "a tool at work stays gray, and its find still counts (D290)")
         try check(fill(tools([:], docker: .found(0, runtime: "OrbStack")), .docker) == nil, "Docker with nothing to clean stays gray")
-
-        FoundFillSwitch.override = false
-        try check(tools(pages).values.allSatisfy { $0.foundFill == nil }, "with the switch off every tile is as before")
     }
 
     private static func ticked(_ card: SmartCleanCard) -> SmartCleanCard {
@@ -223,7 +218,7 @@ import TinyEngine
                                docker: nil, largeFilesFloor: "100 MB", now: now)
         try check(found.tiles.map(\.id) == ["Projects", "Large Files", "Duplicates", "Browsers"], "listed pages only, in order: \(found.tiles.map(\.id))")
         try check(found.tiles[1].caption == "over 100 MB · 2 days ago", "the floor, then the age: \(found.tiles[1].caption ?? "nil")")
-        try check(found.tiles[2].state == .neverScanned && found.tiles[2].figure == nil && found.tiles[2].captionText == BoardTools.notScannedYet,
+        try check(found.tiles[2].state == .neverScanned && found.tiles[2].figure == nil && found.tiles[2].captionText == "Not scanned yet",
                   "a page never scanned is a door: no figure, not scanned yet")
         try check(found.tiles.map(\.width) == [.two, .two, .one, .one], "Projects and Large Files are 2x where Docker is not listed (D350): \(found.tiles.map(\.width))")
         let relaunch = BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .notScanned, kept: kept)], docker: nil,
@@ -311,6 +306,7 @@ import TinyEngine
         let edge = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1),
                                         BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 11, share: 0.11)]).tiles
         try check(edge[0].low && !edge[1].low && edge[0].caption == "of 30-day limit left", "10% is low, 11% is not: \(edge)")
+        try check(edge[0].lowFigure && !edge[1].lowFigure, "a low limit's figure is orange")
         try check(BoardAgents.none.caption == LookAgentsStatus.noAgents, "no agents says so")
         // Multi-account limits get distinct ids, and a waiting limit shows warming rather than disappearing.
         let multi = BoardAgents(limits: [
@@ -422,30 +418,30 @@ import TinyEngine
         let tile = Dictionary(uniqueKeysWithValues: tools.tiles.map { ($0.id, $0) })
         let large = tile[AppState.Screen.largeFiles.rawValue], dup = tile[AppState.Screen.duplicates.rawValue]
         let projects = tile[AppState.Screen.projects.rawValue], browsers = tile[AppState.Screen.browsers.rawValue]
-        try check(large?.state == .neverScanned && large?.captionText == BoardTools.notScannedYet,
+        try check(large?.state == .neverScanned && large?.captionText == "Not scanned yet",
                   "never scanned: a door that says so, the floor left to its sheet: \(String(describing: large))")
-        try check(large?.spoken == "Large Files, not scanned yet", "VoiceOver says the door's words, never Scan: \(large?.spoken ?? "nil")")
-        try check(dup?.state == .neverScanned && dup?.captionText == "scanned \(old.age(at: now))" && dup?.shortCaption == old.age(at: now),
+        try check(large?.spoken == "Large Files, Not scanned yet", "VoiceOver says the door's words, never Scan: \(large?.spoken ?? "nil")")
+        try check(dup?.state == .neverScanned && dup?.captionText == "Scanned \(old.age(at: now))" && dup?.shortCaption == old.age(at: now),
                   "a scan kept past 7 days: a door that says when it ran: \(String(describing: dup))")
-        try check(projects?.state == .neverScanned && projects?.captionText == BoardTools.scanStopped,
+        try check(projects?.state == .neverScanned && projects?.captionText == "Scan stopped",
                   "a stopped scan: a door that says it stopped: \(String(describing: projects))")
-        try check(browsers?.state == .neverScanned && browsers?.captionText == "scanned \(empty.age(at: now))",
+        try check(browsers?.state == .neverScanned && browsers?.captionText == "Scanned \(empty.age(at: now))",
                   "a scan that found nothing, after a relaunch: when it ran, never that nothing is there now (D353): \(String(describing: browsers))")
         let refused = BoardTools(listed: [.browsers], found: [.browsers: .init(page: .needsAccess, kept: nil)], docker: nil,
                                  largeFilesFloor: "100 MB", now: now).tiles.first
-        try check(refused?.state == .neverScanned && refused?.spoken == "Browsers, needs access",
+        try check(refused?.state == .neverScanned && refused?.spoken == "Browsers, Needs access",
                   "a scan macOS let read nothing: a door that says so, never Nothing to clean: \(String(describing: refused))")
         let dockerOnly = BoardTools(listed: [.docker], found: [:], docker: .idle, largeFilesFloor: "100 MB", now: now)
-        try check(dockerOnly.tiles.first?.captionText == BoardTools.notScannedYet,
+        try check(dockerOnly.tiles.first?.captionText == "Not scanned yet",
                   "Docker's door says what its sheet says: \(String(describing: dockerOnly.tiles.first))")
         // Every door's words fit a 1x tile, at worst in their short form.
         let room = BoardLayout.valueRoom(.one)
         let micro = NSFont.systemFont(ofSize: TypeScale.size(.micro))
         func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
-        try check(width(BoardTools.notScannedYet) <= room && width(BoardTools.scanStopped) <= room, "the door's words fit a 1x tile")
+        try check([BoardTools.notScannedYet, BoardTools.scanStopped, BoardTools.needsAccess].allSatisfy { width(BoardTools.door($0)) <= room } && width(BoardApps.notCheckedYet) <= room, "the door's words fit a 1x tile")
         for days in [8.0, 13, 20, 45, 300, 700] {
             let kept = CleanLastScan(bytes: 1, isLowerBound: false, finishedAt: now.addingTimeInterval(-days * 24 * 3600))
-            let caption = "scanned \(kept.age(at: now))", short = kept.age(at: now)
+            let caption = "Scanned \(kept.age(at: now))", short = kept.age(at: now)
             try check(width(caption) <= room || width(short) <= room, "a stale age fits a 1x door: \(caption)")
         }
     }
@@ -488,7 +484,7 @@ import TinyEngine
         try check(live.smart.spoken.contains("Review and clean"), "VoiceOver says what the tile does: \(live.smart.spoken)")
         try check(live.age == "scanned just now", "the menu bar's caption is still the age: \(live.age ?? "nil")")
         let kept = BoardClean(phase: .results, cards: cards(list), lastScan: scan(list, daysAgo: 2), pills: pills, now: now).smart
-        try check(kept.caption == LastScanLook.caption("2 days ago") && kept.fromLastScan && kept.target == .smartCleanScan, "a kept scan cannot be cleaned: its button scans again (D353): \(kept)")
+        try check(kept.caption == "2 days ago" && kept.captionDates && kept.spoken.contains("Last scan 2 days ago") && kept.fromLastScan && kept.target == .smartCleanScan, "a kept scan cannot be cleaned: its button scans again (D353): \(kept)")
         for state: OverviewCleanLists.Phase in [.never, .scanning] {
             let tile = BoardClean(phase: state, cards: [], lastScan: nil, pills: pills, cleanable: true, now: now).smart
             try check(!tile.spoken.contains(BoardClean.reviewAndClean), "no words before results (\(state))")

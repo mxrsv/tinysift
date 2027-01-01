@@ -195,7 +195,7 @@ import TinyEngine
         try check(untouched.emphasis == .none && untouched.caption == "scanned 1 hour ago", "nothing ticked stays gray: \(untouched)")
         let old = board(clean: clean(ticked: 0, cleanable: false)).rows[0][0]
         try check(old.fromLastScan && old.graphic == .rescan && old.target == .smartCleanScan && old.faceTarget == .smartClean
-                  && old.caption == LastScanLook.caption("1 hour ago"), "M35: gray, dated, and its button scans again: \(old)")
+                  && old.caption == "1 hour ago", "M35: gray, dated, and its button scans again: \(old)")
         let tile = board(clean: ready).rows[0][0]
         try check(tile.graphic == .go && tile.target == .smartClean && tile.faceTarget == nil, "this launch's scan keeps the arrow")
     }

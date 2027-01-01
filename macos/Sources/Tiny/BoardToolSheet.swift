@@ -12,6 +12,7 @@ import SwiftUI
 //   BoardToolChips(chips:select:...)           one row of chips, each with its count; a gray note after them, or a menu pinned at the end
 //   BoardToolGroupHeader(name:note:figure:tick:)   a group's line: its tick-all, name, note and figure, in the rows' columns
 //   BoardToolRow(...)                          one 32 pt row; its details open inside it, one row at a time
+//   BoardRunningMark(words:)                   the green dot of what runs now, with its words or alone
 //   BoardToolMoreLine(title:...)               `Show N more · <size>` in white with a chevron (D85)
 //   BoardToolResult(mark:title:detail:actions:)   the result line in the summary card, or under the header (D92, D104, D361): a × only without Undo, so Undo is never dropped
 //   BoardToolNotice(text:...)                  a warning line under the header: the orange triangle, a sentence, the tool's actions
@@ -29,6 +30,8 @@ struct BoardToolHeader<Extras: View>: View {
     let caption: String
     /// A scan runs: Stop takes Scan Again's place.
     var scanning = false
+    /// The body holds the running scan's Stop (`BoardToolScanView`), so the header has none.
+    var stopsInBody = false
     /// No scan button: the body already holds the sheet's one start (a sheet never scanned).
     var offersScan = true
     /// Scan Again is the sheet's one next step (a kept list), so it takes the blue.
@@ -67,7 +70,7 @@ struct BoardToolHeader<Extras: View>: View {
         } buttons: {
             extras
             if scanning {
-                BoardSheetButton(title: "Stop", action: stop).help("Stop the scan")
+                if !stopsInBody { BoardSheetButton(title: "Stop", action: stop).help("Stop the scan") }
             } else if offersScan {
                 BoardScanAgainButton(title: "Scan Again", held: scanHeld, leads: scanLeads, scan: scanAgain)
             }
@@ -300,24 +303,25 @@ private struct BoardToolChipButton: View {
     let chip: BoardToolChip
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.lookMaterial) private var material
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Space.s1) {
-                Text(chip.title).font(.scaled(.body, .value)).foregroundStyle(chip.selected ? Theme.Look.onFill : Theme.Look.Board.value)
+                Text(chip.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
                 if let count = chip.count {
-                    // The selected chip's count is in full white; the others' are caption gray.
+                    // The selected chip's count is white, as on a segmented control; the others' are caption gray.
                     Text("\(count)").font(.scaled(.body)).numerals()
-                        .foregroundStyle(chip.selected ? Theme.Look.onFill : Theme.Look.Board.caption)
+                        .foregroundStyle(chip.selected ? Theme.Look.pickedCount : Theme.Look.Board.caption)
                 }
                 if let note = chip.note {
-                    Text(note).font(.scaled(.caption)).foregroundStyle(chip.selected ? Theme.Look.onFill : Theme.Look.Board.caption)
+                    Text(note).font(.scaled(.caption)).foregroundStyle(chip.selected ? Theme.Look.pickedCount : Theme.Look.Board.caption)
                 }
             }
             .lineLimit(1).fixedSize()
             .padding(.horizontal, Theme.Space.s2)
             .frame(height: BoardLayout.sheetChip)
-            .background(chip.selected ? Theme.Look.Board.action : (hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button), in: Capsule())
+            .background(chip.selected ? Theme.Look.pickStep(material) : (hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.handPlain)
@@ -767,10 +771,28 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
     static func discloseLabel(open: Bool, name: String) -> String { "\(open ? "Hide" : "Show") details of \(name)" }
 }
 
+/// What runs now (D364): a green dot, then its words in caption gray, or the dot alone after a name, which says `Running` on hover.
+struct BoardRunningMark: View {
+    var words: String?
+    var font: Font = .scaled(.caption)
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s1) {
+            Circle().fill(Theme.Look.Board.running).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+            if let words { Text(words).font(font).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize() }
+        }
+        .help(words == nil ? "Running" : "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words ?? "Running")
+    }
+}
+
 /// `Show 12 more · 3.4 GB` in white with a chevron, never System Blue (D85); `selected` says how many picks sit behind the fold.
 struct BoardToolMoreLine: View {
     let title: String
     var selected: String?
+    /// The rows stand no tick before their picture (Login Items).
+    var ticks = true
     /// The rows' picture width, so the line starts where their names do.
     var pictureWidth: CGFloat = BoardLayout.sheetPicture
     let action: () -> Void
@@ -794,7 +816,8 @@ struct BoardToolMoreLine: View {
             Spacer(minLength: 0)
         }
         // Under the names, where the rows' text starts.
-        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: pictureWidth) - Theme.Space.s1)
+        .padding(.leading, BoardToolRow<EmptyView, EmptyView, EmptyView>.textEdge(pictureWidth: pictureWidth) - Theme.Space.s1
+                 - (ticks ? 0 : BoardLayout.sheetTick + BoardLayout.sheetRowSpace))
         .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
     }
 }
@@ -1072,8 +1095,6 @@ struct BoardToolMessage<Actions: View>: View {
     var text: String?
     /// Sentences after `text`, each on its own lines.
     var more: [String] = []
-    /// A scan's count and its label (`18,420` over `Checked`); nil outside a scan.
-    var count: (value: String, label: String)?
     /// A scan in stages: its counts side by side. One not shown yet keeps its room, so nothing moves when it comes.
     var counts: [BoardToolCount] = []
     /// A scan runs: a small spinner, since the code knows no total (D153).
@@ -1102,7 +1123,6 @@ struct BoardToolMessage<Actions: View>: View {
                 sentence(text)
             }
             ForEach(more, id: \.self) { sentence($0) }
-            if let count { figure(count.value, count.label) }
             if !counts.isEmpty {
                 HStack(spacing: Theme.Space.s6) {
                     ForEach(counts) { count in
@@ -1146,6 +1166,7 @@ struct BoardRowButton: View {
     var ink = Theme.Look.Board.value
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -1158,8 +1179,9 @@ struct BoardRowButton: View {
             .frame(height: BoardLayout.rowButton)
             .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.button, in: Capsule())
             .contentShape(Capsule())
+            .animation(BoardMotion.quick(reduceMotion), value: hovering)
         }
-        .buttonStyle(.handPlain)
+        .buttonStyle(.boardButton)
         .onHover { hovering = $0 }
     }
 }

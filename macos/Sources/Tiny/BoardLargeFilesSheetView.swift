@@ -61,6 +61,8 @@ struct BoardLargeFilesSheetView: View {
     static var sectionLimit: Int { BoardLargeFilesSheet.sectionLimit }
 
     private var listed: Bool { (files.phase == .found || files.keepsList) && !files.found.isEmpty }
+    /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { files.isScanning && !listed && shownKept == nil }
     /// Never a folder's sheet, and never in the place of the first scan's Full Disk Access question.
     private var shownKept: KeptList? { files.phase == .found || folder != nil || (asksAccess && files.phase == .idle) ? nil : kept }
     private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: files.isScanning) }
@@ -78,7 +80,7 @@ struct BoardLargeFilesSheetView: View {
 
     private func page(_ sheet: BoardLargeFilesSheet) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: files.isScanning,
+            BoardToolHeader(title: BoardLargeFilesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: files.isScanning, stopsInBody: scansInBody,
                             offersScan: !banner && (files.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
@@ -110,7 +112,7 @@ struct BoardLargeFilesSheetView: View {
                                   picture: .file, now: now, scan: scan)
             } else {
                 BoardSheetCentred {
-                    body(files)
+                    if scansInBody { BoardToolScanView(scan: .largeFiles(files), stop: stopClicked) } else { body(files) }
                     if files.phase == .found { leftOutLine }
                 }
             }
@@ -369,7 +371,7 @@ struct BoardLargeFilesSheetView: View {
 
     // MARK: No list
 
-    /// Never scanned (what it looks at, read-only, with Scan: D94), scanning with its count, stopped, failed, busy, nothing found and
+    /// Never scanned (what it looks at, read-only, with Scan: D94), stopped, failed, busy, nothing found and
     /// unreadable folders, in the words of the page's hub (`LookLargeFilesHubModel`).
     private func body(_ files: LargeFilesState) -> some View {
         let model = LookLargeFilesHubModel.of(files, reviewsPermissions: actions.reviewPermissions != nil, asksAccess: asksAccess)
@@ -377,7 +379,6 @@ struct BoardLargeFilesSheetView: View {
         return BoardToolMessage(
             title: model.title,
             text: model.sentence ?? (idle ? "\(LookLargeFilesHubModel.footLabel): \(LookLargeFilesHubModel.footValue())." : nil),
-            count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil }, spinning: files.isScanning && model.figure?.shown != true,
             quiet: model.quiet?.text, held: model.actions.contains(where: \.scans) ? files.scanHeldReason : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in messageButton(action, model: model) }
         }

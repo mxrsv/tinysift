@@ -234,7 +234,7 @@ import TinyEngine
         let activity = lastActivity(candidate.evidence)
         let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path).map { _ in ToolLeftovers.headlessChromeOrigin }
         if let owner = leftover ?? owner(candidate.evidence) {
-            let route = mode.map { CleanState.isPermanent(candidate, in: category, mode: $0) ? "Deleted for good" : "To Trash" }
+            let route = mode.map { CleanRoute.of(candidate, in: category, mode: $0).words }
             // The route before the age: a narrow row cuts the line at its end, and where it goes matters more than when it changed.
             return [owner, route, activity.map { "Modified \(ago(daysSince($0, now)))" }].compactMap { $0 }.joined(separator: " · ")
         }
@@ -287,12 +287,20 @@ import TinyEngine
         return evidence.contains(.mergedBranch) ? "Merged · \(idle)" : idle.prefix(1).uppercased() + idle.dropFirst()
     }
 
+    static let noOwner = "No app claims it"
+
+    /// When the item last changed: `today`, `12 days ago`; nil when core gave no date.
+    static func age(of candidate: FfiCleanCandidate, now: Date) -> String? { lastActivity(candidate.evidence).map { ago(daysSince($0, now)) } }
+
+    /// The app or tool core named as a cache's owner; nil when none claims it.
+    static func ownerName(of candidate: FfiCleanCandidate) -> String? { owner(candidate.evidence).flatMap { $0 == noOwner ? nil : $0 } }
+
     /// The app or tool core named as a cache's owner, or that none claims it; nil for an item that is not a cache.
     private static func owner(_ evidence: [FfiEvidence]) -> String? {
         for fact in evidence {
             switch fact {
             case .owningApp(let name): return name
-            case .owningAppUnknown: return "No app claims it"
+            case .owningAppUnknown: return noOwner
             default: continue
             }
         }

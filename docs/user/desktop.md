@@ -37,6 +37,11 @@ feed, so Settings says **Updates unavailable in this build** and disables its up
 **Automatically check for updates** uses Sparkle's saved preference. Turning it off still allows
 a manual check, and opening Settings never starts a check or changes that preference.
 
+After an update that adds something to see, a gray [**New in …**](../../macos/Sources/Tiny/WhatsNew.swift) label stands beside the app's name in the top bar; a window
+without the room shows **New**, or only its gift. Its panel lists up to three new things, each of which opens the feature, and **All changes** opens the changelog on
+the website. Closing the panel puts the label away; **Settings → Updates** opens the panel again. A new install has no label, and an update with
+only fixes adds none.
+
 While an update waits, the menu bar item's right-click menu reads **Install Update 0.8.0…** and opens Sparkle's window. A check
 Sparkle schedules shows its window only while TinySift is frontmost.
 
@@ -187,7 +192,7 @@ smaller window sizes.
   look for projects beside the ones they look in already. A folder outside your home or on another disk, a link, a cloud app's folder and a folder that
   holds what macOS, apps or tools keep are refused with the reason. A folder that goes away stays in the list, marked, until you remove it, and
   **Reset all settings** keeps the list. The next scan uses it.
-- **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
+- **Permissions** shows existing observations; **Updates** shows the updater controls and what is new in the latest release; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
   sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click.
@@ -240,9 +245,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 ## The board
 
-- **Disk**, on Clean, and **CPU** and **Memory**, on Monitor, read live and never scan: **Disk** shows the GB free, in orange once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
+- **Disk**, on Clean, and **CPU** and **Memory**, on Monitor, read live and never scan: **Disk** shows the GB free, with an orange triangle after its name once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
-  and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
+  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
@@ -251,25 +256,26 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   offers **Clean Inside This Folder** (Smart Clean's Review for that folder) and **Find Large Files Here**.
   APFS copies that share their space count once in the level shown, so a folder can read more once opened than in the list it is in
   ([sizes](analyze.md#reading-the-list)).
-- The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *needs access* until you allow
+- The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *Needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the
-  Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
-  deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
+  Disk's change when a clean ends. When a clean ends, dots fly from the cleaned tile: to the Disk when 100 MB or more was
+  deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. An open sheet [steps aside](../../macos/Sources/Tiny/BoardFlight.swift) for them and comes back. It stays, and the tiles light up when it closes, after a clean that was stopped, with VoiceOver on, or while you type in it or a question in it waits. With Reduce Motion on, only the figures change.
 - The **Clean** tab holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
   Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows everything it found over how much of it is ticked, as in **2.8 GB ready to clean** (**Review and clean** with nothing ticked), turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the
   [Review sheet](../../macos/Sources/Tiny/BoardReviewSheet.swift), where you tick groups and items and press the one **Clean**. The sheet leads with
-  what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, and ends with the names of the groups that had nothing to clean.
+  what the scan [found](../../macos/Sources/Tiny/BoardReviewSummary.swift) and how much of it is ticked, the green part of its bar, and ends with the names of the groups that had nothing to clean.
   The groups come in two lists: **Ready to clean**, where the scan ticked something, and [**Also found, not selected**](../../macos/Sources/Tiny/FoundMore.swift),
   which waits for you: simulator systems Xcode can download again, those your simulators use included (one nothing uses that you installed over 90 days ago is ticked), caches no app claims, packages `npx` downloaded, a pnpm
   store, which joins the total only once ticked, and what open apps hold. Simulators that use a deleted system stop working until Xcode downloads it again.
   Simulators whose system is gone are listed by name and system in **Xcode & Simulators**. Deleting one deletes its apps' data for good, so the group's
   [box](../../macos/Sources/Tiny/CleanHeadroom.swift) ticks them only while the group is open and nothing in it is ticked, and lists them all as it does. Closed, it
   ticks what else the group holds, or opens the group when there is nothing else.
-  Each group says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) under its name; open one that needs a decision, such as your files or
+  A group the scan did not tick says [what it is](../../macos/Sources/Tiny/CleanCatalog.swift) after its name; hover any other to read it. In a group of
+  caches each row is [called by its app](../../macos/Sources/Tiny/BoardReviewColumns.swift), with the app's icon; hover it for the folder. Open a group that needs a decision, such as your files or
   AI models, and its first line, **After cleaning:**, says [what follows](../../macos/Sources/Tiny/CleanReviewPanelCopy.swift).
-  [**Select all**](../../macos/Sources/Tiny/BoardReviewModel.swift) above the groups ticks every group but projects in use, simulator systems, `npx` packages, a pnpm store and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
+  The [tick box beside **Clean**](../../macos/Sources/Tiny/BoardReviewModel.swift) at the foot ticks every group but projects in use, simulator systems, `npx` packages, a pnpm store and caches no app claims, or clears them all when those are ticked; like the groups' ticks, it waits
   while a scan or a clean runs. Clean leaves the caches of open apps alone, and you need not quit any: its confirmation says how many
   it skips and how much they hold. **Show** lists them, and **Quit…** beside one quits it, scans what it held and asks again (a tool a build uses has no button); a folder's Smart Clean has no such line
   ([open apps](../../macos/Sources/Tiny/SmartCleanHeldCaches.swift)). An item you untick stays, and so does a ticked folder that holds it. Closing the sheet before the
@@ -281,7 +287,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
   get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to
   get back in orange. **Recent Projects**, the last group, is build output in use: no scan ticks it and the total leaves it out.
-  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, only the tile's round **Stop** button stops it; a click anywhere else on the tile opens the sheet, which lists each group and where it stands.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
@@ -296,8 +302,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   and the Review sheet lists them with why when you open its line
   ([rule](../../macos/Sources/Tiny/LookSmartCleanModel.swift)). After you allow it, scan again: the line describes the scan you are looking at.
 - **Apps** and the agent tiles on **Monitor** show their figures and limits; a limit at 10% or less is orange. A [tool's tile](../../macos/Sources/Tiny/BoardTile.swift) with no
-  figure shows its icon and name and says where it stands: *not scanned yet*, *scanned 9 days ago* once its last scan is older than
-  7 days, *scan stopped*, or *needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
+  figure says where it stands: *Not scanned yet*, *Scanned 9 days ago* once its last scan is older than
+  7 days, *Scan stopped*, or *Needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
   repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
@@ -305,8 +311,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
 - The **Login Items** tile, on **Apps**, opens the [Login Items sheet](../../macos/Sources/Tiny/BoardLoginItemsSheetView.swift): how many of the
   items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
-  background**, ten items each before **Show N more**. Each item names its app, when it starts, whether it runs and what it runs (a
-  background item's label, or its program or plist file where the label is already its name), and has a switch that acts at once. A turned-off item gets **Undo**
+  background**, ten items each before **Show N more**. Each item is [called by its app](../../macos/Sources/Tiny/ReadableName.swift), or by its program where no app owns it, and says when it
+  starts and whether it runs, with a green dot. Hover its name for its label and what it runs. It has a switch that acts at once. A turned-off item gets **Undo**
   on the line under the header, which stays until **Refresh** (⌘R) or the next switch, closing the sheet included. An item in Documents, Desktop, Downloads, a cloud folder or another volume is
   opened only once this sheet is, so macOS may ask for that folder then, and it says *Not checked* until its signature is read. A lock marks an item TinySift cannot switch: its switch says why, and for an
   item System Settings can switch it offers **Open Login Items**. **System Settings** in the header opens Login Items there.
@@ -314,8 +320,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   left. A tile hidden before the tabs came stays hidden; the order starts new.
 - [Tiles](../../macos/Sources/Tiny/BoardGrid.swift) come in three sizes. The large ones show more: **Smart Clean** its three largest groups, **Disk** a colored
   bar of what fills it, **Applications** the icons of the eight largest apps, **CPU** its last hour, and the first agent limit a second window.
+  A medium tile shows [what its figure counts](../../macos/Sources/Tiny/BoardTileMarks.swift) as icons: the apps with an update on **Updates**, the browsers with something to clean, the kinds of your largest files.
 - **Apps** also has **Updates** and **Leftovers**, two doors to the Applications sheet. [**Monitor**](../../macos/Sources/Tiny/BoardMonitor.swift) also has **Battery**,
-  **Heat**, **Network** and **Ports**; of these only Heat opens anything, CPU's popover.
+  **Heat**, **Network** and **Ports**. Each tile opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in small grains, and the words a tile leaves out show under the pointer.
 - **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the
   disk, the battery, the heat or an agent's limit.
 - What a [scan from before this launch](../../macos/Sources/Tiny/LastScanLook.swift) found is gray, with a clock and its age; the round button on
@@ -333,7 +340,9 @@ process list open as sheets over the board; so does Docker, in development and c
 ([switch](../../macos/Sources/Tiny/DockerPageSwitch.swift)). A link to a page the board has no drawing for keeps the board and shows a
 toast, `<Page> isn’t on the board yet.` ([rule](../../macos/Sources/Tiny/AppStateBoard.swift)).
 
-**Applications** looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
+**Applications** lists your apps with their kind, when you last used each (hover the name for the date), its size and, at the right, **Update** where there is a newer
+version ([list](../../macos/Sources/Tiny/BoardApplicationsSheetView.swift)). A green dot after a name says the app is running. Under the pointer or on keyboard focus a row shows **Uninstall…** and its other
+actions over its kind and last use. The sheet looks for newer versions when it opens, at most every 6 hours, and on **Check for Updates**, with or without Homebrew.
 **Update** replaces an app that has its own update feed, once its developer's signature checks out; an app Homebrew installed is updated
 through Homebrew. An Electron app that updates from its developer's public GitHub releases or web folder, such as T3 Code or Orca, is
 replaced too: TinySift takes the file the app's own updater would ([rules](../../macos/Sources/Tiny/ElectronFeed.swift)) and installs it only
@@ -349,7 +358,8 @@ Updates**. **Scan When Done** leaves its scan to start by itself once that ends;
 drops it. Only scans start this way: TinySift never cleans, moves or updates anything after a wait. Large Files, Duplicates, Projects
 and Browsers can scan while Homebrew updates apps ([rules](../../macos/Sources/Tiny/WaitingStates.swift)).
 
-Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, with
+Applications also has **Leftovers**: files in `~/Library` from apps no longer on this Mac, each under the app's name, or
+the best name its identifier gives (hover for the identifier), with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Below them, **Check these yourself** shows what may still
 be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container holds something you may have made, or only a folder's name is known. Those can be opened in Finder,
 never moved. Tick an app and **Move to Trash…** moves the files found for it,
@@ -388,7 +398,7 @@ when you come back from System Settings, with the guide still open or already cl
 A guide opened from Settings never starts a scan.
 
 Without access macOS can keep Chrome's and Safari's data private. When a scan finds nothing in the browsers it could read, the **Browsers**
-tile then says **needs access**; its sheet names the browsers it could not read, or marks them in the list, and
+tile then says **Needs access**; its sheet names the browsers it could not read, or marks them in the list, and
 offers the way to allow it ([rule](../../macos/Sources/Tiny/BrowsersModel.swift)).
 
 **TinySift → Settings… → Permissions** (⌘,) lists both permissions with what macOS currently reports:

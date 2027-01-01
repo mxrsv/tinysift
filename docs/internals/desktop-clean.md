@@ -217,7 +217,7 @@ be removed" figure. The level and count are bytes from the confirmed preview; th
 measured bytes ([`CleanDoneModel`](../../macos/Sources/Tiny/CleanDoneModel.swift)), never from that live count. The 1.2 s minimum fill is
 the view's pace (the run view waits for it before the check), so a fast run is
 not slowed in the engine. Core reads a cancel only between items, so `CleanState.runStopping` holds from the Stop until the run ends, tied
-to that run's operation: the board's tile says `Stopping…` and is no button meanwhile.
+to that run's operation: the board's tile says `Stopping…` and has no Stop meanwhile; a click opens the sheet with the run's groups.
 
 ## Projects page
 

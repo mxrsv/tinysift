@@ -26,8 +26,8 @@ struct BoardTileContent: Equatable, Identifiable {
         case warming
         /// A live reading that could not be read (D38).
         case unavailable
-        /// A scan-backed tile with no figure to show: a door (D251), its glyph large and centred over its label and where it stands
-        /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`), never a reading.
+        /// A scan-backed tile with no figure to show: a door (D251), which says where it stands on the caption's line (`Not scanned yet`,
+        /// `Scanned 9 days ago`, `Scan stopped`), never a reading.
         case neverScanned
         /// Its scan is running and there is no figure to keep.
         case scanning
@@ -50,7 +50,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
-        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D265).
+        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it opens the sheet (D280, D315).
         case stop
         /// Smart Clean's round gray Scan Again over a scan from before this launch (D353): a click on it scans, one beside it opens the list.
         case rescan
@@ -89,8 +89,12 @@ struct BoardTileContent: Equatable, Identifiable {
     var soFar = false
     /// The figure is of a scan from before this launch (D353): gray.
     var fromLastScan = false
-    /// The caption is that scan's age, after a clock.
+    /// The caption is that scan's age, after a clock; VoiceOver hears `Last scan` before it.
     var captionDates = false
+    /// The apps or files the figure stands for (D366).
+    var marks: BoardTileMarks?
+    /// The tile whose own figure this caption is: where the board shows that one, this tile does not repeat it (D366).
+    var captionSaidBy: String?
     /// The line under the value (`4.3 of 12 cores`); nil when the tile has none.
     var caption: String?
     var graphic: Graphic?
@@ -133,9 +137,11 @@ struct BoardTileContent: Equatable, Identifiable {
     /// end of the caption's.
     var sessions: SessionsMark?
     var resetMark: String?
-    /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. Its figure is orange and a small
-    /// triangle follows its label, on the board and in the Agents sheet.
+    /// What the tile counts down is running out (D259): the disk from 85% used, a limit at 10% left or less. A small orange triangle follows
+    /// its label, on the board and in the Agents sheet.
     var low = false
+    /// The figure is orange too, but not the Disk's: its triangle warns, and Smart Clean's blue tile beside it is the board's one accent (D366).
+    var lowFigure: Bool { low && id != BoardGrid.diskID }
     /// The board's lead figure (D258): the Disk's tries the `hero` step before the steps every tile tries.
     var lead = false
 
@@ -145,6 +151,15 @@ struct BoardTileContent: Equatable, Identifiable {
     /// The figure is read and what stands under it is still on its way (the Applications tile's icons, D356).
     var awaitsDetail = false
     var largeWords: LargeWords?
+    /// The tile's mark on the Monitor tab in grains (D362), which then draws it with `GrainTileFace`; nil keeps the board's own face.
+    var grain: Grain?
+    /// What a tile in grains writes beside its figure; nil writes its caption under it.
+    var aside: Aside?
+
+    /// The width of the cells it stands on: a tile in grains has the Monitor tab's (D362).
+    var unit: CGFloat { grain == nil ? BoardLayout.unit : BoardLayout.Grain.unit }
+    /// Its own width, in its own points.
+    var points: CGFloat { width.points(unit: unit) }
 
     /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.
     struct SessionsMark: Equatable {
@@ -210,7 +225,7 @@ struct BoardTileContent: Equatable, Identifiable {
         // Named only while the tile can stop: held behind the password dialog, or once pressed, the caption says what it waits for.
         // With a face of its own, Stop is the tile's named action instead.
         if clicksOnButton { parts.append(BoardTileContent.stop) }
-        if let captionText { parts.append(captionText) }
+        if let captionText { parts.append(captionDates ? LastScanLook.caption(captionText) : captionText) }
         if let spokenDetail { parts.append(spokenDetail) }
         if let diskBar { parts += diskBar.spoken }
         if let resetMark { parts.append("resets \(resetMark)") }

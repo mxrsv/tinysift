@@ -141,6 +141,8 @@ struct SearchCommandSources: Equatable, Sendable {
         let id: String
         let name: String
         let owner: String?
+        /// Its label as macOS keeps it, which finds it too.
+        var identifier: String?
         let on: Bool
         let running: Bool
         /// `At login`, `On a schedule`, as its own row says it.
@@ -541,7 +543,7 @@ enum SearchCommands {
         sources.logins.map { login in
             let title = AppState.Screen.loginItems.title
             return SearchItem(
-                id: "login:\(login.id)", group: .onThisMac, mark: .command(.symbol("power")), title: login.name, names: [login.name, login.owner].compactMap { $0 },
+                id: "login:\(login.id)", group: .onThisMac, mark: .command(.symbol("power")), title: login.name, names: [login.name, login.owner, login.identifier].compactMap { $0 },
                 detail: title, landing: .page(.loginItems), destination: title,
                 opening: login.locked != nil ? .openPage(title) : .run(.turnLoginItem(login.id), login.on ? "Turn Off" : "Turn On"),
                 about: SearchDetail(title: login.name, status: login.owner.map { "From \($0)" },

@@ -77,6 +77,13 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
 
     var locked: Bool { lock != nil }
 
+    /// The name a person knows it by: its app's, for an item in the background, else its own without its maker's prefix.
+    var title: String { section == .background ? ownerName ?? ReadableName.short(name) : name }
+    /// Which piece of that app it is (`helper`); nil where its name says no more than the app's.
+    var part: String? { section == .background ? ownerName.flatMap { ReadableName.part(of: name, owner: $0) } : nil }
+    /// What a sentence and a search result call it: `Logi Options+ updater`. A name someone wrote stays as it is.
+    var said: String { ReadableName.isIdentifier(name) ? [title, part].compactMap { $0 }.joined(separator: " ") : name }
+
     /// The group an item files under: its owner's bundle id, else its name; every item no app owns shares one group.
     static func ownerKey(state: FfiLoginItemOwnerState, bundleID: String?, name: String?) -> String {
         guard state != .unknown, let name else { return Self.unknownOwnerKey }

@@ -36,6 +36,9 @@ Before a release starts, the maintainer agrees to a list of the pull requests it
 - From the start of the release until its tag, nothing else is merged into `main`. A run on GitHub builds the commit it
   started on, so a fix found before the approval means rejecting `publish`, merging the fix and starting a new run.
 - The report for approval names what moved, so nothing is lost.
+- Once the list is closed, set `WhatsNewRelease.latest` in [`WhatsNew.swift`](../../macos/Sources/Tiny/WhatsNew.swift) to this version and its one to three things
+  worth opening, with what is switched on for it, and merge that before `prepare`. A version with only fixes leaves the last one's as they are.
+  If the version number changes, change it there too: the app says it beside its name.
 
 Why: gathering pull requests up to the last hour, then trying them all at once, took most of the time of 0.17.4 and 0.17.5.
 Nothing checks this.

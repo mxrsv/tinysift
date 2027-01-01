@@ -187,12 +187,24 @@ extension AppState {
 
     /// Smart Clean's own Clean while it runs, as its tile draws it (D78); nil otherwise, a run another feature started included.
     func boardCleaning(now: Date) -> BoardClean.Cleaning? {
+        guard let (run, plan) = boardCleanRunning(now: now) else { return nil }
+        var cleaning = BoardClean.Cleaning(run: run, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+        cleaning.listed = plan.groups.contains { run.statuses[$0.id] != nil }
+        return cleaning
+    }
+
+    /// The same run as the Smart Clean sheet lists it, group by group (D315); nil while none runs.
+    func boardCleanList(now: Date) -> SmartCleanRunList? {
+        guard let (run, plan) = boardCleanRunning(now: now) else { return nil }
+        return SmartCleanRunList(run: run, plan: plan, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+    }
+
+    private func boardCleanRunning(now: Date) -> (SmartCleanRefreshRun, SmartCleanRefreshRunPlan)? {
         // Reading `progress` redraws the strip on each of core's run events, as it does for a scan.
         _ = clean.progress
         guard clean.phase == .executing, SmartCleanRefreshState.ranHere(clean), let meter = clean.runMeter else { return nil }
         let plan = boardCleanPlan ?? SmartCleanRefreshRunPlan(cardOf: [:], totalBytes: meter.items.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }, totalMark: .exact)
-        return BoardClean.Cleaning(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now),
-                                   waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
+        return (SmartCleanRefreshRun(meter: meter, plan: plan, at: now), plan)
     }
 
     /// AGENTS' limits as the board and the menu bar popover read them: each tool's first window with its reset or projected run-out
@@ -246,7 +258,7 @@ extension AppState {
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
         // No popover tile opens these; the board's own do.
-        case .emptyTrash, .trashAccess, .leftovers: screen = .overview
+        case .emptyTrash, .trashAccess, .leftovers, .detail: screen = .overview
         // The popover maps a board tile's reason back to its page (`MenuBarBoard.limitsRow`); a reason itself opens the window's board.
         case .reason: screen = .overview
         }
@@ -803,8 +815,9 @@ extension AppState {
         let record = clean.runRecorder.current
         // Free now is the recorder's latest reading after the run (right after it, then once it settles), so the sheet never opens on
         // the reading from before; the disk's own reading only when the recorder has none after the run.
-        let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : CleanDiskReading(storage.diskCapacity)?.free
-        let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: nil)
+        let disk = CleanDiskReading(storage.diskCapacity)
+        let after = (record?.freeSpace.count ?? 0) > 1 ? record?.freeSpace.last?.freeBytes : disk?.free
+        let free = LookSmartCleanFreeSpace(before: record?.freeSpace.first?.freeBytes, now: after, capacity: disk?.capacity)
         return BoardResult.make(done: done, freeSpace: free, left: BoardResult.left(clean: clean),
                                 unread: BoardResult.unread(clean: clean), finishedAt: record?.finishedAt, now: now,
                                 trashRun: clean.report.flatMap(BoardResult.trashRun), trashLeft: clean.report.map(BoardResult.trashLeft) ?? 0,

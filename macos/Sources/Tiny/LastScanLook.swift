@@ -11,10 +11,8 @@ enum LastScanLook {
     static let scanAgain = "Scan Again"
     static let bannerText = "Scan again to see what’s there now."
 
-    /// `Last scan 2 days ago`: a tile's caption.
+    /// `Last scan 2 days ago`: what VoiceOver says for a tile's age, which stands after a clock.
     static func caption(_ age: String) -> String { "Last scan \(age)" }
-    /// `Breakdown from 2 days ago`: over the large Disk's bar, whose figure is read now.
-    static func breakdown(_ age: String) -> String { "Breakdown from \(age)" }
     /// `Results from 2 days ago`: a sheet's banner.
     static func bannerTitle(_ age: String) -> String { "Results from \(age)" }
 

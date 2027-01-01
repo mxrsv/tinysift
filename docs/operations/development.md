@@ -142,8 +142,9 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
 - It is `TinySift Canary` (`com.mxrsv.tinysift.canary`): its own settings, clean-run records and in-flight markers (keyed by
   bundle id), its own Full Disk Access and Automation grants, and the Dock badge `canary` with the commit under the sidebar
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
-- It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet, menu bar
-  toasts, agent worktrees on the Projects sheet, folders found by name in the uninstall review, the Smart Clean sheet's list while it scans, the blue of a tool's tile by the size it found, a sheet that steps aside for a clean's dots; the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
+- It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet,
+  agent worktrees on the Projects sheet, the scheduled Clean, `Clean for me` when space runs low, folders found by name in the uninstall review;
+  the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.
 - It is signed with the local development identity like a dev build, not notarized, and never published.

@@ -36,9 +36,9 @@ import TinyEngine
 
     static func caption(_ docker: DockerState, now: Date) -> String {
         switch docker.phase {
-        case .idle: return "Not scanned yet"
-        case .scanning: return docker.report.map { scanned($0, docker, now: now) } ?? "Scanning…"
-        case .failed: return "Scan failed"
+        case .idle: return BoardTools.notScannedYet
+        case .scanning: return docker.report.map { scanned($0, docker, now: now) } ?? "scanning…"
+        case .failed: return "scan failed"
         case .ready(let report): return scanned(report, docker, now: now)
         case .unavailable(let scan):
             // The body's title says what is wrong; the caption names the runtime alone where there is one (D119).

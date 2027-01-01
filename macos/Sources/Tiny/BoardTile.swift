@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The widget board's blocks (spec 2026-12-13-widget-board, build step 1; DESIGN.md "Board › Tiles"). Dark only.
 //
@@ -32,6 +33,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct BoardStripWidthKey: EnvironmentKey { static let defaultValue = BoardLayout.Search.width }
+
+extension EnvironmentValues {
+    /// How wide the shown tab's strip is drawn, which the search field and its results follow.
+    var boardStripWidth: CGFloat {
+        get { self[BoardStripWidthKey.self] }
+        set { self[BoardStripWidthKey.self] = newValue }
+    }
+}
+
 private struct BoardOpenTilesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
 
 extension EnvironmentValues {
@@ -44,7 +55,7 @@ extension EnvironmentValues {
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14); only the Disk over its coloured bar stands higher (D323). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
-/// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
+/// the app's tint, never a ring. While Smart Clean runs, its round Stop stops and the rest opens the sheet (D280, D315).
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil
@@ -59,6 +70,7 @@ struct BoardTile: View {
     @Environment(\.boardTileSize) private var size
     @Environment(\.boardGlow) private var glow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     /// A clean just landed here (D278): the rim lights up and the figure moves to its new value.
     @State private var lit = false
 
@@ -140,11 +152,11 @@ struct BoardTile: View {
 
     private var face: some View {
         Group {
-            if content.state == .neverScanned { door } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
+            if content.grain != nil { GrainTileFace(content: content) } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
         }
-        .padding(.vertical, footInset * scale)
-        .padding(.horizontal, sideInset * scale)
-        .frame(width: content.width.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
+        .padding([.vertical, .leading], BoardLayout.tileInset * scale)
+        .padding(.trailing, (content.grain != nil ? BoardLayout.tileInset : BoardLayout.trailingInset(content.width)) * scale)
+        .frame(width: content.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
         .background(alignment: .bottom) { tallChart }
         .overlay(alignment: .bottomLeading) {
             // A running scan's white bar (D34) on the bottom inset, in the lane its strip keeps under every value (D231), ending
@@ -159,26 +171,24 @@ struct BoardTile: View {
                         : content.fromLastScan ? Theme.Look.Board.tileTrack : Theme.Look.Board.cleanable)
                 }
             }
-            .padding(.leading, sideInset * scale)
             // A tile with no round button (a tool at work, D290) gives its bar the whole width.
-            .padding(.trailing, (sideInset + (content.hasRoundButton && !content.tall ? BoardLayout.goButton + BoardLayout.gap : 0)) * scale)
-            .padding(.bottom, footInset * scale)
+            .padding(.trailing, (content.hasRoundButton && !content.tall ? BoardLayout.goButton + BoardLayout.gap : 0) * scale)
+            .padding(BoardLayout.tileInset * scale)
         }
         .overlay(alignment: .bottomLeading) {
-            if let share = content.barShare, BoardLayout.limitCaptionUnder, !content.tall {
-                BoardBar(share: share, projected: content.limit?.runsOut != nil)
-                    .padding(.horizontal, BoardLayout.tileSideInset * scale)
-                    .padding(.bottom, BoardLayout.tileInset * scale)
+            if let share = content.barShare, BoardLayout.limitCaptionUnder, !content.tall, content.grain == nil {
+                BoardBar(share: share, projected: content.limit?.runsOut != nil).padding(BoardLayout.tileInset * scale)
             }
         }
         // A tool's share of the blue lies over the plain tile (D292).
         .background(Theme.Look.Board.readyFill.opacity(content.foundFill ?? 0), in: shape)
         .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
-        .overlay(alignment: .top) {
-            // The 1 pt highlight along the top edge, between the corners.
-            Theme.Look.Board.tileHighlight.frame(height: 1).padding(.horizontal, Theme.Look.Board.tileRadius * scale)
+        // At rest the tile's own fill is its edge (D366); a rim says it takes a click, and Increase Contrast keeps one. It fades (D299).
+        .overlay {
+            shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1)
+                .opacity(rimLit || contrast == .increased ? 1 : 0)
+                .animation(BoardMotion.quick(reduceMotion), value: rimLit)
         }
-        .overlay { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) }
         .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .overlay {
             shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
@@ -195,7 +205,14 @@ struct BoardTile: View {
             // No spacing of its own: only a graphic keeps the board's gap from the value group, so a caption has the tile's whole width.
             HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: captionGap * scale) {
-                    valueSlot
+                    if let marks = content.shownMarks {
+                        HStack(spacing: BoardLayout.gap * scale) {
+                            valueSlot.layoutPriority(1)
+                            BoardTileMarksView(marks: marks).frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    } else {
+                        valueSlot
+                    }
                     if let time = content.resetMark {
                         HStack(alignment: .lastTextBaseline, spacing: BoardLayout.gap * scale) {
                             captionLine
@@ -217,9 +234,6 @@ struct BoardTile: View {
             }
         }
     }
-
-    private var sideInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileSideInset }
-    private var footInset: CGFloat { content.tall ? BoardLayout.tallInset : BoardLayout.tileInset }
 
     /// A reading two rows high (D350): the context row, the figure's row and one caption from the top, then what stands behind the figure along
     /// the foot.
@@ -264,7 +278,7 @@ struct BoardTile: View {
 
     /// The last hour runs from edge to edge along a tall tile's foot, under its corners.
     @ViewBuilder private var tallChart: some View {
-        if content.tall, case .chart(let line)? = content.detail, !content.dimmed {
+        if content.tall, content.grain == nil, case .chart(let line)? = content.detail, !content.dimmed {
             LookLineChart(line: line, color: Theme.Look.Board.cpu, format: { _ in "" }, showsLiveDot: false)
                 // The chart keeps room for its live dot, which is not drawn here.
                 .padding(.trailing, -LookLiveDot.size / 2)
@@ -296,27 +310,6 @@ struct BoardTile: View {
             Spacer(minLength: 0)
             BoardDiskBarView(bar: bar, ink: quietInk)
         }
-    }
-
-    /// A door (D251): a tool with no figure to show is no reading. Its glyph large and centred, its label under it, then where it stands
-    /// (`not scanned yet`, `scanned 9 days ago`, `scan stopped`); a click opens its sheet, which holds Scan (D94).
-    private var door: some View {
-        VStack(spacing: Theme.Space.s2 * scale) {
-            BoardDoorGlyph(glyph: content.glyph)
-            VStack(spacing: 0) {
-                labelText
-                if let text = content.captionText {
-                    ViewThatFits(in: .horizontal) {
-                        ForEach(BoardCaptionTry.all([text, content.shortCaption], steps: size.captionSteps)) { doorCaption($0.words, step: $0.step) }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func doorCaption(_ text: String, step: TypeScale.Step) -> some View {
-        Text(text).font(.scaled(step, by: scale)).foregroundStyle(quietInk).lineLimit(1).fixedSize()
     }
 
     /// The 14 pt glyph, then the label on one line (D11): a label never wraps; only a name the app does not choose (`labelMayCut`) is
@@ -448,10 +441,10 @@ struct BoardTile: View {
 
     private var figureFont: Font { .scaled(.figure, .title, by: scale) }
 
-    /// White; green for Smart Clean's found total (D8), white on its blue tile (D271), and for what a Clean freed (D272); orange while what
-    /// the tile counts down runs low (D259); a reading in warning takes its tone (menu bar spec M14).
+    /// White; green for Smart Clean's found total (D8), white on its blue tile (D271), and for what a Clean freed (D272); orange while
+    /// what the tile counts down runs low, but the Disk's (D259, D366); a reading in warning takes its tone (menu bar spec M14).
     private var valueColor: Color {
-        if content.low { return Theme.Look.Board.warning }
+        if content.lowFigure { return Theme.Look.Board.warning }
         if content.severity != .normal { return content.severity.lookInk }
         if ready { return Theme.Look.Board.readyInk }
         return content.valueTone == .cleanable && !content.dimmed ? Theme.Look.Board.cleanable : Theme.Look.Board.value
@@ -482,7 +475,7 @@ struct BoardTile: View {
             // A toned value keeps its words in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
             func small(_ words: String) -> Text {
                 let text = Text(words).font(.scaled(step.unit, .value, by: scale))
-                return content.severity == .normal && !content.low ? text : text.foregroundColor(Theme.Look.Board.label)
+                return content.severity == .normal && !content.lowFigure ? text : text.foregroundColor(Theme.Look.Board.label)
             }
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
         }
@@ -500,35 +493,8 @@ private struct BoardButtonArea: Shape {
     }
 }
 
-/// A door's glyph (D251): the tile's own, large. A symbol at the large icon step; an app's icon in a box the symbol's size, as the 14 pt
-/// box holds it beside a small symbol (D12, D228).
-private struct BoardDoorGlyph: View {
-    let glyph: BoardTileContent.Glyph
-    @Environment(\.boardTileSize) private var size
-
-    var body: some View {
-        switch glyph {
-        case .symbol(let name):
-            symbol(name)
-        case .app(let bundleID, let fallback):
-            if let image = BoardAppIcon.image(bundleID) {
-                Image(nsImage: image).resizable().interpolation(.high).frame(width: BoardLayout.doorIcon * size.scale, height: BoardLayout.doorIcon * size.scale)
-            } else {
-                symbol(fallback)
-            }
-        case .ring, .tool, .broom:
-            // No door draws these (CLEAN's tools take a symbol or an app); the 14 pt glyph keeps any other tile honest.
-            BoardGlyph(glyph: glyph).frame(width: BoardLayout.glyph * size.scale, height: BoardLayout.glyph * size.scale)
-        }
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.icon(.large, .value, by: size.scale)).foregroundStyle(Theme.Look.Board.value)
-    }
-}
-
 /// The context row's glyph: a white SF Symbol, Smart Clean's broom at the same size and weight, or the ring (D12, D18).
-private struct BoardGlyph: View {
+struct BoardGlyph: View {
     let glyph: BoardTileContent.Glyph
     @Environment(\.boardTileSize) private var size
 
@@ -679,6 +645,72 @@ private struct BoardTileDetail: View {
     }
 }
 
+/// The icons at the end of a figure's line (D366): as many as the figure leaves room for, and how many more there are. They take no height, so
+/// the figure stands where it does on a tile without them.
+private struct BoardTileMarksView: View {
+    let marks: BoardTileMarks
+    @Environment(\.boardTileSize) private var size
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach((1...marks.marks.count).reversed(), id: \.self) { line($0) }
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .frame(height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func line(_ count: Int) -> some View {
+        let side = BoardLayout.mark * size.scale
+        return HStack(spacing: BoardLayout.markGap * size.scale) {
+            ForEach(Array(marks.marks.prefix(count).enumerated()), id: \.offset) { _, mark in
+                Image(nsImage: Self.icon(mark)).resizable().interpolation(.high).scaledToFit().frame(width: side, height: side)
+            }
+            if let more = marks.more(after: count) {
+                Text(more).font(.scaled(.micro, by: size.scale)).foregroundStyle(Theme.Look.Board.caption).numerals()
+            }
+        }
+        .fixedSize()
+    }
+
+    private static func icon(_ mark: BoardTileMarks.Mark) -> NSImage {
+        switch mark {
+        case .app(let path): InstalledAppIcons.icon(for: path)
+        case .bundle(let id): BoardAppIcon.image(id) ?? NSWorkspace.shared.icon(for: .applicationBundle)
+        case .file(let ending): BoardFileKind.icon(ending)
+        }
+    }
+}
+
+/// The system's icon for a kind of file, by the ending of its name. No file is read.
+@MainActor enum BoardFileKind {
+    private static let side = CGFloat(32)
+    private static var icons: [String: NSImage] = [:]
+    private static var drawn: [String: Bool] = [:]
+    private static let blank = pixels(NSWorkspace.shared.icon(for: .data))
+
+    static func icon(_ ending: String) -> NSImage {
+        if let kept = icons[ending] { return kept }
+        let icon = NSWorkspace.shared.icon(for: UTType(filenameExtension: ending) ?? .data)
+        icons[ending] = icon
+        return icon
+    }
+
+    /// Whether the icon says which kind it is: macOS draws its blank sheet for an ending no app or system type claims.
+    static func hasIcon(_ ending: String) -> Bool {
+        if let known = drawn[ending] { return known }
+        let known = pixels(icon(ending)) != blank
+        drawn[ending] = known
+        return known
+    }
+
+    private static func pixels(_ icon: NSImage) -> Data? {
+        var box = CGRect(x: 0, y: 0, width: side, height: side)
+        return icon.cgImage(forProposedRect: &box, context: nil, hints: nil)?.dataProvider?.data as Data?
+    }
+}
+
 /// A tile's one graphic, trailing its value group.
 private struct BoardTileGraphic: View {
     let graphic: BoardTileContent.Graphic
@@ -737,6 +769,7 @@ struct BoardBar: View {
     let share: Double
     var projected = false
     @Environment(\.boardTileSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let bar = BoardLayout.bar * size.scale
@@ -745,6 +778,7 @@ struct BoardBar: View {
                 Capsule().fill(Theme.Look.Board.tileTrack).frame(height: bar)
                 let end = geometry.size.width * min(max(share, 0), 1)
                 Capsule().fill(Theme.Look.Board.value).frame(width: end, height: bar)
+                    .animation(BoardMotion.base(reduceMotion), value: share)
                 if projected {
                     // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
                     Theme.Look.Board.warning.frame(width: 2, height: bar + 4)
@@ -819,7 +853,7 @@ private struct BoardDiskBarView: View {
     var body: some View {
         let scale = size.scale
         VStack(alignment: .leading, spacing: BoardLayout.barGap * scale) {
-            if paired, bar.measuring == nil, let age = bar.age { dated(LastScanLook.breakdown(age), scale: scale) }
+            if paired, bar.measuring == nil, let age = bar.age { dated(age, scale: scale) }
             LookStackedBar(segments: bar.parts.map { part in
                 LookStackedBar.Segment(name: part.name, value: "", share: part.share, color: BoardDiskSheetView.color(part.fill),
                                        hatched: part.fill == .hatched)
@@ -899,7 +933,7 @@ private struct BoardDiskBarView: View {
 
     /// Two columns, half the tile each; a long name (`Other Users & Shared`) moves the second one over, and no name is cut.
     private func pairs(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
-        let half = (BoardLayout.Width.two.points - 2 * BoardLayout.tallInset - BoardLayout.gap) / 2
+        let half = (BoardLayout.valueRoom(.two) - BoardLayout.gap) / 2
         return Grid(alignment: .leading, horizontalSpacing: BoardLayout.gap * scale, verticalSpacing: BoardLayout.barGap * scale) {
             ForEach(Array(stride(from: 0, to: parts.count, by: 2)), id: \.self) { start in
                 GridRow {

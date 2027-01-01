@@ -146,6 +146,8 @@ struct BoardResult: Equatable {
 
     /// `Free now 86.6 GB · was 69.5 GB`; nil without both readings.
     let freeLine: String?
+    /// The disk after a run that freed something, for the bar in `freeLine`'s place (D297); nil without the disk's size.
+    var disk: BoardResultDisk?
     /// One of Done's facts; `warns` when it is why core stopped the run (Done draws that line as a warning).
     struct Note: Equatable, Hashable {
         let text: String
@@ -205,7 +207,8 @@ struct BoardResult: Equatable {
                            subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "), age: age,
                            figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
-                           freeLine: freeSpace?.line, notes: notes, stayed: stayed,
+                           freeLine: freeSpace?.line, disk: done.freedBytes > 0 ? BoardResultDisk(space: freeSpace, freed: done.freedBytes) : nil,
+                           notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
                            left: left, unread: unread)
     }

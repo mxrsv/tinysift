@@ -53,6 +53,8 @@ struct BoardProjectsSheetView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
+    /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { projects.isScanning && !listed && shownKept == nil }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
     private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: projects.isScanning) }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
@@ -60,7 +62,7 @@ struct BoardProjectsSheetView: View {
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProjectsSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: projects.isScanning,
+            BoardToolHeader(title: BoardProjectsSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: projects.isScanning, stopsInBody: scansInBody,
                             offersScan: !banner && (projects.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
@@ -71,7 +73,7 @@ struct BoardProjectsSheetView: View {
             // At the foot of the summary card (D361), or under the header where the sheet shows no card, or a dimmed one.
             let inCard = listed && !projects.keepsList
             if !inCard { resultLines(result) }
-            if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
+            if listed, let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken,
@@ -88,7 +90,9 @@ struct BoardProjectsSheetView: View {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
                                   picture: .folder, now: now, scan: scan)
             } else {
-                BoardSheetCentred { message }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .projects(projects), stop: stopClicked) } else { message }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: projects.selectedProject?.root)
@@ -393,8 +397,8 @@ struct BoardProjectsSheetView: View {
 
     // MARK: No list
 
-    /// Never scanned (what it looks at, read-only, with Start Scan: D94), scanning in words alone since core reports no count (D153),
-    /// failed, and nothing found, in the Projects page's words.
+    /// Never scanned (what it looks at, read-only, with Start Scan: D94), failed, and nothing found, in the
+    /// Projects page's words. A scan has `BoardToolScanView` in this place.
     @ViewBuilder private var message: some View {
         switch projects.phase {
         case .idle:
@@ -403,7 +407,7 @@ struct BoardProjectsSheetView: View {
                 startButton(ProjectsModel.Hub.startScan)
             }
         case .scanning:
-            BoardToolMessage(title: ProjectsModel.Hub.scanningTitle, spinning: true) { EmptyView() }
+            EmptyView()
         case .failed(let failure):
             BoardToolMessage(title: ProjectsModel.Hub.failedTitle, text: failure, held: held) { startButton(ProjectsModel.Hub.scanAgain) }
         case .ready:

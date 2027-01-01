@@ -23,16 +23,24 @@ import TinyEngine
 /// Each scene shows the tab its state is on (D310): `board-cpu`, `board-memory` and `board-monitor` Monitor, `board-reason-worst` and
 /// `board-apps` Apps, the others Clean. `board-apps-worst` has no Homebrew and login items that could not be read; `board-monitor-worst` a
 /// nearly empty battery, a hot Mac, unread CPU and Memory, three limits on two lines and the longest speeds; both dot the other tabs.
+/// `board-whats-new`: the busy board after an update, its label beside the app's name (D369), wide enough for all its words;
+/// `board-whats-new-panel`: the panel a click on it opens, one row under the pointer.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
-                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst]
+                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel]
+    .union(monitorPopoverScenes)
+
+    /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
+    private static let monitorPopoverScenes: Set<SnapshotScene> = [.boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting, .boardNetwork, .boardHeat,
+                                                                   .boardClaudeWait]
 
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
-        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst: .monitor
+        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
+             .boardNetwork, .boardHeat, .boardClaudeWait: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
         }
@@ -43,6 +51,11 @@ extension Main {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
+        case .boardWhatsNewPanel:
+            guard let release = WhatsNewRelease.latest else { throw CocoaError(.featureUnsupported) }
+            try await render(WhatsNewPanelView(release: release, pointedRow: release.items.first?.id)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
+                             size: NSSize(width: 440, height: 360), to: url)
         case .boardEdit, .boardEditReset:
             let suite = "tinysift-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
             guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
@@ -86,11 +99,19 @@ extension Main {
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
             case .boardAppsWorst: BoardFixture.appsWorst()
             case .boardMonitorWorst: BoardFixture.monitorWorst()
+            case .boardPorts: BoardFixture.portsPopover()
+            case .boardPortsWorst: BoardFixture.portsPopoverWorst()
+            case .boardBattery: BoardFixture.batteryPopover()
+            case .boardBatteryWaiting: BoardFixture.batteryPopoverWaiting()
+            case .boardNetwork: BoardFixture.networkPopover()
+            case .boardHeat: BoardFixture.heatPopover()
+            case .boardClaudeWait: BoardFixture.claudeWaitPopover()
+            case .boardWhatsNew: BoardFixture.updated()
             default: BoardFixture.busy()
             }
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
-                : NSSize(width: BoardLayout.defaultWindow.width,
-                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : 0))
+                : NSSize(width: scene == .boardWhatsNew ? BoardLayout.whatsNewTitleRoom : BoardLayout.defaultWindow.width,
+                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
             try await renderInTitledWindow(BoardView(content: content, openSearch: {}, shows: boardPage(scene))
@@ -110,6 +131,13 @@ private struct BoardFlightMissing: Error, CustomStringConvertible { let descript
 
 /// The scenes' readings: plain values, as the sampler would hand them over.
 enum BoardFixture {
+    /// The busy board on the first launch after an update.
+    static func updated() -> BoardContent {
+        var content = busy()
+        content.whatsNew = .latest
+        return content
+    }
+
     static let gibibyte = Double(1 << 30)
 
     /// `cpu` nil: the sampler is warming up. `memoryGiB` nil: memory could not be read.
@@ -181,6 +209,8 @@ extension BoardFixture {
 
     /// The height the CPU and Memory popover scenes add under the last row.
     static let systemPopoverRoom: CGFloat = 300
+    /// The same for the Monitor tiles' own: they hang from the lower rows, and Battery's is the tallest.
+    static let monitorPopoverRoom: CGFloat = 480
 
     /// Battery and Heat, as the busy Mac has them (D312).
     static func monitorTiles(percent: Int = 78, state: BatteryPowerState = .onBattery, minutes: Int = 192, heat: ThermalLevel = .nominal) -> [BoardTileContent] {
@@ -227,12 +257,16 @@ extension BoardFixture {
                               pills: pills, cleanable: true, now: now),
             tools: BoardTools(listed: listed, found: [.largeFiles: found(48_300_000_000), .duplicates: found(3_400_000_000),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
-                              docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: now),
-            apps: BoardApps(installed: .count(142), updates: 3, loginItemsOn: .count(9), outdated: .count(3)),
+                              docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", marks: marks, now: now),
+            apps: BoardApps(installed: .count(142), updates: 18, loginItemsOn: .count(9), outdated: .count(18),
+                            updateMarks: BoardTileMarks(marks: apps.prefix(BoardTileMarks.shown).map { .app($0) }, total: 18)),
             agents: BoardAgents(limits: limits),
             activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
-            appIcons: apps, chip: nil)
+            monitor: monitorFacts, appIcons: apps, chip: nil)
     }
+
+    /// What Large Files' last scan found, as the icons beside its figure (D366).
+    static let marks: [AppState.Screen: BoardTileMarks] = [.largeFiles: BoardTileMarks(marks: [.file("dmg"), .file("zip"), .file("mov")])]
 
     /// macOS's own apps, on every Mac that renders the scenes.
     static let apps = ["Books", "Music", "Maps", "Photos", "Mail", "Notes", "Calendar", "Podcasts"].map { "/System/Applications/\($0).app" }
@@ -251,6 +285,9 @@ extension BoardFixture {
         content.system = BoardSystem(usage: usage(cpu: nil, memoryGiB: nil, pressure: .critical, swapGiB: 6.4), capacity: disk(freeGB: 3.2),
                                      sampling: false, awaitsDisk: false, extras: monitorTiles(percent: 4, state: .low, minutes: 1_439, heat: .critical),
                                      diskBar: diskBar(freeGB: 3.2))
+        content.monitor = monitorFacts
+        content.monitor.thermal = .critical
+        content.monitor.ports = manyPorts(128)
         content.activity = activity(down: 1_284_600_000, up: 987_600_000, ports: 128, unit: .bits)
         content.attention = [.clean]
         return content
@@ -279,7 +316,7 @@ extension BoardFixture {
             tools: BoardTools(listed: listed, found: [.largeFiles: BoardTools.Found(page: .scanning, kept: kept(48_300_000_000)),
                                                      .duplicates: BoardTools.Found(page: .scanning, kept: nil),
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
-                              docker: .scanning, largeFilesFloor: "100 MB", now: now),
+                              docker: .scanning, largeFilesFloor: "100 MB", marks: marks, now: now),
             apps: BoardApps(installed: .count(142), updates: 0, loginItemsOn: .count(9), outdated: .count(0)),
             agents: BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 72, share: 0.72)]),
             chip: nil)
@@ -295,7 +332,7 @@ extension BoardFixture {
                                                            .duplicates: BoardTools.Found(page: .notScanned, kept: kept(0)),
                                                            .projects: BoardTools.Found(page: .notScanned, kept: kept(8_400_000_000)),
                                                            .browsers: BoardTools.Found(page: .notScanned, kept: kept(2_600_000_000))],
-                                   docker: .idle, largeFilesFloor: "100 MB", now: now)
+                                   docker: .idle, largeFilesFloor: "100 MB", marks: marks, now: now)
         return content
     }
 
@@ -309,6 +346,33 @@ extension BoardFixture {
         return content
     }
 
+    /// `board-review-cleaning`: a Clean 32 items in: two groups done, one at work, one part done, two waiting.
+    static var runList: SmartCleanRunList? {
+        let groups: [(id: String, name: String, bytes: UInt64, items: Int, done: Int)] = [
+            ("pkg", "Package Caches", 1_600_000_000, 12, 5), ("xc", "Xcode & Simulators", 900_000_000, 24, 2), ("user-caches", "App Caches", 560_000_000, 16, 16),
+            ("models", "AI Models", 320_000_000, 4, 0), ("logs", "Logs & Crash Reports", 210_000_000, 9, 9), ("homebrew", "Homebrew", 160_000_000, 33, 0),
+        ]
+        func path(_ group: String, _ item: Int) -> String { "/\(group)/\(item)" }
+        // A group's done items come first in core's order, the one at work last.
+        let order = groups.flatMap { group in (0..<group.done).map { path(group.id, $0) } } + [path("pkg", 5)]
+        let items = groups.flatMap { group in
+            (0..<group.items).map {
+                FfiPreviewItem(candidateId: path(group.id, $0), categoryId: group.id, path: path(group.id, $0), sizeBytes: group.bytes / UInt64(group.items),
+                               risk: .safe, covers: [], permanent: true, needsAdmin: false)
+            }
+        }
+        let total = groups.reduce(UInt64(0)) { $0 + $1.bytes }
+        let preview = FfiPreview(previewId: "scene", items: items, excluded: [], bytesSelected: total, expiresInSeconds: 900, bytesToFree: total,
+                                 bytesToFreeIsUpperBound: false, bytesToTrash: 0, bytesRequested: 0, bytesNeedingAdmin: 0)
+        let meter = order.enumerated().reduce(CleanRunMeter(preview: preview, startedAt: now.addingTimeInterval(-60))) { meter, step in
+            meter.folding(FfiProgress(operation: "trash", completed: UInt64(step.offset), total: UInt64(items.count), message: step.element))
+        }
+        let cards = groups.flatMap { group in (0..<group.items).map { (path(group.id, $0), group.id) } }
+        let plan = SmartCleanRefreshRunPlan(cardOf: Dictionary(uniqueKeysWithValues: cards), totalBytes: total, totalMark: .exact,
+                                            groups: groups.map { .init(id: $0.id, name: $0.name, figure: CleanFigure.amount($0.bytes, mark: .exact)) })
+        return SmartCleanRunList(run: SmartCleanRefreshRun(meter: meter, plan: plan, at: now), plan: plan, waitingForAuthentication: false, stopping: false)
+    }
+
     /// `board-running`: tools at work, with a bar where the total is known (D290).
     static func running() -> BoardContent {
         var content = busy()
@@ -320,7 +384,7 @@ extension BoardFixture {
                                                           .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                                    docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB",
                                    runs: [.projects: .counted(BoardRun.cleaning, done: 3, of: 12), .duplicates: .puttingBack,
-                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], now: now)
+                                          .largeFiles: .counted(BoardRun.moving, separator: " ", done: 2, of: 3)], marks: marks, now: now)
         return content
     }
 

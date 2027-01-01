@@ -159,8 +159,17 @@ struct SmartCleanRefreshRunPlan: Equatable {
     /// What the person confirmed: the band's figure when Clean was pressed (FG4, HC32), the run's `of`.
     let totalBytes: UInt64
     let totalMark: CleanSizeMark
+    /// The ticked groups as the sheet listed them, each with the figure it was confirmed at: what the running sheet lists.
+    let groups: [Group]
 
-    init(cardOf: [String: String], totalBytes: UInt64, totalMark: CleanSizeMark) {
+    struct Group: Equatable {
+        let id: String
+        let name: String
+        let figure: String
+    }
+
+    init(cardOf: [String: String], totalBytes: UInt64, totalMark: CleanSizeMark, groups: [Group] = []) {
+        self.groups = groups
         self.cardOf = cardOf
         self.totalBytes = totalBytes
         self.totalMark = totalMark
@@ -169,7 +178,8 @@ struct SmartCleanRefreshRunPlan: Equatable {
     @MainActor init(clean: CleanState) {
         let whole = CleanHeadroomBasis(categories: clean.categories, held: [], gone: [], mode: clean.deleteMode)
         let layout = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis)
-        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole, clean.smartCards), in: clean.smartCards), totalBytes: layout.sumBytes, totalMark: layout.sum.mark)
+        self.init(cardOf: Self.cards(of: SmartCleanCards.groups(whole, clean.smartCards), in: clean.smartCards), totalBytes: layout.sumBytes, totalMark: layout.sum.mark,
+                  groups: layout.cards.filter(\.isSelected).map { Group(id: $0.id, name: $0.name, figure: $0.selected.text) })
     }
 
     /// Item to card, in catalogue order: no item sits in two cards (Project Output and Recent Projects split their categories by part).
@@ -214,6 +224,13 @@ struct SmartCleanRefreshRun: Equatable {
     let itemsTotal: Int
     /// Per card with something in the run (the table's Status column); a card with nothing in the run has no entry.
     let statuses: [String: Status]
+    /// The items processed and in the run, of each card with a status.
+    let counts: [String: Count]
+
+    struct Count: Equatable {
+        var done = 0
+        var total = 0
+    }
 
     init(meter: CleanRunMeter, plan: SmartCleanRefreshRunPlan, at now: Date) {
         level = meter.level(at: now)
@@ -229,10 +246,10 @@ struct SmartCleanRefreshRun: Equatable {
         itemsTotal = meter.items.count
         itemsDone = meter.items.filter { processed.contains($0.candidateID) }.count
         let current = meter.currentID.flatMap { plan.cardOf[$0] }
-        var counts: [String: (done: Int, total: Int)] = [:]
+        var counts: [String: Count] = [:]
         for item in meter.items {
             guard let card = plan.cardOf[item.candidateID] else { continue }
-            var count = counts[card] ?? (0, 0)
+            var count = counts[card] ?? Count()
             count.total += 1
             if processed.contains(item.candidateID) { count.done += 1 }
             counts[card] = count
@@ -242,6 +259,7 @@ struct SmartCleanRefreshRun: Equatable {
             statuses[card] = count.done == count.total ? .done : card == current ? .running(done: count.done, total: count.total) : .waiting
         }
         self.statuses = statuses
+        self.counts = counts
     }
 
     var percent: Int { Int((level * 100).rounded(.down)) }

@@ -376,6 +376,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/TrashTile.swift"
   "$ROOT/macos/Sources/Tiny/BoardFlight.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanScanList.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanRunList.swift"
   "$ROOT/macos/Sources/Tiny/SandboxAndWebCaches.swift"
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
@@ -630,13 +631,17 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
   "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
   "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
+  "$ROOT/macos/Sources/Tiny/WhatsNew.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardTileMarks.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardPages.swift"
   "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
+  "$ROOT/macos/Sources/Tiny/GrainLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardMonitorDetails.swift"
   "$ROOT/macos/Sources/Tiny/BoardGrid.swift"
   "$ROOT/macos/Sources/Tiny/LoadingShapes.swift"
   "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
@@ -649,6 +654,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewSummary.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
+  "$ROOT/macos/Sources/Tiny/BoardReviewColumns.swift"
+  "$ROOT/macos/Sources/Tiny/BoardResultDisk.swift"
+  "$ROOT/macos/Sources/Tiny/BoardToolScan.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
   "$ROOT/macos/Sources/Tiny/AppStateEmptyTrash.swift"
@@ -675,6 +683,7 @@ SOURCES=(
   # End of look v2 region browsers
   # Login Items: the switch, the rows and groups, the page's words and state
   "$ROOT/macos/Sources/Tiny/LoginItemsCopy.swift"
+  "$ROOT/macos/Sources/Tiny/ReadableName.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsModel.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsState.swift"
   # End of Login Items
@@ -779,6 +788,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGridTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MonitorGrainsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
@@ -790,10 +800,12 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ScanEverythingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WhatsNewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/BoardDesignTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DeleteForGoodTests.swift" \
   "$ROOT/macos/Tests/TinyTests/TrashTileTests.swift" \

@@ -17,15 +17,17 @@ struct BoardGridStrip<Popover: View>: View {
     @ViewBuilder let popover: (BoardTileContent, _ close: @escaping () -> Void) -> Popover
     /// Off while Settings or an onboarding card stands over the board: a popover is a window of its own and would stay above it.
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.boardTileSize) private var size
     @State private var shown: String?
 
     var body: some View {
         BoardArranged(strip: strip, tiles: tiles) { tiles in
             BoardStrip(label: nil, grid: true) {
-                BoardGridTiles(placed: BoardGrid.place(tiles)) { tile in
+                let placed = BoardGrid.place(tiles)
+                BoardGridTiles(placed: placed) { tile in
                     BoardTile(content: tile, open: press(tile), openFace: tile.faceTarget.map { target in { open(target) } },
                               selected: shown == tile.id || inline == tile.id)
-                        .popover(isPresented: presented(tile), arrowEdge: .bottom) { popover(tile) { shown = nil }.environment(\.boardTileSize, .standard) }
+                        .popover(isPresented: presented(tile), attachmentAnchor: .rect(anchor(tile, in: placed)), arrowEdge: .bottom) { popover(tile) { shown = nil }.environment(\.boardTileSize, .standard) }
                         .anchorPreference(key: BoardPopoverAnchor.self, value: .bounds) { inline == tile.id ? $0 : nil }
                 }
             }
@@ -41,8 +43,16 @@ struct BoardGridStrip<Popover: View>: View {
 
     /// The tile opens a popover under itself.
     private func hangs(_ tile: BoardTileContent) -> Bool {
-        if case .popover? = tile.target { return true }
-        return tile.opensPopover
+        switch tile.target {
+        case .popover, .detail: return true
+        default: return tile.opensPopover
+        }
+    }
+
+    /// The Monitor tab's strip is nearly as wide as the window, so a popover at its ends hangs from the tile's inner part (D362).
+    private func anchor(_ tile: BoardTileContent, in placed: [BoardGrid.Placed]) -> Anchor<CGRect>.Source {
+        guard tile.grain != nil, let place = placed.first(where: { $0.id == tile.id }) else { return .bounds }
+        return .rect(BoardGrid.popoverAnchor(place.frame, scale: size.scale))
     }
 
     private func press(_ tile: BoardTileContent) -> (() -> Void)? {

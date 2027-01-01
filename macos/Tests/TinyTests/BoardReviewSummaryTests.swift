@@ -7,13 +7,13 @@ import Foundation
         try theBarFollowsTheTicks()
         try nothingTickedSaysSo()
         try aKeptScanHasNoTicks()
-        try aCeilingsWordsAreNotTheNumber()
+        try theTickedAmountIsSaidOnce()
         try theFooterCountsGroups()
         try oneRowNamesEveryGapByCause()
         try oneGroupIsNamed()
         try onlyUnreadFoldersAskForAccess()
         try emptyGroupsSitUnderTheirReason()
-        print("PASS: 9 Smart Clean sheet summary checks (the bar's parts and ticks, nothing ticked, a kept scan, the split's words, the "
+        print("PASS: 9 Smart Clean sheet summary checks (the bar's ticked share, nothing ticked, a kept scan, what the ticked amount leaves out, the "
               + "footer's count, one row for every group not read in full, a single group, when access helps, and the empty "
               + "groups by reason)")
     }
@@ -21,48 +21,61 @@ import Foundation
     private typealias Summary = BoardReviewSummary
     private typealias Gap = BoardReviewGap
 
-    private static func summary(live: Bool = true, selected: String? = "3 GB", groups: [Summary.Group], split: [Summary.Split] = []) -> Summary {
-        Summary(lead: "", figure: "4 GB+", spokenFigure: "at least 4 GB", live: live, selectedFigure: selected, groups: groups, split: split)
+    private static func summary(live: Bool = true, selected: String? = "3 GB", found: UInt64 = 4_000, ticked: UInt64 = 3_000, rest: [String] = []) -> Summary {
+        Summary(lead: "", figure: "4 GB+", spokenFigure: "at least 4 GB", live: live, selectedFigure: selected, found: found, ticked: ticked, rest: rest)
     }
 
     private static func theBarFollowsTheTicks() throws {
-        let made = summary(groups: [.init(id: "a", found: 3_000, ticked: 3_000), .init(id: "b", found: 1_000, ticked: 250),
-                                    .init(id: "c", found: 0, ticked: 0)])
-        try check(made.parts == [.init(id: "a", share: 0.75, ticked: 1), .init(id: "b", share: 0.25, ticked: 0.25)],
-                  "a part per group with a size, in the rows' order, green for its ticked share: \(made.parts)")
-        try check(made.selected == "3 GB selected" && made.hasTicks, "the ticked amount")
-        let over = summary(groups: [.init(id: "a", found: 1_000, ticked: 1_500)])
-        try check(over.parts.first?.ticked == 1, "more ticked by hand than a click takes fills the part and no more")
-        try check(summary(groups: []).parts.isEmpty, "no group, no part")
+        let made = summary()
+        try check(made.ticked == 0.75 && made.selected == "3 GB selected" && made.hasTicks, "the bar is green for the ticked share: \(made.ticked)")
+        try check(summary(ticked: 5_000).ticked == 1, "more ticked by hand than a click takes fills the bar and no more")
+        try check(summary(found: 0, ticked: 0).ticked == 0, "nothing with a size, nothing green")
     }
 
     private static func nothingTickedSaysSo() throws {
-        let made = summary(selected: nil, groups: [.init(id: "a", found: 10, ticked: 0)], split: [.init(label: "Frees", value: "0 KB", leads: [])])
-        try check(made.selected == "Nothing selected" && !made.hasTicks && made.split.isEmpty && made.parts.first?.ticked == 0,
-                  "gray, with no split")
+        let made = summary(selected: nil, ticked: 0, rest: ["moves to the Trash"])
+        try check(made.selected == "Nothing selected" && !made.hasTicks && made.rest.isEmpty && made.ticked == 0, "gray, with nothing after it")
     }
 
     private static func aKeptScanHasNoTicks() throws {
-        let made = summary(live: false, groups: [.init(id: "a", found: 10, ticked: 10)])
-        try check(made.selected == nil && made.parts.first?.ticked == 0 && made.spoken == "at least 4 GB found", "its figure alone: \(made.spoken)")
+        let made = summary(live: false)
+        try check(made.selected == nil && made.ticked == 0 && made.spoken == "at least 4 GB found", "its figure alone: \(made.spoken)")
     }
 
-    private static func aCeilingsWordsAreNotTheNumber() throws {
-        let leads = ["", "up to", "about"]
-        let prune = Summary.Split(label: "Tool prune", value: "up to 157 MB", leads: leads)
-        try check(prune.words == "Tool prune up to" && prune.figure == "157 MB", "`up to` joins the gray words")
-        let frees = Summary.Split(label: "Frees", value: "9.3 GB+", leads: leads)
-        try check(frees.words == "Frees" && frees.figure == "9.3 GB+", "a floor keeps its +")
-        let made = summary(groups: [.init(id: "a", found: 10, ticked: 10)], split: [frees, prune])
-        try check(made.spoken == "at least 4 GB found, 3 GB selected, Frees 9.3 GB+, Tool prune up to 157 MB", made.spoken)
+    /// D367: the ticked figure is said once, so the words after it are only what it leaves out.
+    private static func theTickedAmountIsSaidOnce() throws {
+        let mb: UInt64 = 1_000_000
+        func rest(free: UInt64 = 0, trash: UInt64 = 0, requested: UInt64 = 0, prune: UInt64 = 0, admin: UInt64 = 0, of selected: UInt64) -> [String] {
+            var split = HeroFigures.CleanSplit(selecting: [], categories: [], mode: .permanent)
+            split.toFree = free * mb
+            split.toTrash = trash * mb
+            split.requested = requested * mb
+            split.toPrune = prune * mb
+            split.needingAdmin = admin * mb
+            return Summary.rest(of: split, selected: selected * mb)
+        }
+        try check(rest(free: 300, of: 300).isEmpty, "all of it freed: the figure says it")
+        try check(rest(trash: 300, of: 300) == ["moves to the Trash"], "one way out needs no amount")
+        try check(rest(requested: 300, of: 300) == ["asks macOS to remove it"], "nor does a request")
+        let both = rest(free: 300, trash: 200, of: 500)
+        try check(both == ["frees \(CleanCopy.bytes(300 * mb))", "moves \(CleanCopy.bytes(200 * mb)) to the Trash"], "two ways each say their part: \(both)")
+        let prune = "tools free up to \(CleanCopy.bytes(83 * mb))"
+        let more = rest(free: 300, prune: 83, of: 300)
+        try check(more == ["\(prune) more"], "a tool's part outside the figure is more: \(more)")
+        try check(rest(free: 300, prune: 83, of: 383) == ["\(prune) of it"], "inside it, it is part of it")
+        try check(rest(free: 300, prune: 83, of: 340) == [prune], "partly inside, neither is said")
+        let admin = CleanCopy.adminShare(100 * mb, uncertainty: CleanSizeUncertainty())
+        try check(rest(free: 300, admin: 100, of: 300) == [admin], "a password is always said: \(rest(free: 300, admin: 100, of: 300))")
+        let made = summary(rest: ["\(prune) more"])
+        try check(made.spoken == "at least 4 GB found, 3 GB selected, \(prune) more", made.spoken)
     }
 
     private static func theFooterCountsGroups() throws {
-        try check(Summary.count(2, of: 3) == "2 of 3 groups selected", "several")
-        try check(Summary.count(1, of: 1) == "1 of 1 group selected", "one")
-        try check(Summary.count(2, of: 2, partly: 1) == "2 of 2 groups selected, 1 in part", "a partly ticked group is not counted as whole")
+        try check(Summary.count(2, of: 3) == "2 of 3 groups", "several")
+        try check(Summary.count(1, of: 1) == "1 of 1 group", "one")
+        try check(Summary.count(2, of: 2, partly: 1) == "2 of 2 groups, 1 in part", "a partly ticked group is not counted as whole")
         try check(Summary.count(0, of: 3, cleans: true) == "The selected items have no size", "Clean is on, so the footer never says 0 groups")
-        try check(Summary.count(0, of: 3) == "0 of 3 groups selected", "nothing ticked")
+        try check(Summary.count(0, of: 3) == "0 of 3 groups", "nothing ticked")
     }
 
     private static func oneRowNamesEveryGapByCause() throws {

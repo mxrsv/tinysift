@@ -57,7 +57,7 @@ struct BoardDuplicatesSheetView: View {
     var body: some View {
         let sheet = BoardDuplicatesSheet.make(page: page, folder: folder, now: now, saved: saved, held: heldBy)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: page.isScanning,
+            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: page.isScanning, stopsInBody: scansInBody,
                             offersScan: !banner && (page.phase != .notScanned || shownKept != nil), scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
@@ -94,13 +94,18 @@ struct BoardDuplicatesSheetView: View {
                 BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
                                   picture: .file, now: now, scan: scan)
             } else {
-                BoardSheetCentred { message }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .duplicates(page, folder: folder), stop: stopClicked) } else { message }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
 
     private var banner: Bool { !BoardDuplicatesSheet.lists(page) && shownKept != nil && BoardKeptListView.hasBanner(scanning: page.isScanning) }
+    /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
+    private var scansInBody: Bool { page.isScanning && !BoardDuplicatesSheet.lists(page) && shownKept == nil }
+
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {
         guard folder == nil else { return nil }
@@ -279,7 +284,7 @@ struct BoardDuplicatesSheetView: View {
     private var message: some View {
         let model = BoardDuplicatesSheet.message(page, folder: folder)
         return BoardToolMessage(title: model.title, text: model.sentences.first, more: Array(model.sentences.dropFirst()), counts: model.counts,
-                                spinning: page.isScanning, held: model.button == nil ? nil : scanHeld) {
+                                held: model.button == nil ? nil : scanHeld) {
             switch model.button {
             case .find:
                 BoardActionButton(title: DuplicatesCopy.findTitle, action: scan).disabled(scanHeld != nil).help(scanHeld ?? "")

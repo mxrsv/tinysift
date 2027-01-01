@@ -141,6 +141,8 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// The newest release's label on the top bar (D369).
+    @ObservationIgnored lazy var whatsNew = WhatsNew(defaults: defaults)
     /// `Scan Everything`: its run and where each tool stands in it.
     @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
@@ -150,6 +152,8 @@ final class AppState {
     /// The board's CPU or Memory popover asked from outside the board (a toast, a notification, the menu bar popover's tile); the SYSTEM
     /// strip opens it and clears this.
     var boardPopoverAsked: BoardPopoverKind?
+    /// The board's Battery popover is open, so the energy its list ranks is read (`batteryWindowWanted`).
+    var boardBatteryOpen: UUID?
     /// True while `screen`'s observer puts the board back (widget-board D68).
     @ObservationIgnored private var bouncingToBoard = false
     var screen: Screen = .overview {
