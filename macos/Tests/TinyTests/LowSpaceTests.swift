@@ -557,11 +557,11 @@ import TinyEngine
 
     // MARK: The Result sheet's offer
 
-    private static func result(freed: UInt64 = gigabyte, stopped: Bool = false, stayed: Bool = false, _ state: AppState) -> BoardResult {
+    private static func result(freed: UInt64 = gigabyte, stopped: Bool = false, stayed: Bool = false, trashRun: BoardResult.TrashRun? = nil, _ state: AppState) -> BoardResult {
         let failures = stayed ? [CleanFailureGroup(kind: .inUse, count: 1, bytes: 620, paths: ["/a"])] : []
         let done = SmartCleanRefreshDone(stopped: stopped, freedBytes: freed, freedMark: .exact, summary: CleanDoneModel(freedBytes: freed, failures: failures),
                                          table: SmartCleanRefreshResults.make(clean: state.clean))
-        return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: start)
+        return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: start, trashRun: trashRun)
     }
 
     /// L19, L20: offered after a run that freed something, until it is answered; its answer stays under that run and under no other.
@@ -580,6 +580,9 @@ import TinyEngine
         try check(row(invite, result(stayed: true, state), run: run) == .ask(levelGB: 20), "also when something stayed")
         try check(row(invite, result(freed: 0, state), run: run) == nil, "not after a run that freed nothing")
         try check(row(invite, result(stopped: true, state), run: run) == nil, "not after a stopped one")
+        for trash in [BoardResult.TrashRun.emptied, .notEmptied] {
+            try check(row(invite, result(trashRun: trash, state), run: run) == nil, "nor after one that only emptied the Trash")
+        }
         try check(row(LowSpaceInvite(defaults: defaults), result(state), run: UUID()) == .ask(levelGB: 20), "left unanswered, the next result offers it again")
         invite.turnOn(run: run, settings: settings)
         try check(settings.lowSpaceAction == .ask, "Turn On picks Ask me")
@@ -614,7 +617,7 @@ import TinyEngine
         defer { cleanup() }
         let settings = AppSettings(defaults: defaults)
         let notifier = FakeNotifier(answer: .turnedOff)
-        let alerts = AlertMonitor(notifier: notifier, settings: settings)
+        let alerts = AlertMonitor(settings: settings, notifier: notifier)
         LowSpaceInvite(defaults: defaults).turnOn(run: UUID(), settings: settings)
         try check(notifier.requests == 0, "nothing was asked before")
         await alerts.setLowSpaceAction(.ask)

@@ -160,7 +160,8 @@ struct BoardResult: Equatable {
     var stayed: [Stayed]
     /// The one-time GitHub invite: a run that freed something, was not stopped and left nothing (Kept → where: under Done's rule).
     let asksStar: Bool
-    /// The one-time offer to tell when the disk runs low: a run that freed something and was not stopped, whatever stayed.
+    /// The one-time offer to tell when the disk runs low: a clean that freed something and was not stopped, whatever stayed. Emptying the
+    /// Trash alone is not one.
     let asksLowSpace: Bool
     let left: Left?
     /// The groups the scan before the run could not read in full (`SmartCleanUnread`), so neither the run nor `left` speaks for them.
@@ -212,7 +213,7 @@ struct BoardResult: Equatable {
                            freeLine: freeSpace?.line, disk: done.freedBytes > 0 ? BoardResultDisk(space: freeSpace, freed: done.freedBytes) : nil,
                            notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
-                           asksLowSpace: !done.stopped && done.freedBytes > 0 && done.stopLine == nil,
+                           asksLowSpace: trashRun == nil && !done.stopped && done.freedBytes > 0 && done.stopLine == nil,
                            left: left, unread: unread)
     }
 

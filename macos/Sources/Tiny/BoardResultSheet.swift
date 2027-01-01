@@ -394,6 +394,7 @@ struct BoardResultSheetHost: View {
             Task { await alerts?.refreshPermission() }
         }
         .task(id: TrashReading(run: state.clean.reportRun, returns: returns)) { await state.readOlderTrash() }
+        .task { await alerts?.refreshPermission() }
     }
 
     private func close() { state.boardSheet = nil }
