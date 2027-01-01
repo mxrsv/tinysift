@@ -49,7 +49,7 @@ One window of live tiles, the [board](docs/user/desktop.md#the-board), in three 
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-monitor-dark.webp"><img src=".github/readme/app-monitor-light.webp" width="900" alt="The Monitor tab, illustration with sample data: CPU at 36 percent with its chart, Claude Code with 62 percent of its 5-hour limit left, then Memory, Battery, Codex, Network, Heat, Sessions and Ports"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-monitor-dark.webp"><img src=".github/readme/app-monitor-light.webp" width="900" alt="The Monitor tab, illustration with sample data: CPU at 36 percent with its chart drawn in grains, Codex with 50 percent and Claude Code with 62 percent of their 5-hour limits left, then Memory, Network, Battery, Heat, Sessions and Ports"></picture>
 
 </div>
 
@@ -106,7 +106,7 @@ What starts by itself, the app behind it, and a switch to turn it off.
 <td width="50%" valign="top">
 <img src=".github/readme/features/cpu-memory.webp" width="100%" alt="CPU and Memory, illustration with sample data: CPU at 36 percent, 14.9 GB of memory, an hour's chart and the busiest apps"><br>
 <b>CPU and Memory</b><br>
-The last hour and the top apps and agents, with Quit in each row.
+The last hour and the top apps and agents, with Quit in each row. Battery, Network, Heat and Ports open the same way.
 </td>
 <td width="50%" valign="top">
 <img src=".github/readme/features/agent-limits.webp" width="100%" alt="Agent limits, illustration with sample data: Claude Code with 82 percent of its weekly limit left, Codex with 50 percent of its 5-hour limit left"><br>
@@ -130,7 +130,7 @@ The same readings one click away; right-click for Smart Clean, Settings and upda
 <td width="50%" valign="top">
 <img src=".github/readme/features/alerts.webp" width="100%" alt="Alerts, illustration with sample data: notifications for an almost full startup disk, a hot Mac and a low agent limit"><br>
 <b>Alerts</b><br>
-A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on.
+A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on, and so is a scan when free space drops below a level you set.
 </td>
 <td width="50%" valign="top">
 <img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the word discord, with Uninstall, Quit and Update Discord as results"><br>
@@ -145,7 +145,7 @@ list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: More caches found, A wider Large Files, Leftovers of removed apps, Search that does it, Clean, Apps and Monitor tabs, and What Changed. You are here, 0.17.7. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Leftovers of removed apps, Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, and Low space scan. You are here, 0.17.8. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
@@ -156,7 +156,6 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 | Next, being built now | Later, decided |
 | --- | --- |
 | **Put back** what a clean moved to the Trash | **Share space** between duplicates, with every copy still in its place |
-| **More behind each Monitor tile**: click Battery, Network, Heat or Ports to see its history | **When space runs low**: a scan below a level you set, off until you turn it on |
 
 </details>
 

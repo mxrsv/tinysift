@@ -60,8 +60,8 @@ Review, and `Destructive` only for the Trash row when it sets `include_trash`
 ([native discovery](../../crates/tiny-ffi/src/clean.rs)).
 
 `discover_checked` runs each provider in isolation and records found, app running, unavailable
-(missing tool or failed probe) or failed. The CLI collapses that to its old report: unavailable
-and failed categories vanish silently. The app keeps every outcome. Both leave out `/`, the
+(missing tool or failed probe) or failed. The CLI prints a failed category and a failed
+probe and stops before cleanup (`cli_discovery`). The app keeps every outcome. Both leave out `/`, the
 home folder, its ancestors and tool-printed paths outside home
 ([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)), which the executor would refuse; the CLI
 keeps such a cache when its own tool empties it (uv, pnpm, Bun, pip, conda).
@@ -73,9 +73,8 @@ App gating has two mechanisms, both `pgrep -a -x` on a process name (`pnpm` adds
 inside `discover()` (`ScanContext::known_running`). Right before each move the app re-checks
 `item_apps(path)` and `check_item(path)`. The [CLI executor](../../crates/tiny-core/src/clean/execute.rs)
 removes paths through that same check, and asks both with `RunnerProbe` before a tool-backed batch. A failed
-probe still means "not running" during CLI discovery (`PgrepChecker`), but blocks execution;
-to the app (`RunnerProbe`) it marks the category
-unavailable or refuses the move, while per-path discovery keeps the path for that re-check
+probe never means "not running", in the app and in `sift` alike (`RunnerProbe`): it marks the category
+unavailable, which stops `sift clean` before anything is removed, or refuses the move, while per-path discovery keeps the path for that re-check
 ([`process.rs`](../../crates/tiny-core/src/clean/process.rs)).
 
 `pnpm` runs as `node …/pnpm.cjs` under npm and Corepack installs, so a process name cannot show
@@ -269,6 +268,10 @@ action per provider with `map_action`:
 | ----------- | ------------------------ | ------------------------ |
 | Trash       | refused before execution | `ExecAction::Trash`      |
 | Hard delete | `ExecAction::EmptyTrash` | `ExecAction::HardDelete` |
+
+A tool category removes for good under either choice. [`removed_for_good`](../../crates/tiny-core/src/clean/providers/mod.rs) names those
+from the providers themselves, so the plan and the menu of `sift clean` never call one recoverable. The menu has a Trash row only
+when a path still selected after the review can go there and the Trash itself is not selected (`Destination`).
 
 A path's action then becomes a `Removal` (`removal_of`): Trash moves through `FinderTrash`, so Put Back works; Hard delete
 is `Removal::HardDelete`, which the desktop never plans, except that `trash_in_every_mode` categories still go to the Trash
@@ -1540,11 +1543,11 @@ Tests never depend on what is installed or running on the machine, except the tw
 [`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs) that read the real process list for
 a holder they start themselves:
 
-- [`process.rs`](../../crates/tiny-core/src/clean/process.rs) — `ProcessChecker` and
-  `AppProbe`, both implemented by `MockChecker`.
+- [`process.rs`](../../crates/tiny-core/src/clean/process.rs) — `AppProbe`,
+  implemented by `MockChecker` and `FailingProbe`.
 - [`runner.rs`](../../crates/tiny-core/src/runner.rs) — `CommandRunner`, with `MockRunner` for
   providers that shell out to `docker`, `git`, `tmutil`, `mdfind` and similar.
-- `discover_with_checker`, `execute_with_providers`, `discover_checked` and `execute_checked`
+- `cli_discovery_of`, `execute_with_providers`, `discover_checked` and `execute_checked`
   (with a fake `Trash`, `Delete` and `ElevatedDelete`) take those seams; so do `discover_clean`,
   `execute_clean` and `remove_clean` in `tiny-ffi`. `clean_remove` itself panics under
   `cfg!(test)`, so no test can reach the real dialog. Native clients must inject fake cleanup engines in their UI tests.
