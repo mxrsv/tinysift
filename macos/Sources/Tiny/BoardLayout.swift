@@ -174,6 +174,8 @@ enum BoardLayout {
     /// 16 pt icons. In a scene the popover sits 12 pt under its tile, its arrow 14 pt square.
     enum Popover {
         static let width: CGFloat = 360
+        /// What macOS adds on each side of a popover's window for its shadow, measured on macOS 27.
+        static let shadow: CGFloat = 13
         static let inset = Theme.Space.s4
         static let gap = Theme.Space.s3
         static let close: CGFloat = 28
