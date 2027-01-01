@@ -15,7 +15,7 @@ use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
 use super::fs_safe::{dir_size_checked, PathFingerprint};
-use super::process::{AppProbe, PgrepChecker, ProcessChecker};
+use super::process::AppProbe;
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
 use super::scan_context::{LockedCache, ScanContext, Unreadable};
@@ -338,48 +338,6 @@ fn cli_discovery(
         failed: !failed_categories.is_empty(),
         failed_categories,
     }
-}
-
-pub fn discover(opts: &CleanOpts) -> Result<DiscoveryReport> {
-    discover_with_progress(opts, None)
-}
-
-pub fn discover_with_checker(
-    opts: &CleanOpts,
-    checker: &dyn ProcessChecker,
-) -> Result<DiscoveryReport> {
-    discover_inner(opts, checker, None)
-}
-
-pub fn discover_with_progress(
-    opts: &CleanOpts,
-    progress: crate::progress::ProgressCallback<'_>,
-) -> Result<DiscoveryReport> {
-    validate_options(opts)?;
-    discover_inner(opts, &PgrepChecker, progress)
-}
-
-/// Lenient probe for the compatibility path: a checker that cannot fail.
-struct Lenient<'a>(&'a dyn ProcessChecker);
-
-impl AppProbe for Lenient<'_> {
-    fn probe(&self, name: &str) -> std::result::Result<bool, String> {
-        Ok(self.0.is_running(name))
-    }
-}
-
-/// The CLI's discovery. Unavailable and failed categories are dropped,
-/// which is what the CLI showed before failures were reported.
-fn discover_inner(
-    opts: &CleanOpts,
-    checker: &dyn ProcessChecker,
-    progress: crate::progress::ProgressCallback<'_>,
-) -> Result<DiscoveryReport> {
-    let providers = select_providers(opts);
-    let probe = Lenient(checker);
-    let ctx = cli_context(None, &probe);
-    let checked = discover_checked(&providers, &ctx, progress);
-    Ok(legacy_report(checked, &providers))
 }
 
 /// Maps checked discovery to the CLI's report: unavailable, failed and

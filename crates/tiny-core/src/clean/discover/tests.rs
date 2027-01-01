@@ -134,7 +134,7 @@ fn running_xcode_skips_xcode_categories_at_discovery() {
     let mut o = opts();
     o.category = vec!["xcode-derived".into(), "xcode-archives".into()];
     let mock = MockChecker::with_running(["Xcode"]);
-    let report = discover_with_checker(&o, &mock).unwrap();
+    let report = cli_discovery_of(&select_providers(&o), &o, &mock, None, None).report;
     // Both Xcode categories must be skipped, not discovered.
     assert!(
         report.groups.iter().all(|g| g.id != "xcode-derived"),
@@ -876,6 +876,10 @@ mod checked {
         assert!(
             matches!(outcome(&report, "gated"), CategoryOutcome::Unavailable { reason } if reason.contains("Xcode"))
         );
+        // `sift clean` stops before anything is removed.
+        let cli = cli_discovery_of(&providers, &super::opts(), &FailingProbe, None, None);
+        assert!(cli.failed && cli.report.groups.is_empty());
+        assert!(cli.diagnostics[0].contains("running-app check for Xcode failed"));
         let _ = crate::clean::fs_safe::remove_recursive_safe(&root);
     }
 

@@ -16,7 +16,7 @@ use crate::error::Result;
 
 use super::freed_size::SharedBlocks;
 use super::left_out::LeftOutFolders;
-use super::process::{AppProbe, PgrepChecker};
+use super::process::AppProbe;
 use super::providers::launch_agents::LaunchAgents;
 use super::providers::project_activity::Activity;
 use super::providers::project_quiet::QuietAnswers;
@@ -99,17 +99,17 @@ impl ScanFindings {
     }
 }
 
-/// The probe of a worker context: workers never decide anything about
-/// running apps, so a call is a bug and must be visible.
+/// The probe of a context that decides nothing about running apps (a worker,
+/// [`ScanContext::unchecked`]): its answer is unknown, never "not running".
 struct NoProbe;
 
 impl AppProbe for NoProbe {
     fn probe(&self, name: &str) -> std::result::Result<bool, String> {
-        Err(format!("worker contexts cannot probe for {name}"))
+        Err(format!("this scan context cannot probe for {name}"))
     }
 }
 
-static WORKER_PROBE: NoProbe = NoProbe;
+static NO_PROBE: NoProbe = NoProbe;
 
 pub struct ScanContext<'a> {
     cancel: Option<&'a AtomicBool>,
@@ -147,8 +147,6 @@ pub struct ScanContext<'a> {
     /// Memoized `no_repository_filter` answers keyed by git work-tree root.
     git_no_filters: RefCell<BTreeMap<PathBuf, bool>>,
 }
-
-static LEGACY_PROBE: PgrepChecker = PgrepChecker;
 
 impl<'a> ScanContext<'a> {
     pub fn new(cancel: Option<&'a AtomicBool>, probe: &'a dyn AppProbe) -> Self {
@@ -252,10 +250,10 @@ impl<'a> ScanContext<'a> {
         self.protected_home.as_deref()
     }
 
-    /// The CLI's context: never cancelled, and a failed `pgrep` counts as
-    /// "not running", exactly as before checked discovery existed.
+    /// A context to read or measure paths with: never cancelled, and it
+    /// answers no app probe.
     pub fn unchecked() -> ScanContext<'static> {
-        ScanContext::new(None, &LEGACY_PROBE)
+        ScanContext::new(None, &NO_PROBE)
     }
 
     /// The flag a worker thread needs to build its own [`Self::worker`].
@@ -268,7 +266,7 @@ impl<'a> ScanContext<'a> {
     /// into findings of its own and answers no app probe. Hand its
     /// `take_findings` back to the parent through [`Self::absorb`].
     pub fn worker(cancel: Option<&'a AtomicBool>) -> Self {
-        Self::new(cancel, &WORKER_PROBE)
+        Self::new(cancel, &NO_PROBE)
     }
 
     /// Records what a worker context found, as if it had run here.
