@@ -183,8 +183,12 @@ struct BoardTile: View {
         // A tool's share of the blue lies over the plain tile (D292).
         .background(Theme.Look.Board.readyFill.opacity(content.foundFill ?? 0), in: shape)
         .background(ready ? Theme.Look.Board.readyFill : Theme.Look.Board.tile, in: shape)
-        // At rest the tile's own fill is its edge (D366); a rim says it takes a click, and Increase Contrast keeps one.
-        .overlay { if rimLit || contrast == .increased { shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1) } }
+        // At rest the tile's own fill is its edge (D366); a rim says it takes a click, and Increase Contrast keeps one. It fades (D299).
+        .overlay {
+            shape.strokeBorder(rimLit ? Theme.Look.Board.tileRimHover : Theme.Look.Board.tileRim, lineWidth: 1)
+                .opacity(rimLit || contrast == .increased ? 1 : 0)
+                .animation(BoardMotion.quick(reduceMotion), value: rimLit)
+        }
         .overlay { if ringed { shape.strokeBorder(tinted ? Theme.Look.Board.readyInk : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
         .overlay {
             shape.strokeBorder(Theme.Look.Board.glowRim, lineWidth: BoardLayout.selectedRing).opacity(lit ? 1 : 0).allowsHitTesting(false)
@@ -765,6 +769,7 @@ struct BoardBar: View {
     let share: Double
     var projected = false
     @Environment(\.boardTileSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let bar = BoardLayout.bar * size.scale
@@ -773,6 +778,7 @@ struct BoardBar: View {
                 Capsule().fill(Theme.Look.Board.tileTrack).frame(height: bar)
                 let end = geometry.size.width * min(max(share, 0), 1)
                 Capsule().fill(Theme.Look.Board.value).frame(width: end, height: bar)
+                    .animation(BoardMotion.base(reduceMotion), value: share)
                 if projected {
                     // As on the Agents page, the mark is at the share left. Leave 1 pt of clear tile on each side.
                     Theme.Look.Board.warning.frame(width: 2, height: bar + 4)

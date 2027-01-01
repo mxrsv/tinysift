@@ -480,7 +480,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   | `title` | 22 | 19.8 | A page's or sheet's title; the verdict's sentence; a tile's own figure (Battery's percent, Disk's free space, a limit); the unit beside a `display` | `CPU`; `62%` on a limit |
   | `figure` | 28 | 25.2 | New look only: a page's title, a reading card's figure; on the board, the Smart Clean sheet's found figure (spec D254, D298) and the Result sheet's lead | `Overview`; `36%` |
   | `total` | 34 | 30.6 | A card's, panel's or hero's lead figure | Overview's CPU and RAM totals |
-  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298) | `Scan this Mac`; `3.68 GB` |
+  | `hero` | 42 | 37.8 | Smart Clean's new page only: its hero titles and the results band's figure; on a board sheet only the Everything sheet's total (spec D286, D298), and, behind their switches, what a clean freed and a tool's first scan (spec D297, D335) | `Scan this Mac`; `3.68 GB` |
   | `display` | 52 | 46.8 | The one figure a page is about | CPU's `38 %`; Smart Clean's `48.38 GB → 85.51 GB` |
 
   `label`, `heading`, `subfigure` and `figure` are the new look's;
@@ -929,7 +929,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Clean's hold (`Large Files is scanning. Wait for it to finish.`), then Scan Again's lock; its tooltip stays. While a scan
   runs with nothing to list, the body is the tile's picture (spec D153): its words and count over the white bar of places
   checked, 320 pt wide (`BoardLayout.sheetScanBar`), and the footer reads `Wait for the scan to finish.` with no button
-  (scene `board-review-held`). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
+  (scene `board-review-held`). Behind `DevFlag.toolScan` (off for release) the first scan of Projects, Large Files, Duplicates and Browsers
+  has one body instead: symbol, title, a `hero` figure, a quiet line, the bar where a total is known, and Stop, which the header then drops
+  ([`BoardToolScanView`](macos/Sources/Tiny/BoardToolScanView.swift), spec D335). Behind `DevFlag.smartCleanScanList` (off for release) that body is instead every group in the scan's order,
   28 pt a line: a dotted circle and dimmed name while it waits, a spinner on the `row` fill while it is checked, a still ring for one
   partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
   the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
@@ -1015,7 +1017,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   on the action blue, neither ending in `…` (scenes `board-processes*`).
   The Result sheet (track A, D39, D70 to D77, D83, D84; render "Sift — Result Sheet"): opens by itself when Smart Clean's run ends and
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
-  the lead at `figure` and the rest at `title`, 1 pt rules between them, freed green only when it leads, `moved to the Trash`, and Empty
+  the lead at `figure` and the rest at `title`, 1 pt rules between them (a run that freed something leads with it at `hero` over a bar of the
+  disk, behind `resultDisk`, off in a release: D297), freed green only when it leads, `moved to the Trash`, and Empty
   Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
@@ -1163,29 +1166,22 @@ A user should never have to watch an animation to understand what happened.
 - **One moving focus at a time.** At most one Lottie animation is on screen, and a Lottie never
   plays on the same element as an SF Symbol effect.
 - **Loops only while work is running.** A loop stops the moment the work it represents ends.
-- **No bounce, overshoot, rotation or particles.** The one exception is the Storage ring's symbol, which bounces once
-  (the SF Symbols `bounce` effect) as its state appears and stays still under reduced motion and in snapshot renders
-  (the owner's call on 2026-11-14). It still needs the review below. The one turning mark is the Large Files scanning
-  ring (`StorageCountRing`): its scan has no total, so an arc in the stage tone
-  turns once every 1.6 s while the scan runs and the centre counts the entries checked; reduced motion, a hidden window
-  and snapshot renders keep the ring grey and still (the owner's call on 2026-11-15). It needs the review below too.
-  In look v2 that mark is the hub's (`LookTurningArc`), and with the scan hub's hero
-  (the owner's call on 2026-11-28) all three scan rings turn, Smart Clean's and Browsers' as Large Files':
-  a fifth of the ring in the page's tone, once every 1.6 s. Smart Clean's ticks stay where they are and a lit stretch runs
-  over them, brightest at its head (`LookTurningTicks`). Each is one layer and one repeating rotation, never a redraw per frame.
-  The turn runs only while the scan runs, the window shows, the app is active and reduced motion is off; otherwise the ring is
-  neutral and still, and the title, the figures and Stop say a scan runs. A turning ring no longer shows how far a scan is:
-  the figures under the title do. Smart Clean's finished scan lights every tick until its results draw. These need the review
-  below too.
+- **No bounce, overshoot, rotation or particles.** The one exception is a clean's flight, below. The Storage ring's bounce and the scan
+  rings that turned went with their pages; the board says a scan runs with a moving figure or a system spinner.
 - **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the
   board, dots leave the cleaned tile once, blue to the Disk for what was deleted, white to the Trash for what was moved
   ([`BoardFlight`](macos/Sources/Tiny/BoardFlight.swift); the owner's call on 2026-12-26). The last lands at 1.5 s, and the Result sheet
   waits 2 s for it. The tiles they reach light up for a second, as they do when a sheet a clean ended under closes, and a figure that
-  changes while its tile is lit rolls (`numericText`); nowhere else does a figure roll. A result line that comes in under an open sheet counts its size up within `slow`.
+  changes while its tile is lit rolls (`numericText`); nowhere else does a figure roll, but for the Result sheet's count below. A result line that comes in under an open sheet counts its size up within `slow`.
   A clean that ends while its window is covered, another app is in front or Settings shows keeps the flight, and the Result sheet behind it, until the
   person is back. In development and canary builds a sheet a clean ends under fades out for the dots and comes back after them
   ([D360](docs/specs/2026-12-13-widget-board.md)). Reduced motion and snapshot renders show the final figures alone. It is on for release by the owner's call on
   2026-12-27, from a still render; the review below is still owed.
+- **The board's small movements (behind `boardMotion`, off in a release; spec D299).** A button changes shade over `quick` under the pointer and
+  scales to 0.96 while pressed, a tile's rim fades over `quick`, a white bar glides to its new length over `base`, and a sheet's list fades in
+  over `base` when its level changes ([`BoardMotion`](macos/Sources/Tiny/BoardMotion.swift)). The Result sheet's freed figure and the green part
+  of its bar count up together, once per run, over `slow` after a 0.2 s wait
+  ([`BoardResultPayoff`](macos/Sources/Tiny/BoardResultPayoff.swift)). Live readings, ticks and row hovers stay instant. Needs the review below.
 - **Safety pulse (landing).** The one motion outside the tokens below: in the Safety section a dot of light runs each
   lane's connector once, the first time the card scrolls into view.
   It takes 1.6 s on `ease`, crosses the whole connector, starts 70 ms after the lane above, and shows the outcome: it
@@ -1219,28 +1215,13 @@ motion. [App-row numbers](macos/Sources/Tiny/LookTable.swift) use a `quick` opac
 crossfade rather than a per-glyph rolling effect. The default transition is a fade
 combined with a short rise of at most `distance`.
 
-Smart Clean's hero number counts up from zero in its own
-format, and its bar fills from the leading edge, within `slow`, only when the hero appears: on
-entering the screen, and when a scan, a Clean or an uninstall finishes. Every other change,
-such as a selection tick, crossfades the number and moves the bar within `quick`, and never
-counts. Reduced motion and snapshot renders show the final values from the first frame
-(`playsEntryMotion` in [`Theme.swift`](macos/Sources/Tiny/Theme.swift)), and the spoken label always
-carries the final value. Choosing a screen in the sidebar replaces the old screen at once and fades
-the new one in within `base` while it rises 12 pt
-([`screenEntry`](macos/Sources/Tiny/ProcessesView.swift)); reduced motion keeps only the fade. The
-12 pt rise and the forward button's 0.96 press sit inside the `distance` and `scale`
-ranges above. The count-up and the screen switch, added on 2026-10-22, still need the review below.
+An entry count or fade shows its final values from the first frame under reduced motion and in snapshot renders
+(`playsEntryMotion` in [`Theme.swift`](macos/Sources/Tiny/Theme.swift)), and the spoken label always carries the final value.
 
 A table's picked row is one block under its rows ([`LookPickFill`](macos/Sources/Tiny/LookTable.swift)). Picking another row
 slides the block there within `quick`, and it stays on its row when the list reorders. It travels a whole row or more, past
 `distance`: the one move that long, because it carries the pick the eye is already following (the owner's call on 2026-11-22).
 Reduced motion moves it at once.
-
-A scan hub's hero enters once, when the idle hub appears (`LookScanHeroRing`): the ring
-with its ticks and mark fades in and scales from 0.96 as one element within `base`, then Browsers' icons follow in at most four
-steps 70 ms apart. Nothing draws around the ring on entry, so nothing reads as progress, and after it nothing moves: the hub has
-no timer and no loop at rest. Hovering Start Scan brightens the glow within `quick`. Reduced motion, a hidden window and
-snapshot renders show the final frame from the first. It still needs the review below.
 
 ### Lottie
 

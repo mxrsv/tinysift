@@ -122,6 +122,7 @@ import TinyEngine
             try await BoardReviewTests.run()
             try await BoardReviewItemsTests.run()
             try await BoardResultTests.run()
+            try await BoardDesignTests.run()
             try await EmptyTrashStepTests.run()
             try await DeleteForGoodTests.run()
             try await TrashTileTests.run()

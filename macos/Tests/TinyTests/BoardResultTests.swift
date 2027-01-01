@@ -412,7 +412,8 @@ import TinyEngine
             let failures = stayed > 0 ? [CleanFailureGroup(kind: .noPermission, count: 1, bytes: stayed, paths: ["/l/lg-1"])] : []
             let summary = CleanDoneModel(freedBytes: freed, trashBytes: trash, failures: failures)
             let done = SmartCleanRefreshDone(stopped: false, freedBytes: freed, freedMark: .exact, summary: summary, table: table)
-            return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: Date())
+            let space = LookSmartCleanFreeSpace(before: 40_000_000_000, now: 41_000_000_000, capacity: 500_000_000_000)
+            return BoardResult.make(done: done, freeSpace: space, left: nil, finishedAt: nil, now: Date())
         }
         let freed = result(freed: 1_000_000_000, trash: 5_000_000_000, stayed: 8_000_000_000)
         try check(freed.figures.map(\.kind) == [.freed, .moved, .stayed] && freed.leadIsCleanable, "freed leads, then D72's order")
@@ -422,6 +423,7 @@ import TinyEngine
         try check(trash.figures.map(\.kind) == [.moved] && trash.trashStep != nil, "only what moved: \(trash.figures)")
         let nothing = result(freed: 0, trash: 0, stayed: 0)
         try check(nothing.figures.map(\.kind) == [.freed] && !nothing.leadIsCleanable, "freed alone, its zero never green")
+        try check(freed.disk?.freed == 1_000_000_000 && none.disk == nil && nothing.disk == nil, "the disk bar follows a run that freed something (D297)")
     }
 
     /// D73: one Stayed row per cause with its one action; "already gone" is no failure. The GitHub invite asks only after a run that freed

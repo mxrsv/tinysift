@@ -22,6 +22,12 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case sheetStepsAside = "TinyDevSheetStepsAside"
     /// The Monitor tab in grains, with a popover under every tile (`MonitorGrainsSwitch`).
     case monitorGrains = "TinyDevMonitorGrains"
+    /// The Result sheet's large figure over the disk it freed (`ResultDiskSwitch`).
+    case resultDisk = "TinyDevResultDisk"
+    /// One body, with a live figure, for a tool sheet's first scan (`ToolScanSwitch`).
+    case toolScan = "TinyDevToolScan"
+    /// The board's hover, press, bars and level changes that move (`BoardMotionSwitch`).
+    case boardMotion = "TinyDevBoardMotion"
 
     var id: String { rawValue }
 
@@ -36,6 +42,9 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .foundFill: "Tile Blue by Size Found"
         case .sheetStepsAside: "Sheet Steps Aside for a Clean's Dots"
         case .monitorGrains: "Monitor in Grains"
+        case .resultDisk: "Disk Bar on Clean Results"
+        case .toolScan: "Scan Figure on Tool Sheets"
+        case .boardMotion: "Board Motion"
         }
     }
 }

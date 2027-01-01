@@ -1097,6 +1097,9 @@ extension Theme.Look {
         /// The disk sheet's line to the tool for a group (D300): the action blue thin enough that `value` and `caption` keep their contrast.
         static let toolLine = action.opacity(0.16)
         static let toolLineRim = action.opacity(0.5)
+        /// Over the blue button under the pointer and while pressed (D299): darker, so its white label only gains contrast.
+        static let actionHoverShade = Color.black.opacity(0.10)
+        static let actionPressedShade = Color.black.opacity(0.20)
         /// An item's tile on the Startup disk sheet (D331), sampled from the group tiles of macOS 27's Storage: one light gray, nearly flat,
         /// top to foot, with a faint rim. Colour is left to the icon of a real app.
         static let itemTile: [Color] = [0x9B9AA1, 0x87868C].map { Color(hex: $0) }

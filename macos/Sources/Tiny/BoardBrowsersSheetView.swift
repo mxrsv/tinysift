@@ -80,9 +80,11 @@ struct BoardBrowsersSheetView: View {
         let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, accessAllowed: accessAllowed, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
+        // The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
+        let scansInBody = ToolScanSwitch.isOn && browsers.phase == .scanning && !listed && shownKept == nil
         let banner = !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: scanning)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardBrowsersSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: scanning,
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: scanning, stopsInBody: scansInBody,
                             offersScan: !banner && (BoardBrowsersSheet.headerScans(browsers) || shownKept != nil), scanLeads: shownKept != nil,
                             scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
@@ -97,7 +99,9 @@ struct BoardBrowsersSheetView: View {
                 // Its rows are profiles, not files: nothing on disk is looked at.
                 BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none, now: now, scan: scan)
             } else {
-                BoardSheetCentred { hub }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .browsers(browsers), stop: stopClicked) } else { hub }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.detail)
