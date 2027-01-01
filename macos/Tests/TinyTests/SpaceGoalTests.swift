@@ -19,7 +19,7 @@ import TinyEngine
         try await theSheetOpensAtTheGoal()
         try theSwitchTurnsItOff()
         print("PASS: 11 space goal checks (sizes typed in several ways, no goal in a port or a name, written back as typed, a goal with its bar and groups, "
-              + "nothing promised before a scan or an answer, where else to look, core asked over one click of each group, Add alone ticks, "
+              + "nothing promised before a scan or an answer, where else to look, core asked for what the ticks leave, the costly last, Add alone ticks, "
               + "a new scan drops the answer, the sheet at its goal, nothing with the switch off)")
     }
 
@@ -88,7 +88,7 @@ import TinyEngine
         try check(about.facts.map(\.label) == ["App Caches", "Simulators"] && about.facts.allSatisfy { $0.symbol != nil }, "its groups: \(about.facts)")
         try check(meter.now + meter.gain > meter.goal && meter.now + meter.gain < 1, "the bar passes its goal: \(meter)")
         try check(found[0].opens == .run(.reviewForGoal(40 * gb), "Review in Smart Clean…"), "Return opens the sheet: \(found[0].opens)")
-        try check(found[1].opens == .run(.reviewForGoal(55 * gb), "Review in Smart Clean…"), "more counts from now: \(found[1].opens)")
+        try check(found[1].opens == .run(.reviewForGoal(55 * gb, more: 40 * gb), "Review in Smart Clean…"), "more counts from now: \(found[1].opens)")
         try check(rows("delete 40 GB", sources()).first?.id == "goal:more", "a verb before a size uninstalls nothing")
         for action in found.prefix(2).flatMap(\.sideActions) {
             guard case .run(let command, _) = action else { continue }
@@ -101,6 +101,10 @@ import TinyEngine
         let enough = rows("10 GB", sources())[0]
         guard case .run(.type(let words), _) = enough.opens else { throw CheckFailure("enough already: \(enough.opens)") }
         try check(SpaceGoal.parse(words)?.first == .more(10 * gb) && enough.value == nil, "it types what it offers: \(words)")
+        for (query, bytes) in [("1.25 GB", 1_250_000_000), ("1.1250 GB", 1_125_000_000)] as [(String, UInt64)] {
+            guard case .run(.type(let words), _) = rows(query, sources())[0].opens else { throw CheckFailure("\(query) is free already") }
+            try check(SpaceGoal.parse(words)?.first == .more(bytes), "\(query) is typed back as it is: \(words)")
+        }
         try check(rows("900 GB", sources())[0].about?.status == "More than this disk holds", "no promise past the disk")
     }
 
@@ -110,10 +114,14 @@ import TinyEngine
         let answer = [SpaceGoal.free(40 * gb): reading(40 * gb, ticked: 29 * gb, whole: 29 * gb)]
         for clean in [Sources.SmartClean(), .init(phase: .results, found: "28 GB"), .init(phase: .results, failed: true, cleanable: true)] {
             let row = rows("40 GB", sources(answer, clean: clean))[0]
-            guard case .run(.scanForGoal(40_000_000_000), _) = row.opens else { throw CheckFailure("it scans first: \(row.opens)") }
+            guard case .run(.scanForGoal(40_000_000_000, _), _) = row.opens else { throw CheckFailure("it scans first: \(row.opens)") }
             try check(row.about?.meter == nil && row.extra == [.run(.reviewSmartClean, "Open Smart Clean")], "and says no figure")
         }
         try check(rows("40 GB", sources(answer, clean: .init(phase: .scanning)))[0].about?.status == "Smart Clean is scanning now", "a scan runs")
+        // A setting the results depend on changed: they say nothing now.
+        var dropped = sources(answer)
+        dropped.goal?.needsScan = true
+        guard case .run(.scanForGoal, _) = rows("40 GB", dropped)[0].opens else { throw CheckFailure("dropped results are scanned again") }
         // The disk was not read: the words find what they find, as before.
         var none = sources()
         none.goal = nil
@@ -127,6 +135,13 @@ import TinyEngine
         try check(more.items.map(\.title) == ["Large Files", "Projects", "Empty Trash…"], "\(more.items.map(\.title))")
         try check(results.items[0].about?.facts.last?.label == "Still missing" && results.items[0].about?.meter == nil, "and what is missing")
         let covered = SearchCommands.results(SearchSampleData.sources(), sources([.free(40 * gb): reading(40 * gb, ticked: 29 * gb, whole: 29 * gb)]), query: "40 GB")
+        // A little for the Trash is not the way to the goal; enough of it is.
+        func note(trash: UInt64) -> String? {
+            var some = short
+            some.toTrash = trash
+            return rows("100 GB", sources([.free(100 * gb): some]))[0].about?.note
+        }
+        try check(note(trash: gb)?.contains("places on the left") == true && note(trash: 60 * gb) == SpaceGoalStrip.trashLine + ".", "\(note(trash: gb) ?? "")")
         try check(!covered.sections.contains { $0.group == .elsewhere }, "not when it is enough")
     }
 
@@ -169,22 +184,25 @@ import TinyEngine
         let clean = state.clean
         clean.setTicks(of: ["npm-1"], to: [])
         let before = clean.selection
-        await engine.answerGoal { _, _, _ in ["uc-1", "sr-1"] }
-        await state.spaceGoal.ask([.free(40 * gb), .more(10 * gb)], free: 15 * gb, clean: clean)
+        await engine.answerGoal { _, _, _ in ["npm-1"] }
+        await state.spaceGoal.ask([.free(40 * gb), .more(30 * gb), .more(10 * gb)], free: 15 * gb, clean: clean)
         let asked = await engine.goalsAsked
-        try check(asked.map(\.gap) == [25 * gb, 10 * gb], "each goal's own gap: \(asked.map(\.gap))")
-        try check(Set(asked[0].ticked) == before, "over the ticks: \(asked[0].ticked)")
-        try check(Set(asked[0].among) == ["uc-1", "npm-1", "sr-1"], "and one click on each group, never an item with a tick of its own: \(asked[0].among)")
+        try check(before == ["uc-1"] && asked.map(\.gap) == [5 * gb + SpaceGoalState.step, 10 * gb + SpaceGoalState.step], "what the ticks leave, nothing for what they reach: \(asked.map(\.gap))")
+        // What is made or downloaded again first; the systems simulators use only after all of it, and never an item with a tick of its own.
+        try check(asked[0].ticked == ["npm-1"] && asked[0].among.isEmpty, "\(asked[0])")
         try check(clean.selection == before, "asking ticks nothing")
-        // Free already: core is not asked.
         await state.spaceGoal.ask([.free(10 * gb)], free: 15 * gb, clean: clean)
-        try check(await engine.goalsAsked.count == 2 && state.spaceGoal.picks(for: .free(10 * gb), in: clean) == [], "nothing to ask")
+        try check(await engine.goalsAsked.count == 2 && state.spaceGoal.picks(for: .free(10 * gb), in: clean) == [], "free already: nothing to ask")
         try check(state.spaceGoal.picks(for: .free(40 * gb), in: clean) == nil, "an older goal's answer is dropped")
-        // With nothing ticked, what Select all ticks counts, and the simulators in use are still only offered.
+        // Caches the person unticked are offered again before anything costlier.
         clean.setTicks(of: before, to: [])
         await state.spaceGoal.ask([.free(40 * gb)], free: 15 * gb, clean: clean)
         let last = await engine.goalsAsked.last
-        try check(Set(last?.ticked ?? []) == ["uc-1", "npm-1"], "\(last?.ticked ?? [])")
+        try check(Set(last?.ticked ?? []) == ["uc-1", "npm-1"] && last?.among == [], "\(last?.ticked ?? [])")
+        // Nothing else would do: the system simulators use is asked about by itself.
+        await engine.answerGoal { _, ticked, _ in ticked.isEmpty ? ["sr-1"] : [] }
+        await state.spaceGoal.ask([.free(90 * gb)], free: 15 * gb, clean: clean)
+        try check(await engine.goalsAsked.last?.among == ["sr-1"] && state.spaceGoal.picks(for: .free(90 * gb), in: clean) == ["sr-1"], "last of all")
     }
 
     private static func onlyAddTicks() async throws {
@@ -206,9 +224,14 @@ import TinyEngine
         // The ticks reach it, whatever core took: no more is offered.
         clean.setTicks(of: clean.selection, to: ["uc-1"])
         try check(strip(state, .free(30 * gb), free: 15 * gb).mark == .reached, "20 GB of ticks reach 30")
+        // Of a longer answer only what the goal still needs, in core's order; all of it when free space fell.
+        func adds(_ target: UInt64) -> Set<String> { SpaceGoalReading.make(clean: clean, target: target, free: 15 * gb, picks: ["npm-1", "sr-1"]).adds }
+        try check(adds(40 * gb) == ["npm-1"] && adds(41 * gb) == ["npm-1", "sr-1"] && adds(90 * gb) == ["npm-1", "sr-1"] && adds(35 * gb).isEmpty, "no more than it needs")
         // More than there is.
         await state.spaceGoal.ask([.free(100 * gb)], free: 15 * gb, clean: clean)
         let far = strip(state, .free(100 * gb), free: 15 * gb)
+        let more = SpaceGoalStrip.make(.make(clean: clean, target: 100 * gb, free: 15 * gb, picks: []), answered: true, more: 85 * gb)
+        try check(more.title.hasSuffix("(85 GB more than before)"), "the amount typed is there: \(more.title)")
         try check(far.add == ["sr-1"] && far.line.contains("bring it to"), "it says how far: \(far.line)")
         clean.setTicks(of: ["sr-1"], to: ["sr-1"])
         try check(strip(state, .free(100 * gb), free: 15 * gb).line == SpaceGoalStrip.elsewhere, "then where else to look")

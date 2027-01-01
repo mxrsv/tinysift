@@ -25,7 +25,7 @@ enum SearchCommand: Equatable, Sendable {
     case reviewGroup(String)
     case scanSmartClean, stopSmartClean
     /// The sheet with this much free space as its goal, and the scan that fills it first (D371). Neither ticks nor cleans.
-    case reviewForGoal(UInt64), scanForGoal(UInt64)
+    case reviewForGoal(UInt64, more: UInt64? = nil), scanForGoal(UInt64, more: UInt64? = nil)
     /// The Trash tile's own press: its red confirmation first.
     case emptyTrash
     /// The Applications sheet's update review: every app, or one by its bundle path.
@@ -193,6 +193,8 @@ struct SearchCommandSources: Equatable, Sendable {
 
         let free: UInt64
         let total: UInt64
+        /// The results were dropped (a setting they depend on changed), so they say nothing until a new scan.
+        var needsScan = false
         /// Core's answers so far.
         var readings: [SpaceGoal: SpaceGoalReading] = [:]
         var places: [Place] = []

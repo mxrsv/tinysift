@@ -63,7 +63,7 @@ extension Main {
     /// 15 GB free and 20 GB wanted; the simulator systems stand for core's pick.
     @MainActor private static func spaceGoal(_ clean: CleanState) -> SpaceGoalStrip {
         let picks = clean.categories.filter { $0.id.hasPrefix("simulator-runtime") }.flatMap(\.candidates).map(\.id)
-        return .make(.make(clean: clean, target: 20_000_000_000, free: 15_000_000_000, picks: Set(picks)), answered: true)
+        return .make(.make(clean: clean, target: 20_000_000_000, free: 15_000_000_000, picks: picks), answered: true)
     }
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {

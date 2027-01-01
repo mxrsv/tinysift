@@ -76,9 +76,10 @@ fn overlapping(paths: &HashMap<&str, &std::path::Path>) -> HashSet<String> {
 impl TinySession {
     /// Picks the removals of the last home scan that reach `gap_bytes` of
     /// free space at the lowest price (`docs/internals/clean.md#the-space-goal`).
-    /// `starts_ticked` is the page's selection; `among` names the candidates the
-    /// page offers as one click, and nothing outside both is ever picked, so a
-    /// suggestion never names an item its page would not tick. `projects` is the
+    /// `starts_ticked` is taken first: the page's selection, or what it would
+    /// rather suggest beyond it. `among` comes after, and only for what
+    /// downloads again. Nothing outside both is ever picked, so a suggestion
+    /// never names an item its page would not tick. `projects` is the
     /// Projects page's result, or `None` when it has none this session, in
     /// which case no build output counts. Nothing held by a process, kept by
     /// a rule, private-looking, report-only, administrator-only, bound for

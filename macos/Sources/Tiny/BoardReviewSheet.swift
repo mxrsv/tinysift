@@ -866,7 +866,7 @@ struct BoardReviewSheetHost: View {
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
-                                     cleaned: BoardReviewCleaned(result), goal: goalTarget.flatMap { state.spaceGoalStrip(target: $0) },
+                                     cleaned: BoardReviewCleaned(result), goal: goalTarget.flatMap { state.spaceGoalStrip(target: $0, more: goalMore) },
                                      folderLocked: folder?.clean.holdsFolderPage == true,
                                      access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
                                      schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
@@ -906,9 +906,11 @@ struct BoardReviewSheetHost: View {
 
     /// The free space asked for in Search, while the sheet is the one it opened (D371).
     private var goalTarget: UInt64? {
-        guard SpaceGoalSwitch.isOn, case .goal(let target) = focus else { return nil }
+        guard SpaceGoalSwitch.isOn, case .goal(let target, _) = focus else { return nil }
         return target
     }
+
+    private var goalMore: UInt64? { if case .goal(_, let more) = focus { more } else { nil } }
 
     /// The first scan's question while it stands in this sheet: `Scan Without It` scans here or, while a job holds the scan, leaves
     /// it to start by itself; `Allow Full Disk Access` keeps the scan.

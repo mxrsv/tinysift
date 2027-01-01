@@ -125,14 +125,14 @@ struct SearchPanelView: View {
                 Text("Try one of these").font(.scaled(.label)).foregroundStyle(Theme.Look.ink3)
             }
             .padding(.horizontal, Theme.Space.s5).padding(.top, Theme.Space.s6).padding(.bottom, Theme.Space.s3)
-            ForEach(SearchCommands.tries) { row($0, emphasis: "") }
+            ForEach(SearchCommands.tries) { row($0, emphasis: "", isTry: true) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func row(_ item: SearchItem, emphasis: String) -> some View {
-        SearchPanelRow(item: item, query: emphasis, selected: item.id == chosen?.id, isSecond: {
+    private func row(_ item: SearchItem, emphasis: String, isTry: Bool = false) -> some View {
+        SearchPanelRow(item: item, query: emphasis, isTry: isTry, selected: item.id == chosen?.id, isSecond: {
                            let second = StatsClick.isSecond && clicked == item.id
                            clicked = second ? nil : item.id
                            return second
@@ -173,6 +173,8 @@ struct SearchPanelView: View {
 private struct SearchPanelRow: View {
     let item: SearchItem
     let query: String
+    /// A word an empty answer offers has no detail beside it: one click types it.
+    let isTry: Bool
     let selected: Bool
     /// Whether this click is the second of a double click on this row.
     let isSecond: () -> Bool
@@ -216,9 +218,6 @@ private struct SearchPanelRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, run)
     }
-
-    /// A word an empty answer offers has no detail beside it: one click types it.
-    private var isTry: Bool { if case .run(.type, _) = item.opens { true } else { false } }
 }
 
 /// The mark in front of a result, and at its detail's head: an app's or a tool's own logo, everything else its glyph on a flat grey tile, so

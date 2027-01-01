@@ -180,7 +180,8 @@ actor FakeCleanEngine: CleanEngine {
     func cleanGoal(gapBytes: UInt64, ticked: [String], among: [String], mode: FfiDeleteMode) async throws -> FfiGoalSelection? {
         goalsAsked.append((gapBytes, ticked, among))
         return goalPick.map {
-            FfiGoalSelection(candidateIds: $0(gapBytes, ticked, among), sureBytes: 0, gapBytes: gapBytes, shortfallBytes: 0, beyondDefaultCategories: [],
+            let picks = $0(gapBytes, ticked, among)
+            return FfiGoalSelection(candidateIds: picks, sureBytes: 0, gapBytes: gapBytes, shortfallBytes: picks.isEmpty ? gapBytes : 0, beyondDefaultCategories: [],
                              afterTrashBytes: 0, trashMode: mode == .trash, projectsMissing: false, alreadyEnough: false)
         }
     }

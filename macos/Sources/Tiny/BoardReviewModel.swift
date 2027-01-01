@@ -19,7 +19,7 @@ enum BoardReviewFocus: Equatable, Sendable {
     case top
     case group(String)
     /// At the top, with the free space asked for in Search over the list (D371).
-    case goal(UInt64)
+    case goal(UInt64, more: UInt64? = nil)
 }
 
 struct BoardReview: Equatable {
