@@ -101,7 +101,9 @@ struct BoardCPUPopover: Equatable {
             "Load " + [average.one, average.five, average.fifteen].map { ResourceFormat.decimal($0, digits: 1) }.joined(separator: " / ")
         }
         let peak = line.runs.joined().map(\.value).max().map { ResourceFormat.percent(min(max($0, 0), 100)) }
-        caption = [tile.caption, peak.map { "peak \($0) \(Self.within(span))" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
+        // Beyond a day a reading is a quarter of an hour's mean, whose highest is not the peak.
+        let highest = span > 1.5 * AppHistoryRecord.day ? "busiest 15 min" : "peak"
+        caption = [tile.caption, peak.map { "\(highest) \($0) \(Self.within(span))" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
     }
 
     /// What the empty chart says: `Collecting…` while the first readings come in, `Unavailable` when they could not be read, as the
@@ -146,6 +148,8 @@ struct BoardMemoryPopover: Equatable {
     var chart: Chart?
     /// What grew since memory was at its lowest in the range; the rows are then these apps and not the largest.
     var growth: AppHistoryGrowth?
+
+    var fullCaption: String? { [caption, growth?.caption].compactMap { $0 }.joined(separator: " · ").nonEmpty }
 
     struct Chart: Equatable {
         let line: LookLine

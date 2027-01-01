@@ -62,6 +62,11 @@ import TinyEngine
         try check(slot?.span == 50 && slot?.at == at(50), "two reads make the slot")
         try check(slot?.uses.first?.cpu == 30, "CPU is the mean over the slot, without the first read's")
         try check(slot?.uses.first?.memory == gib, "memory is the last read's")
+        // The window's first list after a pause covers a sliver, and the one before it was not kept.
+        _ = collector.add([row("Xcode", cpu: 10)], at: at(100), energy: nil, machine: [])
+        _ = collector.add([row("TinySift", cpu: 90)], at: at(140), over: 0.25, energy: nil, machine: [])
+        let sliver = collector.add([row("Xcode", cpu: 10)], at: at(200), energy: nil, machine: [])
+        try check((sliver?.uses.first { $0.app.name == "TinySift" }?.cpu ?? 0) < 0.5, "a sliver's reading does not stand for the minute")
         try check(slot?.cpu == 30, "the Mac's CPU is the mean of its own samples")
     }
 
@@ -131,6 +136,13 @@ import TinyEngine
         ]))
         try check(store.save(record) && store.load(now: at(60)) == record, "everything but rounding survives a Quit")
         try check(store.load(now: at(60)).minutes.first?.uses.first?.app.tool == .claudeCode, "an agent keeps its logo")
+        let hostile = #"{"version":1,"apps":[],"minutes":[{"at":1800000000,"span":9223372036854775807,"energy":0,"floor":0,"uses":[]}],"quarters":[{"at":1800000000,"span":60,"battery":9223372036854775807,"energy":0,"floor":0,"uses":[[7,1]]}]}"#
+        try Data(hostile.utf8).write(to: store.file)
+        try check(store.load(now: at(60)) == AppHistoryRecord(), "readings no Mac has are left out")
+        let writer = AppHistoryWriter(store)
+        writer.write(record, revision: 2)
+        writer.write(AppHistoryRecord(), revision: 1)
+        try check(store.load(now: at(60)) == record, "an older record never replaces a newer one")
         try Data("{".utf8).write(to: store.file)
         try check(store.load(now: at(60)) == AppHistoryRecord(), "a broken file is an empty record")
     }
@@ -198,6 +210,7 @@ import TinyEngine
         try check(growth?.caption.hasPrefix("up ") == true && growth?.caption.hasSuffix("since 08:01") == true, "by how much: \(growth?.caption ?? "none")")
         try check(growth?.rows.map(\.name) == ["Chrome", "Figma"], "what grew, most first; an app new since counts over the floor, small ones are left out")
         try check(growth?.rows.map(\.quits) == [true, false], "Quit for what still runs")
+        try check(AppHistoryGrowth(record(13 * gib), range: .hour, running: [], now: at(1_800 + 9 * 3600)) == nil, "last night's growth is not this morning's")
         try check(AppHistoryGrowth(record(9 * gib + 100 * mib), range: .hour, running: [], now: at(1_800)) == nil, "a flat memory has not grown")
     }
 
@@ -215,6 +228,15 @@ import TinyEngine
         let unseen = charge(away, now: 670)
         try check(unseen?.unplugged == nil && unseen?.axis.first == "08:01", "an unplugging nobody saw is not claimed")
         try check(charge(away + [slot(720, onBattery: false)], now: 720) == nil, "on the charger there is none")
+        let later = (1...6).map { slot(4 * 3600 + Double($0) * 60, battery: 97 - Double($0), onBattery: true, energy: 100, uses: [used("Notes", 50)]) }
+        let charged = charge([plugged] + away + later, now: 4 * 3600 + 370)
+        try check(charged?.unplugged == nil && charged?.rows.map(\.name) == ["Notes"], "charged while asleep: another stretch, its start not claimed")
+        let slept = charge([plugged] + away + later.map { slot in
+            var slot = slot
+            slot.battery = 80
+            return slot
+        }, now: 4 * 3600 + 370)
+        try check(slept?.unplugged != nil, "a sleep on battery goes on")
         try check(charge([plugged] + away.prefix(2), now: 190) == nil, "two minutes rank nothing")
         try check(charge([plugged] + away, now: 4_000) == nil, "a record that stopped is not now")
     }

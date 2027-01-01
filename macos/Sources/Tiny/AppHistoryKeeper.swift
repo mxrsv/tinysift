@@ -2,6 +2,23 @@ import AppKit
 import Observation
 import TinyEngine
 
+/// One write at a time, and never an older record over a newer one: a Quit can come while a write is under way.
+final class AppHistoryWriter: @unchecked Sendable {
+    private let store: AppHistoryStore
+    private let lock = NSLock()
+    /// Read and set under `lock`.
+    private var written: UInt64 = 0
+
+    init(_ store: AppHistoryStore) { self.store = store }
+
+    func write(_ record: AppHistoryRecord, revision: UInt64) {
+        lock.withLock {
+            guard revision > written, store.save(record) else { return }
+            written = revision
+        }
+    }
+}
+
 /// Keeps `AppHistoryRecord` while the app runs (D371). The open window's and the popover's process reads feed it at no cost of their own; with
 /// both shut it takes one process read a minute, which is less than half of what the open window takes, and none while the Mac sleeps.
 @MainActor @Observable
@@ -12,10 +29,11 @@ final class AppHistoryKeeper {
     static let saveEvery = 15
 
     private(set) var record: AppHistoryRecord
-    /// Moves with every slot, so a view's work on the record is done once for each.
-    private(set) var revision: UInt64 = 0
+    /// Moves with every slot, so the file never goes back to an older record.
+    @ObservationIgnored private var revision: UInt64 = 0
+    @ObservationIgnored private var lastList: Date?
     @ObservationIgnored private var collector = AppHistoryCollector()
-    @ObservationIgnored private let store: AppHistoryStore?
+    @ObservationIgnored private let writer: AppHistoryWriter?
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let readEnergy: @Sendable () -> EnergySnapshot
     @ObservationIgnored private var unsaved = 0
@@ -27,7 +45,7 @@ final class AppHistoryKeeper {
 
     init(store: AppHistoryStore?, now: @escaping () -> Date = Date.init,
          readEnergy: @escaping @Sendable () -> EnergySnapshot = { ProcessEnergyReader.snapshot() }) {
-        self.store = store
+        writer = store.map(AppHistoryWriter.init)
         self.now = now
         self.readEnergy = readEnergy
         record = store?.load(now: now()) ?? AppHistoryRecord()
@@ -46,20 +64,37 @@ final class AppHistoryKeeper {
         ]
     }
 
+    /// The switch was turned off: what is recorded is written, and nothing listens any more.
+    func stop() {
+        saveNow()
+        for observer in observers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            NotificationCenter.default.removeObserver(observer)
+        }
+        observers = []
+    }
+
+    /// Told each process list as it comes back; returns the seconds since the one before, which its CPU figures cover.
+    func listed() -> TimeInterval? {
+        let at = now()
+        defer { lastList = at }
+        return lastList.map { at.timeIntervalSince($0) }
+    }
+
     func slept() {
         collector.reset()
         save()
     }
 
     /// One process read, joined to the energy counters read right after it. `machine` is nil where the background record is (a check).
-    func add(groups: [AppGroup], sessions: [AgentSession], cores: Int, machine: MachineRecorder?) async {
+    func add(groups: [AppGroup], sessions: [AgentSession], cores: Int, machine: MachineRecorder?, over: TimeInterval? = nil) async {
         let at = now()
         let rows = Self.rows(groups: groups, sessions: sessions, cores: cores)
         // Energy matters on a Mac with a battery only.
         let counts = BatteryPage.isListed(machine?.battery)
         let read = readEnergy
         let energy = counts ? await Task.detached(priority: .utility) { read() }.value : nil
-        guard let slot = collector.add(rows, at: at, energy: energy, machine: machine?.record.samples ?? []) else { return }
+        guard let slot = collector.add(rows, at: at, over: over, energy: energy, machine: machine?.record.samples ?? []) else { return }
         record.append(slot)
         revision &+= 1
         unsaved += 1
@@ -85,20 +120,19 @@ final class AppHistoryKeeper {
     }
 
     private func save() {
-        guard let store, unsaved > 0 else { return }
+        guard let writer, unsaved > 0 else { return }
         unsaved = 0
-        let snapshot = record, previous = saving
+        let snapshot = record, revision = revision, previous = saving
         saving = Task.detached(priority: .utility) {
             await previous?.value
-            store.save(snapshot)
+            writer.write(snapshot, revision: revision)
         }
     }
 
-    /// The app is about to end, so the write is not left to a task.
+    /// The app is about to end, so the write is not left to a task, nor to one under way.
     private func saveNow() {
-        guard let store, unsaved > 0 else { return }
         unsaved = 0
-        store.save(record)
+        writer?.write(record, revision: revision)
     }
 
     /// The rows of the app's CPU and Memory lists: an agent session apart from the app it was started in, background processes by name.
@@ -118,7 +152,10 @@ extension AppState {
     /// On each reading of the background record: starts the history when its switch is on, and takes the minute's read while nothing is open.
     func appHistoryTick() {
         guard AppHistorySwitch.isOn else {
-            if appHistory != nil { appHistory = nil }
+            if let appHistory {
+                appHistory.stop()
+                self.appHistory = nil
+            }
             return
         }
         if appHistory == nil {
@@ -152,8 +189,8 @@ extension AppState {
     }
 
     /// The open window's or popover's own process read joins the history.
-    func keepInAppHistory() async {
+    func keepInAppHistory(over: TimeInterval?) async {
         guard AppHistorySwitch.isOn, let appHistory else { return }
-        await appHistory.add(groups: groups, sessions: readsAgents ? agentSessions : [], cores: logicalCores, machine: machine)
+        await appHistory.add(groups: groups, sessions: readsAgents ? agentSessions : [], cores: logicalCores, machine: machine, over: over)
     }
 }

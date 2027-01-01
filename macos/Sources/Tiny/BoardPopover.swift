@@ -94,7 +94,7 @@ struct BoardMemoryPopoverView: View {
 
     var body: some View {
         BoardPopoverPanel(kind: .memory, trailing: model.pressure, tile: model.tile,
-                          caption: [model.caption, model.growth?.caption].compactMap { $0 }.joined(separator: " · "), rows: model.growth?.rows ?? model.rows,
+                          caption: model.fullCaption, rows: model.growth?.rows ?? model.rows,
                           waiting: model.waiting, actions: actions, pointedRow: pointedRow, listTitle: model.growth?.title) {
             if let chart = model.chart {
                 VStack(alignment: .leading, spacing: Theme.Space.s1) {

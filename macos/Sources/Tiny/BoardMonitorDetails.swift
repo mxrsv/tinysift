@@ -315,6 +315,8 @@ struct BoardBatteryDetail: Equatable {
         low = reading?.isLow ?? false
         let state = if case .reading(let power)? = availability, power.minutes == nil { reading?.stateWord } else { reading?.timeLine }
         let falls = reading?.state == .onBattery || reading?.state == .low
+        // The record's newest minute can still say battery when the charger is already in.
+        let charge = falls ? charge : nil
         caption = [state ?? LookRegionStatus.unavailable, falls ? drain.map(Self.falling) : nil, charge?.unplugged].compactMap { $0 }.joined(separator: " · ")
         // One reading draws no line; the hours the recorder holds still do.
         let charts = charge.map { $0.line.runs.joined().count > 1 } ?? false

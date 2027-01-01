@@ -127,9 +127,10 @@ struct AppHistoryCollector: Sendable {
     private(set) var lastRead: Date?
     private var started: Date?
     private var covered: TimeInterval = 0
-    /// Percent times seconds.
-    private var cpu: [AppHistoryApp: Double] = [:]
-    private var energy: [AppHistoryApp: UInt64] = [:]
+    /// Percent times seconds, by the row's id: a session's name can change under it.
+    private var cpu: [String: Double] = [:]
+    private var energy: [String: UInt64] = [:]
+    private var apps: [String: AppHistoryApp] = [:]
     private var allEnergy: UInt64 = 0
     private var counters: EnergySnapshot?
 
@@ -138,36 +139,41 @@ struct AppHistoryCollector: Sendable {
         self = AppHistoryCollector()
     }
 
-    /// `machine` is the background record's samples, for the Mac's own readings. Returns the slot this read completed.
-    mutating func add(_ rows: [Row], at now: Date, energy snapshot: EnergySnapshot?, machine: [MachineSample]) -> AppHistorySlot? {
+    /// `machine` is the background record's samples, for the Mac's own readings. `over` is the seconds the rows' CPU covers, which are fewer than
+    /// since the last read here when a list in between was not kept; nil is since that read. Returns the slot this read completed.
+    mutating func add(_ rows: [Row], at now: Date, over: TimeInterval? = nil, energy snapshot: EnergySnapshot?, machine: [MachineSample]) -> AppHistorySlot? {
         let since = lastRead.map { now.timeIntervalSince($0) }
         // A clock set back starts over, as the other records do.
         if let since, since <= 0 {
             if since < -Self.slot { reset() } else { return nil }
         }
+        for row in rows { apps[row.app.id] = row.app }
         addEnergy(snapshot, rows: rows)
         lastRead = now
-        guard let since, since > 0, since <= Self.longestRead else {
+        let measured = over ?? since ?? 0
+        guard let since, since > 0, since <= Self.longestRead, measured > 0, measured <= Self.longestRead else {
             (started, covered, cpu) = (now, 0, [:])
             return nil
         }
         for row in rows {
             guard let share = row.cpu, share.isFinite, share > 0 else { continue }
-            cpu[row.app, default: 0] += share * since
+            cpu[row.app.id, default: 0] += share * measured
         }
-        covered += since
+        covered += measured
         guard covered >= Self.slot, let start = started else { return nil }
         let samples = machine.filter { $0.at > start && $0.at <= now }
         let busy = samples.compactMap(\.cpu).filter(\.isFinite)
         var slot = AppHistorySlot(at: now, span: covered, cpu: busy.isEmpty ? nil : busy.reduce(0, +) / Double(busy.count),
-                                  memory: samples.last?.memoryUsed, battery: samples.last?.batteryPercent, onBattery: samples.last?.onBattery, energy: allEnergy)
-        var uses: [AppHistoryApp: AppHistoryUse] = [:]
-        for row in rows { uses[row.app] = AppHistoryUse(app: row.app, memory: row.memory) }
-        for (app, seconds) in cpu { uses[app, default: AppHistoryUse(app: app)].cpu = min(seconds / covered, 100) }
-        for (app, spent) in energy where spent > 0 { uses[app, default: AppHistoryUse(app: app)].energy = spent }
+                                  memory: samples.last?.memoryUsed, battery: samples.last?.batteryPercent,
+                                  // A minute that touched the charger is the charger's: the stretch on battery starts after it.
+                                  onBattery: samples.contains { $0.onBattery == false } ? false : samples.last?.onBattery, energy: allEnergy)
+        var uses = apps.mapValues { AppHistoryUse(app: $0) }
+        for row in rows { uses[row.app.id]?.memory = row.memory }
+        for (id, seconds) in cpu { uses[id]?.cpu = min(seconds / covered, 100) }
+        for (id, spent) in energy where spent > 0 { uses[id]?.energy = spent }
         slot.uses = uses.values.sorted { $0.app.id < $1.app.id }
         slot.trim()
-        (started, covered, cpu, energy, allEnergy) = (now, 0, [:], [:], 0)
+        (started, covered, cpu, energy, allEnergy, apps) = (now, 0, [:], [:], 0, [:])
         return slot
     }
 
@@ -182,7 +188,7 @@ struct AppHistoryCollector: Sendable {
         for spent in window.deltas.values { allEnergy = AppHistorySlot.sum(allEnergy, spent) }
         for row in rows {
             let spent = row.members.compactMap { window.deltas[$0] }.reduce(UInt64(0), AppHistorySlot.sum)
-            if spent > 0 { energy[row.app] = AppHistorySlot.sum(energy[row.app] ?? 0, spent) }
+            if spent > 0 { energy[row.app.id] = AppHistorySlot.sum(energy[row.app.id] ?? 0, spent) }
         }
     }
 }
@@ -245,7 +251,8 @@ struct AppHistoryRecord: Equatable, Sendable {
 }
 
 /// The record's file, beside the day record's (`LookDayRecordStore`). It holds app names and the folder names of agent sessions, and
-/// stays on this Mac.
+/// stays on this Mac. Two
+/// development copies of one bundle ID share it, and the last to write wins.
 struct AppHistoryStore: Equatable, Sendable {
     static let fileName = "app-history.json"
 
@@ -284,7 +291,12 @@ struct AppHistoryStore: Equatable, Sendable {
             return AppHistoryRecord()
         }
         func slots(_ stored: [Slot]) -> [AppHistorySlot] {
-            stored.filter { $0.span > 0 }.map { slot in
+            // A damaged file must not reach a figure, or a conversion that traps.
+            stored.filter { slot in
+                (1...3_600).contains(slot.span) && (0...253_402_300_799).contains(slot.at)
+                    && [slot.cpu, slot.battery.map { $0.multipliedReportingOverflow(by: 10) }.map { $0.overflow ? -1 : $0.partialValue }].allSatisfy { $0.map { (0...1_000).contains($0) } ?? true }
+                    && slot.uses.allSatisfy { $0.count == 4 && $0[1] <= 1_000 }
+            }.map { slot in
                 AppHistorySlot(at: Date(timeIntervalSince1970: TimeInterval(slot.at)), span: TimeInterval(slot.span), cpu: slot.cpu.map { Double($0) / 10 },
                                memory: slot.memory.flatMap { Self.amount($0, Self.mebibyte) }, battery: slot.battery.map(Double.init), onBattery: slot.onBattery,
                                energy: Self.amount(slot.energy, Self.millijoule) ?? 0, memoryFloor: Self.amount(slot.floor, Self.mebibyte) ?? 0,

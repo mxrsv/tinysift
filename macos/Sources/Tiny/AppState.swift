@@ -1360,24 +1360,26 @@ final class AppState {
         let started = uptime()
         // A read that follows the last one by less than a totals tick measures CPU over that sliver (an action, a selection, a queued
         // refresh); so does one after a pause or a warm-up. Such a list is shown, but the next tick reads again instead of waiting 25 s.
-        var listed = false
+        var listed = false, listedOver: TimeInterval?
         var shortWindow = resumed || lastListStart.map { started - $0 < Double(settings.refreshInterval) } ?? false
         do {
             // A discarded sample restarts the CPU deltas; the engine spaces the next one.
             if resumed {
                 resumed = false
-                _ = try await processEngine.list()
+                let (discarded, over) = try await listForHistory()
+                // The history alone keeps it: it covers the time nothing was open.
+                if AppHistorySwitch.isOn, appHistory != nil { await keepInAppHistory(discarded, over: over) }
                 try Task.checkCancellation()
                 guard interval == visibleInterval else { return }
             }
-            var result = try await processEngine.list()
+            var (result, over) = try await listForHistory()
             // A list that has not measured CPU yet (a fresh session) reads again 0.25 s later, twice at most, rather than showing no CPU
             // until the third 25 s read.
             for _ in 0..<Self.warmUpReads where !result.cpuMeasured {
                 shortWindow = true
                 try await Task.sleep(for: .milliseconds(250))
                 guard interval == visibleInterval else { return }
-                result = try await processEngine.list()
+                (result, over) = try await listForHistory()
             }
             try Task.checkCancellation()
             // A read started before hiding cannot make the next visible interval look fresh.
@@ -1385,7 +1387,7 @@ final class AppState {
             lastListStart = started
             lastProcessRead = shortWindow ? nil : started
             apply(result)
-            listed = true
+            (listed, listedOver) = (true, over)
         } catch is CancellationError { return }
         catch {
             guard interval == visibleInterval else { return }
@@ -1393,7 +1395,7 @@ final class AppState {
         }
         if readsAgents { await refreshAgentSessions(interval: interval) }
         // Before anything else waits: the history reads the energy counters beside the list they belong to.
-        if listed, !Task.isCancelled, interval == visibleInterval { await keepInAppHistory() }
+        if listed, !Task.isCancelled, interval == visibleInterval { await keepInAppHistory(over: listedOver) }
         if !Task.isCancelled, windowReads, let selection { await refreshDetail(selection, generation: generation, interval: interval) }
         else { detailLoading = false }
         guard interval == visibleInterval else { return }
@@ -1418,14 +1420,25 @@ final class AppState {
 
     /// The app history's read while nothing is open (D371). It changes nothing the window shows; a window opened meanwhile reads for itself.
     func readAppsInBackground() async {
-        guard let result = try? await processEngine.list(), result.cpuMeasured, !reading, !asleep else { return }
+        guard let (result, over) = try? await listForHistory(), !asleep else { return }
+        await keepInAppHistory(result, over: over)
+    }
+
+    /// A process list, with the seconds its CPU figures cover: core measures them from the list before, whoever asked for that one and whether
+    /// or not it was shown.
+    private func listForHistory() async throws -> (result: FfiProcessSnapshot, over: TimeInterval?) {
+        let result = try await processEngine.list()
+        return (result, appHistory?.listed())
+    }
+
+    /// A list that no screen shows joins the history.
+    private func keepInAppHistory(_ result: FfiProcessSnapshot, over: TimeInterval?) async {
         let rows = result.processes, tools = settings.agentToolsOn
         let roots = readsAgents ? AgentSessions.roots(in: rows, tools: tools).map(\.row.pid) : []
         let folders = roots.isEmpty ? [:] : await processEngine.workingDirectories(roots)
-        guard !reading, !asleep else { return }
         let sessions = readsAgents ? AgentSessions.make(rows, workingDirectories: folders, tools: tools) : []
         await appHistory?.add(groups: AppGroups.make(rows, catalog: catalog.descriptors(for: rows)), sessions: sessions,
-                              cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine)
+                              cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine, over: over)
     }
 
     func applyListeners(_ result: FfiListeners) {

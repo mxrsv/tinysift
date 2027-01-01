@@ -120,11 +120,12 @@ extension AppHistoryRecord {
         return last.at.timeIntervalSince(first.start)
     }
 
+    /// Whether it runs now: after a launch or a wake the newest slot is an old one until the first minute is read.
+    func isCurrent(at now: Date) -> Bool { minutes.last.map { now.timeIntervalSince($0.at) <= Self.minuteGap } ?? false }
+
     /// The slots of a range, oldest first: minutes up to a day, quarters beyond.
-    func slots(_ range: AppHistoryRange) -> [AppHistorySlot] {
-        let slots = range == .week ? quarters : minutes
-        guard let newest = slots.last?.at else { return [] }
-        return slots.filter { $0.at > newest.addingTimeInterval(-range.span) }
+    func slots(_ range: AppHistoryRange, now: Date) -> [AppHistorySlot] {
+        (range == .week ? quarters : minutes).filter { $0.at > now.addingTimeInterval(-range.span) }
     }
 }
 
@@ -226,11 +227,11 @@ struct AppHistoryGrowth: Equatable {
     static let leastWhole: UInt64 = 512 << 20
     static let leastApp: UInt64 = 100 << 20
 
-    /// Nil while memory has not grown, or no app running now explains it.
+    /// Nil while memory has not grown, no app accounts for it, or the record is not of now.
     init?(_ record: AppHistoryRecord, range: AppHistoryRange, running: Set<String>, now: Date, own: String = BoardPopoverRow.ownBundle,
           calendar: Calendar = .current, locale: Locale = .autoupdatingCurrent) {
-        let slots = record.slots(range)
-        guard let newest = slots.last, let used = newest.memory,
+        let slots = record.slots(range, now: now)
+        guard record.isCurrent(at: now), let newest = slots.last, let used = newest.memory,
               let low = slots.filter({ $0.memory != nil }).min(by: { ($0.memory ?? 0, $1.at) < ($1.memory ?? 0, $0.at) }), let least = low.memory,
               low.at < newest.at, used >= least, used - least >= Self.leastWhole else { return nil }
         let before = Dictionary(low.uses.compactMap { use in use.memory.map { (use.app.id, $0) } }, uniquingKeysWith: max)
@@ -269,13 +270,20 @@ struct AppHistoryCharge: Equatable {
     init?(_ record: AppHistoryRecord, percent: Int?, running: Set<String>, now: Date, own: String = BoardPopoverRow.ownBundle,
           calendar: Calendar = .current, locale: Locale = .autoupdatingCurrent) {
         let minutes = record.minutes
-        guard let newest = minutes.last, newest.onBattery == true, now.timeIntervalSince(newest.at) <= AppHistoryRecord.minuteGap else { return nil }
+        guard let newest = minutes.last, newest.onBattery == true, record.isCurrent(at: now) else { return nil }
         // Back to the last slot on the charger; a slot that does not say is no sign of one.
         let plugged = minutes.lastIndex { $0.onBattery == false }
-        let slots = Array(minutes[(plugged.map { $0 + 1 } ?? 0)...])
+        var start = plugged.map { $0 + 1 } ?? 0
+        // Charged where nothing was recorded (asleep, TinySift quit): a fuller battery after a silence starts another stretch.
+        var charged = false
+        for index in minutes.indices.dropFirst(start + 1) where minutes[index].start.timeIntervalSince(minutes[index - 1].at) > AppHistoryRecord.minuteGap {
+            guard let after = minutes[index].battery, let before = minutes[..<index].last(where: { $0.battery != nil })?.battery, after > before else { continue }
+            (start, charged) = (index, true)
+        }
+        let slots = Array(minutes[start...])
         guard let first = slots.first, newest.at.timeIntervalSince(first.start) >= Self.least else { return nil }
         // Unplugged while TinySift was not running or the Mac slept: when is not known, only since when it was recorded.
-        let seen = plugged.map { first.start.timeIntervalSince(minutes[$0].at) <= AppHistoryRecord.minuteGap } ?? false
+        let seen = !charged && (plugged.map { first.start.timeIntervalSince(minutes[$0].at) <= AppHistoryRecord.minuteGap } ?? false)
         let clock = AppHistoryWords.time(first.start, now: now, calendar: calendar, locale: locale)
         unplugged = seen ? "unplugged for \(AppHistoryWords.length(now.timeIntervalSince(first.start)))" : nil
         title = "Used the most since \(clock)"
