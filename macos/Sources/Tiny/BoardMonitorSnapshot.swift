@@ -19,8 +19,7 @@ extension BoardFixture {
     }
 
     static let monitorFacts = BoardMonitor.Facts(
-        memoryLine: line { 0.6 + 0.03 * sin($0 * 9) }, batteryLine: charge, networkLine: download, thermal: .nominal, ports: ports(portOwners), sessions: sessions,
-        asksServer: false)
+        memoryLine: line { 0.6 + 0.03 * sin($0 * 9) }, batteryLine: charge, networkLine: download, thermal: .nominal, ports: ports(portOwners), sessions: sessions)
 
     private static let charge = line(minutes: 360) { $0 < 0.3 ? 0.6 + $0 : $0 < 0.7 ? 0.98 : 0.98 - ($0 - 0.7) * 0.67 }
     private static let download = line { 0.12 + 0.75 * exp(-pow(($0 - 0.5) / 0.07, 2)) + 0.1 * abs(sin($0 * 23)) }

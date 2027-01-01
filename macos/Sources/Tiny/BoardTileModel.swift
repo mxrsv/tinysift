@@ -153,6 +153,8 @@ struct BoardTileContent: Equatable, Identifiable {
     var largeWords: LargeWords?
     /// The tile's mark on the Monitor tab in grains (D362), which then draws it with `GrainTileFace`; nil keeps the board's own face.
     var grain: Grain?
+    /// What a tile in grains writes beside its figure; nil writes its caption under it.
+    var aside: Aside?
 
     /// A tool's sessions in a few words beside a dot: green while any works, else an empty ring.
     struct SessionsMark: Equatable {

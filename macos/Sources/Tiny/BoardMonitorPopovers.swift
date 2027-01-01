@@ -140,6 +140,9 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
                     .handCursor()
                     .help(quit.spoken)
                     .opacity(lit || quitFocused ? 1 : 0)
+                    // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
+                    .fixedSize()
+                    .frame(width: lit || quitFocused ? nil : 0, alignment: .trailing)
                     .accessibilityHidden(true)
             }
             trail()
@@ -212,7 +215,7 @@ struct BoardPortsPopoverView: View {
     var quit: (String) -> Void = { _ in }
 
     var body: some View {
-        MonitorPopoverPanel(glyph: .symbol(BoardMonitor.portsSymbol), title: "Ports", close: close) {
+        MonitorPopoverPanel(glyph: .symbol(BoardMonitor.portsGrainSymbol), title: "Ports", close: close) {
             MonitorFigure(figure: detail.figure, loading: detail.loading, caption: detail.caption)
             if !detail.rows.isEmpty {
                 LazyVStack(spacing: 0) { ForEach(detail.rows) { row($0) } }
@@ -285,7 +288,7 @@ struct BoardNetworkPopoverView: View {
     var settings: () -> Void = {}
 
     var body: some View {
-        MonitorPopoverPanel(glyph: .symbol(AppState.Screen.network.icon), title: AppState.Screen.network.title, close: close) {
+        MonitorPopoverPanel(glyph: .symbol(BoardMonitor.networkGrainSymbol), title: AppState.Screen.network.title, close: close) {
             MonitorFigure(figure: detail.tile.figure, loading: detail.tile.loads, caption: detail.caption)
             if !detail.lines.isEmpty {
                 VStack(spacing: Theme.Space.s1) {

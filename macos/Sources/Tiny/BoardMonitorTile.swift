@@ -1,7 +1,8 @@
 import SwiftUI
 
-// A Monitor tile in grains (spec 2026-12-13-widget-board, D362): a white icon and a name, one rounded figure with a small gray unit, one
-// quiet line, and the tile's mark along its foot. `BoardTile` keeps the click, the focus, the hover, the ring and VoiceOver's words around it.
+// A Monitor tile in grains (spec 2026-12-13-widget-board, D362): a white icon and a name, one rounded figure with a small gray unit and at
+// most a few words beside it, and the tile's mark along its foot. What it leaves out shows under the pointer.
+// `BoardTile` keeps the click, the focus, the hover, the ring and VoiceOver's words around it.
 //
 // Public API
 //   GrainTileFace(content:)   what stands inside the tile's insets
@@ -21,16 +22,26 @@ struct GrainTileFace: View {
             mark.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.top, BoardLayout.Grain.chartGap * scale)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .help(content.aside != nil && content.figure != nil ? content.captionText ?? "" : "")
     }
 
     private var label: some View {
         HStack(spacing: BoardLayout.glyphGap * scale) {
-            BoardGlyph(glyph: content.glyph).frame(width: BoardLayout.glyph * scale, height: BoardLayout.glyph * scale)
+            glyph.frame(width: BoardLayout.glyph * scale, height: BoardLayout.glyph * scale)
             if content.labelMayCut { name.mayCutOff() } else { name }
             if let age = content.limit?.age {
                 Spacer(minLength: 0)
                 Text(age).font(.scaled(.micro, by: scale)).foregroundStyle(Theme.Look.Board.caption).fixedSize()
             }
+        }
+    }
+
+    /// A tool's mark is as white as the symbols beside it (D362).
+    @ViewBuilder private var glyph: some View {
+        if case .tool(let tool) = content.glyph {
+            ToolLogo(tool: tool, size: BoardLayout.glyphMark * scale, tinted: false).foregroundStyle(Theme.Look.Board.value)
+        } else {
+            BoardGlyph(glyph: content.glyph)
         }
     }
 
@@ -46,16 +57,59 @@ struct GrainTileFace: View {
             // The number stays white in warning too: the mark beside it says so.
             ViewThatFits(in: .horizontal) {
                 ForEach(steps, id: \.self) { step in
-                    HStack(alignment: .firstTextBaseline, spacing: BoardLayout.gap * scale) {
-                        Self.text(figure, step: figure.contains(where: \.isNumber) ? step : wordStep(step), scale: scale).lineLimit(1)
-                        if content.low { warning }
-                    }
-                    .fixedSize()
+                    row(figure, step: step, whole: true)
+                    if content.aside?.resets != nil || content.aside?.runsOut != nil { row(figure, step: step, whole: false) }
                 }
             }
         } else if let words = content.captionText {
             Text(words).font(.scaled(.lead, .title, by: scale)).foregroundStyle(Theme.Look.Board.value).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// The figure and what stands beside it; without `whole` it leaves out when a limit resets, which its popover says too.
+    private func row(_ figure: String, step: TypeScale.Step, whole: Bool) -> some View {
+        let aside = content.aside
+        return HStack(alignment: .firstTextBaseline, spacing: BoardLayout.gap * scale) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1 * scale) {
+                if aside?.up != nil { arrow("arrow.down") }
+                number(figure, step: step)
+                if aside?.charges == true {
+                    Image(systemName: "bolt.fill").font(.icon(.small, by: scale)).foregroundStyle(Theme.Look.Board.value)
+                }
+            }
+            if let up = aside?.up {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1 * scale) {
+                    arrow("arrow.up")
+                    number(up, step: step)
+                }
+            }
+            if content.low { warning }
+            if content.limit != nil, !content.tall, let words = aside?.words { line(words, step: .caption) }
+            if whole, !content.tall, aside?.resets != nil || aside?.runsOut != nil {
+                Spacer(minLength: 0)
+                HStack(spacing: Theme.Space.s1 * scale) {
+                    if aside?.resets != nil { Image(systemName: "arrow.clockwise").font(.icon(.micro, by: scale)) }
+                    Text(aside?.resets ?? aside?.runsOut ?? "").font(.scaled(.micro, by: scale)).monospacedDigit()
+                }
+                .foregroundStyle(Theme.Look.Board.caption)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// `18.5 of 24 GB`: with its whole beside it, a size does not write its unit twice.
+    private func number(_ figure: String, step: TypeScale.Step) -> Text {
+        let step = figure.contains(where: \.isNumber) ? step : wordStep(step)
+        guard content.limit == nil, let whole = content.aside?.words, let split = BoardFigure.split(figure), whole.hasSuffix(split.unit) else {
+            return Self.text(figure, step: step, scale: scale)
+        }
+        return Self.text(split.number, step: step, scale: scale)
+            + Text(" \(whole)").font(.scaled(step.unit, .value, by: scale)).fontDesign(.rounded).foregroundColor(Theme.Look.Board.caption)
+    }
+
+    private func arrow(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.icon(.micro, .value, by: scale)).foregroundStyle(Theme.Look.Board.caption)
     }
 
     /// A sentence (`No limits yet`) reads a step under a number.
@@ -65,7 +119,7 @@ struct GrainTileFace: View {
         HStack(spacing: Theme.Space.s1 * scale) {
             Image(systemName: "exclamationmark.triangle").font(.icon(.micro, by: scale))
             // Heat runs high, not low, and its line says what that does.
-            if wide, content.id != BoardMonitor.heatID { Text("Running low").font(.scaled(.micro, .value, by: scale)) }
+            if wide, content.aside == nil, content.id != BoardMonitor.heatID { Text("Running low").font(.scaled(.micro, .value, by: scale)) }
         }
         .foregroundStyle(Theme.Look.Board.Grain.warning)
     }
@@ -84,11 +138,12 @@ struct GrainTileFace: View {
     @ViewBuilder private var caption: some View {
         if content.loads {
             LoadingFigure(step: .caption, scale: scale, width: BoardLayout.Loading.caption)
-        } else if content.figure != nil, let words = content.captionText {
+        } else if content.figure != nil, content.aside == nil, let words = content.captionText {
             ViewThatFits(in: .horizontal) {
                 ForEach(BoardCaptionTry.all([words, content.shortCaption], steps: [.caption, .micro])) { line($0.words, step: $0.step).fixedSize() }
                 line(content.shortCaption ?? words, step: .micro)
             }
+            .padding(.top, Theme.Space.s1 * scale)
         }
     }
 
@@ -121,12 +176,12 @@ struct GrainTileFace: View {
                             Text(index == 0 ? limit.time ?? "" : "\(limit.percentLeft)%").monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
                         }
                         .font(.scaled(.micro, by: scale)).lineLimit(1)
-                        GrainBar(share: limit.share, tone: limit.isLow ? .warning : .plain, scale: scale)
+                        GrainBar(share: limit.share, tone: limit.grainTone, scale: scale)
                     }
                 }
             }
         } else if let limit = limits.first {
-            GrainBar(share: limit.share, tone: limit.isLow ? .warning : .plain, scale: scale)
+            GrainBar(share: limit.share, tone: limit.grainTone, scale: scale)
         }
     }
 

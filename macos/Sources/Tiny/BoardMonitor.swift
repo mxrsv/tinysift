@@ -20,6 +20,7 @@ enum BoardMonitor {
     static let portsSymbol = "point.3.connected.trianglepath.dotted"
     /// The word after the rate down.
     static let down = " down"
+    static let up = " up"
 
     /// `78%` over `3h 12m left`, orange when macOS calls it low; nil where there is no battery, and before the first read.
     static func battery(_ availability: BatteryAvailability?) -> BoardTileContent? {
@@ -33,6 +34,11 @@ enum BoardMonitor {
         tile.caption = if case .reading(let power)? = availability, power.minutes == nil { reading.stateWord } else { reading.timeLine }
         tile.shortCaption = reading.state == .pluggedNotCharging ? "Plugged in" : nil
         return tile
+    }
+
+    static func plugged(_ availability: BatteryAvailability) -> Bool {
+        guard case .reading(let reading) = availability else { return false }
+        return reading.state == .charging || reading.state == .pluggedNotCharging
     }
 
     /// Its click opens CPU's popover, which lists what works the Mac hardest.
@@ -50,7 +56,7 @@ enum BoardMonitor {
         if !line.isEmpty { tile.graphic = .line(line) }
         guard let usage, !usage.networkWarmingUp, let rates = usage.network else { return tile }
         tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit))\(down)")
-        tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit)) up"
+        tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit))\(up)"
         return tile
     }
 

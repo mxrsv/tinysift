@@ -26,6 +26,20 @@ extension BoardTileContent {
         case sessions([BoardAgents.Session])
         case bare
     }
+
+    /// The few words beside a figure in grains. The tile's caption then shows under the pointer and is still what VoiceOver says.
+    struct Aside: Equatable {
+        /// `of 24 GB`, `30-day left`.
+        var words: String?
+        /// A limit's reset (`Thu 12:36`), after a turning arrow, at the row's end.
+        var resets: String?
+        /// A limit's projected end (`out ~13:50`), in the reset's place.
+        var runsOut: String?
+        /// The rate up, beside the rate down.
+        var up: String?
+        /// On the charger: a bolt.
+        var charges = false
+    }
 }
 
 extension BoardMonitor {
@@ -37,60 +51,100 @@ extension BoardMonitor {
         var thermal = ThermalLevel.nominal
         var ports = PortsDisplay.loading
         var sessions: [BoardAgents.Session] = []
-        /// Anthropic is asked for Claude's limits too, so a reply is not the only way to them.
-        var asksServer = true
+        /// On the charger, charging or held.
+        var plugged = false
     }
 
     static let noLimits = "No limits yet"
-    static let limitsComeLater = "They come with its next reply."
+    /// What brings them, whether or not Anthropic is asked too.
+    static let limitsComeLater = "Reply in a terminal to see them."
+    /// Each tile has a mark of its own: the same three dots stood for Sessions and Ports.
+    static let sessionsGrainSymbol = "terminal"
+    static let portsGrainSymbol = "cable.connector"
+    static let networkGrainSymbol = "arrow.up.arrow.down"
     static let batterySettings = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!
     static let networkSettings = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension")!
 
     static func grained(_ tiles: [BoardTileContent], facts: Facts, on: Bool = MonitorGrainsSwitch.isOn) -> [BoardTileContent] {
         guard on else { return tiles }
-        return tiles.map { tile in
+        let marked = tiles.map { tile in
             var tile = tile
             // The icon and the name take no colour: it stands on the marks alone.
             switch tile.id {
             case "cpu":
                 tile.glyph = .symbol("cpu")
+                tile.aside = BoardTileContent.Aside()
                 if case .chart(let line)? = tile.detail { tile.grain = .chart(line, .cpu) } else { tile.grain = .bare }
             case "memory":
                 tile.glyph = .symbol("memorychip")
                 tile.grain = chart(facts.memoryLine, .memory)
+                // `77% of 24 GB`: the chart shows the share.
+                tile.aside = BoardTileContent.Aside(words: tile.caption.flatMap { words in words.range(of: "of ").map { String(words[$0.lowerBound...]) } })
             case batteryID:
                 tile.grain = chart(facts.batteryLine, tile.low ? .warning : .battery)
+                // How long is left is worth its line; that it is plugged in is a bolt.
+                if facts.plugged { tile.aside = BoardTileContent.Aside(charges: true) }
                 tile.target = .detail(.battery)
             case networkID:
+                tile.glyph = .symbol(networkGrainSymbol)
                 tile.grain = chart(facts.networkLine, .network)
+                if case .value(let rate) = tile.state, rate.hasSuffix(down), let up = tile.caption, up.hasSuffix(Self.up) {
+                    tile.spokenFigure = rate
+                    tile.state = .value(String(rate.dropLast(down.count)))
+                    tile.aside = BoardTileContent.Aside(up: String(up.dropLast(Self.up.count)))
+                }
                 tile.target = .detail(.network)
             case heatID:
                 tile.caption = BoardHeatDetail.short(facts.thermal)
+                if !tile.low { tile.aside = BoardTileContent.Aside() }
                 tile.grain = .dots(BoardHeatDetail.dots(facts.thermal), tile.low ? .warning : .heat)
                 tile.target = .detail(.heat)
             case portsID:
+                tile.glyph = .symbol(portsGrainSymbol)
                 let count = BoardPortsDetail.count(facts.ports)
                 tile.grain = count > 0 ? .dots(GrainDots(on: count, of: count), .ports) : .bare
+                tile.aside = BoardTileContent.Aside()
                 if count > 0 { tile.caption = BoardPortsDetail.holders(facts.ports) }
                 tile.target = .detail(.ports)
             case "sessions":
+                tile.glyph = .symbol(sessionsGrainSymbol)
+                tile.aside = BoardTileContent.Aside()
                 let working = facts.sessions.filter(\.working).count
                 tile.grain = facts.sessions.isEmpty ? .bare : .dots(GrainDots(on: working, of: facts.sessions.count), .plain)
             default:
                 guard let limit = tile.limit else { return tile }
-                if limit.window != nil {
+                if limit.isOld { tile.low = false }
+                if let window = limit.window {
+                    tile.aside = BoardTileContent.Aside(words: "\(window.lowercased()) left", resets: limit.runsOut == nil ? limit.resets : nil,
+                                                        runsOut: limit.runsOut.map { "out ~\($0)" })
                     if case .limits(let limits)? = tile.detail { tile.grain = .limits(limits) } else { tile.grain = .limits([limit]) }
                 } else {
                     let own = facts.sessions.filter { $0.tool == limit.tool }
                     tile.grain = own.isEmpty ? .bare : .sessions(own)
                     if limit.awaitsReply {
                         tile.state = .value(noLimits)
-                        tile.caption = facts.asksServer ? nil : limitsComeLater
+                        tile.caption = limitsComeLater
                     }
                 }
             }
             return tile
         }
+        // What moves over time is wide, and the small ones share the last line.
+        func rank(_ tile: BoardTileContent) -> Int {
+            if tile.limit != nil { return 1 }
+            return ["cpu": 0, "memory": 2, networkID: 3, batteryID: 4, heatID: 5, "sessions": 6, portsID: 7][tile.id] ?? 8
+        }
+        let ranked = marked.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+        return leading(ranked.map(\.element))
+    }
+
+    /// The first place beside CPU goes to a limit that has something to show, ahead of one not said yet with no session either.
+    private static func leading(_ tiles: [BoardTileContent]) -> [BoardTileContent] {
+        guard let first = tiles.firstIndex(where: { $0.limit != nil }), tiles[first].grain == .bare,
+              let full = tiles.firstIndex(where: { $0.limit != nil && $0.grain != .bare }) else { return tiles }
+        var tiles = tiles
+        tiles.swapAt(first, full)
+        return tiles
     }
 
     private static func chart(_ line: LookLine, _ tone: GrainTone) -> BoardTileContent.Grain { line.isEmpty ? .bare : .chart(line, tone) }
@@ -99,6 +153,12 @@ extension BoardMonitor {
 extension BoardAgents.Limit {
     /// Claude Code has not said its limits yet: they come with a reply, which may be days away.
     var awaitsReply: Bool { tool == .claudeCode && waiting && window == nil && offerHidesHints == nil }
+
+    /// Read a day ago or more (`AgentLimitWindow.ageText`): its bar is gray and it does not warn, as an old scan does not (D353).
+    var isOld: Bool { age?.hasSuffix("d ago") ?? false }
+
+    /// The colour of its bar.
+    var grainTone: GrainTone { isOld ? .quiet : isLow ? .warning : .plain }
 }
 
 /// One row of a Monitor popover.

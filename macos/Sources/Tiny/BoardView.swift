@@ -438,7 +438,7 @@ extension AppState {
         return BoardMonitor.Facts(memoryLine: memoryTotalBytes > 0 ? machine?.memoryLane(range: .hour, totalBytes: memoryTotalBytes).line ?? .empty : .empty,
                                   batteryLine: machine?.batteryLane().line ?? .empty, networkLine: machine?.networkLane() ?? .empty,
                                   thermal: statsFacts.thermal.level, ports: ports, sessions: readsAgents && sessionsRead ? boardSessions : [],
-                                  asksServer: settings.asksClaudeServer)
+                                  plugged: machine?.battery.map(BoardMonitor.plugged) ?? false)
     }
 
     fileprivate var boardActivityTiles: [BoardTileContent] {

@@ -134,12 +134,14 @@ enum BoardGrid {
     // MARK: Sizes
 
     /// How many columns and rows a tile takes when it has its own size (D350): what a tab leads with is large, a figure with a longer line
-    /// under it is medium, the rest small. `limit`: whether it is the first limit on the page.
+    /// under it is medium, the rest small. `firstLimit`: it is the page's first limit, and in grains the only one.
     static func size(_ tile: BoardTileContent, firstLimit: Bool) -> (width: Int, height: Int) {
         switch tile.id {
         case BoardClean.smartCleanID, diskID, cpuID, BoardApps.applicationsID: return (2, 2)
         case AppState.Screen.projects.rawValue, AppState.Screen.largeFiles.rawValue, BoardApps.updatesID: return (2, 1)
-        default: return tile.limit == nil ? (1, 1) : (2, firstLimit ? 2 : 1)
+        // In grains a chart over time is wide (D362).
+        case "memory", BoardMonitor.networkID: return (tile.grain == nil ? 1 : 2, 1)
+        default: return tile.limit == nil ? (1, 1) : (2, firstLimit && tile.grain != .bare ? 2 : 1)
         }
     }
 
@@ -148,7 +150,8 @@ enum BoardGrid {
     /// would pass its rows.
     static func place(_ tiles: [BoardTileContent]) -> [Placed] {
         let first = tiles.firstIndex { $0.limit != nil }
-        var sizes = tiles.indices.map { size(tiles[$0], firstLimit: $0 == first) }
+        let several = tiles.filter { $0.limit != nil && $0.grain != nil }.count > 1
+        var sizes = tiles.indices.map { size(tiles[$0], firstLimit: $0 == first && !several) }
         while true {
             let packed = pack(sizes)
             let large = sizes.lastIndex { $0.height > 1 }
