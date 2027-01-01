@@ -127,7 +127,7 @@ extension BoardReview {
         case .groups where footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
         case .groups: !canClean || cleanHeld != nil ? hold : nil
         case .kept: hold.waits ? hold : nil
-        case .never, .scanning, .nothing: nil
+        case .never, .scanning, .nothing, .cleaning: nil
         }
     }
 }

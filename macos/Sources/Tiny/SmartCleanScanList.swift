@@ -8,7 +8,7 @@ import TinyEngine
 //   SmartCleanScanListSwitch   on in development and canary builds only
 //   SmartCleanScanList         the groups in scan order, what the finished ones hold, and the one being checked
 
-/// Whether a running scan's sheet lists its groups, a click on Smart Clean's tile opens that sheet, and Scan Again says how far it is: on
+/// Whether a running scan's sheet, or a running Clean's (`SmartCleanRunList`, D315), lists its groups, a click on Smart Clean's tile opens that sheet, and Scan Again says how far it is: on
 /// in development and canary builds, where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks
 /// set `override`.
 enum SmartCleanScanListSwitch {

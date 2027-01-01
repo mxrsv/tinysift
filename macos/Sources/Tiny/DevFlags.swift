@@ -14,7 +14,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
-    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
+    /// Every group and where it stands on the Smart Clean sheet while a scan or its Clean runs (`SmartCleanScanListSwitch`).
     case smartCleanScanList = "TinyDevSmartCleanScanList"
     /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
     case foundFill = "TinyDevFoundFill"
@@ -32,7 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
-        case .smartCleanScanList: "Smart Clean Scan List"
+        case .smartCleanScanList: "Smart Clean Progress List"
         case .foundFill: "Tile Blue by Size Found"
         case .sheetStepsAside: "Sheet Steps Aside for a Clean's Dots"
         case .monitorGrains: "Monitor in Grains"

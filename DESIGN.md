@@ -934,7 +934,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   partly read, a check mark with its size (or `Nothing found`, `Checked`) once done, under `4.4 GB found so far`, the bar, the place and
   the count; Clean stays in the footer, off; under Reduce Motion the spinner is a still ring (spec D280; scene `board-review-scanning`).
   Scan Again keeps the last groups at the dimmed figure's opacity under a `Scanning again` line with its bar (spec D281; scene
-  `board-review-rescanning`). The Startup disk sheet's status line adds a held Measure's reason
+  `board-review-rescanning`). While its Clean runs the sheet lists the groups in it on the same lines, each with its size and, at work,
+  `5 of 12`, under the figure `of` the total; Stop is in the header and the footer has no button (spec D315; scene
+  `board-review-cleaning`). The Startup disk sheet's status line adds a held Measure's reason
   after its own words (`Measured 2 days ago · Wait for Clean to finish.`), and its measuring body shows the walk's words and
   count over the same bar where core knows the volume's count, a small spinner beside the words where it does not (scenes
   `board-disk-held`, `board-disk-measuring`); the status line keeps `Not measured yet` through a first measurement.

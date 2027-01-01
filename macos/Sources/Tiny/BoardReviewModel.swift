@@ -87,6 +87,8 @@ struct BoardReview: Equatable {
         case kept
         /// The first scan runs; nothing found yet.
         case scanning
+        /// Smart Clean's own Clean runs: its groups and where each stands (D315).
+        case cleaning
         /// A scan found nothing to clean (D37).
         case nothing
         /// Never scanned (or the last scan is older than 7 days): the tile scans instead of opening this sheet; it says so if reached.
@@ -166,6 +168,8 @@ struct BoardReview: Equatable {
     var scan: SmartCleanScanLine?
     /// While a scan runs with nothing of an earlier one to list: every group and where it stands (D280); nil with its switch off.
     var scanList: SmartCleanScanList?
+    /// While Smart Clean's own Clean runs: the groups in it and where each stands (D315).
+    var runList: SmartCleanRunList?
     /// While a scan runs over an earlier one's groups, its place and count (D281); nil with the switch off or before core's first count.
     var rescan: SmartCleanScanLine?
     /// `scanned 2 days ago`; nil for a folder's Smart Clean, which keeps no scan.
@@ -213,7 +217,7 @@ struct BoardReview: Equatable {
         switch body {
         case .kept where lastScanAge != nil: stopped ? Self.scanStopped : nil
         case .groups, .kept, .nothing: afterStop(age)
-        case .scanning, .never: afterStop(subtitle)
+        case .scanning, .never, .cleaning: afterStop(subtitle)
         }
     }
 
@@ -243,6 +247,7 @@ struct BoardReview: Equatable {
     /// Smart Clean scans with nothing to list, that the scan must finish, with no button (build line (5)); else the selection's split in the
     /// confirmation's words, or `Nothing selected`. They take the split's place, so the footer gains no line.
     var footerWords: String {
+        if body == .cleaning { return SmartCleanRunList.closes }
         if body == .scanning { return CleanCopy.waitForScan }
         return cleanHeld ?? locked ?? footer ?? Self.nothingSelected
     }
@@ -252,6 +257,20 @@ struct BoardReview: Equatable {
     var scanWords: String { folder != nil ? FolderScopeCopy.scanningTitle : BoardClean.scanningCaption(scan) }
     /// The scanning body's bar: places checked of the places the scan names (D34, D153); 0 before core's first count.
     var scanShare: Double { (scan ?? rescan).map { $0.total > 0 ? min(1, Double($0.completed) / Double($0.total)) : 0 } ?? 0 }
+
+    /// A list of groups at work, the scan's or the Clean's, which keeps the one at work in view; each is a list of its own.
+    enum WorkList: Hashable { case scan, clean }
+    var workList: WorkList? { runList != nil ? .clean : scanList != nil ? .scan : nil }
+    var workID: String? { runList?.currentID ?? scanList?.currentID }
+    /// The rows of either.
+    var workRows: Int { runList?.rows.count ?? scanList?.rows.count ?? 0 }
+
+    /// The sheet while Smart Clean's own Clean runs: nothing to tick, scan or clean until it ends.
+    static func running(_ list: SmartCleanRunList) -> BoardReview {
+        var review = BoardReview(body: .cleaning, subtitle: CleanCopy.cleaning, rows: [])
+        review.runList = list
+        return review
+    }
 
     /// The row the sheet scrolls to as it opens: none at the top, a group's own row.
     func row(for focus: BoardReviewFocus) -> String? {

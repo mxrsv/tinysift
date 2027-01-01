@@ -64,6 +64,8 @@ struct BoardClean: Equatable {
         let caption: String
         let level: Double
         let stopHeld: Bool
+        /// The sheet lists this run's groups (`SmartCleanRunList`), so the tile beside its Stop opens it (D315).
+        var listed = false
 
         init(processed: String, caption: String, level: Double, stopHeld: Bool) {
             self.processed = processed
@@ -109,7 +111,9 @@ struct BoardClean: Equatable {
             // and the round button is Stop (D265), off while macOS's password dialog waits and once pressed.
             let groups = Self.ordered(cards.map { (id: $0.id, bytes: $0.foundBytes, mark: $0.foundMark) })
             smart.graphic = .stop
-            smart.target = cleaning.stopHeld ? nil : .smartCleanStop
+            // D315: beside Stop the tile opens the sheet, and while Stop is held all of it does.
+            smart.target = cleaning.stopHeld ? (cleaning.listed ? .smartClean : nil) : .smartCleanStop
+            if cleaning.listed, !cleaning.stopHeld { smart.faceTarget = .smartClean }
             smart.state = .value(cleaning.processed)
             smart.caption = cleaning.caption
             smart.progress = cleaning.level

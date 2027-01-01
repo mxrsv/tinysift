@@ -183,7 +183,7 @@ struct BoardWindow: View {
         case .screen(.largeFiles): state.openLargeFiles()
         case .screen(let screen): state.screen = screen
         case .smartClean:
-            // The second click of a double-click on `Scan this Mac` opens nothing over the scan it started (D266, D280).
+            // The second click of a double-click on `Scan this Mac` or on a Clean's Stop opens nothing (D266, D280, D315).
             guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.openReviewSheet(.top)
         // The Smart Clean sheet opens on the scan, or on the first-scan question.
@@ -193,8 +193,12 @@ struct BoardWindow: View {
             // Stop takes the arrow's place the moment the scan starts: a double-click on the arrow must not stop it.
             guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.boardStopSmartClean()
-            // The tile stops being a button while the run ends, so the press is said, not only drawn.
-            if state.clean.runStopping { AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post() }
+            // The tile's Stop is off while the run ends, so the press is said, not only drawn.
+            if state.clean.runStopping {
+                AccessibilityNotification.Announcement(PageCleanRunNotice.stopping).post()
+                // The whole tile opens the sheet from here (D315): a double-click on Stop only stops.
+                stopGuard.started()
+            }
         case .diskSheet: state.openDiskSheet()
         case .leftovers: state.openApplicationsSheet(leftovers: true)
         case .emptyTrash: state.boardEmptyTrashTile()
