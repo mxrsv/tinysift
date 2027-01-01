@@ -1,4 +1,4 @@
-//! The preview a scheduled Clean runs with nobody watching
+//! The preview a Clean runs with nobody watching
 //! (`clean_preview_unattended`): core picks its items, so what may enter it
 //! is decided here. Temp dirs and `FakeTrash` only.
 
@@ -9,6 +9,14 @@ use super::*;
 /// The names an unattended preview takes when one plain log and what `other`
 /// finds were scanned. `other` gets a folder holding one file, `other`.
 fn taken_beside(name: &str, other: impl FnOnce(&Path) -> Fixture) -> Vec<String> {
+    taken_beside_in(FfiDeleteMode::Trash, name, other)
+}
+
+fn taken_beside_in(
+    mode: FfiDeleteMode,
+    name: &str,
+    other: impl FnOnce(&Path) -> Fixture,
+) -> Vec<String> {
     let dir = fixture_dir(name, &[], 0);
     let (logs, others) = (dir.join("logs"), dir.join("others"));
     for (folder, file) in [(&logs, "log"), (&others, "other")] {
@@ -23,7 +31,7 @@ fn taken_beside(name: &str, other: impl FnOnce(&Path) -> Fixture) -> Vec<String>
     let discovery = discover(&session, &providers).unwrap();
     assert_eq!(ids(&discovery).len(), 2, "both were found");
     let preview = session
-        .clean_preview_unattended(Vec::new())
+        .clean_preview_unattended(mode, Vec::new())
         .unwrap()
         .unwrap();
     remove(&dir);
@@ -44,7 +52,7 @@ fn a_safe_item_an_app_makes_again_goes_to_the_trash() {
     let discovery = discover(&session, &providers).unwrap();
 
     let preview = session
-        .clean_preview_unattended(Vec::new())
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -108,7 +116,7 @@ fn a_cache_in_a_vendors_folder_stays_whoever_it_names() {
     assert_eq!(ids(&discovery).len(), 2, "both were found");
 
     let preview = session
-        .clean_preview_unattended(Vec::new())
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -134,7 +142,7 @@ fn an_item_gone_before_the_scan_ended_does_not_stop_the_rest() {
     assert_eq!(ids(&discovery).len(), 2, "the scan listed both");
 
     let preview = session
-        .clean_preview_unattended(Vec::new())
+        .clean_preview_unattended(FfiDeleteMode::Trash, Vec::new())
         .unwrap()
         .unwrap();
 
@@ -204,7 +212,7 @@ fn a_scan_with_nothing_to_take_is_no_error() {
     let session = TestSession::new();
     discover(&session, &providers).unwrap();
 
-    let preview = session.clean_preview_unattended(Vec::new());
+    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
 
     assert!(matches!(preview, Ok(None)), "{preview:?}");
     remove(&dir);
@@ -212,7 +220,7 @@ fn a_scan_with_nothing_to_take_is_no_error() {
 
 #[test]
 fn without_a_scan_it_says_so_instead_of_nothing_to_take() {
-    let preview = TestSession::new().clean_preview_unattended(Vec::new());
+    let preview = TestSession::new().clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
     assert!(
         matches!(preview, Err(FfiError::PreviewInvalid { .. })),
         "{preview:?}"
@@ -227,7 +235,7 @@ fn an_item_the_person_keeps_is_nothing_to_take() {
     let discovery = discover(&session, &providers).unwrap();
     keep_candidate(&session, &ids(&discovery)[0]);
 
-    let preview = session.clean_preview_unattended(Vec::new());
+    let preview = session.clean_preview_unattended(FfiDeleteMode::Trash, Vec::new());
 
     assert!(matches!(preview, Ok(None)), "{preview:?}");
     remove(&dir);
@@ -262,9 +270,10 @@ fn every_kind(dir: &Path) -> Vec<Box<dyn CleanProvider>> {
     ]
 }
 
-#[test]
-fn a_run_moves_only_what_may_go_and_deletes_nothing() {
-    let dir = fixture_dir("unattended-run", &[], 0);
+/// Runs the unattended preview of `every_kind` in `mode` and says what each
+/// sink was asked to do.
+fn steps_of_a_run(name: &str, mode: FfiDeleteMode) -> Vec<String> {
+    let dir = fixture_dir(name, &[], 0);
     for file in [
         "logs/log",
         "review/cache",
@@ -283,25 +292,70 @@ fn a_run_moves_only_what_may_go_and_deletes_nothing() {
     assert_eq!(ids(&discovery).len(), 8, "every kind was found");
 
     let preview = session
-        .clean_preview_unattended(Vec::new())
+        .clean_preview_unattended(mode, Vec::new())
         .unwrap()
         .unwrap();
-    let trash = FakeTrash::default();
+    let sinks = FakeTrash::default();
     session
         .remove_clean(
             &preview.preview_id,
             &|_: &CleanOptions| every_kind(&dir),
             &NotRunning,
-            &trash,
-            &trash,
-            &trash,
+            &sinks,
+            &sinks,
+            &sinks,
             &CancellationToken::default(),
             &Progress::default(),
         )
         .unwrap();
-
-    assert_eq!(trash.steps(), ["trash log"]);
     remove(&dir);
+    sinks.steps()
+}
+
+#[test]
+fn a_run_moves_only_what_may_go_and_deletes_nothing() {
+    let steps = steps_of_a_run("unattended-run", FfiDeleteMode::Trash);
+    assert_eq!(steps, ["trash log"]);
+}
+
+/// The low-space Clean: the same items and no others, deleted for good.
+#[test]
+fn a_run_for_good_deletes_only_what_may_go() {
+    let steps = steps_of_a_run("unattended-run-for-good", FfiDeleteMode::Permanent);
+    assert_eq!(steps, ["delete log"]);
+}
+
+#[test]
+fn for_good_an_owned_app_cache_goes_and_a_doubted_one_stays() {
+    let mode = FfiDeleteMode::Permanent;
+    let owner = taken_beside_in(mode, "for-good-owned", |root| owned("user-caches", root));
+    assert_eq!(owner, ["log", "other"]);
+    let doubted = taken_beside_in(mode, "for-good-unclaimed", |root| Fixture {
+        evidence: vec![Evidence::OwningAppUnknown],
+        ..owned("user-caches", root)
+    });
+    assert_eq!(doubted, ["log"]);
+}
+
+/// It would only fill the Trash, where it frees nothing, and nothing the
+/// person agreed to delete may turn into a move.
+#[test]
+fn for_good_what_goes_to_the_trash_in_every_mode_stays() {
+    let installer = |root: &Path| Fixture::new("macos-installers", root);
+    let trash = taken_beside("trash-installer", installer);
+    assert_eq!(trash, ["log", "other"]);
+    let for_good = taken_beside_in(FfiDeleteMode::Permanent, "for-good-installer", installer);
+    assert_eq!(for_good, ["log"]);
+}
+
+/// The app tells the person that build output waits for them.
+#[test]
+fn for_good_xcode_previews_stay() {
+    let previews = |root: &Path| Fixture::new("xcode-previews", root);
+    let trash = taken_beside("trash-previews", previews);
+    assert_eq!(trash, ["log", "other"]);
+    let for_good = taken_beside_in(FfiDeleteMode::Permanent, "for-good-previews", previews);
+    assert_eq!(for_good, ["log"]);
 }
 
 /// A group the person turned off can still be read for a folder around it, so
@@ -322,14 +376,20 @@ fn a_category_to_skip_stays() {
     discover(&session, &providers).unwrap();
 
     let skipping = vec!["user-caches".to_string()];
-    let preview = session.clean_preview_unattended(skipping).unwrap().unwrap();
-    let paths: Vec<_> = preview.items.iter().map(|item| &item.path).collect();
-    assert!(
-        paths.len() == 1 && paths[0].ends_with("logs/log"),
-        "{paths:?}"
-    );
-
     let both = vec!["user-caches".to_string(), "user-logs".to_string()];
-    assert!(session.clean_preview_unattended(both).unwrap().is_none());
+    for mode in [FfiDeleteMode::Trash, FfiDeleteMode::Permanent] {
+        let preview = session
+            .clean_preview_unattended(mode, skipping.clone())
+            .unwrap()
+            .unwrap();
+        let paths: Vec<_> = preview.items.iter().map(|item| &item.path).collect();
+        assert!(
+            paths.len() == 1 && paths[0].ends_with("logs/log"),
+            "{paths:?}"
+        );
+
+        let none = session.clean_preview_unattended(mode, both.clone());
+        assert!(none.unwrap().is_none());
+    }
     remove(&dir);
 }

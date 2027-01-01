@@ -195,6 +195,7 @@ import TinyEngine
     private(set) var globalShortcut: GlobalShortcutController?
     /// CA2: the scheduled scan; it reads only and starts the same scan the user's own button starts.
     private var scheduledScan: ScheduledScan?
+    private var lowSpace: LowSpaceWatch?
     /// The daily disk measurement (D314).
     private var diskMeasure: DiskMeasureSchedule?
 #endif
@@ -365,7 +366,7 @@ import TinyEngine
         controller.holdsWindowHidden = { [weak self] in self?.hidesMainWindowAtLaunch ?? false }
         controller.onOpenMainWindow = { [weak self] in self?.mainWindowWillShow() }
         controller.onToastOpen = { [weak self] kind in self?.openAlert(kind) }
-        controller.toastPlace = { kind in kind.target.place }
+        controller.toastPlace = { kind in kind == .lowSpace ? LowSpaceStore().place.words : kind.target.place }
         windowAppearance.statusItemWindow = { [weak controller] in controller?.statusItemWindow }
         windowAppearance.onChange = { [weak controller] in controller?.appearance = $0 }
         controller.appearance = windowAppearance.current
@@ -377,6 +378,7 @@ import TinyEngine
         startAlerts()
         startGlobalShortcut()
         startScheduledScan()
+        startLowSpaceWatch()
         let measure = DiskMeasureSchedule(state: state, power: SystemPowerSource())
         measure.start()
         diskMeasure = measure
@@ -439,9 +441,27 @@ import TinyEngine
         scheduledScan = scan
     }
 
+    /// `When space runs low`: the free space is the background record's, read about once a minute whether a window is open or not.
+    private func startLowSpaceWatch() {
+        let state = state, store = LowSpaceStore()
+        let watch = LowSpaceWatch(settings: state.settings, state: state, store: store, free: { state.freeSpaceLastRead })
+        watch.onFinished = { [weak alerts] found in
+            await state.lowSpaceScanFinished(found) { notice in
+                store.place = notice.place
+                return await alerts?.lowSpaceNoticed(notice) ?? false
+            }
+        }
+        watch.start()
+        lowSpace = watch
+    }
+
     /// A clicked notification or toast opens the window on its alert's place, also while TinySift has no window and no Dock icon (UG-A7).
     /// That place is the board's sheet or popover, or the menu bar popover for a limit (menubar-toasts T2, T16).
     private func openAlert(_ kind: AlertKind) {
+        guard kind != .lowSpace else {
+            openAlertWindow { state.openLowSpaceNotice(LowSpaceStore().place) }
+            return
+        }
         let target = kind.target
         if target == .menuBarPopover {
             menuBar?.showPopoverForAlert()

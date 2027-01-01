@@ -22,6 +22,7 @@ extension Main {
              settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
              settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
              settingsCleanSchedule = "settings-clean-schedule", settingsCleanScheduleDenied = "settings-clean-schedule-denied",
+             settingsCleanLowSpace = "settings-clean-low-space",
              settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",
@@ -334,14 +335,16 @@ extension Main {
                                   cpuPercent: 1, cpuMeasured: true, memoryBytes: 200_000_000, executablePath: "/usr/local/bin/node", refusal: nil)
         let copies = [hero.requestMove(), clean.requestMove(), ActionCopy.request(node, kind: .graceful).copy, ActionCopy.request(node, kind: .force).copy,
                       UninstallCopy.confirmation(app: "Slack", names: ["Slack", "Slack data", "Slack caches"], bytes: 412_000_000, dataCount: 1),
-                      SupportNavigation.failureCopy(SupportNavigation.userGuide)].compactMap { $0 }
+                      SupportNavigation.failureCopy(SupportNavigation.userGuide),
+                      LowSpaceCopy.confirmation(levelGB: 20)].compactMap { $0 }
         try await render(ZStack {
             Backdrop()
             Theme.scrim
             HStack(alignment: .top, spacing: Theme.Space.s6) {
                 ForEach(copies.indices, id: \.self) { ConfirmDialogCard(copy: copies[$0], respond: { _ in }) }
             }
-        }, size: NSSize(width: CGFloat(copies.count) * (ConfirmDialogCard.width + Theme.Space.s6) + Theme.Space.s6, height: 420), to: url)
+        }, size: NSSize(width: CGFloat(copies.count) * (ConfirmDialogCard.width + Theme.Space.s6) + Theme.Space.s6
+                            + ConfirmDialogCard.rowsWidth - ConfirmDialogCard.width, height: 420), to: url)
         print("Rendered \(copies.count) confirmation dialogs to \(url.path)")
     }
 

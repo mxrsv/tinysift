@@ -118,16 +118,17 @@ import TinyEngine
         settings.addsToCleanedTotal = false
         settings.asksClaudeServer = false
         settings.scanAlsoCleans = true
+        settings.lowSpaceAction = .clean
         let text = String(decoding: try SettingsFile.make(settings: settings, keptPaths: [], home: home).data(), as: UTF8.self)
-        for word in ["sharesUsage", "addsToCleanedTotal", "asksClaudeServer", "scanAlsoCleans", "globalShortcut"] {
+        for word in ["sharesUsage", "addsToCleanedTotal", "asksClaudeServer", "scanAlsoCleans", "lowSpace", "globalShortcut"] {
             try check(!text.contains(word), "\(word) stays on this Mac")
         }
         let (other, _, cleanOther) = store()
         defer { cleanOther() }
-        let found = plan(SettingsFile(settings: ["scanAlsoCleans": .flag(true), "sharesUsage": .flag(true)]), other)
-        try check(found.changesNothing && found.skipped.map(\.title) == ["scanAlsoCleans", "sharesUsage"], "a file that names them is not obeyed")
+        let found = plan(SettingsFile(settings: ["lowSpaceAction": .text("clean"), "scanAlsoCleans": .flag(true), "sharesUsage": .flag(true)]), other)
+        try check(found.changesNothing && found.skipped.map(\.title) == ["lowSpaceAction", "scanAlsoCleans", "sharesUsage"], "a file that names them is not obeyed")
         SettingsFile.apply(found, to: other)
-        try check(!other.scanAlsoCleans && !other.sharesUsage, "and nothing is written")
+        try check(other.lowSpaceAction == .off && !other.scanAlsoCleans && !other.sharesUsage, "and nothing is written")
     }
 
     private static func otherFilesAreRefused() throws {

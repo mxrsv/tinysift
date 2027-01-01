@@ -27,7 +27,7 @@ enum SettingsSearch {
         rows += AgentTool.allCases.map { Setting(title: $0.displayName, section: .agents, words: ["agent", "tool"]) }
         if alerts {
             rows += [Setting(title: AlertsCopy.toastsTitle, section: .alerts, words: ["toast", "popover"])]
-            rows += AlertKind.allCases.map { Setting(title: tuning.title($0), section: .alerts, words: ["alert", "notify"]) }
+            rows += AlertKind.rows.map { Setting(title: tuning.title($0), section: .alerts, words: ["alert", "notify"]) }
         }
         let order = SettingsSection.listed(hasAlerts: alerts)
         // Stable by section: within one, the order above.

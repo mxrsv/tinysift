@@ -184,8 +184,9 @@ enum ScheduledScanRule {
     var lastFinished: Date? { Self.lastFinished(lastScan: state.clean.lastScan?.finishedAt, store: store) }
 
     /// The later of Clean's kept result and the schedule's own last run; Settings › Clean reads it the same way.
+    /// A scan a low disk started is not the schedule's: it would put off the schedule's own Clean every time the disk stays low.
     static func lastFinished(lastScan: Date?, store: ScheduledScanStore) -> Date? {
-        [lastScan, store.lastRunAt].compactMap { $0 }.max()
+        [LowSpaceStore(defaults: store.defaults).byTheScheduleOrHand(lastScan), store.lastRunAt].compactMap { $0 }.max()
     }
 
     func verdict() -> ScheduledScanRule.Verdict {
@@ -273,7 +274,7 @@ enum ScheduledScanRule {
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
-                if self.settings.scanSchedule == .off || !self.settings.scanAlsoCleans { self.state.clean.stopUnattendedRun() }
+                if self.settings.scanSchedule == .off || !self.settings.scanAlsoCleans { self.state.clean.stopUnattendedRun(of: .schedule) }
                 // Off ends the period: a failure's wait does not carry into the schedule the user turns on next.
                 if self.settings.scanSchedule == .off {
                     self.stopRunningScan()
@@ -299,13 +300,15 @@ extension AppState {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
             && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
             && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
-            && !asleep && !importsSettings
+            && !asleep && !importsSettings && everything.phase != .running
     }
 
     /// Smart Clean is on a visible window: a scheduled scan's ticks wait for no other open, so tick now what a hand scan would have
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
-        if windowReads, screen.isCleanSurface || boardSheet?.kind == .review { clean.applyDeferredStart() }
+        // Scan Everything takes a scan it found running as its own, and the person pressed that one; its sheet counts it also after a Stop.
+        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything
+        if everything.phase == .running || (windowReads && shows) { clean.applyDeferredStart() }
     }
 
     /// What follows a finished scheduled scan: the schedule's own Clean when the person turned it on, then one notice. A Clean's words are
@@ -317,7 +320,7 @@ extension AppState {
             isOn: isOn,
             isQuiet: isQuiet,
             clean: {
-                let outcome = await self.clean.cleanUnattended(stillWanted: { isOn() && isQuiet() && self.leftOutFoldersStand })
+                let outcome = await self.clean.cleanUnattended(for: .schedule, stillWanted: { isOn() && isQuiet() && self.leftOutFoldersStand })
                 // A sheet opened while it ran could not take the held ticks then.
                 self.showDeferredStartIfOpen()
                 return outcome

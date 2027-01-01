@@ -86,6 +86,7 @@ enum SearchWords {
         Setting(title: AlertTuningCopy.diskWarning, section: .alerts, words: ["orange", "color"]),
         Setting(title: "Claude Code limits", section: .agents, words: ["usage limit"]),
         Setting(title: ScanScheduleCopy.title, section: .clean, words: ["schedule", "scheduled scan", "auto scan", "weekly", "monthly"]),
+        Setting(title: LowSpaceCopy.title, section: .clean, words: ["disk full", "free space", "auto clean", "clean automatically"]),
         Setting(title: SmartCleanGroups.title, section: .clean, words: ["categories", "turn off group"]),
         Setting(title: LeftOutFolders.title, section: .clean, words: ["exclude folder", "ignore folder", "skip folder"]),
         Setting(title: ProjectFolders.title, section: .clean, words: ["repos", "code folder", "add folder", "build output"]),

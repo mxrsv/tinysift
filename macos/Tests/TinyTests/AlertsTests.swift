@@ -45,9 +45,9 @@ import TinyEngine
     private static func theStoreKeepsSwitchesAndLevels() throws {
         let (settings, cleanup) = suite()
         defer { cleanup() }
-        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan], "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan, .lowSpace], "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
         try check(settings.alertLevels == [.diskFull: 95, .limitLow: 10, .cpuMaxed: 90, .scheduledScan: 5], "the levels start at AL1's, got \(settings.alertLevels)")
-        try check(AlertKind.allCases.map(\.title) == ["Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
+        try check(AlertKind.rows.map(\.title) == ["Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
                                                       "Memory pressure critical", "Mac is hot and slowing down", "Agent limit runs out before reset",
                                                       "Scheduled scan found space"],
                   "the rows are AL1's without the above-one-core row (FU30), the run-out row after them (UG-A2) and the scheduled scan last (CA2)")
@@ -56,7 +56,7 @@ import TinyEngine
         try check(settings.alertsNotifying == [.cpuMaxed], "a switch change is kept")
         try check(settings.alertLevels == [.diskFull: 99, .limitLow: 1, .cpuMaxed: 80, .scheduledScan: 100], "a level outside its range keeps to it; an alert without a level has none")
         settings.reset()
-        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan] && settings.alertLevels[.diskFull] == 95, "Reset returns the defaults")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan, .lowSpace] && settings.alertLevels[.diskFull] == 95, "Reset returns the defaults")
     }
 
     /// AL3: at the level it fires once; it stays quiet while the reading stays; under the level for less than 10 minutes and back is the

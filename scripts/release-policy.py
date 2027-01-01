@@ -67,8 +67,8 @@ MAIN_CI_EVENTS = ('workflow_dispatch', 'push')
 
 def core_ci(commit):
     require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
-    # The maintainer skipped CI for this version: release.yml runs the Rust checks in a job of its own, and `publish` waits for it.
-    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('TINY_SKIP_CI') == '1':
+    # release.yml runs the Rust checks in a job of its own beside the build, and `publish` waits for it.
+    if os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('TINY_RUST_JOB') == '1':
         return
     # When hosted CI has not run on the commit, release-app.sh runs the Rust gates locally on the clean
     # detached worktree and records the commit here.
@@ -109,12 +109,39 @@ def run_passed_macos_job(run_id):
     return passed('macos') and ('macos-app' not in names or passed('macos-app'))
 
 
+# The commit status `release-app.sh check` leaves after running the native checks on the maintainer's Mac.
+MAC_CHECKS = 'mac-checks'
+
+
+def mac_checks(commit):
+    """The state of the newest `mac-checks` status on exactly COMMIT, or None when the maintainer's own login did not record it."""
+    require(re.fullmatch(r'[0-9a-f]{40}', commit), 'Invalid release commit SHA')
+    # GitHub lists the newest first, so a later failure withdraws an earlier success.
+    statuses = gh_json(f'repos/{RELEASES_REPO}/commits/{commit}/statuses?per_page=100')
+    records = [status for status in statuses if status.get('context') == MAC_CHECKS]
+    newest = next(iter(records), None)
+    # A run that began but recorded no end withdraws a success, never a failure.
+    if newest and newest.get('state') == 'pending' and next((r['state'] for r in records if r.get('state') != 'pending'), '') == 'failure':
+        return 'failure'
+    if newest is None or (newest.get('creator') or {}).get('login') != RELEASES_REPO.split('/')[0]:
+        return None
+    return newest.get('state')
+
+
 def app_ci(root, commit):
-    """Print a main commit whose green CI run on main actually ran and passed the macos job on COMMIT's native inputs.
+    """Print COMMIT when its native checks passed on the maintainer's Mac, or a main commit whose green CI run covers it.
+
+    A run covers it when it is on main and actually ran and passed the macos job on COMMIT's native inputs.
 
     Only runs on main itself count (MAIN_CI_EVENTS).
     Requiring a successful `macos` job ensures a docs-only push (where macos was skipped) can never waive native checks.
     """
+    recorded = mac_checks(commit)
+    if recorded == 'success':
+        print(commit)
+        return
+    # Not even a green CI run outweighs it: the Mac saw something CI did not.
+    require(recorded != 'failure', f'the native checks failed on the maintainer\'s Mac for {commit}: fix it, or run scripts/release-app.sh check again')
     paths = native_check_paths(root)
     runs = json.loads(command('gh', 'run', 'list', '-R', RELEASES_REPO, '--workflow', 'ci.yml', '--branch', 'main',
                               '--status', 'success', '-L', '30', '--json', 'headSha,databaseId,event'))
@@ -126,7 +153,8 @@ def app_ci(root, commit):
         if same.returncode == 0 and run_passed_macos_job(run['databaseId']):
             print(run['headSha'])
             return
-    raise ValueError(f'no green run on main ran and passed the macos job for the native-check inputs of {commit}')
+    raise ValueError(f'the native checks did not pass for {commit}: run scripts/release-app.sh check on the maintainer\'s Mac '
+                     '(no green CI run on main covers its inputs either)')
 
 
 # The environments of .github/workflows/release.yml: SIGNING holds the certificate, PUBLISHING the feed key and the token.

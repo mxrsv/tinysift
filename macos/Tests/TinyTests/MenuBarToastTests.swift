@@ -230,7 +230,7 @@ import TinyEngine
 
     /// T2, T16, AC3: one place per kind for the toast and the notification, and the state lands there.
     private static func everyKindHasOnePlace() throws {
-        let board: [AlertKind: AlertTarget] = [.diskFull: .diskSheet, .scheduledScan: .reviewSheet, .cpuMaxed: .boardPopover(.cpu),
+        let board: [AlertKind: AlertTarget] = [.diskFull: .diskSheet, .scheduledScan: .reviewSheet, .lowSpace: .reviewSheet, .cpuMaxed: .boardPopover(.cpu),
                                                .hot: .boardPopover(.cpu), .memoryCritical: .boardPopover(.memory), .limitLow: .menuBarPopover,
                                                .limitRunOut: .menuBarPopover]
         for kind in AlertKind.allCases { try check(kind.target == board[kind], "\(kind) has one place") }

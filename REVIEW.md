@@ -66,7 +66,7 @@ Applies when the diff changes a SwiftUI view or text the user reads.
 - important: a popover or detail panel that does not close on an outside click and on Escape. A sheet or a confirm dialog
   closes on Escape only.
 - important: a new feature that is on for release without the pull request saying the maintainer agreed.
-- important: something `scripts/test-native.sh` rejects. Native checks run only when asked for, so a review is often the
+- important: something `scripts/test-native.sh` rejects. Native checks run before a release or when asked for, so a review is often the
   first look: read its `FAIL:` rules against the diff.
 - nit: a control with no hover or disabled state.
 

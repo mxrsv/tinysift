@@ -48,7 +48,10 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
 - When you meet a term, read the one [glossary](docs/internals/glossary.md). Before a release (app DMG or CLI archive), read the [release guide](docs/operations/release.md). Before a commit or PR, read [CONTRIBUTING](CONTRIBUTING.md#commits).
 - Before saying a fix to shipping Rust is done, commit it and run `python3 scripts/check-fix-tests.py`, or push where
   `git config core.hooksPath` prints `.githooks`, whose pre-push hook runs it: its tests must fail on the code before it.
-- Never run `scripts/test-native.sh` or snapshot scenes locally on the maintainer’s Mac — and never ask or propose running them locally — unless the maintainer proactively instructs a local run. This covers every mode (`--quick`, `--scenes`, `--packaged-only`), indirect callers, and both daytime and overnight work. Native checks run on GitHub-hosted [CI](#ci), when the maintainer asks for a run.
+- On the maintainer's Mac, run the native checks (`scripts/test-native.sh`) only to prepare a release the maintainer asked for, through
+  [`release-app.sh check`](docs/operations/release.md#check-on-the-maintainers-mac) or `prepare`: no further question, one run per release commit.
+  For anything else (a pull request, a build, snapshot scenes, `--packaged-only`, overnight work), run them there only when the maintainer
+  asks first, and never propose it. Why: a release waited long for GitHub's Macs, and the quick checks take minutes there (owner, 2026-12-30).
 - Never merge a pull request, or ask or suggest that the maintainer merge it, until its body records the review its level needs. Pick the
   level in the [review guide](docs/operations/review.md) by what the code touches; what to flag is in [REVIEW.md](REVIEW.md).
   - The `Review` part names the level and why, and the commit reviewed. Anything the pull request changed after that commit, rules and docs
@@ -65,8 +68,8 @@ Details and the rest: [docs/internals/traps.md#storage-scan](docs/internals/trap
     `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and
     `cargo test --workspace --all-targets --locked`. While iterating, run only the tests you touch (`cargo test -p <package> <name>`).
   - `CleanCatalog.swift`, `AgentSessions.swift` or `docs/app-metadata.json`: `node scripts/export-site-metadata.mjs --check`.
-  - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run in CI only, when
-    the maintainer asks ([CI](#ci)); until then the PR and the report say `native checks: not run`.
+  - `macos/**`: `scripts/build-native-app.sh`, which compiles the app and runs none of its checks. The native checks run before a release, or in
+    [CI](#ci) when the maintainer asks; until then the PR and the report say `native checks: not run`.
   - `scripts/release*`, `scripts/package-dmg.sh`, `scripts/test-release-safety.py`, `ci.yml` or `release.yml`: `python3 scripts/test-release-safety.py` (no CI job runs it).
   - `scripts/build-ffi.sh` or `scripts/build-tiny-ffi.sh`: `python3 scripts/test-ffi-cache.py` (seconds, compiles nothing; no CI job
     runs it), then `scripts/build-tiny-ffi.sh` once for real.
@@ -100,8 +103,8 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |
-| `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | Notarized app DMG release from a clean detached worktree ([guide](docs/operations/release.md)) |
-| `gh workflow run release.yml --ref main -f version=<version> -F notes=@notes.md` | The same release on GitHub's Macs, only on the maintainer's word; `publish` waits for their approval ([guide](docs/operations/release.md#release-on-github)) |
+| `scripts/release-app.sh doctor\|prepare\|ship\|publish <version>` | The app release, every step on the maintainer's Mac ([guide](docs/operations/release.md)) |
+| `gh workflow run release.yml --ref main -f version=<version> -F notes=@notes.md` | The same release on GitHub's Macs, when the maintainer's Mac cannot; only on the maintainer's word; `publish` waits for their approval ([guide](docs/operations/release.md#release-on-github)) |
 | `scripts/release-cli.sh <version> [--no-notarize]` | Signed CLI archive in `target/dist/`; publishes nothing ([guide](docs/operations/release.md#the-command-line-tool)) |
 
 Generated bindings (`macos/Generated/`, `macos/Sources/TinyEngine/tiny_ffi.swift`) are gitignored.
@@ -237,8 +240,9 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
 
 ## CI
 
-- Start CI only when the maintainer asks for a run, on a branch or on `main` (owner, 2026-12-22; replaces the 2026-12-21 rule of a full
-  run before every native merge). One ask covers one PR or commit, reruns until it is green included. Nothing starts on a push or a pull
+- Start CI only when the maintainer asks for a run, on a branch or on `main` (owner, 2026-12-22). Never propose or ask for one for a pull
+  request, a build or an app release (owner, 2026-12-30: agents kept proposing it); write `native checks: not run` once and go on.
+  One ask covers one PR or commit, reruns until it is green included. Nothing starts on a push or a pull
   request, and `main` requires no status check. The checks listed under [Map](#map) are the gate before a merge. Why: a full run takes
   14-25 min, and many sessions starting one per PR waited up to 69 min for a runner.
 - A `macos/` change merged without a run is not a tested one: the PR and the report say `native checks: not run`, once, and an agent
@@ -249,14 +253,19 @@ App DMG and CLI archive releases follow the [release guide](docs/operations/rele
   for the scenes when only app code changed (the release build is then checked in `macos`), and no Rust jobs without a Rust input. A run on `main` reuses nothing. When `macos` fails,
   the run stops and GitHub shows it as cancelled: read the `macos` job ([details](docs/operations/development.md#what-a-branch-run-reuses)).
 - When asked, run it on the final commit: a new run cancels the branch's running one. Verify both native jobs passed on the current
-  inputs; a quick run alone misses packaging and scenes. Never run or ask to run native tests locally.
-- [release.yml](.github/workflows/release.yml) releases the app from GitHub. Start it only when the maintainer asks to release that version.
+  inputs; a quick run alone misses packaging and scenes.
+- App releases run wholly on the maintainer's Mac with `scripts/release-app.sh ship`, then `publish` on their word for that version, in under 10 minutes
+  of machine time ([guide](docs/operations/release.md#release-on-the-maintainers-mac)). Never propose GitHub for one while that Mac can do it (owner, 2026-12-30).
+- [release.yml](.github/workflows/release.yml) releases the app from GitHub instead. Start it only when the maintainer asks to release that version.
   Never approve or bypass its `release-publish` environment, and never change either release environment or its secrets: the approval is
   the maintainer's alone ([guide](docs/operations/release.md#release-on-github)). Why: a run holds the Developer ID certificate, and an
   agent's `gh` on the maintainer's Mac can do all of that. Doc only: GitHub cannot tell the two apart.
-- A release still needs a green full run on `main` ([release policy](scripts/release-policy.py)): ask the maintainer for it when preparing one.
-  When they say to skip CI for that version, start `release.yml` with `-f skip_ci=true`; that word never carries over to the next version.
-  Never let [release-app.sh](scripts/release-app.sh) fall back to local native tests unless the maintainer proactively requests it; never bypass any other check: skipping CI for one version is the only exception.
+- A release needs the native checks passed on its exact commit ([release policy](scripts/release-policy.py)). `prepare` runs them and the Rust checks beside the
+  build; before a release on GitHub, run `scripts/release-app.sh check` on the maintainer's Mac. A green full CI run on `main` also counts, but never ask for one.
+  Only when the maintainer says to skip the native checks for a version, use `--skip-checks`, or `-f skip_ci=true` with `release.yml`; that word never carries
+  over to the next version. Never bypass any other check.
+- Before a release, try in the real app only the screens it changed, and none when no screen changed (owner, 2026-12-30)
+  ([what to try](docs/operations/release.md#try-the-screens-that-changed)).
 - Overnight batch and release rules (repo-specific): if any batch or integration fix touches file-deletion logic, stop immediately and notify the maintainer; preserve [release.md](docs/operations/release.md#app-release-checklist) second-Mac install/Gatekeeper checks (mark `not checked (requires another Mac)` on the release card when no second Mac is available); track real usage only through the daily Clean counter and the anonymous usage signals people turn on ([spec](docs/specs/2026-12-26-usage-sharing.md)); never add an ID, and never read the signals as a count of all users — if the daily Clean average stays below the prior 4-week average for 2 consecutive weeks, investigate and propose a roadmap review (only the maintainer changes roadmap priorities); keep owner approval on every release and revisit autonomous non-deletion patch releases only after 3–5 release cards run cleanly.
 
 ## Documentation

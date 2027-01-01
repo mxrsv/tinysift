@@ -73,6 +73,7 @@ struct SettingsFile: Codable, Equatable, Sendable {
         AppSettings.Key.globalShortcut,         // another app may use it on another Mac
         AppSettings.Key.addsToCleanedTotal, AppSettings.Key.sharesUsage, AppSettings.Key.asksClaudeServer,   // consent, given on each Mac
         AppSettings.Key.scanAlsoCleans,         // consent to clean unattended
+        AppSettings.Key.lowSpaceAction, AppSettings.Key.lowSpaceLevel,   // the same consent, and the level its question named
         AppSettings.Key.hiddenSidebarPages,     // no page shows it any more
     ]
 
@@ -338,8 +339,8 @@ struct SettingsFileItem {
                                       },
                                       show: { value in hours(value).map { "\(ScanScheduleCopy.clock($0.0))–\(ScanScheduleCopy.clock($0.1))" } ?? "" }),
                      flag("alertToasts", AlertsCopy.toastsTitle, \.alertToasts)]
-        items += AlertKind.allCases.map { kind in member(notifyPrefix + kind.rawValue, "Notify: \(AlertTuning.standard.title(kind))", kind, \.alertsNotifying) }
-        items += AlertKind.allCases.compactMap { kind in
+        items += AlertKind.rows.map { kind in member(notifyPrefix + kind.rawValue, "Notify: \(AlertTuning.standard.title(kind))", kind, \.alertsNotifying) }
+        items += AlertKind.rows.compactMap { kind in
             kind.level.map { level in
                 SettingsFileItem(key: "alertLevels." + kind.rawValue, title: "Alert at: \(AlertTuning.standard.title(kind))",
                                  read: { .number($0.alertLevels[kind] ?? level.standard) },

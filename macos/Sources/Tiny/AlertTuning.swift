@@ -75,7 +75,7 @@ struct WarningLevels: Equatable, Sendable {
         switch kind {
         case .cpuMaxed: spec(cpuRange, standard.cpu, "%", under: critical)
         case .diskFull: spec(diskRange, standard.disk, "% used", under: critical)
-        case .limitLow, .memoryCritical, .hot, .limitRunOut, .scheduledScan: nil
+        case .limitLow, .memoryCritical, .hot, .limitRunOut, .scheduledScan, .lowSpace: nil
         }
     }
 
@@ -95,7 +95,7 @@ struct WarningLevels: Equatable, Sendable {
         switch kind {
         case .cpuMaxed: cpu
         case .diskFull: disk
-        case .limitLow, .memoryCritical, .hot, .limitRunOut, .scheduledScan: nil
+        case .limitLow, .memoryCritical, .hot, .limitRunOut, .scheduledScan, .lowSpace: nil
         }
     }
 }

@@ -5,8 +5,8 @@
 
 This public repository (`mxrsv/tinysift`) hosts the source, build scripts, signed TinySift Mac app
 DMGs, and signed archives of the [command-line tool](#the-command-line-tool). The app is released
-[on GitHub's Macs](#release-on-github) or, as before, from the maintainer's signing Mac; both run
-[`release-app.sh`](../../scripts/release-app.sh). The command-line tool is still signed on that Mac only.
+[from the maintainer's Mac](#release-on-the-maintainers-mac); [GitHub's Macs](#release-on-github) are the way out when that Mac
+cannot do it. Both run [`release-app.sh`](../../scripts/release-app.sh). The command-line tool is signed on the maintainer's Mac only.
 
 > **Historical tags:** `app-v0.4.0` through `app-v0.11.1` are core-only snapshots from before the
 > native SwiftUI macOS app source merged into this public repository. Releases after that point tag
@@ -40,13 +40,76 @@ Before a release starts, the maintainer agrees to a list of the pull requests it
 Why: gathering pull requests up to the last hour, then trying them all at once, took most of the time of 0.17.4 and 0.17.5.
 Nothing checks this.
 
+## Release on the maintainer's Mac
+
+Every step runs on the maintainer's signing Mac: checks, build, signing, notarization and publishing (maintainer, 2026-12-30).
+Why: 0.17.7 waited for a GitHub Mac that never came. From a checkout of `mxrsv/tinysift` with `TINY_SITE_PATH` pointing to the
+private website checkout (default `../tiny-cli/site`):
+
+```bash
+scripts/release-app.sh doctor
+scripts/release-app.sh ship <version>
+# Review the dry-run diff and finish notes in ~/.tinysift-release/<version>/notes.md
+scripts/release-app.sh publish <version>
+```
+
+Preparing needs the maintainer's word for that version, and `publish` needs it again, once they know what the release holds.
+
+The goal is under 10 minutes of machine time, from `ship` to the update being offered, without the time spent reading, trying screens and approving:
+
+- `prepare` runs the Rust checks and the [native checks](#check-on-the-maintainers-mac) beside the build, in a worktree of their own.
+  It leaves a DMG only when both passed. A failed or interrupted build stops them. A check that failed while the build ran may have
+  lacked the machine: run [`check`](#check-on-the-maintainers-mac) alone before calling it flaky, then `prepare` again.
+- The Rust bridge is compiled for both processors in one run, and the app for both side by side, on a Mac with at least 8 cores and 16 GB.
+- Every version builds in `~/.tinysift-release/src` and is checked in `~/.tinysift-release/checks/src`. Both move to the new commit and
+  keep what is compiled, so only one `prepare`, `check` or `publish` runs at a time; a second one stops at once. To build from nothing, delete those two folders. Each version keeps its DMG, notes, log and debug symbols in
+  `~/.tinysift-release/<version>`.
+- Two parts are not ours to shorten: Apple's notarization (33 to 42 s in 0.17.2 to 0.17.7, longer on a bad day) and the website going live after
+  the feed is pushed (about 30 s in 0.17.7).
+- 0.17.7, with every step after the other and no native checks, took 10 min 22 s for `prepare` and 1 min 4 s for `publish`. Measured on that Mac
+  on 2026-12-30: build and signing 4 to 5 min, the checks beside them 5 min 20 s. The DMG and Apple add about a minute to the first of the two.
+
+The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean lists: one tick would take the
+build. Releases up to 0.17.1 used `~/Library/Caches/tinysift-release`; nothing reads it now.
+
+`prepare --full` adds the packaged app and every scene, and `--skip-checks` leaves the native checks out for that one version; use either only
+when the maintainer asks.
+
+## Check on the maintainer's Mac
+
+`prepare` runs the native checks itself. To know their result before the release starts, or to release [on GitHub](#release-on-github), run
+them alone once the list is merged:
+
+```bash
+scripts/release-app.sh check
+```
+
+It runs `test-native.sh --quick` (lint, repository rules, a debug build and the logic tests) on the tip of `main`, in a clean worktree
+of its own under `~/.tinysift-release/checks`, and records the result on that commit as the GitHub commit status `mac-checks`. It never
+takes the mouse and needs nobody at the Mac.
+
+- `release.yml` and `prepare` accept a `mac-checks` success on exactly the commit they build, recorded by the maintainer's own login
+  ([`mac_checks`](../../scripts/release-policy.py)). A commit merged after it needs a new run. The newest record counts: a new run
+  withdraws the earlier success until it ends, and an interrupted one records no result (an earlier failure still stands). `prepare` records its own run the same way.
+- Without a result from the Mac, a green full CI run on `main` with the same native inputs counts too. It never outweighs a failure there. Nobody needs to start one for a release.
+- It does not render the scenes, look for cut-off text in them, or run the packaged development app and its scene list check
+  (`test-native.sh --packaged-only`), and nothing else in a release does. The release app itself still gets the smoke test. The [app tour](#app-tour) opens every
+  screen on GitHub, and the [screens that changed](#try-the-screens-that-changed) are tried by hand.
+- The Rust checks are not part of it: they run beside the build in `release.yml`'s `rust` job, where nobody waits for them. A release
+  built on the maintainer's Mac runs them there, in `prepare`.
+- The status is a record, not a lock: whoever can use the maintainer's login can write one. The approval of `publish` is what protects a release.
+
 ## Release on GitHub
 
-[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in four jobs, and a fifth when [CI is skipped](#skip-ci-for-one-version):
+For when the maintainer's Mac cannot release. It takes longer and may wait for a Mac: GitHub cancels a job that got none in 15 minutes.
+
+[release.yml](../../.github/workflows/release.yml) runs by hand, on `main` only, in five jobs, once the
+[native checks passed on the maintainer's Mac](#check-on-the-maintainers-mac):
 
 | Job | What it does | What it can reach |
 | --- | --- | --- |
-| `check` | refuses a commit without a green full [CI](../../AGENTS.md#ci) run on `main` (unless [CI is skipped](#skip-ci-for-one-version)), notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
+| `check` | refuses a commit whose native checks did not pass (unless [they are skipped](#skip-the-native-checks-for-one-version)), notes that are empty or hold a `<placeholder>`, and environments that are not set up as below | nothing |
+| `rust` | the same Rust checks as [CI](../../AGENTS.md#ci), the deletion tests among them, beside `build`, which takes longer; `publish` waits for it | nothing |
 | `build` | `release-app.sh prepare`: builds, signs, notarizes and checks the DMG, then shows the notes, commit and SHA-256 on the run's page | the `release-signing` environment |
 | `try` | opens that DMG on a clean Mac and goes through every screen ([app tour](#app-tour)); the approval is asked for once it is over | nothing |
 | `publish` | waits for the maintainer's approval, then runs `release-app.sh publish --dry-run` and `publish` on that exact DMG | the `release-publish` environment |
@@ -59,6 +122,8 @@ Starting it is preparing a release: it needs the maintainer's word for that vers
 on the run's page or in the GitHub mobile app (**Review deployments**). An agent never approves or bypasses it, and never changes the
 environments or their secrets, even where the maintainer's login on their Mac would let it.
 
+- The DMG is built beside the `rust` job, so it is signed and in the run's public artifact even when a Rust check then fails. `publish` does
+  not run in that case.
 - The DMG is in the run's `release` artifact. Artifacts of a public repository are public, so anyone signed in to GitHub can download
   it before the approval.
 - Read the tour's report on the run's page and look through its `app-tour` pictures before approving. A failed tour does not stop the
@@ -76,14 +141,11 @@ environments or their secrets, even where the maintainer's login on their Mac wo
 - It never posts on Discord. Gatekeeper may be off on GitHub's Macs, so its `spctl` check proves nothing there; the notarization ticket is
   still checked, and so is [a real install](#app-release-checklist) on another Mac, by hand.
 
-### Skip CI for one version
+### Skip the native checks for one version
 
-The default needs a green full CI run on `main`. When the maintainer says to skip it for a version, add `-f skip_ci=true` to the command
-above. That word covers one version, never the next one.
-
-- A `rust` job then runs the same Rust checks as CI, the deletion tests among them, on a Mac that holds no secret. `publish` waits for
-  it, so a failure there stops the release. The DMG is built beside it, and is already in the run's public artifact by then.
-- The native macOS checks and the scene renders are not required. The run's page says so, and lists any CI run on that commit, a failed one too.
+When the maintainer says to skip them for a version, add `-f skip_ci=true` to the command above. That word covers one version, never the
+next one. The `rust` job still runs and still stops `publish`. The run's page says that the native checks were skipped, and shows
+the result from the Mac and any CI run on that commit, a failed one too.
 
 ### Set up once
 
@@ -146,39 +208,28 @@ gh run download <run id> -R mxrsv/tinysift -n app-tour -D <folder>
 
 ## App release checklist
 
-To release from the signing Mac instead, use [`scripts/release-app.sh`](../../scripts/release-app.sh) from a checkout of `mxrsv/tinysift`
-with `TINY_SITE_PATH` pointing to the private website checkout (default `../tiny-cli/site`):
+### Try the screens that changed
 
-```bash
-scripts/release-app.sh doctor
-scripts/release-app.sh ship <version>
-# Review the dry-run diff and finish notes in ~/.tinysift-release/<version>/notes.md
-scripts/release-app.sh publish <version>
-```
+Before every `publish`, try the app from the prepared DMG, copied under a bundle identifier of its own with no update feed, in the real
+window. Try only what the release changed (maintainer, 2026-12-30). Nothing checks this.
 
-The work folder is `~/.tinysift-release`, outside `~/Library/Caches`, whose folders Smart Clean lists: one tick would take the
-build. Releases up to 0.17.1 used `~/Library/Caches/tinysift-release`; nothing reads it now.
+- List the screens from the diff since the last release's tag: `git diff --stat app-v<last>..<commit> -- macos/Sources`. A change to a
+  shared part (a row, a button, a colour, the sheet frame) counts for two or three screens that show it, not for all of them. A change in
+  the core counts for the screen that shows its result.
+- Open each of those screens. Where a scan or a deletion changed, scan, then stop at the confirmation: read what is ticked ahead and what
+  the dialog says, and cancel. Never clean, uninstall or update the maintainer's own files and apps.
+- Check each sentence of `notes.md` that names a screen in the app.
+- When no screen changed, skip the try and say so in the report. The smoke test and the app tour still start the app.
 
-Before running `prepare`, agents must check [native test permissions](../../AGENTS.md#ci).
-Missing CI coverage or `--full` can trigger a local run that needs separate approval.
-
-**Open the app before every `publish`, also when CI was skipped** (maintainer, 2026-12-29). Nothing checks this. On the app from the
-prepared DMG, copied under a bundle identifier of its own with no update feed, in the real window:
-
-- It opens with new settings and with those of an earlier version, runs for a few minutes and leaves no crash report.
-- Open every sheet on the board, Settings and the menu bar popover once. Scan, then stop at each confirmation: read what is ticked ahead
-  and what the dialog says, and cancel. Never clean, uninstall or update the maintainer's own files and apps.
-- Check each sentence of `notes.md` in the app.
-
-A defect in what gets ticked, moved or replaced, or a crash, stops the release. The report names what was not opened. If only the
-maintainer's Mac can do it, ask them once to leave it alone for about 15 minutes; only the maintainer can skip this.
+A defect in what gets ticked, moved or replaced, or a crash, stops the release. The report names the changed screens and any that was not opened. If only the
+maintainer's Mac can do it, ask them once to leave it alone for a few minutes; only the maintainer can skip this.
 Why: 0.17.3 was held back by this look, which found Smart Clean's confirmation leaving out an app it skipped.
 
 What the release pipeline enforces ([`release-policy.py`](../../scripts/release-policy.py)):
 
 1. **Single-repo clean provenance.** `prepare` checks out `origin/main` into a clean detached
-   worktree (`git worktree add --detach`) outside the working checkout, verifies CI (or runs the
-   Rust + native gates locally on that clean worktree), requires `cargo-about` for third-party
+   worktree outside the working checkout, verifies the native and Rust checks (or runs
+   them on a second clean worktree of the same commit), requires `cargo-about` for third-party
    notices, and verifies the worktree stays clean before and after the build.
 2. **Signed, notarized and stapled DMG.** `build-native-app.sh --distribution` signs Sparkle
    helpers and `TinySift.app` with hardened runtime and embeds `SUFeedURL` / `SUPublicEDKey` from

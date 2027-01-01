@@ -8,6 +8,7 @@ struct CleanSettingsView: View {
     @Binding var panel: ProtectionPanel
     var focus: FocusState<ProtectionFocus?>.Binding
     var scanStore = ScheduledScanStore()
+    var freeSpace: () -> UInt64? = { nil }
     @Environment(\.appSettings) private var settings
 
     private static let busyReason = "Wait for the current operation to finish before changing this setting."
@@ -15,6 +16,7 @@ struct CleanSettingsView: View {
     var body: some View {
         SettingsPage(title: "Clean") {
             ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
+            LowSpaceSettings(clean: clean, permissions: permissions, free: freeSpace)
             SettingsGroup("Scanning") {
                 choices
                 projectFolders

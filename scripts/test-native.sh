@@ -332,6 +332,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ScheduledScan.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledClean.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledCleanSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpace.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpaceCleanSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpaceWatch.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
@@ -904,6 +907,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FoundMoreTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LowSpaceTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
@@ -912,7 +916,8 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/AppsTableTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SceneSurfaceTests.swift" \
   -o "$BIN/native-checks"
-"$BIN/native-checks"
+# The figures a check expects are written as "5.0 GB"; on a Mac set to Vietnam's region the app rightly writes "5,0 GB". CI's region, everywhere.
+"$BIN/native-checks" -AppleLocale en_US
 # Exercise real Sparkle startup with a bundle, without checking a feed or touching the dev app.
 CHECK_APP="$UPDATER_CHECK_DIR/Updater Check.app"
 mkdir -p "$CHECK_APP/Contents/MacOS" "$CHECK_APP/Contents/Frameworks"
