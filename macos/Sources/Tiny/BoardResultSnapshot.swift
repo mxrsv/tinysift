@@ -14,13 +14,16 @@ import TinyEngine
 /// `board-review-after-clean`: the Review sheet after that run, led by what it freed, with Show Result and its one next step (D84, D302).
 /// `board-result-stayed-open`: `board-result` with its largest cause's twelve paths open inside its row, one gone since the run, the parts
 /// scrolling under a fixed header (D156; render "— Stayed Open").
+/// `board-result-low-space`, `-on`, `-off`: `board-result` with the low space offer, turned on, and with macOS showing no notification, the
+/// last at the window's minimum width (spec 2026-12-27-low-space-clean, L19).
 /// `board-result-unread` (release 0.17 T3): `board-result-clean` after a scan without Full Disk Access, at the window's minimum width.
 extension Main {
     static let boardResultScenes: Set<SnapshotScene> = [.boardResult, .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultWorst,
-                                                       .boardReviewAfterClean, .boardResultStayedOpen, .boardResultUnread]
+                                                       .boardReviewAfterClean, .boardResultStayedOpen, .boardResultUnread, .boardResultLowSpace, .boardResultLowSpaceOn,
+                                                       .boardResultLowSpaceOff]
 
     @MainActor static func renderBoardResult(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
-        let worst = scene == .boardResultWorst || scene == .boardResultUnread
+        let worst = scene == .boardResultWorst || scene == .boardResultUnread || scene == .boardResultLowSpaceOff
         let ending: SmartCleanRefreshFinishingEngine.Ending = switch scene {
         case .boardResultClean, .boardResultTrash, .boardResultOlder, .boardResultUnread: .complete
         default: .causes
@@ -76,6 +79,12 @@ extension Main {
         let starDefaults = UserDefaults(suiteName: domain)!
         defer { starDefaults.removePersistentDomain(forName: domain) }
         let star = GitHubStar(tool: nil, run: { _, _ in false }, openPage: {}, defaults: starDefaults)
+        let lowSpace: LowSpaceInviteRow? = switch scene {
+        case .boardResultLowSpace: .ask(levelGB: AppSettings.lowSpaceLevel.standard)
+        case .boardResultLowSpaceOn: .on(levelGB: AppSettings.lowSpaceLevel.standard)
+        case .boardResultLowSpaceOff: .turnedOff
+        default: nil
+        }
         let sheet: AnyView = if scene == .boardReviewAfterClean {
             AnyView(BoardSheetFrame(close: {}) {
                 BoardReviewSheetView(review: BoardReview.make(clean: clean, busy: false, now: BoardFixture.now, xcode: .absent),
@@ -84,7 +93,7 @@ extension Main {
         } else {
             // `board-result-stayed-open`: the largest cause opened inside its row, as a click on its disclosure leaves it (D156).
             AnyView(BoardSheetFrame(close: {}, hugsContent: true) {
-                BoardResultSheetView(result: result, star: star, access: scene == .boardResultUnread ? .blocked : .unknown,
+                BoardResultSheetView(result: result, star: star, lowSpace: lowSpace, access: scene == .boardResultUnread ? .blocked : .unknown,
                                      opening: scene == .boardResultStayedOpen ? Set(result.stayed.prefix(1).map(\.id)) : [],
                                      exists: { !$0.hasSuffix(goneName) })
             })

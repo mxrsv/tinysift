@@ -163,6 +163,8 @@ smaller window sizes.
   else runs and for a day after you change a tick or clean. If TinySift still has to ask about Full Disk Access, it waits for your first scan
   ([watch](../../macos/Sources/Tiny/LowSpaceWatch.swift)). Where no
   notification can be shown, the app shows the message itself ([rule](../../macos/Sources/Tiny/LowSpace.swift)).
+  While you have never picked a step, a Smart Clean that frees space offers it under its result: **Turn On** picks **Ask me** and lets macOS
+  ask about notifications; once you press it or **✕** it is not offered again ([offer](../../macos/Sources/Tiny/LowSpaceInvite.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
@@ -196,7 +198,7 @@ smaller window sizes.
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
   sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click.
-  A Smart Clean that frees space with no warning under the figure also offers it under the figure; once you press **Star** or **✕** it is
+  A Smart Clean that frees space with no warning under the figure also offers it under the figure, unless the low space offer is there; once you press **Star** or **✕** it is
   not offered again ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 

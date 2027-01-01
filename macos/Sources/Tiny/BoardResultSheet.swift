@@ -6,8 +6,8 @@ import SwiftUI
 // file draws it and wires its actions. It hugs its content (D75) and has no ticks: what is left goes back to the Review sheet (D71).
 //
 // Public API
-//   BoardResultSheetView(result:trail:blocked:star:opening:actions:)   the header, the run's figures, Free now and Done's facts, Stayed, the GitHub
-//                                                        invite and Left to clean
+//   BoardResultSheetView(result:trail:blocked:star:lowSpace:opening:actions:)   the header, the run's figures, Free now and Done's facts, Stayed,
+//                                                        the low space offer or the GitHub invite, and Left to clean
 //   BoardResultSheetHost(state:)                         the sheet on the window's live state
 
 struct BoardResultSheetView: View {
@@ -24,6 +24,11 @@ struct BoardResultSheetView: View {
         var trailBack: (Int) -> Void = { _ in }
         /// The Full Disk Access guide, from the unread line.
         var allowAccess: () -> Void = {}
+        /// The low space offer: Turn On, ✕, and what its answer offers next.
+        var lowSpaceTurnOn: () -> Void = {}
+        var lowSpaceDismiss: () -> Void = {}
+        var lowSpaceChange: () -> Void = {}
+        var openNotificationSettings: () -> Void = {}
     }
 
     let result: BoardResult
@@ -33,6 +38,8 @@ struct BoardResultSheetView: View {
     var blocked: String?
     /// The one-time GitHub invite's model; nil draws none (checks and scenes that do not show it).
     var star: GitHubStar?
+    /// The low space offer or its answer; while it stands the GitHub invite waits for a later result.
+    var lowSpace: LowSpaceInviteRow?
     /// What macOS says of Full Disk Access now, for the unread line.
     var access = UnreadAccess.unknown
     /// The run the sheet reports; its freed figure counts up the first time it shows (D299).
@@ -51,7 +58,7 @@ struct BoardResultSheetView: View {
     var exists: (String) -> Bool = { Finder.existing($0) != nil }
 
     init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
-         access: UnreadAccess = .unknown, run: UUID? = nil,
+         lowSpace: LowSpaceInviteRow? = nil, access: UnreadAccess = .unknown, run: UUID? = nil,
          opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
          actions: Actions = Actions()) {
         self.result = result
@@ -59,6 +66,7 @@ struct BoardResultSheetView: View {
         self.trail = trail
         self.blocked = blocked
         self.star = star
+        self.lowSpace = lowSpace
         self.access = access
         self.run = run
         self.actions = actions
@@ -118,7 +126,11 @@ struct BoardResultSheetView: View {
             if showsFreeLine || !result.notes.isEmpty { facts }
             if let step = result.trashStep { trashStep(step) }
             if !result.stayed.isEmpty { stayed }
-            if result.asksStar, let star { BoardStarInvite(model: star) }
+            if let lowSpace {
+                BoardLowSpaceInvite(row: lowSpace, actions: actions)
+            } else if result.asksStar, let star {
+                BoardStarInvite(model: star)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetInset)
         .padding(.bottom, BoardLayout.sheetInset)
@@ -277,6 +289,45 @@ struct BoardResultSheetView: View {
     }
 }
 
+/// The one-time offer to tell when the disk runs low, in the GitHub invite's row; once answered it says what was turned on, or that macOS
+/// shows no notification, with the way to change it.
+private struct BoardLowSpaceInvite: View {
+    let row: LowSpaceInviteRow
+    let actions: BoardResultSheetView.Actions
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: symbol).font(.icon(.small)).foregroundStyle(row == .turnedOff ? Theme.Look.Board.warning : Theme.Look.Board.value)
+                .accessibilityHidden(true)
+            Text(row.text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Theme.Space.s3)
+            switch row {
+            case .ask:
+                BoardSheetButton(title: LowSpaceInviteRow.turnOn, action: actions.lowSpaceTurnOn)
+                    .help("Scans when space runs low, then tells you what you can clean")
+                BoardSheetButton(symbol: "xmark", label: "Don’t ask again", size: BoardLayout.rowButton, action: actions.lowSpaceDismiss)
+                    .help("Don’t ask again")
+            case .on:
+                BoardSheetButton(title: LowSpaceInviteRow.change, action: actions.lowSpaceChange).help("Open Settings › Clean")
+            case .turnedOff:
+                BoardSheetButton(title: PermissionCopy.openSettings, action: actions.openNotificationSettings)
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s2)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var symbol: String {
+        switch row {
+        case .ask: "bell"
+        case .on: "bell.fill"
+        case .turnedOff: Severity.warning.symbol
+        }
+    }
+}
+
 /// The one-time invite to star the repository, in the board's look: Smart Clean's Done asks it under the same rule and words
 /// (`GitHubStarInvite`); the star is white, as the board keeps colour for data.
 struct BoardStarInvite: View {
@@ -313,6 +364,7 @@ struct BoardStarInvite: View {
 /// The sheet on the window's state: Smart Clean's last run while its report stands. When the next scan drops the report, the sheet closes.
 struct BoardResultSheetHost: View {
     let state: AppState
+    @Environment(\.alertMonitor) private var alerts
     /// Another app was in front, Finder with its Trash window perhaps: what the Trash held before the run is read again.
     @State private var returns = 0
 
@@ -327,6 +379,8 @@ struct BoardResultSheetHost: View {
                 BoardSheetFrame(close: close, hugsContent: true) {
                     BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
                                          blocked: state.clean.scanBlockedReason, star: .shared,
+                                         lowSpace: state.lowSpaceInvite.row(for: result, run: state.clean.reportRun, settings: state.settings,
+                                                                            permission: alerts?.permission),
                                          access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), run: state.clean.reportRun,
                                          actions: actions)
                 }
@@ -334,14 +388,18 @@ struct BoardResultSheetHost: View {
                 Color.clear.onAppear { state.boardDrop(.result) }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            returns += 1
+            // Back from System Settings, perhaps with notifications allowed.
+            Task { await alerts?.refreshPermission() }
+        }
         .task(id: TrashReading(run: state.clean.reportRun, returns: returns)) { await state.readOlderTrash() }
     }
 
     private func close() { state.boardSheet = nil }
 
     private var actions: BoardResultSheetView.Actions {
-        let state = state
+        let state = state, alerts = alerts
         let scanAgain: @MainActor @Sendable () -> Void = {
             // The board's own scan, as the Review sheet's Scan Again: this sheet closes and that one shows the scan.
             state.boardSheet = nil
@@ -359,7 +417,18 @@ struct BoardResultSheetHost: View {
             review: { state.boardFollow(.review(.top)) },
             showDisk: { state.boardFollow(.disk) },
             trailBack: { state.boardBack(steps: $0) },
-            allowAccess: { state.permissions.showGuide(.fullDiskAccess) }
+            allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
+            lowSpaceTurnOn: {
+                state.lowSpaceInvite.turnOn(run: state.clean.reportRun, settings: state.settings)
+                // macOS shows its own question here, on this press only.
+                Task { await alerts?.setLowSpaceAction(.ask) }
+            },
+            lowSpaceDismiss: { state.lowSpaceInvite.dismiss() },
+            lowSpaceChange: {
+                SettingsRoute.shared.row = LowSpaceCopy.title
+                state.showSettings(.clean)
+            },
+            openNotificationSettings: { alerts?.openSystemSettings() }
         )
     }
 }

@@ -32,7 +32,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board board-first-scan board-scanning board-cleaning board-last-scan board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-changed board-disk-changed-first board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
-  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-empty-trash
+  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-result-low-space board-result-low-space-on board-result-low-space-off board-empty-trash
   board-clean-tick board-clean-ticked board-clean-ticked-apps
   board-review-items board-review-items-worst board-review-items-models board-review-build-output board-review-build-output-open board-review-build-output-clean
   board-ready-glass board-review-glass board-cpu-glass board-edit-glass agents-sheet-glass

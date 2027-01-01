@@ -34,7 +34,10 @@ import TinyEngine
         try await aReleaseOnlyAsks()
         try await nothingStartsWhileSomeoneIsHere()
         try await aPausedAlertIsSaidInTheApp()
-        print("PASS: 29 low space checks")
+        try await aResultOffersItOnce()
+        try await theOfferKeepsToWhatThePersonPicked()
+        try await turningItOnAsksMacOS()
+        print("PASS: 32 low space checks")
     }
 
     typealias T = CleanTests
@@ -550,5 +553,71 @@ import TinyEngine
             launch.clock.now += 8 * 60 * minute
             try check(launch.watch.check() == nil && launch.watch.verdict() == .settling, "a night asleep starts the hold again")
         }
+    }
+
+    // MARK: The Result sheet's offer
+
+    private static func result(freed: UInt64 = gigabyte, stopped: Bool = false, stayed: Bool = false, _ state: AppState) -> BoardResult {
+        let failures = stayed ? [CleanFailureGroup(kind: .inUse, count: 1, bytes: 620, paths: ["/a"])] : []
+        let done = SmartCleanRefreshDone(stopped: stopped, freedBytes: freed, freedMark: .exact, summary: CleanDoneModel(freedBytes: freed, failures: failures),
+                                         table: SmartCleanRefreshResults.make(clean: state.clean))
+        return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: start)
+    }
+
+    /// L19, L20: offered after a run that freed something, until it is answered; its answer stays under that run and under no other.
+    private static func aResultOffersItOnce() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let settings = AppSettings(defaults: defaults)
+        let state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+        defer { state.stop() }
+        let run = UUID()
+        func row(_ invite: LowSpaceInvite, _ shown: BoardResult, run: UUID, permission: NotificationPermission? = .allowed) -> LowSpaceInviteRow? {
+            invite.row(for: shown, run: run, settings: settings, permission: permission)
+        }
+        let invite = LowSpaceInvite(defaults: defaults)
+        try check(row(invite, result(state), run: run) == .ask(levelGB: 20), "offered, at the level it starts with")
+        try check(row(invite, result(stayed: true, state), run: run) == .ask(levelGB: 20), "also when something stayed")
+        try check(row(invite, result(freed: 0, state), run: run) == nil, "not after a run that freed nothing")
+        try check(row(invite, result(stopped: true, state), run: run) == nil, "not after a stopped one")
+        try check(row(LowSpaceInvite(defaults: defaults), result(state), run: UUID()) == .ask(levelGB: 20), "left unanswered, the next result offers it again")
+        invite.turnOn(run: run, settings: settings)
+        try check(settings.lowSpaceAction == .ask, "Turn On picks Ask me")
+        try check(row(invite, result(state), run: run) == .on(levelGB: 20), "and the row says so")
+        settings.lowSpaceLevelGB = 35
+        try check(row(invite, result(state), run: run) == .on(levelGB: 35), "at the level as it is now")
+        try check(row(invite, result(state), run: run, permission: .turnedOff) == .turnedOff, "or that macOS shows none")
+        try check(row(invite, result(state), run: UUID()) == nil, "the next result says nothing")
+        try check(row(LowSpaceInvite(defaults: defaults), result(state), run: run) == nil, "nor does a later launch")
+    }
+
+    /// L20: dismissed, it is gone for good; a step picked in Settings, `Off` included, leaves nothing to offer.
+    private static func theOfferKeepsToWhatThePersonPicked() async throws {
+        for pick in [nil, LowSpaceAction.off, .ask] {
+            let (defaults, cleanup) = suite()
+            defer { cleanup() }
+            let settings = AppSettings(defaults: defaults)
+            let state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+            defer { state.stop() }
+            let invite = LowSpaceInvite(defaults: defaults)
+            if let pick { settings.lowSpaceAction = pick } else { invite.dismiss() }
+            for invite in [invite, LowSpaceInvite(defaults: defaults)] {
+                try check(invite.row(for: result(state), run: UUID(), settings: settings, permission: .allowed) == nil, "nothing offered after \(String(describing: pick))")
+            }
+            try check(settings.lowSpaceAction == pick ?? .off, "and nothing turned on")
+        }
+    }
+
+    /// L21: the press is what asks macOS, once.
+    private static func turningItOnAsksMacOS() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let settings = AppSettings(defaults: defaults)
+        let notifier = FakeNotifier(answer: .turnedOff)
+        let alerts = AlertMonitor(notifier: notifier, settings: settings)
+        LowSpaceInvite(defaults: defaults).turnOn(run: UUID(), settings: settings)
+        try check(notifier.requests == 0, "nothing was asked before")
+        await alerts.setLowSpaceAction(.ask)
+        try check(notifier.requests == 1 && alerts.permission == .turnedOff && settings.lowSpaceAction == .ask, "asked once; the choice stands without it")
     }
 }
