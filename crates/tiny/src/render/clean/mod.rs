@@ -42,7 +42,9 @@ pub fn run(opts: crate::cli::CleanOpts) -> Result<()> {
         }
         anyhow::bail!(report::incomplete_error(
             &discovery,
-            &found.failed_categories
+            &found.failed_categories,
+            &providers::all_providers(&(&opts).into()),
+            opts.hard,
         ));
     }
 

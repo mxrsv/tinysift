@@ -1,6 +1,7 @@
 use crate::util::{format_bytes, plural};
 
 use super::discover::{CategoryGroup, DiscoveryReport};
+use super::providers::{desktop_report_only, CleanProvider};
 use super::types::{CleanItem, Evidence};
 
 const PATH_PREVIEW_LIMIT: usize = 20;
@@ -21,10 +22,32 @@ fn in_part(group: &CategoryGroup, failed: &[(String, String)]) -> bool {
 }
 
 /// Why nothing is cleaned after a scan that could not read everything, and
-/// what can be: a category read in full, named alone.
-pub fn incomplete_error(report: &DiscoveryReport, failed: &[(String, String)]) -> String {
+/// what can be: a category read in full, named alone. One whose items `sift`
+/// lists but never takes (`providers`, `hard`) is no example of that, nor is
+/// one that runs a tool or empties the Trash: those cannot be undone.
+pub fn incomplete_error(
+    report: &DiscoveryReport,
+    failed: &[(String, String)],
+    providers: &[Box<dyn CleanProvider>],
+    hard: bool,
+) -> String {
+    let takes = |group: &CategoryGroup| {
+        providers.iter().any(|provider| {
+            provider.id() == group.id
+                && desktop_report_only(provider.as_ref()).is_none()
+                && !(hard
+                    && group
+                        .items
+                        .iter()
+                        .any(|item| provider.hard_delete_refusal(item).is_some()))
+        })
+    };
     let stopped = "cleanup discovery incomplete; no cleanup was started";
-    match report.groups.iter().find(|group| !in_part(group, failed)) {
+    match report
+        .groups
+        .iter()
+        .find(|group| !in_part(group, failed) && takes(group))
+    {
         Some(whole) => format!(
             "{stopped}. To clean a category that was read in full, name it, for example: --category {}",
             whole.id
@@ -154,5 +177,47 @@ mod tests {
         );
         assert_eq!(item_note(&item(vec![Evidence::NotGitRepo])), None);
         assert_eq!(item_note(&item(Vec::new())), None);
+    }
+
+    #[test]
+    fn the_category_named_after_an_incomplete_scan_is_one_sift_takes() {
+        let group = |id: &str| {
+            let mut item = item(Vec::new());
+            item.category_id = id.into();
+            CategoryGroup {
+                id: id.into(),
+                label: id.into(),
+                risk: RiskLevel::Review,
+                items: vec![item],
+                total_size: 1,
+                seen: Default::default(),
+            }
+        };
+        let named = |ids: &[&str], hard: bool| {
+            let report = DiscoveryReport {
+                groups: ids.iter().map(|id| group(id)).collect(),
+                skipped_running: Vec::new(),
+            };
+            let failed = [("node-modules".to_string(), "unreadable".to_string())];
+            let providers = super::super::providers::all_providers(
+                &tiny_core::options::CleanOptions::default(),
+            );
+            incomplete_error(&report, &failed, &providers, hard)
+                .split_once("--category ")
+                .map(|(_, id)| id.to_string())
+        };
+        let refused = [
+            "node-modules",
+            "trash",
+            "system-simulator-caches",
+            "ollama-models",
+            "simulator-runtime-images",
+            "app-orphans",
+        ];
+        assert_eq!(named(&refused, false), None);
+        let mut with_one = refused.to_vec();
+        with_one.extend(["macos-installers", "rust-targets"]);
+        assert_eq!(named(&with_one, false).as_deref(), Some("macos-installers"));
+        assert_eq!(named(&with_one, true).as_deref(), Some("rust-targets"));
     }
 }
