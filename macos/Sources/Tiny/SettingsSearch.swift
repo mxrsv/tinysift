@@ -23,6 +23,9 @@ enum SettingsSearch {
             Setting(title: "User Guide", section: .about, words: ["help", "documentation"]),
             Setting(title: "Privacy Policy", section: .about, words: ["privacy"]),
         ]
+        if let release = WhatsNewRelease.latest {
+            rows.append(Setting(title: release.title, section: .updates, words: ["what's new", "changelog", "release notes"]))
+        }
         rows += MenuBarReading.allCases.map { Setting(title: $0.title, section: .menuBar, words: ["reading", "numbers"]) }
         rows += AgentTool.allCases.map { Setting(title: $0.displayName, section: .agents, words: ["agent", "tool"]) }
         if alerts {

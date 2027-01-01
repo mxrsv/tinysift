@@ -86,7 +86,7 @@ enum SceneSurface: Equatable {
         // A scene that draws a popover over the board names the popover's view, its own row below.
         (.view("BoardView"), ["board", "board-apps", "board-apps-worst", "board-monitor", "board-monitor-worst",
                                 "board-first-scan", "board-scanning", "board-cleaning", "board-last-scan", "board-running", "board-ready", "board-freed", "board-worst",
-                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles"]),
+                                "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles", "board-whats-new"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu"]),
@@ -94,6 +94,7 @@ enum SceneSurface: Equatable {
         (.view("BoardBatteryPopoverView"), ["board-battery", "board-battery-waiting"]),
         (.view("BoardNetworkPopoverView"), ["board-network"]),
         (.view("BoardHeatPopoverView"), ["board-heat"]),
+        (.view("WhatsNewPanelView"), ["board-whats-new-panel"]),
         (.view("BoardClaudeWaitPopoverView"), ["board-claude-wait"]),
         (.view("BoardMemoryPopoverView"), ["board-memory", "board-memory-worst"]),
         (.specimen(["BoardTile", "BoardStrip", "BoardRingGlyph"]), ["blocks-board-tiles"]),

@@ -101,7 +101,7 @@ extension Main {
         defer { if scene == .settingsCleanLowSpace { LowSpaceCleanSwitch.override = nil } }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
-                                scanStore: scanStore, query: scene == .settingsSearch ? "disk" : "", freeSpace: { 62_400_000_000 })
+                                scanStore: scanStore, query: scene == .settingsSearch ? "disk" : "", freeSpace: { 62_400_000_000 }, whatsNew: .latest)
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)

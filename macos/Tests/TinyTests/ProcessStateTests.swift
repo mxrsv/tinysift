@@ -118,6 +118,7 @@ import TinyEngine
             try await ScanEverythingTests.run()
             try await SmartCleanScanListTests.run()
             try await GuidedCleanTests.run()
+            try WhatsNewTests.run()
             try BoardReviewSummaryTests.run()
             try await BoardReviewTests.run()
             try await BoardReviewItemsTests.run()

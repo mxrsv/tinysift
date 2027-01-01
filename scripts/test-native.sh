@@ -630,6 +630,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
   "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
   "$ROOT/macos/Sources/Tiny/GuidedClean.swift"
+  "$ROOT/macos/Sources/Tiny/WhatsNew.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
@@ -796,6 +797,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ScanEverythingTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/WhatsNewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewSummaryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardReviewItemsTests.swift" \

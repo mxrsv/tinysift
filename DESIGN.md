@@ -662,6 +662,9 @@ they become app-wide at cut-over is an open question in the spec.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
   machine alerts (no `Board · Agents` control since Agents became a sheet, spec D142), the tabs in the middle (spec D310), and a circular "…" button
   whose menu holds Edit Board, Search (⌘K) and Show Welcome.
+- News is quiet (owner, 2027-01-01, spec D369; scenes `board-whats-new`, `board-whats-new-panel`): after an update, a gray 30 pt capsule with a gift stands 12 pt
+  after the wordmark (`WhatsNewLabel`), never blue or orange, which are for what can be cleaned and what needs a look. It opens a popover of at most three rows, a 32 pt
+  gray icon tile, a title and one caption line each, and is gone once that is closed. No toast, dialog or dot announces a feature.
 - A search row is two lines: its name, and its detail under it in `caption`, which for a page is one line on what it is for (owner, 2026-12-26, spec D284).
 - The search field (spec D340) is the board's one control over the tiles: a 54 pt pill as wide as a strip. Open, it
   stands still with a 2 pt rim of `data` and is typed in; its results hang 8 pt under it, as wide as it and 582 pt tall, down to the foot of the

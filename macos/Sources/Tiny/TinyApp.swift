@@ -44,7 +44,8 @@ struct TinyNativeApp: App {
     private static func settings(_ delegate: TinyAppDelegate) -> some View {
         SettingsView(permissions: delegate.state.permissions, clean: delegate.state.clean, updater: delegate.updater,
                      initialSection: SettingsRoute.shared.last, launchAtLogin: delegate.launchAtLogin,
-                     freeSpace: { [state = delegate.state] in state.freeSpaceLastRead })
+                     freeSpace: { [state = delegate.state] in state.freeSpaceLastRead },
+                     whatsNew: delegate.state.whatsNew.release, whatsNewActions: delegate.state.whatsNewActions)
             .environment(\.appSettings, delegate.state.settings)
             .environment(\.agentLimitsControl, delegate.state)
             .environment(\.alertMonitor, delegate.alerts)
