@@ -182,12 +182,13 @@ struct BoardDetailRow: Equatable, Identifiable {
     let quits: Bool
 
     /// The first rows of CPU's page that are apps or agent sessions, their bars against the first.
-    static func top(_ rows: [LookTableRow], sessions: Set<String>) -> [BoardDetailRow] {
+    static func top(_ rows: [LookTableRow], sessions: Set<String>, own: String = BoardPopoverRow.ownBundle) -> [BoardDetailRow] {
         let shown = rows.filter { $0.category == .apps || $0.category == .agents }.prefix(BoardPopoverRow.count)
         let most = shown.map(\.value).max() ?? 0
         return shown.map { row in
             BoardDetailRow(id: row.id, name: row.name, icon: row.icon, share: row.figure != nil && most > 0 ? min(max(row.value / most, 0), 1) : nil,
-                           figure: row.figure.map { row.figureMark.write($0) } ?? BoardPopoverRow.unread, quits: !sessions.contains(row.id))
+                           figure: row.figure.map { row.figureMark.write($0) } ?? BoardPopoverRow.unread,
+                           quits: !sessions.contains(row.id) && !BoardPopoverRow.isThisApp(row.icon, own: own))
         }
     }
 }
@@ -304,7 +305,8 @@ struct BoardBatteryDetail: Equatable {
     let note: String?
     let waiting: Bool
 
-    init(_ availability: BatteryAvailability?, drain: Double?, line: LookLine, span: TimeInterval, health: BatteryHealth?, apps: BatteryApps) {
+    init(_ availability: BatteryAvailability?, drain: Double?, line: LookLine, span: TimeInterval, health: BatteryHealth?, apps: BatteryApps,
+         own: String = BoardPopoverRow.ownBundle) {
         let reading = OverviewBattery(availability: availability, health: nil)
         figure = reading?.percent.map { "\($0)%" }
         low = reading?.isLow ?? false
@@ -319,7 +321,7 @@ struct BoardBatteryDetail: Equatable {
             var id = "", quits = false
             switch row.id {
             // A background process has no bundle, so there is nothing to ask to quit (`AppQuit`).
-            case .group(let group): (id, quits) = (group, row.icon != nil)
+            case .group(let group): (id, quits) = (group, row.icon.map { !BoardPopoverRow.isThisApp(.item($0), own: own) } ?? false)
             case .session(let session): id = session
             case .agents: id = "agents"
             }
