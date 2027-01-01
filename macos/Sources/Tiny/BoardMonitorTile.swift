@@ -105,7 +105,7 @@ struct GrainTileFace: View {
 
     /// `18.5 of 24 GB`: with its whole beside it, a size does not write its unit twice.
     private func number(_ figure: String, step: TypeScale.Step) -> Text {
-        let step = figure.contains(where: \.isNumber) ? step : wordStep(step)
+        let step = figure.contains(where: { $0.isNumber }) || !figure.contains(" ") ? step : wordStep(step)
         guard content.limit == nil, let whole = content.aside?.words, let split = BoardFigure.split(figure), whole.hasSuffix(split.unit) else {
             return Self.text(figure, step: step, scale: scale)
         }
@@ -117,7 +117,7 @@ struct GrainTileFace: View {
         Image(systemName: symbol).font(.icon(.micro, .value, by: scale)).foregroundStyle(Theme.Look.Board.caption)
     }
 
-    /// A sentence (`No limits yet`) reads a step under a number.
+    /// A sentence (`No limits yet`) reads a step under a number; a word alone (`Normal`) stands as one.
     private func wordStep(_ step: TypeScale.Step) -> TypeScale.Step { step == .hero || step == .total || step == .figure ? .title : step }
 
     private var warning: some View {
