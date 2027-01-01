@@ -157,8 +157,8 @@ struct AlertEpisodes: Sendable {
                       critical: tuning.memoryAtWarning && critical)
             case .hot:
                 check(kind, atLevel: readings.thermal >= .serious, critical: readings.thermal == .critical)
-            case .scheduledScan:
-                // Fed by `scanFinished`, once per scan, not by the record's ticks.
+            case .scheduledScan, .lowSpace:
+                // Fed by `scanFinished` and `LowSpaceWatch`, once per scan, not by the record's ticks.
                 break
             case .limitRunOut:
                 for limit in readings.limits {

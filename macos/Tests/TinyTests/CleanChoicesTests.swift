@@ -107,7 +107,7 @@ import TinyEngine
         let asked = await engine.requestedIDs.last ?? []
         try check(asked.contains("browser-caches"), "the nested group is read")
         try check(app.clean.categories.contains { $0.id == "browser-caches" } && !app.clean.selection.contains("web"), "but never ticked")
-        _ = await app.clean.cleanUnattended(stillWanted: { true })
+        _ = await app.clean.cleanUnattended(for: .schedule, stillWanted: { true })
         let skipped = await engine.unattendedSkips.last ?? []
         try check(skipped.contains("browser-caches"), "and core is told not to take it")
     }

@@ -6,7 +6,7 @@
 SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
-  settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
+  settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-clean-low-space settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
   settings-menu-bar-numbers settings-menu-bar-warn settings-menu-bar-wide settings-alerts settings-alerts-denied settings-alerts-allowed settings-permissions-notifications settings-alerts-widest
   settings-general settings-general-min settings-general-glass settings-menu-bar settings-monitor settings-search
   settings-agents settings-clean settings-permissions settings-updates settings-about settings-kept

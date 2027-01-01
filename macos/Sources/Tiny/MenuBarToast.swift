@@ -88,7 +88,7 @@ enum MenuBarToastCopy {
             // T10: orange, as the popover's Agents mark and Overview's count.
             return make(.tool(limit.tool), .warning, "\(window(limit)) runs out ", "~\(runsOut)", resets,
                         spoken: "\(window(limit)) runs out at about \(runsOut)\(resets)")
-        case .scheduledScan:
+        case .scheduledScan, .lowSpace:
             return make(.broom, nil, "", "", kind.title)
         }
     }
@@ -133,13 +133,24 @@ enum AlertTarget: Equatable, Sendable {
     }
 }
 
+extension LowSpacePlace {
+    /// Where its click opens, as `AlertTarget.place` says the others.
+    var words: String {
+        switch self {
+        case .review: AlertTarget.reviewSheet.place
+        case .result: "what the last Clean removed"
+        case .largeFiles: "Large Files"
+        }
+    }
+}
+
 extension AlertKind {
     /// T2 and T16: the disk to its sheet, CPU and a hot Mac to CPU, memory to Memory, a limit to the menu bar popover, a scan to Smart
     /// Clean's review.
     var target: AlertTarget {
         switch self {
         case .diskFull: .diskSheet
-        case .scheduledScan: .reviewSheet
+        case .scheduledScan, .lowSpace: .reviewSheet
         case .cpuMaxed, .hot: .boardPopover(.cpu)
         case .memoryCritical: .boardPopover(.memory)
         case .limitLow, .limitRunOut: .menuBarPopover

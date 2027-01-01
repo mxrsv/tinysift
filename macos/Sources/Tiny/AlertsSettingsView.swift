@@ -84,7 +84,7 @@ private struct AlertsList: View {
 
     var body: some View {
         SettingsGroup("Notify me when") {
-            ForEach(AlertKind.allCases, id: \.self) { kind in row(kind) }
+            ForEach(AlertKind.rows, id: \.self) { kind in row(kind) }
         }
     }
 
@@ -121,6 +121,7 @@ extension AlertKind {
         case .memoryCritical: .screen(.memory)
         case .hot: .symbol("thermometer.medium")
         case .scheduledScan: .symbol("calendar", tone: Theme.Look.part(0, of: .storage))
+        case .lowSpace: .screen(.storage)
         }
     }
 }

@@ -332,10 +332,12 @@ actor FakeCleanEngine: CleanEngine {
     private var unattendedIDs: [String]?
     private(set) var unattendedSkips: [[String]] = []
     func allowUnattended(_ ids: [String]) { unattendedIDs = ids }
-    func cleanPreviewUnattended(skipping: [String]) async throws -> FfiPreview? {
+    private(set) var unattendedModes: [FfiDeleteMode] = []
+    func cleanPreviewUnattended(mode: FfiDeleteMode, skipping: [String]) async throws -> FfiPreview? {
+        unattendedModes.append(mode)
         unattendedSkips.append(skipping)
         guard let unattendedIDs else { return nil }
-        return try await cleanPreview(unattendedIDs, mode: .trash)
+        return try await cleanPreview(unattendedIDs, mode: mode)
     }
 
     /// What core would let skip the Trash, and the IDs each ticked run asked to delete for good.

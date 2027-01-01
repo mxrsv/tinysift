@@ -332,6 +332,9 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ScheduledScan.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledClean.swift"
   "$ROOT/macos/Sources/Tiny/ScheduledCleanSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpace.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpaceCleanSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpaceWatch.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
@@ -898,6 +901,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/FoundMoreTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LowSpaceTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
