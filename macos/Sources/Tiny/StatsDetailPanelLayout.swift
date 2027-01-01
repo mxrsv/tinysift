@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// The detail panel's size and the room a page leaves for it (PO1, SP87; Large Files DP1; Smart Clean's Review RP1). Logic only, so
-/// the native checks can read what `View.detailPanel(isOpen:)` pads.
+/// the native checks can read what a page pads.
 enum StatsDetailPanelLayout {
     static let width: CGFloat = 400
     /// The gap between the panel and the page's edges, and between the panel and the list beside it.

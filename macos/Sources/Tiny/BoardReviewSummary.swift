@@ -5,39 +5,12 @@ import Foundation
 // reads them from a live `CleanState`, `BoardReviewSummaryView` draws them.
 //
 // Public API
-//   BoardReviewSummary         the found figure, the ticked amount, the bar's parts and the confirmation's split
+//   BoardReviewSummary         the found figure, the ticked amount and its share of the bar, and what the amount does not say
 //   BoardReviewGap             the groups not read in full, one sentence for them all, and a line with its reason for each
 //   BoardReviewEmptySection    the groups with nothing to clean, under one heading per reason
 
-/// D254: what the scan found, large and green, and how much of it is ticked.
+/// D254, D367: what the scan found, large and green, and how much of it is ticked. Each figure is said once.
 struct BoardReviewSummary: Equatable {
-    /// One listed group: what a tick on it takes, and what is ticked of it now.
-    struct Group: Equatable {
-        let id: String
-        let found: UInt64
-        let ticked: UInt64
-    }
-
-    /// The group's part of the bar: its share of the found total, and how much of that part is green.
-    struct Part: Equatable, Identifiable {
-        let id: String
-        let share: Double
-        let ticked: Double
-    }
-
-    /// One amount of the confirmation's split: its words in gray, its figure in ink.
-    struct Split: Equatable {
-        let words: String
-        let figure: String
-
-        /// `value` as `CleanCopy.splitParts` writes it: the words of a ceiling (`up to`) join the label, so only the number stands out.
-        init(label: String, value: String, leads: [String]) {
-            let lead = leads.first { !$0.isEmpty && value.hasPrefix($0 + " ") }
-            words = lead.map { "\(label) \($0)" } ?? label
-            figure = lead.map { String(value.dropFirst($0.count + 1)) } ?? value
-        }
-    }
-
     static let foundWord = "found"
     static let nothingSelected = "Nothing selected"
 
@@ -47,39 +20,53 @@ struct BoardReviewSummary: Equatable {
     let figure: String
     /// `9.3 GB+ selected`, `Nothing selected`; nil on a kept scan, where nothing can be ticked.
     let selected: String?
-    /// Something is ticked: the words are in ink, not gray.
+    /// Something is ticked: the words are in ink after a green dot, not gray.
     let hasTicks: Bool
-    let parts: [Part]
-    let split: [Split]
+    /// The bar's green part: how much of what was found is ticked, 0 to 1.
+    let ticked: Double
+    /// What the ticked amount does not say, in gray after it (`rest(of:selected:)`).
+    let rest: [String]
     /// The whole block for VoiceOver.
     let spoken: String
 
-    /// `selectedFigure` is nil while nothing is ticked; `live` is false on a kept scan.
-    init(lead: String, figure: String, spokenFigure: String, live: Bool, selectedFigure: String?, groups: [Group], split: [Split]) {
+    /// `selectedFigure` is nil while nothing is ticked; `live` is false on a kept scan. `found` and `ticked` are the figures' bytes: more ticked
+    /// by hand than a click takes fills the bar and no more.
+    init(lead: String, figure: String, spokenFigure: String, live: Bool, selectedFigure: String?, found: UInt64, ticked: UInt64, rest: [String] = []) {
         self.lead = lead
         self.figure = figure
         hasTicks = live && selectedFigure != nil
         selected = live ? selectedFigure.map { "\($0) selected" } ?? Self.nothingSelected : nil
-        let listed = groups.filter { $0.found > 0 }
-        let total = listed.reduce(0.0) { $0 + Double($1.found) }
-        parts = listed.map { group in
-            Part(id: group.id, share: Double(group.found) / total,
-                 ticked: live ? min(1, Double(group.ticked) / Double(group.found)) : 0)
+        self.ticked = live && found > 0 ? min(1, Double(ticked) / Double(found)) : 0
+        self.rest = hasTicks ? rest : []
+        spoken = (["\(spokenFigure) \(Self.foundWord)"] + (selected.map { [$0] } ?? []) + self.rest).joined(separator: ", ")
+    }
+
+    /// What Clean does with the ticked amount, in the confirmation's words (`CleanCopy.splitParts`): an amount only where there are several, a
+    /// tool's own part, and what needs an administrator. All of it freed says nothing: that is what the figure is for. `selected` is the
+    /// figure's bytes, which hold a tool's part or do not.
+    static func rest(of split: HeroFigures.CleanSplit, selected: UInt64) -> [String] {
+        var ways: [String] = []
+        if split.toFree > 0 { ways.append("frees \(CleanCopy.amount(split.toFree, uncertainty: split.freeUncertainty))") }
+        if split.toTrash > 0 { ways.append("moves \(CleanCopy.amount(split.toTrash, uncertainty: split.trashUncertainty)) to the Trash") }
+        if split.requested > 0 { ways.append("asks to remove \(CleanCopy.amount(split.requested, uncertainty: split.requestedUncertainty))") }
+        if ways.count == 1 { ways = split.toFree > 0 ? [] : split.toTrash > 0 ? [CleanRoute.trash.groupWords] : ["asks macOS to remove it"] }
+        if split.toPrune > 0 {
+            let joined = selected > split.total ? selected - split.total : 0
+            ways.append("tools free \(CleanCopy.pruneAmount(split))" + (joined == 0 ? " more" : joined == split.toPrune ? " of it" : ""))
         }
-        self.split = hasTicks ? split : []
-        let amounts = self.split.map { [$0.words, $0.figure].filter { !$0.isEmpty }.joined(separator: " ") }
-        spoken = ([["\(spokenFigure) \(Self.foundWord)"], selected.map { [$0] } ?? [], amounts].flatMap { $0 }).joined(separator: ", ")
+        if split.needingAdmin > 0 { ways.append(CleanCopy.adminShare(split.needingAdmin, uncertainty: split.adminUncertainty)) }
+        return ways
     }
 
     /// `up to 9.3 GB`: the found figure in one piece.
     var found: String { lead.isEmpty ? figure : "\(lead) \(figure)" }
 
-    /// The footer: `2 of 3 groups selected`, `2 of 3 groups selected, 1 in part`. `cleans`: Clean can act; with no listed group ticked it
+    /// The footer, after its tick box: `2 of 3 groups`, `2 of 3 groups, 1 in part`. `cleans`: Clean can act; with no listed group ticked it
     /// takes only items with no size (an empty folder), and the footer never says that nothing is selected.
     static func count(_ ticked: Int, of groups: Int, partly: Int = 0, cleans: Bool = false) -> String {
         if ticked == 0, cleans { return noSize }
         let part = partly > 0 ? ", \(partly) in part" : ""
-        return "\(ticked) of \(groups) \(groups == 1 ? "group" : "groups") selected\(part)"
+        return "\(ticked) of \(groups) \(groups == 1 ? "group" : "groups")\(part)"
     }
 
     static let noSize = "The selected items have no size"

@@ -43,6 +43,7 @@ use rayon::prelude::*;
 
 use crate::clean::checked_execute::ancestors_are_real_dirs;
 use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::left_out::LeftOutFolders;
 use crate::clean::no_download::NoDownloads;
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::providers::{ai_models, ollama_models};
@@ -55,7 +56,9 @@ use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
 use super::lens::Lens;
-use super::owned::{media_library, owner_of_folder, unknown_package, virtualbox_vm, OwnedItem};
+use super::owned::{
+    asks_before_reading, media_library, owner_of_folder, unknown_package, virtualbox_vm, OwnedItem,
+};
 use super::package_dir::is_package;
 use super::packages::{document_kind, holds_only, is_no_document, stamp, Unstamped};
 use super::repos::{linked_worktrees, RepoFiles};
@@ -306,6 +309,12 @@ pub struct HomeWalk<'a> {
     /// `Limits::other_min_age_days` is not used. `None` keeps the rules
     /// without them.
     pub repos: Option<&'a dyn RepoFiles>,
+    /// Folders nothing is listed in.
+    pub left_out: &'a LeftOutFolders,
+    /// With `repos`: list the Photos, Music and TV libraries too. macOS asks
+    /// the person before an app without Full Disk Access reads one, so the
+    /// app sets it only with that access; `false` never looks inside one.
+    pub media_libraries: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -368,6 +377,8 @@ pub(super) fn scan_home_on(
             ignore: None,
             models_in_hidden: true,
             wide: walk.repos.is_some(),
+            left_out: walk.left_out,
+            media_libraries: walk.media_libraries,
         },
         cancel,
         progress,
@@ -446,6 +457,11 @@ pub(crate) struct HomeWalker<'a> {
     /// worktrees, skip a build folder only on evidence, report document
     /// packages and media libraries. Duplicates leaves it off.
     pub wide: bool,
+    /// Folders never entered nor listed.
+    pub left_out: &'a LeftOutFolders,
+    /// With `wide`: report the media libraries macOS guards
+    /// (`HomeWalk::media_libraries`).
+    pub media_libraries: bool,
 }
 
 /// What a walk met besides the files it handed over.
@@ -532,6 +548,9 @@ pub(crate) fn walk_home_files(
     on_file: &mut dyn FnMut(&Found),
 ) -> WalkOutcome {
     let mut outcome = WalkOutcome::default();
+    if walker.left_out.covers(walker.start) {
+        return outcome;
+    }
     // Listing a folder must not download it from iCloud, and the policy that
     // stops it holds per thread. Without a pool the calling thread reads.
     let pool = rayon::ThreadPoolBuilder::new()
@@ -703,7 +722,8 @@ fn read_folder(
             continue;
         };
         if meta.is_dir() {
-            if meta.dev() != walker.device || is_dataless(&meta) {
+            if meta.dev() != walker.device || is_dataless(&meta) || walker.left_out.stops_at(&path)
+            {
                 continue;
             }
             // The cheap name test runs before the package lookup.
@@ -722,7 +742,9 @@ fn read_folder(
             }
             if walker.wide && !hidden {
                 if let Some(item) = media_library(&path, walker.home) {
-                    read.push_owned(item);
+                    if walker.media_libraries || !asks_before_reading(&item) {
+                        read.push_owned(item);
+                    }
                     continue;
                 }
             }
@@ -811,6 +833,7 @@ fn may_enter_worktree(walker: &HomeWalker<'_>, tree: &Path) -> bool {
                 )
         });
     !kept_apart
+        && !walker.left_out.covers(tree)
         && ancestors_are_real_dirs(tree)
         && fs::symlink_metadata(tree)
             .is_ok_and(|m| m.is_dir() && m.dev() == walker.device && !is_dataless(&m))
@@ -1045,7 +1068,7 @@ fn is_home_library(path: &Path, home: &Path) -> bool {
         .is_ok_and(|rel| HOME_LIBRARY_FOLDERS.iter().any(|lib| rel == Path::new(lib)))
 }
 
-fn lower_extension(path: &Path) -> Option<String> {
+pub(super) fn lower_extension(path: &Path) -> Option<String> {
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_lowercase)
@@ -1132,7 +1155,7 @@ impl InProjects {
         for (repo, paths) in self.paths {
             let mut free = paths.clone();
             kept_out.extend(paths);
-            for project in projects_around(&repo, home) {
+            for project in std::iter::once(&*repo).chain(projects_around(&repo, home)) {
                 if free.is_empty() {
                     break;
                 }
@@ -1153,14 +1176,44 @@ impl InProjects {
     }
 }
 
-/// `repo` and the git projects it lies in, the home among them.
-fn projects_around<'p>(repo: &'p Path, home: &'p Path) -> impl Iterator<Item = &'p Path> {
-    let around = repo
-        .ancestors()
+/// The git projects `path` lies in, nearest first, the home among them.
+fn projects_around<'p>(path: &'p Path, home: &'p Path) -> impl Iterator<Item = &'p Path> {
+    path.ancestors()
         .skip(1)
         .take_while(move |folder| folder.starts_with(home))
-        .filter(|folder| fs::symlink_metadata(folder.join(".git")).is_ok());
-    std::iter::once(repo).chain(around)
+        .filter(|folder| fs::symlink_metadata(folder.join(".git")).is_ok())
+}
+
+/// The projects git is asked for about the file at `path`, at the scan and
+/// again at the move: none when only the home around it is one, since that
+/// holds dotfiles and its other files are listed as in any home.
+pub(super) fn projects_asked<'p>(path: &'p Path, home: &'p Path) -> Vec<&'p Path> {
+    let projects: Vec<_> = projects_around(path, home).collect();
+    match projects.first() {
+        Some(nearest) if *nearest != home => projects,
+        _ => Vec::new(),
+    }
+}
+
+/// Takes the installers out of `files` that git tracks or could not answer
+/// for, as the walk does with every other file (LW1), and returns the
+/// projects it could not answer for.
+pub fn drop_tracked(
+    files: &mut Vec<LargeFile>,
+    repos: &dyn RepoFiles,
+    home: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Vec<PathBuf> {
+    let mut in_projects = InProjects::default();
+    for file in files.iter() {
+        if let Some(repo) = projects_asked(&file.path, home).first() {
+            let paths = in_projects.paths.entry(Arc::from(*repo)).or_default();
+            paths.push(file.path.clone());
+        }
+    }
+    let (kept_out, unchecked) = in_projects.judge(repos, home, cancel);
+    files.retain(|file| !kept_out.contains(&file.path));
+    unchecked
 }
 
 fn candidate(

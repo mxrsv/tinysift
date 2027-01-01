@@ -16,7 +16,7 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Folders deeper than this below the Data volume are not walked; they count as unreadable.
 const MAX_DEPTH: usize = 192;
@@ -24,7 +24,7 @@ const MAX_DEPTH: usize = 192;
 const REPORT_EVERY: u64 = 25_000;
 
 /// A hard-linked inode `(0, dev, ino)` or a full clone family `(1, dev, clone id)`.
-type Key = (u8, u64, u64);
+pub(crate) type Key = (u8, u64, u64);
 
 /// Single-open directory stream (`open` + `fdopendir`) so listing and `fstatat` /
 /// `sharing_at` share one descriptor without per-file `CString` allocations.
@@ -114,13 +114,66 @@ fn fstat_at(dirfd: libc::c_int, name: &CStr) -> io::Result<libc::stat> {
     }
 }
 
+/// How many folder levels below an item the walk also totals (`~/Library/Developer/Xcode/DerivedData` below
+/// `~/Library/Developer`), so two measurements can say which folder of a large item grew.
+const SPOT_LEVELS: usize = 2;
+
+/// Where a file's bytes go: its item, and the deepest totalled folder that holds it (`spot`, components below the Data
+/// volume's root; the item's own path for a file directly in it). Ordered by item first, so a shared file's owner does not
+/// depend on the spots.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Owner {
+    pub place: Place,
+    pub spot: Vec<String>,
+}
+
+impl Owner {
+    fn new(place: Place) -> Arc<Self> {
+        let spot = place.rel.clone();
+        Arc::new(Self { place, spot })
+    }
+
+    /// The owner of what the child folder `dir` holds.
+    fn child(self: &Arc<Self>, dir: &Path) -> Arc<Self> {
+        if self.spot.len() >= self.place.rel.len() + SPOT_LEVELS {
+            return Arc::clone(self);
+        }
+        let mut spot = self.spot.clone();
+        spot.push(
+            dir.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        );
+        Arc::new(Self {
+            place: self.place.clone(),
+            spot,
+        })
+    }
+}
+
 /// What the walk found.
 #[derive(Debug, Default)]
 pub(crate) struct Walked {
     pub items: HashMap<Place, u64>,
+    /// Bytes per folder up to `SPOT_LEVELS` below its item, each including the levels under it.
+    pub spots: HashMap<Vec<String>, u64>,
     /// Folders that could not be read, by the path shown and why: how many were refused there.
     pub refused: BTreeMap<(Refusal, String), u64>,
 }
+
+impl Walked {
+    /// Credits a shared file, settled at the end of the walk, to its item and to each totalled folder that holds it.
+    pub(crate) fn settle(&mut self, owner: &Owner, bytes: u64) {
+        *self.items.entry(owner.place.clone()).or_insert(0) += bytes;
+        for depth in owner.place.rel.len() + 1..=owner.spot.len() {
+            *self.spots.entry(owner.spot[..depth].to_vec()).or_insert(0) += bytes;
+        }
+    }
+}
+
+/// A hard link's or clone family's bytes and who holds them so far.
+pub(crate) type Claims = HashMap<Key, (u64, Arc<Owner>)>;
 
 /// Everything the parallel branches of one walk share.
 #[derive(Clone, Copy)]
@@ -132,7 +185,7 @@ pub(crate) struct Walk<'a> {
     /// The Data volume's file count, for progress.
     pub total: Option<u64>,
     pub entries: &'a AtomicU64,
-    pub claims: &'a Mutex<HashMap<Key, (u64, Place)>>,
+    pub claims: &'a Mutex<Claims>,
     pub device: u64,
 }
 
@@ -170,7 +223,7 @@ pub(crate) struct Branch<'a> {
     walk: Walk<'a>,
     found: Walked,
     /// Branch-local claims flushed once in `finish()` to avoid locking `walk.claims` per shared file.
-    local_claims: HashMap<Key, (u64, Place)>,
+    local_claims: Claims,
 }
 
 impl<'a> Branch<'a> {
@@ -189,16 +242,16 @@ impl<'a> Branch<'a> {
                 .claims
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            for (key, (bytes, place)) in self.local_claims {
+            for (key, (bytes, owner)) in self.local_claims {
                 match claims.get_mut(&key) {
-                    Some((held, owner)) => {
+                    Some((held, first)) => {
                         *held = (*held).max(bytes);
-                        if place < *owner {
-                            *owner = place;
+                        if owner < *first {
+                            *first = owner;
                         }
                     }
                     None => {
-                        claims.insert(key, (bytes, place));
+                        claims.insert(key, (bytes, owner));
                     }
                 }
             }
@@ -209,6 +262,9 @@ impl<'a> Branch<'a> {
     fn merge(&mut self, other: Walked) {
         for (place, bytes) in other.items {
             *self.found.items.entry(place).or_insert(0) += bytes;
+        }
+        for (spot, bytes) in other.spots {
+            *self.found.spots.entry(spot).or_insert(0) += bytes;
         }
         for (key, count) in other.refused {
             *self.found.refused.entry(key).or_insert(0) += count;
@@ -266,8 +322,9 @@ impl<'a> Branch<'a> {
             match self.walk.layout.classify(&rel, is_dir) {
                 Class::Item(place) if is_dir => folders.push((dir.join(name_os), Some(place))),
                 Class::Item(place) => {
-                    let bytes = self.file_stat(dirfd, name, &st, &place);
-                    self.add(&place, bytes);
+                    let owner = Owner::new(place);
+                    let bytes = self.file_stat(dirfd, name, &st, &owner);
+                    self.add(&owner.place, bytes);
                 }
                 Class::Descend => folders.push((dir.join(name_os), None)),
             }
@@ -281,7 +338,7 @@ impl<'a> Branch<'a> {
             let (path, place) = &folders[0];
             match place {
                 Some(place) => {
-                    let bytes = self.walk_item(path, place, depth + 1);
+                    let bytes = self.walk_item(path, &Owner::new(place.clone()), depth + 1);
                     self.add(place, bytes);
                 }
                 None => self.walk_mixed(path, depth + 1),
@@ -295,7 +352,7 @@ impl<'a> Branch<'a> {
                 let mut branch = Branch::new(walk);
                 match place {
                     Some(place) => {
-                        let bytes = branch.walk_item(path, place, depth + 1);
+                        let bytes = branch.walk_item(path, &Owner::new(place.clone()), depth + 1);
                         branch.add(place, bytes);
                     }
                     None => branch.walk_mixed(path, depth + 1),
@@ -308,8 +365,18 @@ impl<'a> Branch<'a> {
         }
     }
 
-    /// A folder wholly inside `place`: the bytes it holds that nothing else claims.
-    fn walk_item(&mut self, dir: &Path, place: &Place, depth: usize) -> u64 {
+    /// A child folder of `owner`'s: its bytes, kept under its own name too while it is near enough to its item.
+    fn walk_child(&mut self, dir: &Path, owner: &Arc<Owner>, depth: usize) -> u64 {
+        let child = owner.child(dir);
+        let bytes = self.walk_item(dir, &child, depth);
+        if bytes > 0 && !Arc::ptr_eq(&child, owner) {
+            *self.found.spots.entry(child.spot.clone()).or_insert(0) += bytes;
+        }
+        bytes
+    }
+
+    /// A folder wholly inside `owner`'s item: the bytes it holds that nothing else claims.
+    fn walk_item(&mut self, dir: &Path, owner: &Arc<Owner>, depth: usize) -> u64 {
         if self.walk.cancelled() {
             return 0;
         }
@@ -345,7 +412,7 @@ impl<'a> Branch<'a> {
             self.walk.tick();
             let kind = st.st_mode & libc::S_IFMT;
             if kind == libc::S_IFREG {
-                bytes = bytes.saturating_add(self.file_stat(dirfd, name, &st, place));
+                bytes = bytes.saturating_add(self.file_stat(dirfd, name, &st, owner));
             } else if kind == libc::S_IFDIR && st.st_dev as u64 == self.walk.device {
                 folders.push(dir.join(OsStr::from_bytes(name.to_bytes())));
             }
@@ -353,14 +420,14 @@ impl<'a> Branch<'a> {
         drop(open);
         match folders.len() {
             0 => bytes,
-            1 => bytes.saturating_add(self.walk_item(&folders[0], place, depth + 1)),
+            1 => bytes.saturating_add(self.walk_child(&folders[0], owner, depth + 1)),
             _ => {
                 let walk = self.walk;
                 let results: Vec<(u64, Walked)> = folders
                     .par_iter()
                     .map(|path| {
                         let mut branch = Branch::new(walk);
-                        let bytes = branch.walk_item(path, place, depth + 1);
+                        let bytes = branch.walk_child(path, owner, depth + 1);
                         (bytes, branch.finish())
                     })
                     .collect();
@@ -373,13 +440,13 @@ impl<'a> Branch<'a> {
         }
     }
 
-    /// The bytes `name` inside `dirfd` adds to `place` now: 0 when it is a hard link or clone settled at the end of the walk.
+    /// The bytes `name` inside `dirfd` adds to `owner` now: 0 when it is a hard link or clone settled at the end of the walk.
     fn file_stat(
         &mut self,
         dirfd: libc::c_int,
         name: &CStr,
         st: &libc::stat,
-        place: &Place,
+        owner: &Arc<Owner>,
     ) -> u64 {
         let allocated = (st.st_blocks.max(0) as u64).saturating_mul(512);
         if allocated == 0 {
@@ -397,14 +464,14 @@ impl<'a> Branch<'a> {
         let key = family.or_else(|| (nlink > 1).then_some((0, dev, ino)));
         let Some(key) = key else { return bytes };
         match self.local_claims.get_mut(&key) {
-            Some((held, owner)) => {
+            Some((held, first)) => {
                 *held = (*held).max(bytes);
-                if place < owner {
-                    *owner = place.clone();
+                if !Arc::ptr_eq(owner, first) && owner < first {
+                    *first = Arc::clone(owner);
                 }
             }
             None => {
-                self.local_claims.insert(key, (bytes, place.clone()));
+                self.local_claims.insert(key, (bytes, Arc::clone(owner)));
             }
         }
         0

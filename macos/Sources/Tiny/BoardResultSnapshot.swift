@@ -54,7 +54,7 @@ extension Main {
         BoardReviewClean.request(clean: clean, busy: false, present: { _, _, _, decide in decide(true) })
         for _ in 0..<300 where clean.report == nil || clean.phase == .executing { try await Task.sleep(for: .milliseconds(20)) }
         guard let done = SmartCleanRefreshDone.make(clean: clean) else { throw CocoaError(.fileNoSuchFile) }
-        let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: nil)
+        let free = LookSmartCleanFreeSpace(before: LookSmartCleanScene.freeBefore, now: after, capacity: LookSmartCleanScene.capacity)
         let older: FfiTrashOlder? = switch scene {
         case .boardResultOlder: FfiTrashOlder(items: 6, bytes: 2_700_000_000, incomplete: false)
         // Without Full Disk Access the Trash cannot be read either.
@@ -102,9 +102,8 @@ extension Main {
                                      exists: { !$0.hasSuffix(goneName) })
             })
         }
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 5))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         try await renderInTitledWindow(
             BoardView(content: board, openSearch: {})
                 .overlay { sheet }

@@ -84,8 +84,13 @@ pub enum Evidence {
     /// The name looks like private data (keys, recovery codes, ...).
     Sensitive { reason: String },
     /// `xcrun simctl` reports the simulator device unavailable, with its
-    /// `availabilityError` (empty when simctl gave none).
-    SimulatorUnavailable { name: String, reason: String },
+    /// `availabilityError` (empty when simctl gave none). `system`: what it ran
+    /// (`iOS 17.0`), empty when simctl's runtime id does not say.
+    SimulatorUnavailable {
+        name: String,
+        system: String,
+        reason: String,
+    },
     /// A simulator runtime image: its `runtimeIdentifier`
     /// (`com.apple.CoreSimulator.SimRuntime.iOS-26-0`), version and build.
     SimulatorRuntime {
@@ -93,6 +98,11 @@ pub enum Evidence {
         version: String,
         build: String,
     },
+    /// Simulators of the runtime that were started before, and Xcode Previews'
+    /// and test devices: they stay, and work again once it is back.
+    SimulatorsUse { count: u64 },
+    /// The packages `npx` made the folder for (`@acme/server`).
+    NpxPackages { names: Vec<String> },
     /// One of the Trash's largest top-level items: its name in `~/.Trash`,
     /// the space it takes on disk, and when it arrived there (`None` when the
     /// volume does not record it).

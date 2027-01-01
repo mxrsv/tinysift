@@ -11,6 +11,9 @@ enum CriticalLevels {
         var cpu: Double
         /// Fraction of the startup disk used.
         var disk: Double
+        /// Where each turns amber (Settings spec S6), in the same units.
+        var cpuWarning = Double(WarningLevels.standard.cpu)
+        var diskWarning = Double(WarningLevels.standard.disk) / 100
     }
 
     static let standard = Levels(cpu: Double(AlertKind.cpuMaxed.level?.standard ?? 90),
@@ -19,13 +22,14 @@ enum CriticalLevels {
     static var current: Levels { lock.withLock { $0 } }
 
     /// The store's levels, each held inside its alert's range; a level the store does not hold is the alert's default.
-    static func levels(from stored: [AlertKind: Int]) -> Levels {
+    static func levels(from stored: [AlertKind: Int], warnings: WarningLevels = .standard) -> Levels {
         func value(_ kind: AlertKind) -> Int? { kind.level.map { $0.clamped(stored[kind] ?? $0.standard) } }
-        return Levels(cpu: Double(value(.cpuMaxed) ?? 90), disk: Double(value(.diskFull) ?? 95) / 100)
+        return Levels(cpu: Double(value(.cpuMaxed) ?? 90), disk: Double(value(.diskFull) ?? 95) / 100,
+                      cpuWarning: Double(warnings.cpu), diskWarning: Double(warnings.disk) / 100)
     }
 
-    static func apply(_ stored: [AlertKind: Int]) {
-        let levels = levels(from: stored)
+    static func apply(_ stored: [AlertKind: Int], warnings: WarningLevels = .standard) {
+        let levels = levels(from: stored, warnings: warnings)
         lock.withLock { $0 = levels }
     }
 }
@@ -38,11 +42,13 @@ enum Severity: Int, Comparable, Sendable {
 
     static func < (lhs: Severity, rhs: Severity) -> Bool { lhs.rawValue < rhs.rawValue }
 
-    /// Whole-machine CPU, in percent of all cores. Critical is Settings › Alerts' `Alert at` for CPU (AL2), 90 by default.
-    static let cpuWarning = 70.0
+    /// Whole-machine CPU, in percent of all cores. Critical is Settings › Alerts' `Alert at` for CPU (AL2), 90 by default;
+    /// warning is its `CPU warning at` (S6), 70 by default.
+    static var cpuWarning: Double { CriticalLevels.current.cpuWarning }
     static var cpuCritical: Double { CriticalLevels.current.cpu }
-    /// Startup disk, as the fraction used. Critical is the disk alert's `Alert at` (AL2), 95% by default.
-    static let diskWarning = 0.85
+    /// Startup disk, as the fraction used. Critical is the disk alert's `Alert at` (AL2), 95% by default; warning is
+    /// `Disk warning at` (S6), 85% by default.
+    static var diskWarning: Double { CriticalLevels.current.diskWarning }
     static var diskCritical: Double { CriticalLevels.current.disk }
 
     /// A missing reading is never a warning: the tile says it is unavailable instead.

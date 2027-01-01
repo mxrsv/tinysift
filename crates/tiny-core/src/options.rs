@@ -98,6 +98,23 @@ pub struct CleanOptions {
     #[serde(default)]
     pub headless_chrome: bool,
 
+    /// Folders of the home the person added to the project folders the
+    /// build-output categories walk (`project_roots::added_roots`, which
+    /// checks each again on every scan). They add to the home's own folders
+    /// and change no rule. The CLI never sets it.
+    #[serde(default)]
+    pub project_folders: Vec<PathBuf>,
+
+    /// Also list the simulator runtimes a simulator uses, each as Review
+    /// (`simulator-runtimes`). The desktop sets it; the CLI never does.
+    #[serde(default)]
+    pub used_simulator_runtimes: bool,
+
+    /// List the packages `npx` downloaded to run (`npx-packages`). The CLI
+    /// sets it only when the category is named.
+    #[serde(default)]
+    pub npx_packages: bool,
+
     /// One folder to look in instead of the home's project folders: only the
     /// build-output categories (`providers::FOLDER_CATEGORY_IDS`) run, and
     /// their project walk starts here (FS1). Every rule they apply stays. The
@@ -164,6 +181,9 @@ impl Default for CleanOptions {
             app_containers: false,
             every_pnpm_store: false,
             headless_chrome: false,
+            project_folders: Vec::new(),
+            used_simulator_runtimes: false,
+            npx_packages: false,
             root: None,
         }
     }

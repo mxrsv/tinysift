@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The page toolbar's model (LV-B1, LV-B4; plan task 07): its sizes, a page's status and its one
-// filled button, apart from their drawing in `LookToolbar.swift`, so the native checks compile them. Look v2 mock
+// filled button, apart from their drawing, so the native checks compile them. Look v2 mock
 // `.ntb`, `pageStatus` and its icon table.
 
 /// The toolbar's sizes, from `Theme` tokens (BM3): the mock's 30 pt control is `cardButton`, its 54 pt bar a control with `s3` above
@@ -95,9 +95,6 @@ struct LookToolbarPrimary {
     /// The glyph wears a tile in this tone, as the sidebar's rows do (Projects' Clean, owner 2026-12-06; DESIGN.md).
     var tile: Color?
     let action: () -> Void
-
-    /// What draws before the title: `glyph`, else `symbol`.
-    var drawnGlyph: Glyph? { glyph ?? symbol.map(Glyph.symbol) }
 
     /// The figure and what follows it as the button writes them: "2.2 GB+ · 492 cookies"; nil with neither.
     var written: String? { Self.written(figure: figure?.text, more: more) }

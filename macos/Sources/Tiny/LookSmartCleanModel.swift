@@ -22,6 +22,9 @@ struct LookSmartCleanFreeSpace: Equatable {
     /// `Free now 251 GB · was 248 GB`.
     var line: String { "Free now \(Self.text(now)) · was \(Self.text(before))" }
 
+    /// `40.0 GB free now, was 39.0 GB`, beside the words it follows (D361).
+    var aside: String { "\(Self.text(now)) free now, was \(Self.text(before))" }
+
     /// What the free space rose by; zero when macOS still holds it.
     var rise: Int64 { max(0, now - before) }
 
@@ -52,7 +55,8 @@ enum SmartCleanUnread {
         var seen: Set<String> = []
         let groups = cards.compactMap { entry -> (id: String, name: String)? in
             guard !unread.isDisjoint(with: entry.card.categoryIDs), seen.insert(entry.card.id).inserted else { return nil }
-            // Project Output reads the same categories and says it for both.
+            // Project Output, or App Caches, reads the same categories and says it for both.
+            if entry.part == .unclaimed { return nil }
             if entry.part == .recent { return nil }
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title)
         }

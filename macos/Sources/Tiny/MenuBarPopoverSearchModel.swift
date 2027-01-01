@@ -20,6 +20,9 @@ struct PopoverSearchApp: Identifiable, Equatable, Sendable {
     let memoryBytes: UInt64?
     /// The lead process a pick holds the app by (`AppGroup.popoverLead`).
     let key: PopoverProcessKey?
+    /// An app bundle whose lead process core would not refuse, so a Top apps row offers its Quit. The click still resolves the app
+    /// (`AppQuit.resolve`) and says so when it cannot be quit.
+    var quits = false
 
     init(id: String, name: String, icon: ItemIconSource? = nil, processes: Int = 1, cpuPercent: Double?, memoryBytes: UInt64?,
          key: PopoverProcessKey? = nil) {
@@ -36,6 +39,7 @@ struct PopoverSearchApp: Identifiable, Equatable, Sendable {
     init(_ group: AppGroup, key: PopoverProcessKey?) {
         self.init(id: group.id, name: group.name, icon: group.bundlePath.map { .app(bundlePath: $0) }, processes: group.members.count,
                   cpuPercent: group.cpuPercent, memoryBytes: group.memoryBytes, key: key)
+        quits = group.isApplication && key.map { key in group.members.contains { PopoverProcessKey($0) == key && $0.refusal == nil } } == true
     }
 
     /// CPU as the Top Processes table prints it, a share of the whole Mac on `cores` (owner, 2026-12-05), so one app reads the same in
@@ -140,7 +144,7 @@ struct PopoverSearchCard: Equatable, Sendable {
         let said = ResourceFormat.share(share)
         let part = bytes > 0 && said == ResourceFormat.share(0) ? least(ResourceFormat.share(thousandth)) : said
         return PopoverSearchMeasure(figure: app.memoryFigure, share: share,
-                                    line: "\(part) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB")
+                                    line: "\(part) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb)")
     }
 }
 

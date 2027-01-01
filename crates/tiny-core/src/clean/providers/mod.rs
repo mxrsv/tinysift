@@ -44,11 +44,12 @@ pub(crate) mod launch_agents;
 pub mod mail_attachments;
 mod never_cache;
 pub mod node_modules;
+pub mod npx_packages;
 pub mod ollama_models;
 mod pnpm_stores;
 pub mod project_activity;
 pub(crate) mod project_quiet;
-pub(crate) mod project_roots;
+pub mod project_roots;
 pub mod project_walk;
 pub mod purged_caches;
 pub mod python_caches;
@@ -104,7 +105,9 @@ impl Family {
 pub fn category_family(category_id: &str) -> Family {
     match category_id {
         // Dev family
-        "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" => Family::Dev,
+        "cargo" | "npm" | "pnpm" | "yarn" | "uv" | "bun-cache" | "pip-cache" | "npx-packages" => {
+            Family::Dev
+        }
         "puppeteer" | "huggingface" | "codex-runtimes" | "codex-releases" => Family::Dev,
         "playwright" | "cypress" => Family::Dev,
         "agent-releases" | "agent-transcripts" | "agent-logs" => Family::Dev,
@@ -154,7 +157,7 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
         "cargo" | "npm" | "pnpm" | "yarn" | "gradle-maven" | "android-sdk" | "docker"
         | "homebrew" => Some(ComesBack::Redownload),
         "streaming-caches" | "chat-caches" => Some(ComesBack::Redownload),
-        "uv" | "bun-cache" | "pip-cache" => Some(ComesBack::Redownload),
+        "uv" | "bun-cache" | "pip-cache" | "npx-packages" => Some(ComesBack::Redownload),
         "dev-tool-caches" | "conda-cache" => Some(ComesBack::Redownload),
         "nvm-versions" | "rustup-toolchains" => Some(ComesBack::Redownload),
         "huggingface" | "codex-runtimes" | "codex-releases" => Some(ComesBack::Redownload),
@@ -205,13 +208,18 @@ pub fn comes_back(category_id: &str) -> Option<ComesBack> {
 /// Categories that go to the Trash in Permanent mode too, although a
 /// download brings most of their items back: a model imported or built on
 /// this Mac does not download again (AM5), and a macOS installer takes hours
-/// to download again, so a mistaken Clean must stay one Put Back away. Single
+/// to download again, so a mistaken Clean must stay one Put Back away. A package
+/// npx downloaded may keep its own data beside its code (an MCP server's
+/// memory file), which no download brings back. Single
 /// items go there too when no app claims them (`Evidence::OwningAppUnknown`,
 /// in `removal_for`).
 pub fn trash_in_every_mode(category_id: &str) -> bool {
     matches!(
         category_id,
-        ai_models::HUGGING_FACE_ID | ai_models::LM_STUDIO_ID | device_updates::INSTALLERS_ID
+        ai_models::HUGGING_FACE_ID
+            | ai_models::LM_STUDIO_ID
+            | device_updates::INSTALLERS_ID
+            | npx_packages::ID
     )
 }
 
@@ -417,6 +425,14 @@ pub trait CleanProvider {
         Ok(Vec::new())
     }
 
+    /// For an item that names no file: the folders its tool takes something
+    /// from. One on, inside or above a folder the user leaves alone takes the
+    /// item off the list. `tool_touches` unless the tool works somewhere a
+    /// saved rule is not asked about.
+    fn tool_works_in(&self) -> std::result::Result<Vec<std::path::PathBuf>, String> {
+        self.tool_touches()
+    }
+
     /// True when acting on the items needs administrator rights. The
     /// desktop never moves or deletes them unprivileged
     /// (`desktop_report_only`), only as administrator
@@ -464,6 +480,18 @@ pub fn desktop_report_only(provider: &dyn CleanProvider) -> Option<ReportOnly> {
     }
 }
 
+/// Whether `sift clean` removes this category's items for good whichever
+/// action is chosen: it runs the category's own tool, and no tool here moves
+/// anything to the Trash. False for a category it only reports.
+pub fn removed_for_good(provider: &dyn CleanProvider) -> bool {
+    let by_path = provider.desktop_trash_paths() || provider.desktop_empties_trash();
+    !by_path
+        && !provider.needs_admin()
+        && provider.desktop_report_only_reason() == ReportOnly::NotPerPathTrash
+        // `sift` only lists these models; `ollama rm` removes one.
+        && provider.id() != ollama_models::ID
+}
+
 /// Returns every provider in canonical id order. Filtering by risk level,
 /// `--category`, and runtime availability happens in `discover.rs`.
 ///
@@ -484,11 +512,11 @@ pub fn all_providers_with(
         return folder_providers(opts, runner);
     }
     // One walk of the dev roots for the pin files both toolchain categories read.
-    let pins = toolchains::PinWalk::new(dev_search_roots());
+    let pins = toolchains::PinWalk::new(search_roots(opts));
     // One pass over the running processes for the categories of apps' own folders.
     let open_files = Arc::new(super::open_files::ProcessOpenFiles::new());
     // What one of the two categories of Chromium profiles proved, the other knows.
-    let proven = electron_app_caches::ProvenProfiles::default();
+    let proven = electron_app_caches::ProvenProfiles::of_this_process();
     // One question to Spotlight for the two categories of containers.
     let installed = app_containers::InstalledApps::new(runner.clone());
     let stores = pnpm_stores::SharedStores::default();
@@ -513,13 +541,17 @@ pub fn all_providers_with(
             installed.clone(),
             open_files.clone(),
         )),
-        Box::new(app_containers::GroupCaches::new(installed, open_files)),
+        Box::new(app_containers::GroupCaches::new(
+            installed,
+            open_files.clone(),
+        )),
         Box::new(xcode::XcodeArchives),
         Box::new(xcode::XcodeDeviceSupport),
         Box::new(xcode::XcodePreviews),
         Box::new(xcode::XcodeCaches),
         Box::new(dev_caches::CargoCache),
         Box::new(dev_caches::NpmCache::with_runner(runner.clone())),
+        Box::new(npx_packages::NpxPackages::new(runner.clone(), open_files)),
         Box::new(dev_caches::PnpmStore::with_options(
             opts,
             runner.clone(),
@@ -566,7 +598,8 @@ pub fn all_providers_with(
         Box::new(system_simulator_caches::SystemSimulatorCaches::with_runner(
             runner.clone(),
         )),
-        Box::new(simulator_runtimes::SimulatorRuntimes::with_runner(
+        Box::new(simulator_runtimes::SimulatorRuntimes::with_options(
+            opts,
             runner.clone(),
         )),
         Box::new(simulator_runtime_images::SimulatorRuntimeImages::with_runner(runner.clone())),
@@ -662,6 +695,7 @@ pub fn known_category_ids() -> &'static [&'static str] {
         "xcode-caches",
         "cargo",
         "npm",
+        "npx-packages",
         "pnpm",
         "yarn",
         "uv",
@@ -765,11 +799,12 @@ pub(crate) fn refuse_every_item(
 }
 
 /// Where the walking providers search with `opts`: the one folder it names
-/// (`CleanOptions::root`), else the home's project folders.
+/// (`CleanOptions::root`), else the home's project folders and those the
+/// person added (`CleanOptions::project_folders`).
 pub(crate) fn search_roots(opts: &crate::options::CleanOptions) -> Vec<std::path::PathBuf> {
     match &opts.root {
         Some(root) => vec![root.clone()],
-        None => dev_search_roots(),
+        None => project_roots::with_added(dev_search_roots(), &opts.project_folders),
     }
 }
 

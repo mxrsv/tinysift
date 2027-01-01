@@ -34,10 +34,9 @@ extension Main {
         default: await files.scan()?.value
         }
         for file in files.found {
-            let source: ItemIconSource = file.matchedAppPath.map { .app(URL(fileURLWithPath: $0)) } ?? .file(file.path)
-            _ = await ItemIconLoader.shared.load(source, points: BoardLargeFilesPicture.icon, scale: 2)
-            _ = await ItemIconLoader.shared.load(.thumbnail(file.path), points: BoardLargeFilesPicture.frame, scale: 2)
-            if file.isCopy { _ = await ItemIconLoader.shared.load(file.frameSource, points: BoardLargeFilesPicture.frame, scale: 2) }
+            for source in BoardLargeFilesPicture.sources(of: file) {
+                _ = await ItemIconLoader.shared.load(source, points: FilePictureView.size(of: source), scale: 2)
+            }
         }
         if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk, .boardLargeFilesRescanning].contains(scene) {
             for file in files.found.filter({ !$0.isElsewhere }).prefix(3) { files.toggle(file.id) }
@@ -55,11 +54,10 @@ extension Main {
             try await Task.sleep(for: .milliseconds(300))
         }
         let worst = scene == .boardLargeFilesMore
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         let space = LookSmartCleanFreeSpace(before: 46_400_000_000, now: 53_800_000_000, capacity: nil)
-        let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.line)
+        let emptied = TrashFreed(title: "\(CleanCopy.bytes(7_400_000_000)) \(BoardResult.freedWord)", detail: space?.aside)
         let modified = Date().addingTimeInterval(-90 * 86_400)
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {})

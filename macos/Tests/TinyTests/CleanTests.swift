@@ -499,9 +499,9 @@ import TinyEngine
         try check(lines([.modified(at: may4), .lastOpened(at: may4)]) == ["Modified 4 May 2026", "Last opened 4 May 2026"], "download evidence")
         try check(lines([.owningApp(name: "Code")]) == ["Owner: Code (not running)"], "owning app")
         try check(lines([.owningAppUnknown]) == ["Owner app unknown"], "owner unknown")
-        try check(lines([.simulatorUnavailable(name: "iPhone 15", reason: "runtime profile not found")])
+        try check(lines([.simulatorUnavailable(name: "iPhone 15", system: "iOS 17.0", reason: "runtime profile not found")])
                   == ["simctl reports iPhone 15 unavailable: runtime profile not found"], "simulator device")
-        try check(lines([.simulatorUnavailable(name: "iPad", reason: "")]) == ["simctl reports iPad unavailable"],
+        try check(lines([.simulatorUnavailable(name: "iPad", system: "", reason: "")]) == ["simctl reports iPad unavailable"],
                   "simulator device without a reason")
         try check(lines([.venvMarker, .notGitRepo]) == ["Has pyvenv.cfg", "Not in a git repository"], "marker facts")
         try check(lines([.sensitive(reason: "recovery codes")]).isEmpty, "a sensitive fact is a warning, not an evidence line")
@@ -764,7 +764,8 @@ import TinyEngine
     /// Each state starts from an emptied check domain for the Settings switch (one fixed name, so runs leave no files
     /// behind), removed again by `cleanup`; `defaults` shares one between states, as a relaunch does. A state reads the
     /// switch only when it is made.
-    static func make(now: @escaping () -> Date = Date.init, defaults: UserDefaults? = nil) -> (CleanState, FakeCleanEngine, InFlightMarker, () -> Void) {
+    static func make(now: @escaping () -> Date = Date.init, defaults: UserDefaults? = nil, recordsLastScan: Bool = true)
+        -> (CleanState, FakeCleanEngine, InFlightMarker, () -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tiny-clean-\(UUID().uuidString)")
         let marker = InFlightMarker(directory: directory)
         let actions = ActionState(terminate: { _, _ in .exited }, quitApp: { _ in .exited }, marker: marker)
@@ -772,7 +773,9 @@ import TinyEngine
         let domain = "tinysift-clean-check"
         let store = defaults ?? UserDefaults(suiteName: domain)!
         if defaults == nil { store.removePersistentDomain(forName: domain) }
-        let clean = CleanState(engine: engine, actions: actions, defaults: store, now: now)
+        let clean = CleanState(engine: engine, actions: actions, defaults: store, now: now, recordsLastScan: recordsLastScan)
+        // With Full Disk Access, so no list carries the line about sandboxed apps; `SandboxAndWebCachesTests` checks it without.
+        clean.readsContainers = { true }
         // RM4: every check run writes its run reports into this temporary folder, never Application Support; no disk is read.
         clean.runRecorder.store = CleanRunReportStore(directory: directory.appendingPathComponent("clean-runs"))
         clean.runRecorder.readFreeSpace = { nil }

@@ -303,6 +303,21 @@ import TinyEngine
         try check(rows.first { $0.candidate.id == "tr-named" }?.name == "app"
                   && rows.first { $0.candidate.id == "tr-plain" }?.name == "9f8e7d6c-5b4a-4321-8fed-cba987654321.jsonl",
                   "the project names its row: \(rows.map(\.name))")
+        // A simulator's folder is named by a UUID: its row says which simulator, and two alike are told apart.
+        func simulator(_ id: String, _ folder: String, _ name: String, _ system: String) -> FfiCleanCandidate {
+            item(id, 10, "\(home)/Library/Developer/CoreSimulator/Devices/\(folder)", risk: .review,
+                 evidence: [.simulatorUnavailable(name: name, system: system, reason: "")])
+        }
+        let devices = T.category("simulator-devices", risk: .review, desktop: .removeWithTool, candidates: [
+            simulator("sd-a", "6A96A230-5312-49C3-815B-4A1D779F4B00", "iPhone 15", "iOS 17.0"),
+            simulator("sd-b", "14FEB744-0CC1-4B9C-A3BF-639C7F5E7400", "iPhone 15", "iOS 17.0"),
+            simulator("sd-c", "0C47CC87-F51F-45A5-9E5B-C5E694C39000", "iPhone 15", "iOS 18.1"),
+            simulator("sd-d", "42078BF0-20B9-4BB2-B541-CB866DC70000", "My iPad", ""),
+            simulator("sd-e", "42770F08-A5DF-416F-862F-B500F21CA700", "", "iOS 17.0")])
+        let simulators = CleanReviewPresentation.sections([devices], home: home).first?.blocks.flatMap(\.rows) ?? []
+        try check(Dictionary(uniqueKeysWithValues: simulators.map { ($0.id, $0.name) })
+                  == ["sd-a": "iPhone 15 · iOS 17.0 · 6A96A230", "sd-b": "iPhone 15 · iOS 17.0 · 14FEB744", "sd-c": "iPhone 15 · iOS 18.1",
+                      "sd-d": "My iPad", "sd-e": "42770F08-A5DF-416F-862F-B500F21CA700"], "simulators by name: \(simulators.map(\.name))")
         try check(CleanReviewPresentation.sessionLabel(path: "/x/0b4e1f2c-5d6e-4f70-8a9b-1c2d3e4f5a6b.jsonl") == "session 0b4e1f2c", "the session's short ID")
         try check(SmartCleanCards.projectName(of: "\(project)/debug") == "anchor-app" && SmartCleanCards.projectName(of: "\(home)/Development/site/node_modules") == "site",
                   "the project is the folder above target, else the folder holding the output")

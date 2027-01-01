@@ -356,6 +356,19 @@ final class DuplicatesState {
         restoreBeforeScan()
     }
 
+    /// The folders to leave alone changed and core dropped its list: the page is as before a scan. A move's Undo is core's still, and stays.
+    func forgetList() {
+        guard !isBusy else { return }
+        beforeScan = nil
+        // An Undo then puts the copies back on disk and lists nothing: core has no scan to act on.
+        beforeMove = []
+        groups = []
+        detailsGroup = nil
+        problem = nil
+        scannedAt = nil
+        phase = .notScanned
+    }
+
     private func restoreBeforeScan() {
         let before = beforeScan
         beforeScan = nil
@@ -623,7 +636,8 @@ final class DuplicatesState {
         if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
         let copies = Set(preview.items.map { "\($0.groupId)/\($0.memberId)" }).count
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: "Move \(DuplicatesCopy.copies(copies)) to the Trash") else {
+        let planned = preview.items.flatMap { [$0.path] + $0.otherLinks }.map { PlannedRemoval(path: $0) }
+        guard actions.beginTracked(marker, summary: "Move \(DuplicatesCopy.copies(copies)) to the Trash", items: planned) else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
             return nil
         }
@@ -650,7 +664,8 @@ final class DuplicatesState {
             do {
                 let report = try await engine.duplicatesMove(preview.previewId, token: token, progress: relay)
                 apply(report)
-                actions.onRemoved(BoardRemoval(tile: AppState.Screen.duplicates.rawValue, moved: report.bytesMovedToTrash))
+                actions.onRemoved(BoardRemoval(tile: AppState.Screen.duplicates.rawValue, moved: report.bytesMovedToTrash,
+                                               wentWrong: report.failedCount > 0 || report.skippedCount > 0 || report.stopped != nil))
             } catch let error as FfiError {
                 phase = .results
                 problem = Self.refusal(error)
@@ -782,6 +797,7 @@ final class DuplicatesState {
         let touched = Set(movedOut.map { String($0.prefix(while: { $0 != "/" })) })
         var picks: [String: String] = [:]
         movedOut.subtract(back)
+        guard phase != .notScanned else { return [:] }
         var restored: [DuplicatesGroup] = []
         for before in beforeMove {
             if let now = current[before.id] {

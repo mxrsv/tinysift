@@ -2,14 +2,6 @@ import Foundation
 import Observation
 import TinyEngine
 
-/// Whether the Applications sheet has its Leftovers list: on in development and canary builds, where the Develop menu turns it off and
-/// on; off in a release until the owner says it is on. Checks set `override`.
-enum LeftoversSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.leftovers) }
-}
-
 /// What the Leftovers list asks of core. `Engine` conforms; fixtures and checks stand in.
 protocol LeftoversEngine: Sendable {
     func uninstallGoneApps(withContainers: Bool, token: CancellationToken) async throws -> FfiGoneApps
@@ -213,7 +205,8 @@ final class LeftoversState {
 
     private func move(_ found: FfiGoneApps, _ chosen: [FfiGoneApp]) -> Task<Void, Never>? {
         let summary = LeftoversCopy.summary(chosen), marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = chosen.flatMap(\.paths).map { PlannedRemoval(path: $0) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             message = actions.notice?.text ?? UninstallCopy.busy
             return nil
         }
@@ -230,7 +223,8 @@ final class LeftoversState {
             do {
                 let report = try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay)
                 phase = .moved(report)
-                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: report.bytesMovedToTrash))
+                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: report.bytesMovedToTrash,
+                                               wentWrong: report.failedCount > 0 || report.skippedCount > 0 || report.stopped != nil))
             } catch let error as FfiError {
                 refused(error, shown: shown)
             } catch {

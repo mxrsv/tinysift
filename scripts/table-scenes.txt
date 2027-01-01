@@ -13,3 +13,5 @@ BoardToolSheet.swift board-applications-many  # the Applications sheet's 60 apps
 BoardToolSheet.swift board-processes  # the Processes sheet's table lists every process the fixture Mac runs (81 rows by CPU, background processes folded by name), taller than its sheet
 ConfirmDialogCard.swift board-projects-move 12  # the worktrees one move asks about, ticked one by one; more than five scroll, and nobody ticks 60 by hand
 BoardToolSheet.swift board-clean-history 12  # Clean History keeps the last 20 runs, so 60 cannot happen
+SearchPanelView.swift search-panel-many 12  # Search lists four results a group and its groups are few, so 60 cannot happen
+BoardMonitorPopovers.swift board-ports-worst  # the Ports popover lists every open port, 62 here, taller than its eight rows

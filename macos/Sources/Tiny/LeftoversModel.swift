@@ -23,22 +23,34 @@ enum LeftoversCopy {
         return "\(shown) could not be read in full, so files still in use may be listed and nothing can be moved."
     }
 
-    /// A row's title: what the app was called, or its identifier when nothing it left says.
-    static func title(_ app: FfiGoneApp) -> String { app.name ?? app.bundleId }
+    /// A row's title: what the app was called, or its identifier without its maker's prefix when nothing it left says (D364). The whole
+    /// identifier is the row's tooltip, and stands in the row where another app of the list would read the same.
+    static func title(_ app: FfiGoneApp, among apps: [FfiGoneApp] = []) -> String {
+        app.name == nil && isAlike(app, among: apps) ? app.bundleId : ownTitle(app)
+    }
+
+    /// The title a row has with no other app beside it.
+    private static func ownTitle(_ app: FfiGoneApp) -> String { app.name ?? ReadableName.short(app.bundleId) }
+
+    private static func isAlike(_ app: FfiGoneApp, among apps: [FfiGoneApp]) -> Bool {
+        apps.contains { $0.appId != app.appId && ownTitle($0).localizedCaseInsensitiveCompare(ownTitle(app)) == .orderedSame }
+    }
 
     private static func changed(_ seconds: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(seconds))
         return "last changed \(date.formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits)))"
     }
 
-    /// `com.acme.Paint · 3 items · last changed 14/3/26`, without the identifier where that is the title. Items, since a preference file
-    /// is no folder.
-    static func reason(_ app: FfiGoneApp) -> String {
-        [app.name == nil ? nil : app.bundleId, "\(app.paths.count) \(app.paths.count == 1 ? "item" : "items")", changed(app.lastChangedAt)]
+    /// `3 items · last changed 14/3/26`, after the identifier where two apps had one name. Items, since a preference file is no folder.
+    static func reason(_ app: FfiGoneApp, among apps: [FfiGoneApp] = []) -> String {
+        [app.name != nil && isAlike(app, among: apps) ? app.bundleId : nil, "\(app.paths.count) \(app.paths.count == 1 ? "item" : "items")", changed(app.lastChangedAt)]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
-    static func spoken(_ app: FfiGoneApp) -> String { [title(app), reason(app), CleanCopy.bytes(app.sizeBytes)].joined(separator: ", ") }
+    /// VoiceOver has no tooltip, so it says the identifier.
+    static func spoken(_ app: FfiGoneApp) -> String {
+        [title(app), app.bundleId, reason(app), CleanCopy.bytes(app.sizeBytes)].joined(separator: ", ")
+    }
 
     /// A path in a row's menu: `Containers/com.acme.Paint`, without the `~/Library` they all share.
     static func place(_ path: String) -> String {
@@ -49,21 +61,22 @@ enum LeftoversCopy {
     // MARK: Only shown
 
     static let unsureTitle = "Check these yourself"
-    static let unsureCaption = "They may still be in use. TinySift only shows them."
+    static let unsureCaption = "They may still be in use or hold your documents. TinySift only shows them."
 
-    /// Why a row is only shown: `com.acme.draw · other Acme apps are installed`, `Matches by name only · last changed 27/9/26`.
+    /// Core names such a row by its app, else by its identifier.
+    static func title(_ shown: FfiUnsureLeftovers) -> String { shown.name == shown.bundleId ? ReadableName.short(shown.name) : shown.name }
+
+    /// Why a row is only shown: `Other Acme apps are installed`, `Matches by name only · last changed 27/9/26`.
     static func reason(_ shown: FfiUnsureLeftovers) -> String {
         switch shown.why {
-        case .vendorPresent(let vendor):
-            let others = "ther \(vendor.prefix(1).uppercased() + vendor.dropFirst()) apps are installed"
-            guard let id = shown.bundleId, id != shown.name else { return "O" + others }
-            return "\(id) · o\(others)"
-        case .nameOnly: return "Matches by name only · \(changed(shown.lastChangedAt))"
+        case .vendorPresent(let vendor): "Other \(vendor.prefix(1).uppercased() + vendor.dropFirst()) apps are installed"
+        case .holdsDocuments: "May hold documents you made"
+        case .nameOnly: "Matches by name only · \(changed(shown.lastChangedAt))"
         }
     }
 
     static func spoken(_ shown: FfiUnsureLeftovers) -> String {
-        [shown.name, reason(shown), CleanCopy.bytes(shown.sizeBytes)].joined(separator: ", ")
+        [title(shown), shown.bundleId, reason(shown), CleanCopy.bytes(shown.sizeBytes)].compactMap { $0 }.joined(separator: ", ")
     }
 
     // MARK: Moving
@@ -82,10 +95,13 @@ enum LeftoversCopy {
         chosen.isEmpty ? "0 of \(count)" : "\(chosen.count) of \(count) · \(bytes(chosen))"
     }
 
+    /// Before a move and in what is kept of it, an app no file names is its whole identifier: another may shorten to the same word.
+    private static func exact(_ app: FfiGoneApp) -> String { app.name ?? app.bundleId }
+
     /// `Paint` or `Paint and 2 more`.
     private static func names(_ apps: [FfiGoneApp]) -> String {
         guard let first = apps.first else { return "" }
-        return apps.count == 1 ? title(first) : "\(title(first)) and \(apps.count - 1) more"
+        return apps.count == 1 ? exact(first) : "\(exact(first)) and \(apps.count - 1) more"
     }
 
     /// What the in-flight marker records and the relaunch notice prints.
@@ -98,7 +114,7 @@ enum LeftoversCopy {
     static func confirmation(_ chosen: [FfiGoneApp]) -> ConfirmationCopy {
         let paths = chosen.flatMap(\.paths), count = paths.count
         var copy = ConfirmationCopy(
-            title: chosen.count == 1 ? "Move what “\(title(chosen[0]))” left to the Trash?" : "Move what \(chosen.count) apps left to the Trash?",
+            title: chosen.count == 1 ? "Move what “\(exact(chosen[0]))” left to the Trash?" : "Move what \(chosen.count) apps left to the Trash?",
             message: "\(CleanCopy.items(count)), \(bytes(chosen)), including settings and data. \(count == 1 ? "It stays" : "They stay") in the Trash until you empty it.",
             confirmLabel: "Move to Trash", isDestructive: false)
         copy.paths = Array(paths.prefix(confirmedPaths))

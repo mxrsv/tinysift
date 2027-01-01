@@ -107,6 +107,8 @@ pub enum FfiFailureCause {
     AutomationDenied,
     /// Gone before the run reached it.
     AlreadyGone,
+    /// The volume has no room left, not even to record a removal.
+    DiskFull,
     Other,
 }
 
@@ -233,7 +235,7 @@ pub(super) fn removal_report(
         .map(|((id, _), result)| FfiRemovalResult {
             candidate_id: id.clone(),
             category_id: result.item.category_id,
-            path: result.item.path.to_string_lossy().into_owned(),
+            path: crate::lossy(&result.item.path),
             size_bytes: result.item.size,
             outcome: result.outcome.into(),
             extent: Some(result.extent.into()),
@@ -257,6 +259,7 @@ impl From<FailureCause> for FfiFailureCause {
             FailureCause::ChangedSinceScan => Self::ChangedSinceScan,
             FailureCause::AutomationDenied => Self::AutomationDenied,
             FailureCause::AlreadyGone => Self::AlreadyGone,
+            FailureCause::DiskFull => Self::DiskFull,
             FailureCause::Other => Self::Other,
         }
     }

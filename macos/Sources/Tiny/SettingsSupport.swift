@@ -27,6 +27,7 @@ struct AppMetadata: Equatable {
 @MainActor enum SupportNavigation {
     static let userGuide = URL(string: "https://tinysift.app/docs")!
     static let privacyPolicy = URL(string: "https://tinysift.app/privacy")!
+    static let changelog = URL(string: "https://tinysift.app/changelog")!
 
     @discardableResult
     static func open(_ url: URL,
@@ -45,8 +46,7 @@ struct AppMetadata: Equatable {
     static func presentFailure(_ url: URL) {
         ConfirmDialog.present(failureCopy(url), on: ConfirmDialog.hostWindow()) { response in
             guard response == .confirm else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            Finder.copy(url.absoluteString)
         }
     }
 }

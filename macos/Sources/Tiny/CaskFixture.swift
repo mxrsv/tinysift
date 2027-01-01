@@ -85,12 +85,6 @@ enum CaskFixture {
         CaskUpdatePreview(previewId: "fixture-updates", updates: updates, lifetime: 300, warnings: warnings)
     }
 
-    /// What a user's `~/.homebrew/brew.env` can set that the core relies on; the home folder is this Mac's, as the core reports it.
-    static let envWarnings = [
-        CaskEnvWarning(file: NSHomeDirectory() + "/.homebrew/brew.env", variable: "HOMEBREW_NO_SUDO"),
-        CaskEnvWarning(file: "/opt/homebrew/etc/homebrew/brew.env", variable: "HOMEBREW_NO_AUTO_UPDATE"),
-    ]
-
     /// What `AppsScreen` would show: the real icon of an app this Mac has, nothing (the placeholder) for the rest. An update carries
     /// the core's path (only Obsidian does here); the apps the Mac has are found under /Applications by name. Either must pass
     /// `InstalledBundle`, so an app this Mac does not have shows the placeholder.

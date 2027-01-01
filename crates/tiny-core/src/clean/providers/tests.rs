@@ -34,6 +34,7 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     ("xcode-caches", None),
     ("cargo", None),
     ("npm", None),
+    ("npx-packages", None),
     // Runs `pnpm store prune`, not a per-path move.
     ("pnpm", Some(ReportOnly::NotPerPathTrash)),
     ("yarn", None),
@@ -134,6 +135,37 @@ fn every_category_has_a_deliberate_desktop_decision() {
             provider.id()
         );
     }
+}
+
+/// `sift clean` must not offer these as recoverable, `conda-cache` and
+/// `rustup-toolchains` included. Report-only categories are absent: nothing
+/// of theirs is removed.
+#[test]
+fn categories_whose_tool_removes_for_good_are_named() {
+    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let providers = all_providers_with(&crate::options::CleanOptions::default(), runner);
+    let for_good: Vec<&str> = providers
+        .iter()
+        .filter(|p| removed_for_good(p.as_ref()))
+        .map(|p| p.id())
+        .collect();
+    assert_eq!(
+        for_good,
+        [
+            "pnpm",
+            "uv",
+            "bun-cache",
+            "pip-cache",
+            "simulator-devices",
+            "simulator-runtimes",
+            "conda-cache",
+            "rustup-toolchains",
+            "homebrew",
+            "docker",
+            "docker-volumes",
+            "time-machine-local",
+        ]
+    );
 }
 
 #[test]
@@ -279,6 +311,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("xcode-caches", Section::Rebuilt),
     ("cargo", Section::Rebuilt),
     ("npm", Section::Rebuilt),
+    ("npx-packages", Section::Rebuilt),
     ("pnpm", Section::Rebuilt),
     ("yarn", Section::Rebuilt),
     ("uv", Section::Rebuilt),

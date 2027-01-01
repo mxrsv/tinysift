@@ -481,7 +481,7 @@ pub(super) fn exec_report(
         .map(|((id, _), result)| FfiItemResult {
             candidate_id: id.clone(),
             category_id: result.item.category_id,
-            path: result.item.path.to_string_lossy().into_owned(),
+            path: crate::lossy(&result.item.path),
             size_bytes: result.item.size,
             outcome: result.outcome.into(),
         })

@@ -4,7 +4,7 @@ import SwiftUI
 // in place of the sheet's own list. Read-only: no tick and no action that changes a file. `KeptList` (logic) says what it holds.
 //
 // Public API
-//   BoardKeptListView(list:scanning:held:problem:checksFiles:picture:)   the rows under their headings and the footer's one line
+//   BoardKeptListView(list:scanning:held:problem:checksFiles:picture:now:scan:)   the rows under their headings and the footer's one line
 
 struct BoardKeptListView: View {
     enum Picture { case file, folder, none }
@@ -19,6 +19,9 @@ struct BoardKeptListView: View {
     /// Full Disk Access is on, so looking at a path raises no permission question. Without it every row stays.
     var checksFiles = false
     let picture: Picture
+    let now: Date
+    /// Scan Again, which the banner holds in the header's place (D353).
+    let scan: () -> Void
     @State private var gone: Set<String> = []
     @State private var openRow: String?
     @FocusState private var focus: String?
@@ -29,6 +32,12 @@ struct BoardKeptListView: View {
         let sections = list.sections(without: gone)
         let rows = sections.flatMap(\.rows)
         VStack(alignment: .leading, spacing: 0) {
+            if banner {
+                BoardLastScanBanner(age: CleanLastScan.age(of: list.finishedAt, at: now), held: held) {
+                    BoardScanAgainButton(title: LastScanLook.scanAgain, held: held, leads: true, scan: scan)
+                }
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
             if let problem { BoardToolNotice(text: problem) { EmptyView() } }
             if rows.isEmpty {
                 BoardSheetCentred(givesWay: false) { BoardToolMessage(title: KeptList.allGone, text: KeptList.allGoneText(scanning: scanning, queued: hold?.queued == true)) {
@@ -48,7 +57,7 @@ struct BoardKeptListView: View {
                 })
                 .opacity(scanning ? Theme.Look.Board.dimmed : 1)
             }
-            footer
+            if !banner || hold?.waits == true { footer }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: openRow)
         .task(id: [String(list.finishedAt.timeIntervalSinceReferenceDate), String(checksFiles)]) {
@@ -60,22 +69,35 @@ struct BoardKeptListView: View {
         }
     }
 
+    private var banner: Bool { Self.hasBanner(scanning: scanning) }
+    /// The banner says how old the list is and scans again; a running scan's words take its place.
+    static func hasBanner(scanning: Bool) -> Bool { !scanning }
+
     /// A heading stands past the tick's column, so its rows keep that column too.
     private var hasGroups: Bool { list.rows.contains { $0.group != nil } }
 
     private static func rowID(_ row: KeptList.Row) -> String { "kept-\(row.id)" }
+
+    /// The live list's picture column, so names keep their place when the scan's own list comes.
+    private var pictureWidth: CGFloat {
+        switch picture {
+        case .file: BoardLayout.sheetFilePicture.width
+        case .folder: BoardLayout.sheetPicture
+        case .none: 0
+        }
+    }
 
     private func line(_ row: KeptList.Row) -> some View {
         let id = Self.rowID(row)
         let open = openRow == id
         let path = row.path
         return BoardToolRow(id: id, name: row.name, reason: row.reason, size: KeptList.size(row), sizeSpoken: KeptList.spokenSize(row),
-                            sizeQuiet: true, reservesTick: hasGroups, open: open, pictureWidth: picture == .none ? 0 : BoardLayout.sheetPicture,
+                            sizeQuiet: true, past: banner, reservesTick: hasGroups, open: open, pictureWidth: pictureWidth,
                             detailsInset: BoardLayout.sheetRowInset + (hasGroups ? BoardLayout.sheetTick + BoardLayout.sheetRowSpace : 0)
-                                + (picture == .none ? 0 : BoardLayout.sheetPicture + BoardLayout.sheetRowSpace),
+                                + (pictureWidth == 0 ? 0 : pictureWidth + BoardLayout.sheetRowSpace),
                             focus: $focus,
                             quickLook: picture == .file ? path.map { path in { QuickLookPanel.shared.show(path) } } : nil,
-                            actions: path.map { path in [BoardToolRowAction(title: "Show in Finder") { Finder.reveal(path) }] } ?? [],
+                            reveal: path.map { path in { Finder.reveal(path) } },
                             disclose: path == nil ? nil : { openRow = open ? nil : id },
                             picture: { pictureView(path) },
                             hover: { EmptyView() },
@@ -90,7 +112,7 @@ struct BoardKeptListView: View {
             if !checksFiles {
                 Image(systemName: "doc").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
             } else if let path {
-                ItemIcon(source: .file(path), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                FilePictureView(source: FilePicture.source(path))
             }
         case .folder:
             Image(systemName: "folder").font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -99,16 +121,10 @@ struct BoardKeptListView: View {
         }
     }
 
-    /// An open row: where it is, and the ways to look at it.
+    /// An open row: where it is. The ways to look at it stand on the row.
     private func details(_ path: String) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            Text(verbatim: path).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                .lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
-            HStack(spacing: Theme.Space.s2) {
-                if picture == .file { BoardRowButton(title: "Quick Look") { QuickLookPanel.shared.show(path) } }
-                BoardRowButton(title: "Show in Finder") { Finder.reveal(path) }
-            }
-        }
+        Text(verbatim: path).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
+            .lineLimit(1).truncationMode(.middle).mayCutOff().help(path)
     }
 
     private var footer: some View {

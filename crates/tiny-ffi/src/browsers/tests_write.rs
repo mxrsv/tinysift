@@ -157,6 +157,30 @@ fn refusal<T: std::fmt::Debug>(outcome: Result<T, FfiError>) -> FfiBrowserPrivac
     }
 }
 
+/// Another list of folders to leave alone takes the scan's consent, never the
+/// Undo of a clean that ran.
+#[test]
+fn a_new_list_of_folders_to_leave_alone_keeps_the_undo() {
+    let home = Home::new();
+    let default = chrome_with_privacy(home.path());
+    let session = TinySession::new();
+    let before = listing(&default);
+    let generation = scan(&session, home.path()).generation;
+    let report = clean(&session, &home, generation, &QUIT).unwrap();
+    assert_ne!(listing(&default), before);
+
+    session
+        .set_left_out_folders(vec!["/somewhere/else".into()])
+        .unwrap();
+    assert!(matches!(
+        clean(&session, &home, generation, &QUIT),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    let undo_id = report.undo_id.expect("an Undo");
+    undo(&session, &home, &undo_id, &QUIT).unwrap();
+    assert_eq!(listing(&default), before);
+}
+
 /// The clean takes the stored keys and rows only: a tracker cookie and an
 /// old page that appeared after the scan stay, and so does the kept cookie.
 #[test]

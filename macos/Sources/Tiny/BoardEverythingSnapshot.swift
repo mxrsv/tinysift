@@ -22,9 +22,8 @@ extension Main {
                                                    .browsers: BoardEverythingSheet.didNotFinish], ticks: .chosen, finishedAt: now, now: now)
         default: BoardEverythingSheet.results(everythingTotals(stopped: false), missing: [:], ticks: .safe, finishedAt: now, now: now)
         }
-        let listed = NavigationSections.listed
         let size = scene == .boardEverythingStopped ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         var content = BoardFixture.busy()
         let phase: ScanEverythingState.Phase = switch scene {
         case .boardEverythingAsk: .idle

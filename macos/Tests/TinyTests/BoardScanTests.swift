@@ -27,20 +27,16 @@ import TinyEngine
         let first = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart
         try check(first.state == .scanning && first.captionText == "Scanning · Xcode · 21 of 37 places"
                   && first.shortCaption == "Scanning · 21 of 37 places", "the caption names the place and the count: \(first)")
-        let font = NSFont.systemFont(ofSize: TypeScale.size(.micro)), room = BoardLayout.valueRoom(.wide) - BoardLayout.goButton - BoardLayout.gap
+        let font = NSFont.systemFont(ofSize: TypeScale.size(.micro)), room = BoardLayout.valueRoom(.two) - BoardLayout.goButton - BoardLayout.gap
         try check(first.middleCaption == "Xcode · 21 of 37"
                   && (first.middleCaption! as NSString).size(withAttributes: [.font: font]).width <= room,
                   "where the words do not fit, the place and the count do, beside Stop: \(String(describing: first.middleCaption))")
         try check(first.progress == 21.0 / 37.0, "the bar fills by places checked")
-        try check(first.graphic == .stop && first.target == .smartCleanStop && (!first.clicksOnButton || first.spoken.contains(BoardTileContent.stop)),
+        try check(first.graphic == .stop && first.target == .smartCleanStop && !first.spoken.contains(", \(BoardTileContent.stop)"),
                   "the arrow becomes Stop, and the tile stops the scan")
-        // D265: a click beside Stop leaves the scan running. (`SmartCleanScanListTests`: with D280 on it opens the sheet.)
-        SmartCleanScanListSwitch.override = false
-        defer { SmartCleanScanListSwitch.override = nil }
-        try check(BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart.clicksOnButton,
-                  "only the round Stop takes a click")
+        try check(first.faceTarget == .smartClean && !first.clicksOnButton, "beside the round Stop the tile opens the sheet (D280)")
         let area = BoardLayout.buttonFrame(in: CGSize(width: first.width.points, height: BoardLayout.tileHeight))
-        try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileSideInset
+        try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileInset
                   && area.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "and that is where it is drawn: \(area)")
         let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).smart
         try check(waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,
@@ -233,7 +229,7 @@ import TinyEngine
         try check(state.screen == .overview && state.boardSheet == .review(.top) && state.actions.notice == shown,
                   "Smart Clean opens the Review sheet with no toast: \(String(describing: state.boardSheet)) \(String(describing: state.actions.notice))")
         state.boardSheet = nil
-        state.openAlertPage(.smartClean)
+        state.openAlertTarget(.reviewSheet)
         try check(state.boardSheet == .review(.top) && state.actions.notice == shown, "a Smart Clean notification opens the Review sheet")
         state.openCleanReview(card: "browser-caches")
         try check(state.screen == .overview && state.boardSheet == .review(.group("browser-caches")) && state.actions.notice == shown,
@@ -241,7 +237,7 @@ import TinyEngine
         state.screen = .storage
         try check(state.screen == .overview && state.boardSheet == .disk && state.actions.notice == shown,
                   "Storage opens the Startup disk sheet: \(String(describing: state.boardSheet))")
-        state.openAlertPage(.cpu)
+        state.openAlertTarget(.boardPopover(.cpu))
         try check(state.screen == .overview && state.boardPopoverAsked == .cpu && state.actions.notice == shown, "a CPU alert opens CPU's popover")
         state.boardPopoverAsked = nil
         state.openDiskSheet()

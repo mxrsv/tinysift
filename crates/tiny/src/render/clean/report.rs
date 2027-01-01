@@ -1,7 +1,8 @@
-use crate::util::format_bytes;
+use crate::util::{format_bytes, plural};
 
 use super::discover::{CategoryGroup, DiscoveryReport};
 use super::types::{CleanItem, Evidence};
+use super::Routes;
 
 const PATH_PREVIEW_LIMIT: usize = 20;
 
@@ -11,12 +12,11 @@ pub fn print_summary(report: &DiscoveryReport) {
     } else {
         for group in &report.groups {
             println!(
-                "  {:<28} {:>10}   {}   ({} item{})",
+                "  {:<28} {:>10}   {}   ({})",
                 truncate(&group.label, 28),
                 format_bytes(group.total_size),
                 pad_badge(group.risk.badge()),
-                group.items.len(),
-                if group.items.len() == 1 { "" } else { "s" },
+                plural(group.items.len(), "item"),
             );
         }
         let grand: u64 = report.groups.iter().map(|g| g.total_size).sum();
@@ -34,19 +34,23 @@ pub fn print_summary(report: &DiscoveryReport) {
     }
 }
 
-pub fn print_plan(groups: &[&CategoryGroup]) {
+pub fn print_plan(groups: &[&CategoryGroup], routes: &Routes) {
     println!();
     println!("== Cleanup plan ==");
     let mut grand = 0u64;
     for group in groups {
         println!();
         println!(
-            "[{}] {} — {} ({} item{})",
+            "[{}] {} — {} ({}){}",
             group.id,
             group.label,
             format_bytes(group.total_size),
-            group.items.len(),
-            if group.items.len() == 1 { "" } else { "s" },
+            plural(group.items.len(), "item"),
+            if routes.for_good(group) {
+                ", no Trash: removed for good"
+            } else {
+                ""
+            },
         );
         for item in group.items.iter().take(PATH_PREVIEW_LIMIT) {
             let note = item_note(item)

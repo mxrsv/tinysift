@@ -43,7 +43,9 @@ struct TinyNativeApp: App {
     /// Settings over the app's own state, for the main window's tab (D282).
     private static func settings(_ delegate: TinyAppDelegate) -> some View {
         SettingsView(permissions: delegate.state.permissions, clean: delegate.state.clean, updater: delegate.updater,
-                     initialSection: SettingsRoute.shared.last, launchAtLogin: delegate.launchAtLogin)
+                     initialSection: SettingsRoute.shared.last, launchAtLogin: delegate.launchAtLogin,
+                     freeSpace: { [state = delegate.state] in state.freeSpaceLastRead },
+                     whatsNew: delegate.state.whatsNew.release, whatsNewActions: delegate.state.whatsNewActions)
             .environment(\.appSettings, delegate.state.settings)
             .environment(\.agentLimitsControl, delegate.state)
             .environment(\.alertMonitor, delegate.alerts)

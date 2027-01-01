@@ -113,6 +113,12 @@ import TinyEngine
         expected.categories = ["cargo", "npm"]
         expected.quietWorktrees = true
         expected.measureHeld = true
+        expected.webAppProfiles = true
+        expected.appContainers = true
+        expected.everyPnpmStore = true
+        expected.headlessChrome = true
+        expected.usedSimulatorRuntimes = true
+        expected.npxPackages = true
         let sent = await engine.requestedOptions
         try check(sent == [expected], "the list is deduplicated and every other option is the app's: \(sent)")
         try check(clean.lastScan == nil, "a scan of some categories does not write the machine's last total")

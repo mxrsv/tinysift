@@ -37,17 +37,23 @@ struct BoardResultSheetView: View {
     var star: GitHubStar?
     /// What macOS says of Full Disk Access now, for the unread line.
     var access = UnreadAccess.unknown
+    /// The run the sheet reports; its freed figure counts up the first time it shows (D299).
+    var run: UUID?
     var actions = Actions()
     /// Causes whose command was copied: their action now reads Scan Again, as Done's does.
     @State private var copied: Set<CleanFailureGroup.Kind> = []
     /// Causes whose paths are open inside their row (D156); a scene opens one through `opening`.
     @State private var opened: Set<CleanFailureGroup.Kind>
+    /// The freed figure's count runs since then; nil once it has ended, and when it does not play.
+    @State private var countStart: Date?
+    @Environment(\.playsEntryMotion) private var playsEntryMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Whether a Stayed path is still there: one gone since the run says `Gone` and offers no Show in Finder. Scenes pass their own.
     var exists: (String) -> Bool = { Finder.existing($0) != nil }
 
     init(result: BoardResult, trail: [BoardCrumbStep] = [], blocked: String? = nil, star: GitHubStar? = nil,
-         access: UnreadAccess = .unknown,
+         access: UnreadAccess = .unknown, run: UUID? = nil,
          opening: Set<CleanFailureGroup.Kind> = [], exists: @escaping (String) -> Bool = { Finder.existing($0) != nil },
          actions: Actions = Actions()) {
         self.result = result
@@ -56,6 +62,7 @@ struct BoardResultSheetView: View {
         self.blocked = blocked
         self.star = star
         self.access = access
+        self.run = run
         self.actions = actions
         _opened = State(initialValue: opening)
     }
@@ -80,6 +87,8 @@ struct BoardResultSheetView: View {
             if let left = result.left { leftRow(left) }
         }
         .accessibilityElement(children: .contain)
+        .onAppear(perform: startCount)
+        .task(id: countStart) { await endCount() }
     }
 
     // MARK: Header
@@ -103,8 +112,12 @@ struct BoardResultSheetView: View {
 
     private var parts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
-            figures
-            if result.freeLine != nil || !result.notes.isEmpty || result.putBackLine != nil || (result.offersPutBack && result.trashStep == nil) { facts }
+            if payoff {
+                BoardResultPayoff(result: result, startedAt: countStart, showDisk: actions.showDisk)
+            } else {
+                figures
+            }
+            if showsFreeLine || !result.notes.isEmpty || result.putBackLine != nil || (result.offersPutBack && result.trashStep == nil) { facts }
             if let step = result.trashStep { trashStep(step) }
             if !result.stayed.isEmpty { stayed }
             if result.asksStar, let star { BoardStarInvite(model: star) }
@@ -113,6 +126,12 @@ struct BoardResultSheetView: View {
         .padding(.bottom, BoardLayout.sheetInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    /// A run that freed something leads with it, large (D297). One that only moved or left things keeps the figures' row.
+    private var payoff: Bool { result.leadIsCleanable }
+
+    /// The bar says the free space itself.
+    private var showsFreeLine: Bool { result.freeLine != nil && !(payoff && result.disk != nil) }
 
     /// The run's figures on one baseline, the lead first and larger (D72, D76): green only when it is what was freed.
     private var figures: some View {
@@ -174,7 +193,7 @@ struct BoardResultSheetView: View {
     /// Free now, then Done's facts in its words: why core stopped the run, a removal a tool finishes later, macOS holding space.
     private var facts: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            if let free = result.freeLine {
+            if showsFreeLine, let free = result.freeLine {
                 // A caption in plain digits (build line (9)), then Show Disk in Empty Trash's face (D155, build line (8)).
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                     Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
@@ -215,16 +234,35 @@ struct BoardResultSheetView: View {
                     if let action = row.action {
                         let title = copied.contains(row.id) ? CleanFailureGroup.Action.scanAgain.title : action.title
                         let scans = copied.contains(row.id) || action == .scanAgain
-                        BoardRowButton(title: title) { act(row, action) }
-                            .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                        if case .reveal = action {
+                            BoardFinderButton { act(row, action) }
+                        } else {
+                            BoardRowButton(title: title) { act(row, action) }
+                                .disabled(scans && blocked != nil).opacity(scans && blocked != nil ? Theme.Look.Board.dimmed : 1).help(scans ? blocked ?? "" : "")
+                                // A disabled button takes no click: this one stops it before the row, which would open.
+                                .background { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
+                        }
                     }
                 }
             }
         }
     }
 
+    private func startCount() {
+        guard payoff, BoardResultCount.takes(run), playsEntryMotion, !reduceMotion else { return }
+        countStart = .now
+    }
+
+    private func endCount() async {
+        guard countStart != nil else { return }
+        try? await Task.sleep(for: .seconds(BoardResultCount.waits + BoardResultCount.lasts))
+        if !Task.isCancelled { countStart = nil }
+    }
+
     private func toggle(_ id: CleanFailureGroup.Kind) {
-        if opened.contains(id) { opened.remove(id) } else { opened.insert(id) }
+        withAnimation(BoardMotion.base(reduceMotion)) {
+            if opened.contains(id) { opened.remove(id) } else { opened.insert(id) }
+        }
     }
 
     private func act(_ row: BoardResult.Stayed, _ action: CleanFailureGroup.Action) {
@@ -306,7 +344,8 @@ struct BoardResultSheetHost: View {
                 BoardSheetFrame(close: close, hugsContent: true) {
                     BoardResultSheetView(result: result, trail: state.boardCrumb(now: context.date),
                                          blocked: state.clean.scanBlockedReason, star: .shared,
-                                         access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), actions: actions)
+                                         access: UnreadAccess(state.permissions.observation(.fullDiskAccess)), run: state.clean.reportRun,
+                                         actions: actions)
                 }
             } else {
                 Color.clear.onAppear { state.boardDrop(.result) }
@@ -347,7 +386,7 @@ struct BoardResultSheetHost: View {
 }
 
 /// One Stayed cause (D156): the warning, the app's sentence, its one action and the disclosure; open, a 1 pt rule and the cause's paths
-/// largest first, each a 26 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
+/// largest first, each a 28 pt line with its name, its folder and its size, Show in Finder on hover or keyboard focus, no tick; after the
 /// ten largest, `Show N more · <size>` and then `Show fewer`.
 private struct BoardStayedRowView<Action: View>: View {
     let row: BoardResult.Stayed
@@ -356,6 +395,7 @@ private struct BoardStayedRowView<Action: View>: View {
     let disclose: () -> Void
     @ViewBuilder let action: () -> Action
     @State private var expanded = false
+    @State private var hovering = false
     @FocusState private var focused: Int?
 
     /// Where a path's name starts: under the sentence, after the warning's column and its gap.
@@ -367,7 +407,9 @@ private struct BoardStayedRowView<Action: View>: View {
         // Each part paints the row's 5% itself, so a hovered path replaces it with `rowHover` rather than stacking on it (D160 build
         // line (6)); the row's corners clip them all.
         VStack(alignment: .leading, spacing: 0) {
-            line.background(Theme.Look.Board.row, in: Rectangle())
+            line.background(hovering && !row.items.isEmpty ? Theme.Look.Board.rowHover : Theme.Look.Board.row, in: Rectangle())
+                .boardRowOpens(row.items.isEmpty ? nil : disclose)
+                .onHover { hovering = $0 }
             if open, !row.items.isEmpty {
                 Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
                 Theme.Look.Board.row.frame(height: Theme.Space.s1).accessibilityHidden(true)
@@ -401,7 +443,7 @@ private struct BoardStayedRowView<Action: View>: View {
             }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
-        // A sheet row's 28 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
+        // A sheet row's 32 pt around its 20 pt action; a sentence that wraps grows it with 4 pt above and below.
         .padding(.vertical, Theme.Space.s1)
         .frame(minHeight: BoardLayout.sheetRow)
     }
@@ -446,9 +488,7 @@ private struct BoardStayedItemRow: View {
             }
             Spacer(minLength: Theme.Space.s2)
             if hovering || focused, !gone {
-                BoardSheetButton(symbol: "folder", label: CleanFailureGroup.Action.reveal(item.path).title, size: BoardLayout.rowButton,
-                                 action: reveal)
-                    .help(CleanFailureGroup.Action.reveal(item.path).title).accessibilityHidden(true)
+                BoardFinderButton(action: reveal).accessibilityHidden(true)
             }
             if let size = item.size {
                 Text(verbatim: size).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()

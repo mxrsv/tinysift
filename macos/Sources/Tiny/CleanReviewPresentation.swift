@@ -98,6 +98,7 @@ enum CleanReviewPresentation {
         let paths = categories.flatMap(\.candidates).map(\.path)
         let names = displayNames(paths)
         let counts = paths.reduce(into: [String: Int]()) { $0[components($1).joined(separator: "/"), default: 0] += 1 }
+        let simulators = CleanCopy.simulatorNames(categories.flatMap(\.candidates))
         return categories.map { category in
             let rows = category.candidates.map { candidate in
                 // A runtime's path is a placeholder that names nothing on disk: it shows its name and kind instead.
@@ -107,7 +108,9 @@ enum CleanReviewPresentation {
                 // A transcript shows the project its session ran in, not the session file's ID (core 05b841f, `AgentProject`).
                 let project = agentProject(candidate)
                 let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path)
-                return ReviewRow(candidate: candidate, size: ReviewSize(candidate), name: runtime ?? model ?? project ?? leftover ?? names[candidate.path] ?? candidate.path,
+                return ReviewRow(candidate: candidate, size: ReviewSize(candidate),
+                                 name: runtime ?? model ?? project ?? leftover ?? FoundMore.packages(candidate) ?? simulators[candidate.id]
+                                     ?? names[candidate.path] ?? candidate.path,
                                  parentPath: runtime == nil ? parent(of: candidate.path, home: home) : CleanCopy.placeholderKind(path: candidate.path),
                                  sharesPath: (counts[components(candidate.path).joined(separator: "/")] ?? 0) > 1)
             }
@@ -211,6 +214,12 @@ enum ProtectionPanel: Equatable {
     case none
     /// The saved rules: inspect and remove.
     case rules
+    /// Smart Clean's groups, each with a switch.
+    case groups
+    /// The folders to leave alone.
+    case folders
+    /// The folders to look for projects in.
+    case projectFolders
     /// Scope confirmation before "Always keep" for a discovered candidate.
     case keep(candidateID: String)
 }

@@ -105,9 +105,9 @@ import TinyEngine
     private static func ramActionsOnlyAskForTheProcessTheSampleHolds() throws {
         let rows = [process(300, "Solo", memory: gibibyte), process(301, "Pinned", memory: gibibyte, refusal: .systemProcess)]
         let live = state(rows)
-        let solo = try unwrap(live.groups.first { $0.name == "Solo" }, "Solo is a group")
-        let soloMain = try unwrap(RAMGroupActions.main(of: solo), "Solo has a main process")
-        let pinned = try unwrap(live.groups.first { $0.name == "Pinned" }, "Pinned is a group")
+        let solo = try require(live.groups.first { $0.name == "Solo" }, "Solo is a group")
+        let soloMain = try require(RAMGroupActions.main(of: solo), "Solo has a main process")
+        let pinned = try require(live.groups.first { $0.name == "Pinned" }, "Pinned is a group")
         try check(soloMain.identity == ProcessIdentity(pid: 300, startTime: soloMain.startTime), "a popover is bound to the group's main PID and start time")
         let calls: [(String, FfiTerminateKind, (AppGroup, AppState) -> Void)] = [
             ("the row's Quit", .graceful, { RAMGroupActions.quit($0, state: $1) }),
@@ -137,10 +137,5 @@ import TinyEngine
             RAMGroupActions.perform(action, group: solo, state: state)
             try check(state.actions.pending == nil && state.actions.running == nil && state.actions.notice == nil, "\(action) is not a Quit and reaches nothing")
         }
-    }
-
-    private static func unwrap<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
     }
 }

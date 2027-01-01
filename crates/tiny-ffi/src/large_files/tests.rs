@@ -653,6 +653,7 @@ mod home_walk {
                     limits,
                     last_used: &NoLastUsed,
                     repos,
+                    media_libraries: false,
                     probe: &NoApps,
                 }),
                 within,
@@ -677,6 +678,55 @@ mod home_walk {
         }
     }
 
+    fn git_init(folder: &Path) {
+        let init = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(folder)
+            .status();
+        assert!(init.unwrap().success());
+    }
+
+    /// The home may hold dotfiles in git: its other files are listed without
+    /// asking, so the move must not ask either, even where git cannot answer.
+    #[test]
+    fn a_file_moves_from_a_home_that_is_a_project_itself() {
+        let world = World::new();
+        let film = old_file(&world, "Movies/film.mov", 5);
+        fs::create_dir(world.home.join(".git")).unwrap();
+        let scan = scan_asking(&world, None, Some(&Untracked));
+        assert_eq!(scan.files.len(), 1);
+        let ids = vec![scan.files[0].id.clone()];
+        let preview = world.session.large_files_preview(ids).unwrap();
+        let report = world.run(&preview.preview_id, &world.trash()).unwrap();
+        assert_eq!(report.moved_count, 1);
+        assert!(!film.exists());
+    }
+
+    /// An installer in a folder git cannot answer for is no row, as any file.
+    #[test]
+    fn an_installer_in_an_unchecked_project_is_not_listed() {
+        struct NoAnswer;
+        impl RepoFiles for NoAnswer {
+            fn untracked(
+                &self,
+                _repo: &Path,
+                _paths: &[PathBuf],
+                _around: bool,
+                _cancel: Option<&std::sync::atomic::AtomicBool>,
+            ) -> Option<Vec<PathBuf>> {
+                None
+            }
+        }
+        let world = World::new();
+        world.installer("Cap", "Cap-1.4.2.dmg");
+        assert_eq!(scan_asking(&world, None, Some(&NoAnswer)).files.len(), 1);
+        let downloads = world.home.join("Downloads");
+        fs::create_dir(downloads.join(".git")).unwrap();
+        let scan = scan_asking(&world, None, Some(&NoAnswer));
+        assert!(scan.files.is_empty());
+        assert_eq!(scan.unchecked_projects, [downloads.to_string_lossy()]);
+    }
+
     /// The wider rules, end to end: a file of a git project and a package
     /// are listed with their date, move by their IDs, and come back.
     #[test]
@@ -684,9 +734,9 @@ mod home_walk {
         let world = World::new();
         let raw = old_file(&world, "code/film/out/raw.mov", 5);
         old_file(&world, "code/odd/raw.mov", 5);
-        for project in ["film", "odd"] {
-            fs::create_dir(world.home.join("code").join(project).join(".git")).unwrap();
-        }
+        fs::create_dir(world.home.join("code/odd/.git")).unwrap();
+        // The move asks the Mac's own git, so this one is a real project.
+        git_init(&world.home.join("code/film"));
         let take = old_file(&world, "Music/Song.logicx/Media/take.wav", 5);
         let song = world.home.join("Music/Song.logicx");
         let before = scan(&world);

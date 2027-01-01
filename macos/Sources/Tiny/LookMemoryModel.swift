@@ -21,7 +21,7 @@ struct LookMemoryModel {
         let line = LookOverviewModel.memoryLine(history, span: span, usage: usage)
         (self.usage, pressure) = Self.reading(usage, line: line)
         let totalGiB = usage?.memoryTotalBytes.map { Double($0) / LookOverviewModel.gibibyte }
-        whole = totalGiB.map { "(\(ResourceFormat.decimal($0, digits: 0)) GB)" } ?? ""
+        whole = totalGiB.map { "(\(ResourceFormat.decimal($0, digits: 0)) \(ResourceFormat.gb))" } ?? ""
         let composition = OverviewRAM(usage: usage).flatMap { RAMComposition(ram: $0, apps: apps, agents: RAMAgents(sessions: sessions)) }
         breakdown = totalGiB.flatMap { LookBreakdown.memory(composition?.split, totalGiB: $0) }
         rows = LookTableRows.byMemory(ranked, sessions: sessions, totalBytes: usage?.memoryTotalBytes ?? 0)
@@ -33,8 +33,8 @@ struct LookMemoryModel {
         guard let usage else { return (LookReading(line: line), nil) }
         guard let used = usage.memoryUsedBytes, let total = usage.memoryTotalBytes, total > 0 else { return (LookReading(unavailable: true, line: line), nil) }
         let severity = Severity.memory(usage.memoryPressure)
-        let second = "\(ResourceFormat.percent(Double(used) / Double(total) * 100)) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) GB"
-        return (LookReading(figure: "\(LookOverviewModel.gigabytes(Double(used))) GB", second: second, severity: severity, line: line),
+        let second = "\(ResourceFormat.percent(Double(used) / Double(total) * 100)) of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb)"
+        return (LookReading(figure: "\(LookOverviewModel.gigabytes(Double(used))) \(ResourceFormat.gb)", second: second, severity: severity, line: line),
                 usage.memoryPressure == nil ? nil : severity)
     }
 

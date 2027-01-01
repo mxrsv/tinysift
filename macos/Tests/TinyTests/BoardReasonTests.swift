@@ -55,9 +55,10 @@ import TinyEngine
             try check(sheet.tiles == [screen.rawValue] && tools.contains(screen.rawValue), "\(screen.rawValue): \(sheet.tiles), \(tools)")
         }
         let apps = BoardApps(installed: .count(1), updates: nil, loginItemsOn: .count(1)).tiles.map(\.id)
-        try check(BoardSheet.applications.tiles.union(BoardSheet.loginItems.tiles) == Set(apps), "APPS: \(apps)")
+        // Updates is one of the Applications sheet's two doors: the sheet rings its own tile alone.
+        try check(BoardSheet.applications.tiles.union(BoardSheet.loginItems.tiles) == Set(apps).subtracting(["updates"]), "APPS: \(apps)")
         try check(BoardSheet.review(.top).tiles == ["smart-clean"] && BoardSheet.review(.group("xc")).tiles == ["smart-clean"], "Smart Clean, wherever it opened")
-        let agents = BoardAgents(limits: [], sessions: [BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: 1)]).tiles.map(\.id)
+        let agents = [BoardAgents.sessionsTile([BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: 1)]).id]
         try check(agents.allSatisfy(BoardSheet.agents.tiles.contains), "the Sessions tile: \(agents)")
     }
 
@@ -124,7 +125,7 @@ import TinyEngine
         state.recordFound()
         try check(state.largeFiles.phase == .cancelled, "the scan was stopped: \(state.largeFiles.phase)")
         let tile = largeFilesTile(state)
-        try check(tile?.state == .neverScanned && tile?.captionText == BoardTools.scanStopped,
+        try check(tile?.state == .neverScanned && tile?.captionText == "Scan stopped",
                   "a stopped scan's tile is a door again and says so, not Scan failed (D251): \(String(describing: tile))")
         try check(state.sidebarValue(of: .largeFiles) == nil && state.foundTotals[AppState.Screen.largeFiles.rawValue] == nil,
                   "the sidebar's row stays blank and the kept total is forgotten")
@@ -156,8 +157,11 @@ import TinyEngine
         let lost = Dictionary(uniqueKeysWithValues: AppState.foundScreens.map { ($0, BoardTools.Found(page: .lost, kept: nil)) })
         let derived = BoardTools(listed: AppState.foundScreens + [.docker], found: lost, docker: .failed, largeFilesFloor: "100 MB", now: now)
         let tools = derived.tiles
-        let apps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed).tiles
-        let limits = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: []).tiles
+        let allApps = BoardApps(installed: .failed, updates: nil, loginItemsOn: .failed, outdated: .failed).tiles
+        // A failed update check is said by the Applications sheet, which its tile opens.
+        let updates = allApps.filter { $0.id == "updates" }, apps = allApps.filter { $0.id != "updates" }
+        try check(updates.count == 1 && updates[0].state == .unavailable && updates[0].target == .screen(.apps), "Updates opens the sheet that says why: \(updates)")
+        let limits = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)]).tiles
         let failing = smart + tools + apps + limits
         try check(failing.count == 2 + AppState.foundScreens.count + 1 + 2 + 1, "every failing tile is listed: \(failing.map(\.id))")
         for tile in failing {
@@ -168,11 +172,11 @@ import TinyEngine
         try check(smart[1].graphic == .go && smart[1].figure != nil, "Smart Clean keeps its arrow and its dimmed figure")
         let fine = BoardApps(installed: .count(3), updates: nil, loginItemsOn: .reading).tiles
             + BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0, waiting: true),
-                                   BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5)], sessions: []).tiles
+                                   BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5)]).tiles
         try check(fine.allSatisfy { $0.target != .reason && !$0.spoken.contains(BoardReason.showWhy) },
                   "a tile that reads fine, or waits, opens what it holds: \(fine.map { String(describing: $0.target) })")
-        let menuBar = MenuBarBoard.agentTiles(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: [],
-                                              warnings: ActiveWarnings(AttentionInputs()))
+        let menuBar = MenuBarBoard.limitsRow(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: [],
+                                             warnings: ActiveWarnings(AttentionInputs()))
         try check(menuBar.first?.target == .screen(.agents), "the menu bar popover's limit keeps its Agents page: \(menuBar)")
     }
 
@@ -268,7 +272,7 @@ import TinyEngine
         guard case .failed(let listed) = state.uninstall.listing, case .failed(let read) = state.loginItems.phase else {
             throw CheckFailure(message: "both lists failed: \(state.uninstall.listing), \(state.loginItems.phase)")
         }
-        let applications = state.boardReason(for: tiles[0]), items = state.boardReason(for: tiles[1])
+        let applications = state.boardReason(for: tiles[0]), items = tiles.first { $0.id == "login-items" }.flatMap { state.boardReason(for: $0) }
         try check(applications?.sentence == listed && applications?.retry == .applications && applications?.retry?.title == BoardReason.tryAgain,
                   "Applications says its list's failure, with Try Again: \(String(describing: applications))")
         try check(items?.sentence == read && items?.retry == .loginItems, "Login Items says its read's failure: \(String(describing: items))")
@@ -296,7 +300,7 @@ import TinyEngine
     private static func aLimitsReasonHasNoButton() throws {
         let (state, cleanup) = make()
         defer { cleanup() }
-        let tile = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)], sessions: []).tiles[0]
+        let tile = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: nil, percentLeft: 0, share: 0)]).tiles[0]
         let reason = state.boardReason(for: tile)
         try check(reason?.sentence == BoardReason.unreadableLimit(.codex) && reason?.retry == nil && reason?.reviewsLastScan == false
                   && reason?.title == "Codex", "the limit's reason: \(String(describing: reason))")
@@ -355,7 +359,7 @@ import TinyEngine
         func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: micro]).width }
         let room = BoardLayout.valueRoom(.one)
         let widest = [99_999, 999_999, 1_999_999, 99_999_999, 999_999_999].map { BoardTools.checkedShort($0) }
-        try check(BoardLayout.toolWidth(for: .largeFiles, listed: [.largeFiles]) == .one && widest.allSatisfy { width($0) < room },
+        try check(widest.allSatisfy { width($0) < room },
                   "the count alone fits a 1x tile: \(widest.map { "\($0) \(Int(width($0)))" }) of \(Int(room)) pt")
         try check(BoardTools.checkedShort(41_203) == checked, "under 100,000, the count as the page writes it")
     }

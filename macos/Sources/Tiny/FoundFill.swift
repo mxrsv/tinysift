@@ -4,16 +4,7 @@ import Foundation
 // D292). Logic only: `BoardTools` sets the shares and `BoardTile` draws them.
 //
 // Public API
-//   FoundFillSwitch        on in development and canary builds only
 //   FoundFill.shares(of:)  each tile's share of the blue, from what each scan found
-
-/// Whether the tools' tiles take a blue by the size they found: on in development and canary builds, where the Develop menu turns it off
-/// and on; off in a release until the owner says it is on. Checks set `override`.
-enum FoundFillSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.foundFill) }
-}
 
 enum FoundFill {
     /// The blue's share for the smallest find, still told from a gray tile, and for the largest, half of Smart Clean's blue.

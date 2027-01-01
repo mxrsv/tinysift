@@ -50,17 +50,17 @@ struct SmartCleanBand: Equatable {
 
     /// UR-S2's size without its mark: also a 1x board tile's short ceiling (`BoardFigure.compact`).
     static func sidebarSize(_ bytes: UInt64, mark: CleanSizeMark) -> String {
-        let mb: UInt64 = 1_000_000, gb: UInt64 = 1_000_000_000, tb: UInt64 = 1_000_000_000_000
+        let base = SizeUnit.current.diskStep, mb = base * base, gb = mb * base, tb = gb * base
         guard bytes >= mb else { return CleanFigure.sizeText(bytes) }
-        // Whole MB, whole GB, then tenths of a TB; a count that reaches 1000 of its unit moves up to the next one.
+        // Whole MB, whole GB, then tenths of a TB; a count that reaches 1000 (1024 in GiB) of its unit moves up to the next one.
         var step = bytes >= tb ? 2 : bytes >= gb ? 1 : 0
         while true {
             let unit: UInt64 = [mb, gb, tb][step]
             let quantum = step == 2 ? unit / 10 : unit
             let count = quanta(bytes, of: quantum, mark: mark)
-            if step < 2, count * quantum >= 1_000 * unit { step += 1; continue }
-            return step == 2 ? ResourceFormat.decimal(Double(count) / 10, digits: 1) + " TB"
-                : ResourceFormat.decimal(Double(count), digits: 0) + (step == 1 ? " GB" : " MB")
+            if step < 2, count * quantum >= base * unit { step += 1; continue }
+            return step == 2 ? ResourceFormat.decimal(Double(count) / 10, digits: 1) + " " + ResourceFormat.tb
+                : ResourceFormat.decimal(Double(count), digits: 0) + " " + (step == 1 ? ResourceFormat.gb : ResourceFormat.mb)
         }
     }
 }
@@ -71,7 +71,7 @@ struct SmartCleanBand: Equatable {
 /// a click anywhere else on a row, `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
 enum SmartCleanRowIntent: Equatable {
     case review(cardID: String)
-    case tick(cardID: String)
+    case tick(cardID: String, listed: Bool = false)
     /// The group's own page, opened in place of Review (`SmartCleanRowPage`).
     case open(AppState.Screen)
 }
@@ -178,6 +178,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let skipsSelectAll: Bool
     /// Where a click on the group stands (`SmartCleanCard.Click`).
     let groupClick: SmartCleanCard.Click
+    /// Open, its box ticks more than closed (`SmartCleanCard.ticksOnceOpen`).
+    let ticksOnceOpen: Bool
     /// Everything Select all would tick of it is ticked.
     var isDone: Bool { check == .on || groupClick != .open }
 
@@ -205,8 +207,9 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         outcome = card.isInUse && card.isSelected ? SmartCleanBuildOutputCopy.inUse
             : card.noBuild?.pill ?? entry.pill
         isInUse = card.isInUse
-        skipsSelectAll = card.isInUse || card.isUnclaimed
+        skipsSelectAll = card.isInUse || card.isUnclaimed || FoundMore.skipsSelectAll(card.id)
         groupClick = card.click
+        ticksOnceOpen = card.ticksOnceOpen
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -338,9 +341,9 @@ extension SmartCleanRefreshResults {
         switch intent {
         case .review(let id): openReview(id)
         case .open(let page): openPage(page)
-        case .tick(let id):
+        case .tick(let id, let listed):
             guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
-            clean.toggle(card: id)
+            clean.toggle(card: id, listed: listed)
         }
     }
 
@@ -444,7 +447,8 @@ struct SmartCleanSelectedToClean: Equatable {
         // What another item carries along goes too, so this reads every item, not `unique`.
         let items = categories.flatMap(\.candidates).filter { removal.candidateIDs.contains($0.id) && !left.contains($0.id) }
         return CleanCopy.confirmation(preview, emptiesTrash: emptiesTrash, split: split, rebuildsAll: rebuildsAll,
-                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand)), models: models,
+                                      byHand: CleanCopy.installedAgain(taken, virtualenv: items.contains(where: CleanState.isMadeByHand),
+                                                                       stopsSimulators: items.contains(where: FoundMore.isUsedSystem)), models: models,
                                       warning: SmartCleanBuildOutputCopy.hardToGetBackLine(items, categories: categories, mode: clean.deleteMode))
     }
 

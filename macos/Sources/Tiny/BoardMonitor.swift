@@ -12,11 +12,15 @@ import TinyEngine
 //   BoardMonitor.sessions(_:)           how many agent sessions are open
 
 enum BoardMonitor {
-    static let activityLabel = "Activity"
     static let batteryID = "battery"
     static let heatID = "heat"
     static let networkID = "network"
     static let portsID = "ports"
+    static let heatSymbol = "thermometer.medium"
+    static let portsSymbol = "point.3.connected.trianglepath.dotted"
+    /// The word after the rate down.
+    static let down = " down"
+    static let up = " up"
 
     /// `78%` over `3h 12m left`, orange when macOS calls it low; nil where there is no battery, and before the first read.
     static func battery(_ availability: BatteryAvailability?) -> BoardTileContent? {
@@ -32,9 +36,14 @@ enum BoardMonitor {
         return tile
     }
 
+    static func plugged(_ availability: BatteryAvailability) -> Bool {
+        guard case .reading(let reading) = availability else { return false }
+        return reading.state == .charging || reading.state == .pluggedNotCharging
+    }
+
     /// Its click opens CPU's popover, which lists what works the Mac hardest.
     static func heat(_ level: ThermalLevel) -> BoardTileContent {
-        var tile = BoardTileContent(id: heatID, label: "Heat", glyph: .symbol("thermometer.medium"), width: .one, state: .value(level.word),
+        var tile = BoardTileContent(id: heatID, label: "Heat", glyph: .symbol(heatSymbol), width: .one, state: .value(level.word),
                                     target: .popover(.cpu))
         tile.low = level >= .serious
         return tile
@@ -46,8 +55,8 @@ enum BoardMonitor {
                                     state: sampling || usage?.networkWarmingUp == true ? .warming : .unavailable)
         if !line.isEmpty { tile.graphic = .line(line) }
         guard let usage, !usage.networkWarmingUp, let rates = usage.network else { return tile }
-        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit)) down")
-        tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit)) up"
+        tile.state = .value("\(ResourceFormat.rate(Double(rates.receivedBytesPerSecond), unit: unit))\(down)")
+        tile.caption = "\(ResourceFormat.rate(Double(rates.sentBytesPerSecond), unit: unit))\(up)"
         return tile
     }
 
@@ -59,12 +68,18 @@ enum BoardMonitor {
         case .empty: .value("0 \(BoardFigure.open)")
         case .rows(let rows, _): .value("\(Set(rows.map(\.port)).count) \(BoardFigure.open)")
         }
-        return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol("point.3.connected.trianglepath.dotted"), width: .one, state: state)
+        return BoardTileContent(id: portsID, label: "Ports", glyph: .symbol(portsSymbol), width: .one, state: state)
     }
 
-    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that.
-    static func sessions(_ sessions: [BoardAgents.Session]) -> BoardTileContent {
-        var tile = BoardAgents.sessionsTile(sessions)
+    /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that. `sessions` is nil until they were first read,
+    /// awaited while `sampling`: an unread list is never `0 open` (D17).
+    static func sessions(_ sessions: [BoardAgents.Session]?, sampling: Bool = false) -> BoardTileContent {
+        var tile = BoardAgents.sessionsTile(sessions ?? [])
+        guard let sessions else {
+            tile.state = sampling ? .warming : .unavailable
+            tile.caption = nil
+            return tile
+        }
         tile.state = .value("\(sessions.count) \(BoardFigure.open)")
         if sessions.isEmpty { tile.caption = nil }
         return tile

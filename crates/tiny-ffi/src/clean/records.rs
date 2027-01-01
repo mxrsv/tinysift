@@ -75,6 +75,18 @@ pub struct FfiCleanOptions {
     /// open Chrome does not hold it.
     #[uniffi(default = false)]
     pub headless_chrome: bool,
+    /// Folders of the home to look for projects in besides the home's own
+    /// project folders, as absolute paths. One a scan may not walk is
+    /// skipped (`check_project_folders` says why).
+    #[uniffi(default = [])]
+    pub project_folders: Vec<String>,
+    /// Also list the simulator runtimes a simulator uses, as Review
+    /// candidates (`simulator-runtimes`).
+    #[uniffi(default = false)]
+    pub used_simulator_runtimes: bool,
+    /// List the packages npx downloaded to run (`npx-packages`).
+    #[uniffi(default = false)]
+    pub npx_packages: bool,
 }
 
 /// One category a scan with the same options can return, known before the
@@ -236,8 +248,10 @@ pub enum FfiEvidence {
     Sensitive {
         reason: String,
     },
+    /// `system`: what it ran (`iOS 17.0`), or empty.
     SimulatorUnavailable {
         name: String,
+        system: String,
         reason: String,
     },
     /// A simulator runtime image: `runtimeIdentifier`, version and build.
@@ -280,6 +294,15 @@ pub enum FfiEvidence {
     /// component; absent when it cannot be told.
     AgentProject {
         name: String,
+    },
+    /// How many simulators use the runtime; they stay and work again once it
+    /// is back.
+    SimulatorsUse {
+        count: u64,
+    },
+    /// The packages npx made the folder for.
+    NpxPackages {
+        names: Vec<String>,
     },
     /// The version of the installed tool that will prune this cache
     /// (`12.18`), where more than one can be installed.
@@ -376,6 +399,8 @@ pub enum FfiLockReason {
     DriveDisconnected { drive: String },
     /// Chrome runs without a window.
     HeadlessChromeRunning,
+    /// A program in it runs.
+    PackageRunning,
     /// Something in it changed less than a day ago.
     UsedRecently,
     /// A safety check gave no answer.
@@ -392,6 +417,7 @@ impl From<LockedCache> for FfiLockedCache {
                     FfiLockReason::DriveDisconnected { drive }
                 }
                 LockReason::HeadlessChromeRunning => FfiLockReason::HeadlessChromeRunning,
+                LockReason::PackageRunning => FfiLockReason::PackageRunning,
                 LockReason::UsedRecently => FfiLockReason::UsedRecently,
                 LockReason::Unknown { detail } => FfiLockReason::Unknown { detail },
             },
@@ -698,6 +724,13 @@ impl From<FfiCleanOptions> for CleanOptions {
             app_containers: options.app_containers,
             every_pnpm_store: options.every_pnpm_store,
             headless_chrome: options.headless_chrome,
+            project_folders: options
+                .project_folders
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            used_simulator_runtimes: options.used_simulator_runtimes,
+            npx_packages: options.npx_packages,
             // Only `clean_discover_in` sets a folder, once it checked it.
             root: None,
         }
@@ -724,9 +757,15 @@ impl From<Evidence> for FfiEvidence {
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,
             Evidence::Sensitive { reason } => Self::Sensitive { reason },
-            Evidence::SimulatorUnavailable { name, reason } => {
-                Self::SimulatorUnavailable { name, reason }
-            }
+            Evidence::SimulatorUnavailable {
+                name,
+                system,
+                reason,
+            } => Self::SimulatorUnavailable {
+                name,
+                system,
+                reason,
+            },
             Evidence::SimulatorRuntime {
                 identifier,
                 version,
@@ -759,6 +798,8 @@ impl From<Evidence> for FfiEvidence {
             },
             Evidence::ModelTags { names } => Self::ModelTags { names },
             Evidence::AgentProject { name } => Self::AgentProject { name },
+            Evidence::SimulatorsUse { count } => Self::SimulatorsUse { count },
+            Evidence::NpxPackages { names } => Self::NpxPackages { names },
             Evidence::PrunedBy { version } => Self::PrunedBy { version },
         }
     }

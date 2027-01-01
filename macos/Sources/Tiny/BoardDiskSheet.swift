@@ -33,11 +33,16 @@ struct BoardSheetFrame<Content: View>: View {
     @State private var lines = CountedLines()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsEntryMotion) private var playsEntryMotion
+    @Environment(\.lookMaterial) private var material
 
     var body: some View {
+        // On Liquid Glass a sheet floats clear of the window's foot, round on every corner (D336).
+        let floats = material == .glass
+        let foot = floats ? Theme.Look.Board.stripRadius : 0
         let settled = shown || !playsEntryMotion
         GeometryReader { geometry in
-            let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Look.Board.stripRadius, topTrailingRadius: Theme.Look.Board.stripRadius)
+            let shape = UnevenRoundedRectangle(topLeadingRadius: Theme.Look.Board.stripRadius, bottomLeadingRadius: foot,
+                                               bottomTrailingRadius: foot, topTrailingRadius: Theme.Look.Board.stripRadius)
             ZStack(alignment: .bottom) {
                 Theme.Look.Board.sheetScrim
                     .opacity(settled ? 1 : 0)
@@ -55,22 +60,42 @@ struct BoardSheetFrame<Content: View>: View {
                 }
                 .frame(width: min(BoardLayout.sheetWidth, geometry.size.width - 2 * BoardLayout.sheetInset),
                        height: hugsContent ? nil : geometry.size.height * BoardLayout.sheetHeightShare, alignment: .top)
-                .background(Theme.Look.Board.sheetFill, in: shape)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1) }
-                .clipShape(shape)
-                .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
+                .modifier(BoardSheetSurface(shape: shape))
                 .accessibilityElement(children: .contain)
                 .accessibilityAddTraits(.isModal)
                 .opacity(settled ? 1 : 0)
                 .offset(y: settled ? 0 : BoardLayout.sheetRise(reduceMotion: reduceMotion))
                 // A flexible frame would take its whole room: the gap above a hugging sheet keeps it to its share and lets it be shorter.
                 .padding(.top, hugsContent ? geometry.size.height * (1 - BoardLayout.sheetHeightShare) : 0)
+                .padding(.bottom, floats ? Theme.Space.s2 : 0)
             }
         }
         .environment(\.colorScheme, .dark)
         .environment(\.countedLines, lines)
         .onAppear { withAnimation(BoardSheetMotion.entry(reduceMotion: reduceMotion)) { shown = true } }
+    }
+}
+
+/// A board sheet's own surface: the sheet's fill with its rim and the shadow cast upward, or the system's glass, which draws its own edge
+/// and shadow (D336). The look changes only what is behind and over the content, never its place in the view tree: a sheet stays open under
+/// Settings, and a new identity there would lose its scroll and its opened rows (D282).
+private struct BoardSheetSurface<S: InsettableShape>: ViewModifier {
+    let shape: S
+    @Environment(\.lookMaterial) private var material
+
+    func body(content: Content) -> some View {
+        content
+            .clipShape(shape)
+            .background {
+                if material == .glass {
+                    Color.clear.lookSurface(.board(.sheet), in: shape)
+                } else {
+                    shape.fill(Theme.Look.Board.sheetFill)
+                        .background(.ultraThinMaterial, in: shape)
+                        .shadow(color: Theme.Look.Board.sheetShadow, radius: Theme.Look.Board.sheetShadowRadius, y: Theme.Look.Board.sheetShadowY)
+                }
+            }
+            .overlay { if material != .glass { shape.strokeBorder(Theme.Look.Board.sheetRim, lineWidth: 1).allowsHitTesting(false) } }
     }
 }
 
@@ -94,6 +119,10 @@ struct BoardDiskSheetView: View {
         var findLargeFilesHere: (String) -> Void = { _ in }
         var openTool: (BoardDiskSheet.Tool) -> Void = { _ in }
         var uninstall: (BoardUninstallAsk) -> Void = { _ in }
+        var list: (BoardDiskSheet.List) -> Void = { _ in }
+        var span: (DiskGrowthSpan) -> Void = { _ in }
+        /// A changed row's Review: the tool that can clean it, which starts nothing.
+        var reviewChange: (DiskGrowth.Tool) -> Void = { _ in }
     }
 
     let sheet: BoardDiskSheet
@@ -131,7 +160,8 @@ struct BoardDiskSheetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     aboveList
-                    content
+                    // One view to fade: the rows are new ones after a level change, so each alone would never see it.
+                    VStack(alignment: .leading, spacing: 0) { content }.boardLevelFade(sheet.level)
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
                 .padding(.bottom, BoardLayout.sheetInset)
@@ -146,7 +176,7 @@ struct BoardDiskSheetView: View {
         }
         .onChange(of: focusedRow) { _, id in
             if case .rows(let rows) = sheet.body {
-                QuickLookPanel.shared.follow(id.flatMap { target in rows.first { $0.id == target }?.reveal })
+                QuickLookPanel.shared.follow(id.flatMap { target in (rows + sheet.shrank).first { $0.id == target }?.reveal })
             } else {
                 QuickLookPanel.shared.follow(nil)
             }
@@ -169,6 +199,7 @@ struct BoardDiskSheetView: View {
             // The summary's gap to the list, where the crumb would stand.
             Color.clear.frame(height: Theme.Space.s3).accessibilityHidden(true)
         }
+        if let list = sheet.list { lists(list).padding(.bottom, Theme.Space.s2) }
         if let line = sheet.toolLine {
             BoardDiskToolLine(line: line, open: actions.openTool).padding(.bottom, Theme.Space.s2)
         }
@@ -187,11 +218,29 @@ struct BoardDiskSheetView: View {
     }
 
     private var rowCount: Int {
-        if case .rows(let rows) = sheet.body { rows.count } else { 0 }
+        if case .rows(let rows) = sheet.body { rows.count + sheet.shrank.count } else { 0 }
     }
 
     private var showsToolbar: Bool {
         searching.wrappedValue || !query.wrappedValue.isEmpty || sheet.offersSort
+    }
+
+    /// `Space Used | What Changed` (D345), and across from it the measurement What Changed is set against. The pills are the app's neutral
+    /// ones, as in the approved picture: blue here would read as the sheet's action.
+    private func lists(_ list: BoardDiskSheet.List) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            LookSegmented(items: BoardDiskSheet.List.allCases.map { LookSegmented<BoardDiskSheet.List>.Item(id: $0, title: $0.title) },
+                          picked: list, label: "List", compact: true, pick: actions.list)
+                .fixedSize()
+            Spacer(minLength: 0)
+            if !sheet.spans.isEmpty {
+                LookSegmented(items: sheet.spans.map { LookSegmented<DiskGrowthSpan>.Item(id: $0.id, title: $0.title) },
+                              picked: sheet.span, label: "Compared over", compact: true, pick: actions.span)
+                    .fixedSize()
+            } else if let over = sheet.over {
+                Text(over).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            }
+        }
     }
 
     // MARK: Header
@@ -268,7 +317,12 @@ struct BoardDiskSheetView: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(sheet.free ?? sheet.missing).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                if sheet.free == nil, LoadingShapes.replaces(sheet.missing) {
+                    LoadingFigure(step: .title, width: BoardLayout.Loading.tallFigure)
+                        .accessibilityElement(children: .ignore).accessibilityLabel(LookRegionStatus.collecting)
+                } else {
+                    Text(sheet.free ?? sheet.missing).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                }
                 if let total = sheet.total {
                     Text(total).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
                 }
@@ -277,7 +331,7 @@ struct BoardDiskSheetView: View {
             if !sheet.parts.isEmpty { bar }
             if sheet.change != nil || sheet.fullIn != nil {
                 HStack(spacing: Theme.Space.s3) {
-                    if let change = sheet.change { Text(change) }
+                    if let change = sheet.change { Text(change).foregroundStyle(sheet.changeLeads ? Theme.Look.Board.value : Theme.Look.Board.caption) }
                     Spacer(minLength: 0)
                     if let fullIn = sheet.fullIn { Text(fullIn) }
                 }
@@ -290,7 +344,7 @@ struct BoardDiskSheetView: View {
                     Text(smartClean).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                     Spacer(minLength: Theme.Space.s2)
                     Button(action: actions.review) {
-                        Text("Review").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.action)
+                        Text("Review").font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.actionInk)
                     }
                     .buttonStyle(.handPlain)
                     .accessibilityLabel("Review Smart Clean")
@@ -333,8 +387,21 @@ struct BoardDiskSheetView: View {
     static func color(_ fill: BoardDiskSheet.Part.Fill) -> Color {
         switch fill {
         case .shade(let rank): Theme.Look.Board.diskShades[min(max(rank, 0), Theme.Look.Board.diskShades.count - 1)]
+        case .group(let group): color(group)
         case .hatched: Theme.Look.Board.hatch
         case .free: Theme.Look.Board.free
+        }
+    }
+
+    private static func color(_ group: FfiDiskGroup) -> Color {
+        switch group {
+        case .applications: Theme.Look.Board.diskApplications
+        case .documents: Theme.Look.Board.diskDocuments
+        case .developer: Theme.Look.Board.diskDeveloper
+        case .iCloudDrive: Theme.Look.Board.diskICloud
+        case .otherUsers: Theme.Look.Board.diskOtherUsers
+        case .macOs: Theme.Look.Board.diskMacOS
+        case .systemData: Theme.Look.Board.diskSystemData
         }
     }
 
@@ -370,18 +437,29 @@ struct BoardDiskSheetView: View {
         return .handled
     }
 
+    private func block(_ rows: [BoardDiskSheet.Row]) -> some View {
+        BoardRows(rows) { row in
+            BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk && sheet.list != .changed, lit: $lit, focus: $focusedRow,
+                             pointed: pointed != nil && row.reveal == pointed, open: { actions.open($0) }, cleanInside: actions.cleanInside,
+                             findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall, review: actions.reviewChange)
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch sheet.body {
         case .rows(let rows):
             VStack(spacing: 0) {
-                BoardRows(rows) { row in
-                    BoardDiskRowView(row: row, leadsWithMark: sheet.leadsWithMarks, roomy: sheet.level == .disk, lit: $lit, focus: $focusedRow, pointed: pointed != nil && row.reveal == pointed,
-                                     open: { actions.open($0) },
-                                     cleanInside: actions.cleanInside, findLargeFilesHere: actions.findLargeFilesHere, uninstall: actions.uninstall)
+                block(rows)
+                if !sheet.shrank.isEmpty {
+                    Text("Shrank").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).accessibilityAddTraits(.isHeader)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, BoardLayout.sheetRowInset)
+                        .padding(.top, rows.isEmpty ? 0 : Theme.Space.s3).padding(.bottom, Theme.Space.s1)
+                    block(sheet.shrank)
                 }
             }
-            .onKeyPress(.downArrow) { moveFocus(1, in: rows) }
-            .onKeyPress(.upArrow) { moveFocus(-1, in: rows) }
+            .onKeyPress(.downArrow) { moveFocus(1, in: rows + sheet.shrank) }
+            .onKeyPress(.upArrow) { moveFocus(-1, in: rows + sheet.shrank) }
             if let footnote = sheet.footnote {
                 Text(footnote).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s3)
@@ -483,6 +561,21 @@ private struct BoardDiskToolLine: View {
     }
 }
 
+/// What an item of the disk is, on the gray tile macOS 27's Storage gives a group (D331): the corner of an app's icon, a large white
+/// symbol, no shade at the foot. The app's coloured tiles are `LookCategoryTile`.
+private struct BoardItemTile: View {
+    let symbol: String
+
+    var body: some View {
+        let side = BoardLayout.sheetRowMark
+        let shape = IconTileRim.tile(art: side, grownBy: 0)
+        Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.Look.onFill)
+            .frame(width: side, height: side)
+            .background(LinearGradient(colors: Theme.Look.Board.itemTile, startPoint: .top, endPoint: .bottom), in: shape)
+            .overlay { shape.strokeBorder(Theme.Look.Board.itemTileRim, lineWidth: IconArtwork.rim) }
+    }
+}
+
 /// One row of the sheet's list (render "Sift — Startup Disk Sheet"): the swatch of its bar part and its symbol, or an
 /// item's tile (D293), the name and its detail on one line, Quick Look, Show in Finder and `⋯` on hover or keyboard focus, the size, and
 /// `›` on a row that opens a level.
@@ -499,6 +592,7 @@ private struct BoardDiskRowView: View {
     let cleanInside: (String) -> Void
     let findLargeFilesHere: (String) -> Void
     let uninstall: (BoardUninstallAsk) -> Void
+    let review: (DiskGrowth.Tool) -> Void
     @State private var hovering = false
     /// The row that opens a level or reveals an item has the keyboard's focus tint (`statsActivatable`): hover controls show then too
     /// (DESIGN.md, Board: a control that appears on hover also appears on keyboard focus).
@@ -513,14 +607,8 @@ private struct BoardDiskRowView: View {
             interactiveLabel
             if let reveal = row.reveal, showsActions {
                 HStack(spacing: Theme.Space.s1) {
-                    BoardSheetButton(symbol: "eye", label: "Quick Look", size: BoardLayout.rowButton) { quickLook(reveal) }
-                        .help("Quick Look")
+                    BoardFilePeek(quickLook: { quickLook(reveal) }) { Finder.existing(reveal).map(Finder.reveal) }
                         .accessibilityHidden(true)
-                    BoardSheetButton(symbol: "folder", label: Self.showInFinder, size: BoardLayout.rowButton) {
-                        Finder.existing(reveal).map(Finder.reveal)
-                    }
-                    .help(Self.showInFinder)
-                    .accessibilityHidden(true)
                     LookMenuButton(items: menuItems(for: reveal), label: "More actions", boxed: true, height: BoardLayout.rowButton, icon: .micro,
                                    opened: { menuOpen = $0 })
                         .help("More actions")
@@ -541,8 +629,12 @@ private struct BoardDiskRowView: View {
                 Text(size).font(.scaled(roomy ? .label : .body, .value)).numerals().lineLimit(1).fixedSize()
                     .foregroundStyle(row.quietSize ? Theme.Look.Board.caption : Theme.Look.Board.value)
             }
-            Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
-                .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
+            if let change = row.change {
+                changeColumns(change)
+            } else {
+                Image(systemName: "chevron.right").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption)
+                    .opacity(row.opens == nil ? 0 : 1).accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: roomy ? BoardLayout.sheetGroupRow : BoardLayout.sheetRow)
@@ -572,6 +664,28 @@ private struct BoardDiskRowView: View {
                 }
             }
         }
+    }
+
+    /// What Changed's columns: the bar, the change, the size now and Review, each in one place down the list. The label says them.
+    @ViewBuilder private func changeColumns(_ change: BoardDiskSheet.Row.Change) -> some View {
+        let ink = change.grew ? Theme.Look.Board.value : Theme.Look.Board.cleanable
+        Capsule().fill(ink).frame(width: max(BoardLayout.bar, BoardLayout.sheetChangeBar * change.share), height: BoardLayout.bar)
+            .frame(width: BoardLayout.sheetChangeBar, alignment: .leading)
+            .accessibilityHidden(true)
+        Text(change.text).font(.scaled(.body, .value)).numerals().foregroundStyle(ink).lineLimit(1)
+            .frame(width: BoardLayout.sheetChangeColumn, alignment: .trailing)
+            .accessibilityHidden(true)
+        Text(change.now ?? "").font(.scaled(.body)).numerals().foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+            .frame(width: BoardLayout.sheetChangeColumn, alignment: .trailing)
+            .accessibilityHidden(true)
+        Group {
+            if let tool = change.tool {
+                BoardRowButton(title: "Review") { review(tool) }.accessibilityLabel("Review \(row.name)")
+            } else {
+                Color.clear.frame(height: 0).accessibilityHidden(true)
+            }
+        }
+        .frame(width: BoardLayout.sheetReviewColumn, alignment: .trailing)
     }
 
     @ViewBuilder private var interactiveLabel: some View {
@@ -604,7 +718,7 @@ private struct BoardDiskRowView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([row.name, row.detail, row.size, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([row.name, row.detail, row.size, row.change?.spoken, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
             .accessibilityActions {
                 if let path = row.reveal {
                     Button("Open in Finder") { openInFinder(path) }
@@ -618,13 +732,16 @@ private struct BoardDiskRowView: View {
                     if let app = row.uninstall, app.held == nil { Button(Self.uninstallTitle) { uninstall(app.ask) } }
                 }
             }
+        } else if let change = row.change {
+            label.accessibilityElement(children: .ignore)
+                .accessibilityLabel([row.name, row.detail, change.spoken].compactMap { $0 }.joined(separator: ", "))
         } else {
             label.accessibilityElement(children: .combine)
         }
     }
 
     /// The board's one word for Finder's action (owner, 2026-12-17), as the Review sheet's items say it.
-    static let showInFinder = "Show in Finder"
+    static let showInFinder = BoardFinderButton.title
     static let uninstallTitle = "Uninstall…"
     static let cleanInsideTitle = "Clean Inside This Folder"
 
@@ -699,17 +816,20 @@ private struct BoardDiskRowView: View {
                 // An app's artwork is `IconArtwork.share` of its icon, so the icon is drawn past the box and the artwork fills it as a tile does.
                 let side = BoardLayout.sheetRowMark / IconArtwork.share
                 ItemIcon(source: .app(URL(fileURLWithPath: path)), size: CGSize(width: side, height: side), rowMark: true)
+            case .file(let path):
+                FilePictureView(source: FilePicture.source(path))
             case .mark(.missingApp):
                 Image(systemName: BoardDiskSheet.Mark.missingApp.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.label)
             case .mark(let mark):
-                LookCategoryTile(symbol: mark.symbol, size: BoardLayout.sheetRowMark, glyph: .micro, radius: Theme.Radius.small, tone: Theme.Look.Board.diskTile(mark))
+                BoardItemTile(symbol: mark.symbol)
             case .none:
                 // The column stays: `12,847 smaller items` starts where the names above it do.
                 Color.clear
             }
         }
-        .frame(width: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
-               height: leadsWithMark || roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
+        // A tile stands in the middle of the files' wider column, so every name starts on one edge.
+        .frame(width: leadsWithMark ? BoardLayout.sheetFilePicture.width : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph,
+               height: leadsWithMark ? BoardLayout.sheetFilePicture.height : roomy ? BoardLayout.sheetRowMark : BoardLayout.glyph)
         .accessibilityHidden(true)
     }
 }
@@ -731,6 +851,7 @@ struct BoardSheetButton: View {
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(title: String, icon: NSImage? = nil, size: CGFloat = BoardLayout.sheetButton, action: @escaping () -> Void) {
         self.title = title
@@ -780,8 +901,9 @@ struct BoardSheetButton: View {
             .foregroundStyle(enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
             .background(hovering && enabled ? Theme.Look.Board.buttonHover : filled ? Theme.Look.Board.button : .clear, in: Capsule())
             .contentShape(Capsule())
+            .animation(BoardMotion.quick(reduceMotion), value: hovering)
         }
-        .buttonStyle(.handPlain)
+        .buttonStyle(.boardButton)
         .onHover { hovering = $0 }
         .accessibilityLabel(label ?? title ?? "")
     }
@@ -811,22 +933,17 @@ struct BoardScheduleButton: View {
     }
 }
 
-/// The board's blue push button (D40): System Blue with a white label.
+/// The board's blue push button (D296): the app's action blue with a white label.
 struct BoardActionButton: View {
     let title: String
     var height = BoardLayout.sheetButton
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.onFill).lineLimit(1).fixedSize()
-                .padding(.horizontal, Theme.Space.s4)
-                .frame(height: height)
-                .background(Theme.Look.Board.action.opacity(enabled ? 1 : Theme.Look.Board.dimmed), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.handPlain)
+        Button(action: action) { BoardActionFace(title: title, hovering: hovering, height: height) }
+            .buttonStyle(BoardButtonStyle(dims: false))
+            .onHover { hovering = $0 }
     }
 }
 
@@ -839,6 +956,8 @@ struct BoardDiskSheetHost: View {
     @State private var sort: BoardDiskSheet.Sort = .largest
     @State private var searching = false
     @State private var query = ""
+    @State private var list: BoardDiskSheet.List = .used
+    @State private var span: DiskGrowthSpan = .week
     /// Stop stands where Measure was: a double-click on Measure must not stop what it started.
     @State private var stopGuard = StopClickGuard()
 
@@ -846,7 +965,7 @@ struct BoardDiskSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let breakdown = state.breakdown
             let sheet = BoardDiskSheet(
-                inputs: state.boardDiskInputs(now: context.date, parentGroup: parentGroup, sort: sort, query: query),
+                inputs: state.boardDiskInputs(now: context.date, parentGroup: parentGroup, sort: sort, query: query, list: list, span: span),
                 level: level
             )
             let isFolder: Bool = if case .folder = sheet.level { true } else { false }
@@ -951,7 +1070,10 @@ struct BoardDiskSheetHost: View {
             cleanInside: { state.openSmartClean(folder: $0, fromStorage: true) },
             findLargeFilesHere: { state.openLargeFiles(folder: $0, fromStorage: true) },
             openTool: { state.boardOpenTool($0) },
-            uninstall: { state.boardUninstall($0) }
+            uninstall: { state.boardUninstall($0) },
+            list: { list = $0 },
+            span: { span = $0 },
+            reviewChange: { state.boardReviewChange($0) }
         )
     }
 }

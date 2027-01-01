@@ -90,8 +90,8 @@ enum BoardTrash {
     static let clickToEmpty = "click to empty"
     static let reading = "Reading…"
     static let emptying = "Emptying…"
-    static let empty = "empty"
-    static let needsAccess = "needs access"
+    static let empty = "Empty"
+    static let needsAccess = "Needs access"
 
     /// Its size over `click to empty`, or a count where nothing in it takes space. Empty and refused are doors (D251): no figure, never `0 KB`.
     static func tile(_ phase: TrashTileState.Phase, press: TrashTileState.Press = .none) -> BoardTileContent {

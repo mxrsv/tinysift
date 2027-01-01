@@ -139,6 +139,22 @@ impl Slot {
     }
 }
 
+impl TinySession {
+    /// Drops every scan's list and preview (`set_left_out_folders`).
+    pub(crate) fn forget_clean_results(&self) {
+        let mut state = self.clean_state();
+        let state = &mut *state;
+        for slot in [
+            &mut state.home,
+            &mut state.folder,
+            &mut state.projects,
+            &mut state.browsers,
+        ] {
+            *slot = Slot::default();
+        }
+    }
+}
+
 /// Session-held cleanup state. Never locked across provider work, Trash
 /// calls or progress callbacks.
 #[derive(Default)]
@@ -473,7 +489,7 @@ impl TinySession {
             } else {
                 excluded.push(FfiPreviewExclusion {
                     candidate_id: id,
-                    path: plan.item.path.to_string_lossy().into_owned(),
+                    path: crate::lossy(&plan.item.path),
                     reason: FfiExclusionReason::CoversUnselected {
                         candidate_ids: unselected,
                     },
@@ -691,7 +707,9 @@ impl TinySession {
         let ctx = ScanContext::new(Some(token.flag()), probe)
             .refusing_protected_paths(home)
             .skipping_packages(options.root.is_some())
-            .measuring_held(options.measure_held);
+            .with_added_roots(&options.project_folders)
+            .measuring_held(options.measure_held)
+            .leaving_out(self.left_out_folders());
         // Nothing is stored until the scan completes: a cancelled scan leaves
         // every category as it was.
         // The found figure counts only what a Clean surely frees (FG1).
@@ -910,7 +928,7 @@ fn store_category(
             ffi.held = held
                 .into_iter()
                 .map(|folder| FfiHeldCache {
-                    path: folder.path.to_string_lossy().into_owned(),
+                    path: crate::lossy(&folder.path),
                     process: folder.process,
                     size_bytes: folder.size,
                 })
@@ -918,7 +936,7 @@ fn store_category(
             ffi.refused = refused
                 .into_iter()
                 .map(|(path, reason)| FfiRefusedPath {
-                    path: path.to_string_lossy().into_owned(),
+                    path: crate::lossy(&path),
                     needs_access: refusal_needs_access(&reason),
                     reason,
                 })
@@ -937,7 +955,7 @@ fn store_category(
                 ffi.total_bytes = ffi.total_bytes.saturating_add(item.size);
                 ffi.candidates.push(FfiCleanCandidate {
                     id: id.clone(),
-                    path: item.path.to_string_lossy().into_owned(),
+                    path: crate::lossy(&item.path),
                     size_bytes: item.size,
                     unreadable_entries: checked.unreadable.map_or(0, |u| u.entries),
                     risk: item.risk.into(),
@@ -1116,7 +1134,7 @@ fn exclusion(
     };
     FfiPreviewExclusion {
         candidate_id: id,
-        path: plan.item.path.to_string_lossy().into_owned(),
+        path: crate::lossy(&plan.item.path),
         reason,
     }
 }
@@ -1129,7 +1147,7 @@ fn shown_covers_of(
         .iter()
         .map(|(other, candidate)| FfiCoveredCandidate {
             candidate_id: other.to_string(),
-            path: candidate.item.path.to_string_lossy().into_owned(),
+            path: crate::lossy(&candidate.item.path),
             risk: candidate.item.risk.into(),
             selected: selected.contains(*other),
         })
@@ -1142,7 +1160,7 @@ fn preview_item(id: &str, plan: &PlannedItem, covers: Vec<FfiCoveredCandidate>) 
     FfiPreviewItem {
         candidate_id: id.to_string(),
         category_id: plan.item.category_id.clone(),
-        path: plan.item.path.to_string_lossy().into_owned(),
+        path: crate::lossy(&plan.item.path),
         size_bytes: plan.item.size,
         risk: plan.item.risk.into(),
         covers,
@@ -1158,7 +1176,7 @@ fn total_size<'a>(items: impl Iterator<Item = &'a CleanItem>) -> u64 {
 
 fn unreadable_path((path, unreadable): (PathBuf, Unreadable)) -> FfiUnreadablePath {
     FfiUnreadablePath {
-        path: path.to_string_lossy().into_owned(),
+        path: crate::lossy(&path),
         entries: unreadable.entries,
         detail: unreadable.first_error,
     }

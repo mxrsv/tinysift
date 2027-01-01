@@ -73,8 +73,11 @@ enum PopoverFixture {
     /// The list the table and the search read, in % of one core on `cores`.
     static func processes(worst: Bool, cores: Int) -> [PopoverSearchApp] {
         (worst ? Self.worst : real).enumerated().map { index, app in
-            PopoverSearchApp(id: app.0, name: app.0, icon: app.3.map { .app(URL(fileURLWithPath: $0)) }, cpuPercent: app.1 * Double(cores),
-                             memoryBytes: UInt64(app.2 * gibibyte), key: PopoverProcessKey(pid: UInt32(500 + index), startTime: 1))
+            var row = PopoverSearchApp(id: app.0, name: app.0, icon: app.3.map { .app(URL(fileURLWithPath: $0)) },
+                                       cpuPercent: app.1 * Double(cores), memoryBytes: UInt64(app.2 * gibibyte),
+                                       key: PopoverProcessKey(pid: UInt32(500 + index), startTime: 1))
+            row.quits = row.isApp
+            return row
         }
     }
 

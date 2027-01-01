@@ -43,15 +43,3 @@ struct LookFilterField: View {
     }
 }
 
-private struct LookFilterSeedKey: EnvironmentKey {
-    static let defaultValue = ""
-}
-
-extension EnvironmentValues {
-    /// What a page's filter field holds when the page appears: empty in the app; an offscreen scene sets it to draw a typed query.
-    var lookFilterSeed: String {
-        get { self[LookFilterSeedKey.self] }
-        set { self[LookFilterSeedKey.self] = newValue }
-    }
-}
-

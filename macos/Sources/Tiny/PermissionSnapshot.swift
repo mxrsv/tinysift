@@ -20,11 +20,11 @@ extension Main {
                                                        .permissionsFinder, .permissionsSettings]
 
     static let settingsScenes: Set<SnapshotScene> = [.settingsPermissions, .settingsPermissionsBusy, .settingsClean, .settingsUpdates, .settingsAbout, .settingsKept,
-        .settingsCleanTrash, .settingsCleanBusy, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsUpdatesReady, .settingsUpdatesChecking,
+        .settingsCleanTrash, .settingsCleanBusy, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsCleanLowSpace, .settingsUpdatesReady, .settingsUpdatesChecking,
         .settingsPermissionsObserved, .settingsKeptEmpty, .settingsKeptUnavailable, .settingsGeneral, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet, .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide, .settingsMonitor, .settingsAgents,
         .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsPermissionsNotifications,
         // Look v2 region settings
-        .settingsGeneralApproval]
+        .settingsGeneralApproval, .settingsSearch]
 
     /// The real Settings surface over isolated preferences and display-only engines. No scan is needed to inspect rules.
     @MainActor static func renderSettings(_ scene: SnapshotScene, minimum: Bool, long: Bool, markers: URL, to url: URL) async throws {
@@ -63,14 +63,14 @@ extension Main {
         let updater = scene == .settingsUpdatesReady || scene == .settingsUpdatesChecking
             ? AppUpdater.snapshotState(automatic: true, checking: scene == .settingsUpdatesChecking) : AppUpdater()
         let section: SettingsSection = switch scene {
-        case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
+        case .settingsClean, .settingsCleanSchedule, .settingsCleanScheduleDenied, .settingsCleanLowSpace, .settingsKept, .settingsCleanTrash, .settingsCleanBusy, .settingsKeptEmpty, .settingsKeptUnavailable: .clean
         case .settingsUpdates, .settingsUpdatesReady, .settingsUpdatesChecking: .updates
         case .settingsAbout: .about
         case .settingsGeneral, .settingsGeneralApproval, .settingsGeneralLoginOff, .settingsGeneralShortcut, .settingsGeneralRecording, .settingsGeneralKeypad, .settingsGeneralShortcutSet: .general
         case .settingsMenuBar, .settingsMenuBarNumbers, .settingsMenuBarWarn, .settingsMenuBarWide: .menuBar
         case .settingsMonitor: .monitor
         case .settingsAgents: .agents
-        case .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest: .alerts
+        case .settingsAlerts, .settingsAlertsDenied, .settingsAlertsAllowed, .settingsAlertsWidest, .settingsSearch: .alerts
         default: .permissions
         }
         // General shows its login rows only with a login item; the scene gives it one that is on. `-login-off` gives it one
@@ -93,15 +93,21 @@ extension Main {
             agents.settings.scanHour = 12
             scanStore.lastRunAt = Date(timeIntervalSinceNow: -24 * 60 * 60)
         }
+        // `When space runs low` with its level row, as a release draws it; every other scene keeps the switch's own answer.
+        if scene == .settingsCleanLowSpace {
+            LowSpaceCleanSwitch.override = false
+            agents.settings.lowSpaceAction = .ask
+        }
+        defer { if scene == .settingsCleanLowSpace { LowSpaceCleanSwitch.override = nil } }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
-                                scanStore: scanStore)
+                                scanStore: scanStore, query: scene == .settingsSearch ? "disk" : "", freeSpace: { 62_400_000_000 }, whatsNew: .latest)
             .environment(\.reviewHome, ReviewFixture.home)
             .environment(\.appSettings, agents.settings).environment(\.agentLimitsControl, agents)
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
         // The main window on its Settings tab (D282), at the board's own size or the window's least. A long page scrolls.
         let least = NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
-        let own = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+        let own = BoardLayout.defaultWindow
         try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, page: AnyView(view))
                                             .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                        size: minimum ? least : NSSize(width: own.width, height: own.height), to: url, pageScrolls: true)
@@ -160,7 +166,7 @@ extension Main {
     @MainActor private static func alertMonitor(for scene: SnapshotScene, settings: AppSettings) async throws -> AlertMonitor {
         let status: NotificationPermission = switch scene {
         case .settingsAlertsDenied, .settingsCleanScheduleDenied: .turnedOff
-        case .settingsAlertsAllowed: .allowed
+        case .settingsAlertsAllowed, .settingsCleanLowSpace: .allowed
         default: .notAsked
         }
         let alerts = AlertMonitor(settings: settings, notifier: FakeNotifier(status: status))

@@ -24,13 +24,5 @@ extension Main {
     @MainActor static func snapshotWindow(_ size: NSSize) -> NSSize {
         snapshotAtMinimum ? NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight) : size
     }
-
-    /// The room a page alone gets beside the 200 pt sidebar, in the window `snapshotWindow` gives it: the panel's insets are off the top,
-    /// right and bottom.
-    @MainActor static func snapshotPage(_ size: NSSize) -> NSSize {
-        guard snapshotAtMinimum else { return size }
-        return NSSize(width: WindowLayout.minimumWidth - AppState.defaultSidebarWidth - WindowLayout.panelInset,
-                      height: WindowLayout.minimumHeight - 2 * WindowLayout.panelInset)
-    }
 }
 #endif

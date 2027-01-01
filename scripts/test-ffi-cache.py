@@ -20,11 +20,16 @@ fi
 args="$*"
 while [ "$1" != --target-dir ]; do shift; done
 target="$2"
-triple="$4"
+shift 2
+triples=()
+while [ "${1:-}" = --target ]; do triples+=("$2"); shift 2; done
+triple="${triples[0]}"
 if [[ "$args" == *--release* ]]; then
   echo "archive $PWD" >> "$FIXTURE_LOG"
-  mkdir -p "$target/$triple/release"
-  cat crates/tiny-core/lib.rs > "$target/$triple/release/libtiny_ffi.a"
+  for triple in "${triples[@]}"; do
+    mkdir -p "$target/$triple/release"
+    cat crates/tiny-core/lib.rs > "$target/$triple/release/libtiny_ffi.a"
+  done
   if [ -n "${FIXTURE_EDIT:-}" ]; then echo "$FIXTURE_EDIT" > crates/tiny-core/lib.rs; fi
   exit "${FIXTURE_FAIL:-0}"
 fi
@@ -172,14 +177,15 @@ class BridgeCache(unittest.TestCase):
         self.build(a, TINY_UNIVERSAL='1', **mac)
         self.assertEqual(archive.read_text().split(), ['one', 'one'])
         self.assertTrue((a / 'target/x86_64-apple-darwin/release/libtiny_ffi.a').exists())
-        self.assertEqual(self.built(), 3)
+        # Both processors come from one cargo run, side by side.
+        self.assertEqual(self.built(), 2)
         self.build(a, **mac)
         self.assertEqual(archive.read_text().split(), ['one'])
         # CI's restored bridge: reused for the processors it holds, built again for the one it lacks.
         self.build(a, TINY_UNIVERSAL='1', TINY_FFI_REUSE='1', CI='true', **mac)
-        self.assertEqual((self.built(), archive.read_text().split()), (5, ['one', 'one']))
+        self.assertEqual((self.built(), archive.read_text().split()), (3, ['one', 'one']))
         self.build(a, TINY_UNIVERSAL='1', TINY_FFI_REUSE='1', CI='true', **mac)
-        self.assertEqual(self.built(), 5)
+        self.assertEqual(self.built(), 3)
         self.build(a, fails=True, TINY_UNIVERSAL='1')
 
     def test_an_edit_during_the_build_is_not_cached(self):

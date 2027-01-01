@@ -8,6 +8,7 @@ struct CleanSettingsView: View {
     @Binding var panel: ProtectionPanel
     var focus: FocusState<ProtectionFocus?>.Binding
     var scanStore = ScheduledScanStore()
+    var freeSpace: () -> UInt64? = { nil }
     @Environment(\.appSettings) private var settings
 
     private static let busyReason = "Wait for the current operation to finish before changing this setting."
@@ -15,7 +16,10 @@ struct CleanSettingsView: View {
     var body: some View {
         SettingsPage(title: "Clean") {
             ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
+            LowSpaceSettings(clean: clean, permissions: permissions, free: freeSpace)
             SettingsGroup("Scanning") {
+                choices
+                projectFolders
                 SettingsChoiceRow(icon: .symbol("clock"), title: "Build output is idle after",
                                   note: clean.canChangeIdleDays ? nil : Self.busyReason,
                                   values: AppSettings.buildOutputIdleDaysChoices, label: { "\($0) days" },
@@ -34,6 +38,33 @@ struct CleanSettingsView: View {
                     icon: .symbol("trash.slash"), note: DeleteForGood.settingNote)
                 keptPaths
             }
+        }
+    }
+
+    /// S25, S26: what Smart Clean leaves out, each row opening its list.
+    @ViewBuilder private var choices: some View {
+        let note = clean.canChangeIdleDays ? nil : Self.busyReason
+        SettingsRow(icon: .symbol("square.grid.2x2"), title: SmartCleanGroups.title, note: note,
+                    value: SmartCleanGroups.value(settings.smartCleanGroupsOff)) {
+            Button("Choose…") { panel = .groups }
+                .buttonStyle(PillButtonStyle()).focused(focus, equals: .groups).disabled(!clean.canChangeIdleDays)
+                .accessibilityLabel("Choose \(SmartCleanGroups.title)")
+        }
+        SettingsRow(icon: .symbol("folder.badge.minus"), title: LeftOutFolders.title, note: note,
+                    value: LeftOutFolders.value(settings.leftOutFolders.count)) {
+            Button("Choose…") { panel = .folders }
+                .buttonStyle(PillButtonStyle()).focused(focus, equals: .folders).disabled(!clean.canChangeIdleDays)
+                .accessibilityLabel("Choose \(LeftOutFolders.title)")
+        }
+    }
+
+    /// S8: where scans look for projects too.
+    private var projectFolders: some View {
+        SettingsRow(icon: .symbol("folder.badge.plus"), title: ProjectFolders.title, note: clean.canChangeIdleDays ? nil : Self.busyReason,
+                    value: LeftOutFolders.value(settings.projectFolders.count)) {
+            Button("Choose…") { panel = .projectFolders }
+                .buttonStyle(PillButtonStyle()).focused(focus, equals: .projectFolders).disabled(!clean.canChangeIdleDays)
+                .accessibilityLabel("Choose folders to search for projects")
         }
     }
 

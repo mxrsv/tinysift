@@ -45,9 +45,9 @@ import TinyEngine
     private static func theStoreKeepsSwitchesAndLevels() throws {
         let (settings, cleanup) = suite()
         defer { cleanup() }
-        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan], "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan, .lowSpace], "disk, limit, run-out and the scheduled scan start on, got \(settings.alertsNotifying)")
         try check(settings.alertLevels == [.diskFull: 95, .limitLow: 10, .cpuMaxed: 90, .scheduledScan: 5], "the levels start at AL1's, got \(settings.alertLevels)")
-        try check(AlertKind.allCases.map(\.title) == ["Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
+        try check(AlertKind.rows.map(\.title) == ["Startup disk almost full", "Agent limit running low", "CPU maxed out for 5 minutes",
                                                       "Memory pressure critical", "Mac is hot and slowing down", "Agent limit runs out before reset",
                                                       "Scheduled scan found space"],
                   "the rows are AL1's without the above-one-core row (FU30), the run-out row after them (UG-A2) and the scheduled scan last (CA2)")
@@ -56,7 +56,7 @@ import TinyEngine
         try check(settings.alertsNotifying == [.cpuMaxed], "a switch change is kept")
         try check(settings.alertLevels == [.diskFull: 99, .limitLow: 1, .cpuMaxed: 80, .scheduledScan: 100], "a level outside its range keeps to it; an alert without a level has none")
         settings.reset()
-        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan] && settings.alertLevels[.diskFull] == 95, "Reset returns the defaults")
+        try check(settings.alertsNotifying == [.diskFull, .limitLow, .limitRunOut, .scheduledScan, .lowSpace] && settings.alertLevels[.diskFull] == 95, "Reset returns the defaults")
     }
 
     /// AL3: at the level it fires once; it stays quiet while the reading stays; under the level for less than 10 minutes and back is the
@@ -193,7 +193,7 @@ import TinyEngine
         try check(opened == [.diskFull], "the click reaches the alerts with its alert")
     }
 
-    /// UG-A4, UG-A5: with every region off, the limit alert (on by default) starts the limits read and the heat alert starts thermal
+    /// UG-A4, UG-A5: with every region and the toasts off, the limit alert (on by default) starts the limits read and the heat alert starts thermal
     /// observing; switching them off stops what they started; with the switch off nothing starts, as in a release.
     private static func backgroundReadsFollowTheSwitches() async throws {
         let (settings, defaults, cleanup) = store()
@@ -209,13 +209,15 @@ import TinyEngine
         defer { state.stopStatsBackground(); state.stop() }
         state.statsRegions = []
         state.alertsOn = true
+        try check(state.alertsWatchHeat && state.alertsReadLimits, "the toasts, on by default, watch heat and limits whatever is notified")
+        settings.alertToasts = false
         let alerts = AlertMonitor(settings: settings, notifier: FakeNotifier(status: .allowed))
         alerts.onSwitchesChange = { state.syncStatsBackground() }
         // Asleep, so the task's timed reads skip and no check reads this Mac's limit files; the task itself is what is checked.
         state.asleep = true
         state.startStatsBackground()
         try check(state.statsFacts.limitsTask != nil && state.readsLimitsInBackground, "the limit alert reads the limits with Agents off")
-        try check(!state.statsFacts.thermal.isObserving, "the heat alert is off by default: no observer")
+        try check(!state.statsFacts.thermal.isObserving, "the toasts off and the heat alert off by default: no observer")
         await alerts.setNotifies(.hot, true)
         await settle { state.statsFacts.thermal.isObserving }
         try check(state.statsFacts.thermal.isObserving, "turning the heat alert on starts the observer with Overview off")

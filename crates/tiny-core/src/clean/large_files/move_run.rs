@@ -32,8 +32,9 @@ use crate::clean::trash_plan::{inside_system, protected_reason};
 use crate::progress::ProgressCallback;
 
 use super::archive_beside::extracted_beside;
-use super::discovery::is_dataless;
+use super::discovery::{is_dataless, projects_asked};
 use super::packages::{stamp, PackageStamp};
+use super::repos::RepoFiles;
 
 /// One path to move, as the scan recorded it.
 #[derive(Debug, Clone)]
@@ -76,6 +77,9 @@ pub struct MoveContext<'a> {
     pub trash: &'a dyn Trash,
     /// Which paths running processes hold, asked right before each move.
     pub open_files: &'a dyn OpenFiles,
+    /// Asked right before each move whether git tracks the item by now
+    /// (LW1); `None` for a list that never spoke of git.
+    pub repos: Option<&'a dyn RepoFiles>,
     pub cancel: Option<&'a AtomicBool>,
     pub progress: ProgressCallback<'a>,
     /// The saved rules, locked for the whole run.
@@ -348,8 +352,31 @@ fn check(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason>
     if let Some(holder) = ctx.open_files.holder_inside(path) {
         return Err(SkipReason::InUse { holder });
     }
-    match protected_reason(path, Some(ctx.home), false) {
-        Some(reason) => Err(SkipReason::ProtectedPath(reason)),
-        None => Ok(()),
+    if let Some(reason) = protected_reason(path, Some(ctx.home), false) {
+        return Err(SkipReason::ProtectedPath(reason));
     }
+    check_untracked(path, ctx)
+}
+
+/// `git add` leaves a file's fingerprint as it was, so the projects the
+/// scan asked for are asked again: one git tracks by now stays, and so does one git
+/// can no longer answer for.
+fn check_untracked(path: &Path, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    let Some(repos) = ctx.repos else {
+        return Ok(());
+    };
+    let own = [path.to_path_buf()];
+    for (index, project) in projects_asked(path, ctx.home).into_iter().enumerate() {
+        match repos.untracked(project, &own, index > 0, ctx.cancel) {
+            Some(free) if !free.is_empty() => {}
+            Some(_) => return Err(SkipReason::Changed),
+            None => {
+                return Err(SkipReason::SafetyCheckFailed(format!(
+                    "git could not say whether {} has it",
+                    project.display()
+                )))
+            }
+        }
+    }
+    Ok(())
 }

@@ -60,19 +60,36 @@ enum SearchWords {
         }
     }
 
+    static let openAtLogin = "Open at login"
+
     /// The titles are the rows' and sections' own (`GeneralSettingsView`, `CleanSettingsView`, ...): a renamed row is renamed here too. A row
     /// only some Macs show (`Look`) is left out.
     static let settings: [Setting] = [
-        Setting(title: "Open at login", section: .general, words: ["start at login", "launch at login", "startup", "autostart"]),
+        Setting(title: openAtLogin, section: .general, words: ["start at login", "launch at login", "startup", "autostart"]),
         Setting(title: "Global shortcut", section: .general, words: ["hotkey", "keyboard shortcut"]),
         Setting(title: UsageSharingCopy.settingTitle, section: .general, words: ["analytics", "telemetry", "usage data"]),
+        Setting(title: SettingsFile.exportTitle, section: .general, words: ["backup", "save settings", "another mac"]),
+        Setting(title: SettingsFile.importTitle, section: .general, words: ["restore", "load settings", "another mac"]),
         Setting(title: "Reset all settings", section: .general, words: ["defaults", "restore settings"]),
         Setting(title: SettingsSection.menuBar.title, section: .menuBar, words: ["menu bar icon", "status bar", "readings"]),
         Setting(title: "Update readings every", section: .monitor, words: ["refresh", "interval"]),
         Setting(title: "Network speed", section: .monitor, words: ["mbps", "bandwidth"]),
+        Setting(title: SizeUnit.rowTitle, section: .monitor, words: ["units", "gb", "gib", "gigabytes", "gibibytes", "decimal", "binary"]),
+        Setting(title: ProcessOrder.title, section: .monitor, words: ["process list", "order"]),
         Setting(title: SettingsSection.alerts.title, section: .alerts, words: ["notifications", "notify", "warnings"]),
+        Setting(title: AlertTuningCopy.pause, section: .alerts, words: ["mute", "do not disturb", "silence"]),
+        Setting(title: AlertTuningCopy.quiet, section: .alerts, words: ["night", "do not disturb", "mute"]),
+        Setting(title: AlertTuningCopy.cpuHold, section: .alerts, words: ["delay", "minutes"]),
+        Setting(title: AlertTuningCopy.memory, section: .alerts, words: ["memory pressure", "ram"]),
+        Setting(title: AlertTuningCopy.again, section: .alerts, words: ["repeat", "minutes"]),
+        Setting(title: AlertTuningCopy.cpuWarning, section: .alerts, words: ["orange", "color"]),
+        Setting(title: AlertTuningCopy.diskWarning, section: .alerts, words: ["orange", "color"]),
         Setting(title: "Claude Code limits", section: .agents, words: ["usage limit"]),
         Setting(title: ScanScheduleCopy.title, section: .clean, words: ["schedule", "scheduled scan", "auto scan", "weekly", "monthly"]),
+        Setting(title: LowSpaceCopy.title, section: .clean, words: ["disk full", "free space", "auto clean", "clean automatically"]),
+        Setting(title: SmartCleanGroups.title, section: .clean, words: ["categories", "turn off group"]),
+        Setting(title: LeftOutFolders.title, section: .clean, words: ["exclude folder", "ignore folder", "skip folder"]),
+        Setting(title: ProjectFolders.title, section: .clean, words: ["repos", "code folder", "add folder", "build output"]),
         Setting(title: "Build output is idle after", section: .clean, words: ["idle projects"]),
         Setting(title: "Use Trash for rebuilt items", section: .clean, words: ["move to trash", "delete for good"]),
         Setting(title: DeleteForGood.settingTitle, section: .clean, words: ["skip the trash", "delete permanently"]),

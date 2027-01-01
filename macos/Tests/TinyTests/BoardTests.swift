@@ -24,17 +24,15 @@ import TinyEngine
         try check(BoardSheet.disk.kind != BoardSheet.review(.top).kind, "the Review sheet replaces the disk sheet")
     }
 
-    /// AC4, D9: every tile is 100 pt tall and 100, 210, 320 or 430 pt wide, each class n units and the n − 1 gaps between them;
-    /// Smart Clean's own is 240 (D295).
+    /// AC4, D9: every tile is 100 pt tall and 100, 210, 320 or 430 pt wide, each class n units and the n − 1 gaps between them.
     private static func tilesAreOneHeightAndFourWidths() throws {
-        let classes: [BoardLayout.Width] = [.one, .two, .three, .four, .wide]
+        let classes: [BoardLayout.Width] = [.one, .two, .three, .four]
         try check(BoardLayout.tileHeight == 100, "a tile is 100 pt tall")
-        try check(classes.map(\.points) == [100, 210, 320, 430, 240], "the width classes: \(classes.map(\.points))")
+        try check(classes.map(\.points) == [100, 210, 320, 430], "the width classes: \(classes.map(\.points))")
         try check(BoardLayout.Width.two.points == 2 * BoardLayout.Width.one.points + BoardLayout.gap, "a 2x tile spans one gap")
         let system = BoardSystem(usage: usage(), capacity: disk(free: 69_500_000_000), sampling: false, awaitsDisk: false)
         try check(system.tiles.map(\.width) == [.one, .one] && system.disk.width == .three, "SYSTEM: CPU 1x, Memory 1x; STORAGE: Disk 3x (D258)")
         try check(system.tiles.map(\.label) == ["CPU", "Memory"], "two tiles, and no Pressure: \(system.tiles.map(\.label))")
-        try check(system.tiles.map(\.width) == BoardLayout.systemTiles, "the window's default size counts the tiles the strip draws")
     }
 
     /// D10: a strip's width is its tiles, the gaps between them and its padding; its radius is the tile's plus that padding.
@@ -63,10 +61,11 @@ import TinyEngine
         try check(system.disk.graphic == .dots(used: 43), "one dot per 2% of the disk, from the same reading: \(String(describing: system.disk.graphic))")
         try check(BoardLayout.usedDots(used: 1, total: 494_384_795_648) == 1 && BoardLayout.usedDots(used: 0, total: 10) == 0,
                   "any space used shows a dot; none shows none")
-        // D259: the disk's figure turns orange from the level the menu bar's Disk warns at.
+        // D259: the disk warns from the level the menu bar's Disk warns at, with its triangle alone (D366).
         let total = 494_384_795_648.0
         func low(_ used: Double) -> BoardTileContent { BoardSystem.disk(disk(free: UInt64(total * (1 - used))), missing: .warming) }
         try check(system.disk.low && system.disk.lead && !low(0.84).low && low(0.86).low, "low from 85% used, and the board's lead figure")
+        try check(!low(0.95).lowFigure, "its figure stays white")
         try check(low(0.95).spoken.hasSuffix(", warning"), "VoiceOver says so: \(low(0.95).spoken)")
     }
 
@@ -96,8 +95,8 @@ import TinyEngine
         try check(failed.dimmed && failed.captionText == BoardTileContent.scanFailed && failed.spoken == "Browsers, last 4, Scan failed",
                   "a failed scan keeps its last figure, dimmed: \(failed.spoken)")
         var never = BoardTileContent(id: "d", label: "Duplicates", glyph: .symbol("doc.on.doc"), width: .one, state: .neverScanned)
-        never.caption = BoardTools.notScannedYet
-        try check(never.figure == nil && never.spoken == "Duplicates, not scanned yet",
+        never.caption = BoardTools.door(BoardTools.notScannedYet)
+        try check(never.figure == nil && never.spoken == "Duplicates, Not scanned yet",
                   "a door says its name and its caption, never Scan (D251): \(never.spoken)")
     }
 

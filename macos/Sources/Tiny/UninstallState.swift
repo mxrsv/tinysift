@@ -442,7 +442,8 @@ final class UninstallState {
         let chosen = selectedItems
         let summary = UninstallCopy.summary(app: app.name, count: chosen.count, bytes: selectedBytes)
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: summary) else {
+        let planned = chosen.map { PlannedRemoval(path: $0.path, bytes: $0.sizeBytes) }
+        guard actions.beginTracked(marker, summary: summary, items: planned) else {
             setMessage(ActionNotice(tone: .warning, text: actions.notice?.text ?? UninstallCopy.busy))
             return nil
         }
@@ -469,7 +470,8 @@ final class UninstallState {
                 let result = try await engine.uninstallExecute(preview.previewId, itemIds: chosen.map(\.itemId), token: token, progress: relay)
                 report = result
                 payoff = UninstallPayoff(app: app, report: result, items: preview.items, chosen: chosen, unknownDetail: nil)
-                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: result.bytesMovedToTrash))
+                actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: result.bytesMovedToTrash,
+                                               wentWrong: result.failedCount > 0 || result.skippedCount > 0 || result.stopped != nil))
                 phase = .finished
             } catch let error as FfiError {
                 refused(error)

@@ -6,48 +6,27 @@ import Observation
 enum DevFlag: String, CaseIterable, Identifiable {
     /// The Docker page (`DockerPageSwitch`).
     case dockerPage = "TinyDevDockerPage"
-    /// The alerts' toasts under the menu bar item (`MenuBarToastSwitch`).
-    case menuBarToasts = "TinyDevMenuBarToasts"
     /// Agent worktrees on the board's Projects sheet (`AgentWorktreesSwitch`).
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
+    /// `Clean for me` under `When space runs low` in Settings › Clean (`LowSpaceCleanSwitch`).
+    case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
-    /// The Leftovers list on the board's Applications sheet (`LeftoversSwitch`).
-    case leftovers = "TinyDevLeftovers"
-    /// Large Files searches git projects, lists files of any age and says what it leaves out (`LargeFilesWiderSwitch`).
-    case largeFilesWider = "TinyDevLargeFilesWider"
-    /// Caches of sandboxed and Chromium-based apps in Smart Clean (`SandboxAndWebCachesSwitch`).
-    case sandboxAndWebCaches = "TinyDevSandboxAndWebCaches"
-    /// Every pnpm store and headless Chrome's leftovers in Smart Clean (`ToolLeftoversSwitch`).
-    case toolLeftovers = "TinyDevToolLeftovers"
-    /// Every group and where it stands on the Smart Clean sheet while a scan runs (`SmartCleanScanListSwitch`).
-    case smartCleanScanList = "TinyDevSmartCleanScanList"
-    /// The blue of a tool's tile, deeper the more its scan found (`FoundFillSwitch`).
-    case foundFill = "TinyDevFoundFill"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
-    /// The board as Clean, Apps and Monitor, its tiles a quarter larger (`BoardTabsSwitch`).
-    case boardTabs = "TinyDevBoardTabs"
 
     var id: String { rawValue }
 
     var menuTitle: String {
         switch self {
         case .dockerPage: "Docker Page"
-        case .menuBarToasts: "Menu Bar Toasts"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
+        case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
-        case .leftovers: "Leftovers of Removed Apps"
-        case .largeFilesWider: "Wider Large Files Scan"
-        case .sandboxAndWebCaches: "Sandboxed and Web App Caches"
-        case .toolLeftovers: "pnpm Stores and Headless Chrome"
-        case .smartCleanScanList: "Smart Clean Scan List"
-        case .foundFill: "Tile Blue by Size Found"
         case .smartCleanPutBack: "Smart Clean Put Back"
-        case .boardTabs: "Clean, Apps and Monitor Tabs"
         }
     }
 }

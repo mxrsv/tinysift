@@ -87,6 +87,10 @@ import TinyEngine
         let top = BoardPopoverRow.top(rows, sessions: ["session"])
         try check(top.map(\.id) == ["Xcode", "session", "Safari", "Mail", "Music"], "apps and sessions only, five: \(top.map(\.id))")
         try check(top.map(\.quits) == [true, false, true, true, true], "a session shows no Quit")
+        let own = LookTableRow(id: "own", name: "TinySift", processes: 1, icon: .item(.app(bundlePath: "/Applications/TinySift.app")), category: .apps,
+                               figure: "1.0%", share: nil, last: .text(nil), value: 1)
+        try check(BoardPopoverRow.top([own], sessions: [], own: "/Applications/TinySift.app").map(\.quits) == [false]
+            && BoardPopoverRow.top([own], sessions: [], own: "/Applications/Other.app").map(\.quits) == [true], "TinySift offers no Quit of itself")
         try check(top[2].figure == BoardPopoverRow.unread, "an unread figure is a dash, never zero")
     }
 

@@ -248,11 +248,6 @@ import TinyEngine
         state.stop()
     }
 
-    private static func require<T>(_ value: T?, _ message: String) throws -> T {
-        guard let value else { throw CheckFailure(message: message) }
-        return value
-    }
-
     /// The ranking and the rows follow one source: behind the switch a busy agent ranks as its own row and opens its session, and its
     /// editor ranks by what it uses itself; without the switch the editor keeps the agent and no session has a row.
     private static func overviewRanksWithoutAgentsOnlyBehindTheSwitch() async throws {

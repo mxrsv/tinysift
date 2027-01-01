@@ -42,13 +42,15 @@ struct BoardDockerSheetView: View {
                             scanAgain: scan, stop: {}, close: actions.close, trail: trail, trailBack: actions.trailBack) { EmptyView() }
             switch sheet.body {
             case .list(let list):
-                if let result = list.result { resultLine(result) }
+                // At the foot of the summary card (D361), or over a dimmed one.
+                if docker.keepsList, let result = list.result { resultLine(result) }
                 if let rescan = docker.rescan { BoardToolRescan(rescan: rescan) }
                 if let problem = list.problem {
                     BoardToolNotice(text: problem) { EmptyView() }
                 }
                 BoardToolSummary(lead: list.summary.lead, figure: list.summary.figure, legend: list.summary.legend, share: list.summary.share,
-                                 showsBar: list.summary.showsBar, note: list.summary.disk, spoken: list.summary.spoken)
+                                 showsBar: list.summary.showsBar, note: list.summary.disk, spoken: list.summary.spoken,
+                                 results: docker.keepsList ? nil : list.result.map { AnyView(resultLine($0)) })
                     .padding(.horizontal, BoardLayout.sheetInset)
                     .padding(.bottom, Theme.Space.s3)
                     .boardKept(docker.keepsList)
@@ -234,7 +236,7 @@ struct BoardDockerSheetView: View {
             BoardActionButton(title: "Scan", action: scan).disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")
                 .keyboardShortcut("r", modifiers: .command)
         case .scanAgain:
-            // The body's one start is System Blue, as Large Files', Duplicates' and Projects' are.
+            // The body's one start is the action blue, as Large Files', Duplicates' and Projects' are.
             BoardActionButton(title: BoardDockerSheet.scanAgain, action: scan)
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(docker.scanHeld != nil).help(docker.scanHeld ?? "")

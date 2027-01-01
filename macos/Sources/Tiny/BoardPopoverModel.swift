@@ -31,7 +31,7 @@ struct BoardPopoverRow: Equatable, Identifiable {
     let icon: StatsRowIcon
     /// The row's figure in the page's words (`12.4%`, `3.1 GB`); `—` when unread, never zero.
     let figure: String
-    /// An app shows Quit on hover; an agent session does not (its processes are quit one by one, in the full list).
+    /// An app shows Quit on hover; an agent session does not (its processes are quit one by one, in the full list), nor does TinySift itself.
     let quits: Bool
 
     var spoken: String { "\(name), \(figure)" }
@@ -42,11 +42,18 @@ struct BoardPopoverRow: Equatable, Identifiable {
 
     /// The first five rows of a page's table (`LookTableRows.byCPU` or `byMemory`) that are apps or agent sessions: macOS's own
     /// processes and background tools stay in the full list. `sessions` are the agent sessions' row ids.
-    static func top(_ rows: [LookTableRow], sessions: Set<String>) -> [BoardPopoverRow] {
+    static func top(_ rows: [LookTableRow], sessions: Set<String>, own: String = ownBundle) -> [BoardPopoverRow] {
         rows.filter { $0.category == .apps || $0.category == .agents }.prefix(count).map { row in
             BoardPopoverRow(id: row.id, name: row.name, icon: row.icon, figure: row.figure.map { row.figureMark.write($0) } ?? unread,
-                            quits: !sessions.contains(row.id))
+                            quits: !sessions.contains(row.id) && !isThisApp(row.icon, own: own))
         }
+    }
+
+    static var ownBundle: String { Bundle.main.bundleURL.path }
+
+    /// TinySift cannot quit itself from its own list (`AppQuit` refuses it), so its row offers no Quit.
+    static func isThisApp(_ icon: StatsRowIcon, own: String = ownBundle) -> Bool {
+        if case .item(.app(let bundle)) = icon { bundle.path == own } else { false }
     }
 }
 
@@ -68,7 +75,7 @@ struct BoardCPUPopover: Equatable {
     /// Before the first process sample, what the rows' place says instead (`AppState.unsampledWords`).
     let waiting: String?
     /// `Thermal state Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
-    /// it is not, and with the toasts' switch off.
+    /// it is not.
     let heat: Heat?
 
     struct Heat: Equatable {
@@ -80,7 +87,7 @@ struct BoardCPUPopover: Equatable {
          thermal: ThermalLevel = .nominal) {
         tile = BoardSystem.cpu(usage, missing: sampling ? .warming : .unavailable)
         let severity = ActiveWarnings.severity(of: thermal)
-        heat = MenuBarToastSwitch.isOn && severity != .normal ? Heat(word: thermal.word, severity: severity) : nil
+        heat = severity != .normal ? Heat(word: thermal.word, severity: severity) : nil
         self.line = line
         self.rows = rows
         self.waiting = waiting

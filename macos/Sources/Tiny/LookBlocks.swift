@@ -24,7 +24,7 @@ extension EnvironmentValues {
         set { self[LookActiveKey.self] = newValue }
     }
 
-    /// The search modal is over the window: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under the modal does not act.
+    /// Search is open: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under it does not act.
     var lookSearchShowing: Bool {
         get { self[LookSearchShowingKey.self] }
         set { self[LookSearchShowingKey.self] = newValue }
@@ -36,20 +36,7 @@ enum LookFrame {
     static let side = Theme.Space.s5
     static let bottom = Theme.Space.s5
     static let gap = Theme.Space.gap
-    /// Under the top row (the mock's 15.5) and between the lower columns (13).
-    static let underTop = Theme.Space.s4
     static let columns = Theme.Space.gap
-    /// The widest the chart pages' content grows between its side margins (Overview, CPU, Memory, Network; the owner's pick of
-    /// 2026-11-24 `rule=page`, `cap=1100`, `align=center`). A lane's chart is a
-    /// fixed height, so in a window as wide as the screen it was 20 times as wide as tall and every peak a low hill.
-    static let contentCap: CGFloat = 1100
-}
-
-extension View {
-    /// A chart page's padded content, and its toolbar with it, no wider than `LookFrame.contentCap` and centred in a wider window.
-    func lookContentCap() -> some View {
-        frame(maxWidth: LookFrame.contentCap + 2 * LookFrame.side).frame(maxWidth: .infinity)
-    }
 }
 
 /// A segmented control in the new look: the quiet capsule with no edge; the picked step is a neutral capsule (`pickStep`), never
@@ -81,8 +68,6 @@ struct LookSegmented<ID: Hashable>: View {
     var font = TypeScale.Step.label
     /// The 30 pt track with 24 pt steps of a control inside a card's body (mock `.g.sch .nseg`), else 34 with 28.
     var compact = false
-    /// The picked step's fill where the control is not the app's neutral one: the board sheets' System Blue (DESIGN.md Colour roles).
-    var pickedFill: Color?
     let pick: (ID) -> Void
     @FocusState private var focused: ID?
     @Environment(\.lookMaterial) private var material
@@ -112,7 +97,7 @@ struct LookSegmented<ID: Hashable>: View {
                     // Look v2 controls (mock match, 2026-11-22; mock diff S2, S6): a neutral capsule in both looks, in the toolbar and in
                     // a card alike (mock `.nseg b.on`, index.html:259-260).
                     if on {
-                        Capsule().fill(pickedFill ?? Theme.Look.pickStep(material))
+                        Capsule().fill(Theme.Look.pickStep(material))
                     }
                 }
                 .help(item.help ?? "")

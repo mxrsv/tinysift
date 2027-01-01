@@ -40,6 +40,8 @@ struct BoardBrowsersSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// The last finished scan kept across launches (what the tile shows).
     var saved: CleanLastScan?
+    /// macOS grants Full Disk Access now, whatever the list's scan met.
+    var accessAllowed = false
     /// What an Empty Trash pressed here freed, while its line stands.
     var freed: BoardTrashFreedLine?
     /// The last list, kept across launches: shown while this session has none (`KeptList`).
@@ -59,12 +61,13 @@ struct BoardBrowsersSheetView: View {
     static let sizeColumn: CGFloat = 112
 
     init(browsers: BrowsersState, now: Date = Date(), finderOff: Bool = false, trail: [BoardCrumbStep] = [], saved: CleanLastScan? = nil,
-         freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
+         accessAllowed: Bool = false, freed: BoardTrashFreedLine? = nil, kept: KeptList? = nil, segment: BoardBrowsersSegment = .clean, actions: Actions = Actions()) {
         self.browsers = browsers
         self.now = now
         self.finderOff = finderOff
         self.trail = trail
         self.saved = saved
+        self.accessAllowed = accessAllowed
         self.freed = freed
         self.kept = kept
         self.actions = actions
@@ -74,12 +77,15 @@ struct BoardBrowsersSheetView: View {
     var body: some View {
         let page = browsers.keepsList ? browsers.settledPage : browsers.page
         let listed = !LookBrowsersChrome.of(hasReport: browsers.report != nil, hasBrowsers: !page.groups.isEmpty).hub
-        let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, refusal: actions.refusal)
+        let sheet = BoardBrowsersSheet.make(browsers: browsers, page: page, now: now, saved: saved, accessAllowed: accessAllowed, refusal: actions.refusal)
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
+        // The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
+        let scansInBody = browsers.phase == .scanning && !listed && shownKept == nil
+        let banner = !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: scanning)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardBrowsersSheet.title, caption: sheet.caption, scanning: scanning,
-                            offersScan: BoardBrowsersSheet.headerScans(browsers) || shownKept != nil, scanLeads: shownKept != nil,
+            BoardToolHeader(title: BoardBrowsersSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: scanning, stopsInBody: scansInBody,
+                            offersScan: !banner && (BoardBrowsersSheet.headerScans(browsers) || shownKept != nil), scanLeads: shownKept != nil,
                             scanHeld: BoardBrowsersSheet.scanHeld(browsers), scanAgain: scan, stop: stopClicked, close: actions.close, trail: trail, trailBack: actions.trailBack) {}
             if listed {
                 segments
@@ -91,9 +97,11 @@ struct BoardBrowsersSheetView: View {
                 }
             } else if let shownKept {
                 // Its rows are profiles, not files: nothing on disk is looked at.
-                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none)
+                BoardKeptListView(list: shownKept, scanning: scanning, held: BoardBrowsersSheet.scanHeld(browsers), problem: problem, picture: .none, now: now, scan: scan)
             } else {
-                BoardSheetCentred { hub }
+                BoardSheetCentred {
+                    if scansInBody { BoardToolScanView(scan: .browsers(browsers), stop: stopClicked) } else { hub }
+                }
             }
         }
         .animation(reduceMotion ? nil : Theme.Motion.base, value: browsers.detail)
@@ -101,7 +109,7 @@ struct BoardBrowsersSheetView: View {
 
     private var segments: some View {
         LookSegmented(items: BoardBrowsersSegment.allCases.map { LookSegmented<BoardBrowsersSegment>.Item(id: $0, title: $0.title) },
-                      picked: segment, label: "Browsers sections", compact: true, pickedFill: Theme.Look.Board.action) { segment = $0 }
+                      picked: segment, label: "Browsers sections", compact: true) { segment = $0 }
             .fixedSize()
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)
@@ -125,14 +133,12 @@ struct BoardBrowsersSheetView: View {
         browsers.cancel()
     }
 
-    /// Never scanned (what it looks at, read-only, with Scan: D94), scanning with the browser core reads, no browsers and a failed scan,
+    /// Never scanned (what it looks at, read-only, with Scan: D94), no browsers and a failed scan,
     /// in the words of the page's hub.
     private var hub: some View {
         let held = BoardBrowsersSheet.scanHeld(browsers)
         let model = LookBrowsersHubModel.of(browsers, held: held)
         return BoardToolMessage(title: model.title, text: model.sentence,
-                                count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil },
-                                spinning: browsers.phase == .scanning && model.figure?.shown != true,
                                 quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil,
                                 held: model.actions.contains { $0 != .stop } ? held : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in
@@ -155,15 +161,47 @@ struct BoardBrowsersSheetView: View {
         // The run's line with its Stop and Undo and a failed scan stay in view; the other warnings and the summary scroll away with the
         // profiles (D267).
         let result = BoardBrowsersSheet.Result.of(browsers, finderOff: finderOff)
-        if let freed { freed }
-        if let result { resultLine(result) }
+        // At the foot of the summary card (D361), which then stays in view too; under the header while the card is dimmed or not shown.
+        let results = freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+        let inCard = results != nil && !browsers.keepsList && !page.needsAccess
+        if inCard { summary(sheet, results: results) } else { resultLines(result) }
         if let message = browsers.scanFailure {
             BoardToolNotice(text: "\(BrowsersCopy.scanFailed). \(message)") {}
         }
+        if page.needsAccess {
+            BoardSheetCentred { accessNeeded(page) }.boardKept(browsers.keepsList)
+        } else {
+            profileList(page, sheet, summaryPinned: inCard)
+        }
+    }
+
+    /// macOS let the scan read no browser (D332): why and the one button, in place of a list of rows that say it one by one.
+    /// Once macOS grants the access the list is still the old scan's: the button then scans.
+    @ViewBuilder private func accessNeeded(_ page: BrowsersPageModel) -> some View {
+        if accessAllowed {
+            let held = BoardBrowsersSheet.scanHeld(browsers)
+            BoardToolMessage(title: BrowsersCopy.accessAllowedTitle, text: BrowsersCopy.accessAllowedDetail, held: held) {
+                BoardActionButton(title: LookLargeFilesHubModel.Action.scanAgain.title, action: scan).disabled(held != nil || browsers.isScanning)
+            }
+        } else {
+            accessMessage(page)
+        }
+    }
+
+    private func accessMessage(_ page: BrowsersPageModel) -> some View {
+        BoardToolMessage(title: BrowsersCopy.accessTitle, text: BrowsersCopy.accessDetail(page.groups.map(\.browser.shortName))) {
+            BoardActionButton(title: PermissionCopy.allowFullDisk, action: actions.reviewAccess)
+        }
+    }
+
+    @ViewBuilder private func profileList(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet, summaryPinned: Bool) -> some View {
         let ids = page.profiles.map { Self.rowID($0.key) }
         BoardToolList(ids: ids, rows: ids.count + page.groups.count, focus: $focus, path: Self.noPath,
                       openRow: .some(browsers.detail.map(Self.rowID)),
-                      above: AnyView(VStack(alignment: .leading, spacing: 0) { aboveProfiles(page, sheet) })) {
+                      above: AnyView(VStack(alignment: .leading, spacing: 0) {
+                          aboveProfiles(page)
+                          if !summaryPinned { summary(sheet, results: nil) }
+                      })) {
             ForEach(Array(page.groups.enumerated()), id: \.element.id) { index, group in
                 VStack(alignment: .leading, spacing: 0) {
                     groupLine(group.browser, title: group.browser.shortName, columns: index == 0)
@@ -178,23 +216,37 @@ struct BoardBrowsersSheetView: View {
                         nothingSelected: sheet.footerWords == BoardBrowsersSheet.nothingSelected, action: { actions.clean(nil) }, accessories: { EmptyView() })
     }
 
-    /// The private profiles, a line for each open browser, then the summary.
-    @ViewBuilder private func aboveProfiles(_ page: BrowsersPageModel, _ sheet: BoardBrowsersSheet) -> some View {
+    /// The private profiles, then a line for each open browser.
+    @ViewBuilder private func aboveProfiles(_ page: BrowsersPageModel) -> some View {
         // A profile macOS keeps private says so on its row; the way to allow it is also here, where it shows without opening a row.
         let locked = page.profiles.filter(\.locked).count
-        if locked > 0 {
+        if locked > 0, accessAllowed {
+            let held = BoardBrowsersSheet.scanHeld(browsers)
+            BoardToolNotice(text: "\(BrowsersCopy.accessAllowedTitle). \(BrowsersCopy.accessAllowedDetail)") {
+                BoardSheetButton(title: LookLargeFilesHubModel.Action.scanAgain.title, action: scan).disabled(held != nil || browsers.isScanning).help(held ?? "")
+            }
+        } else if locked > 0 {
             BoardToolNotice(text: "\(BrowsersCopy.accessTitle) for \(locked == 1 ? "1 profile" : "\(locked) profiles"). \(BrowsersCopy.accessDetail)") {
                 BoardSheetButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess)
             }
         }
         ForEach(page.groups.filter(\.browser.isRunning)) { group in heldLine(group) }
-        BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
+    }
+
+    private func summary(_ sheet: BoardBrowsersSheet, results: AnyView?) -> some View {
+        BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken,
+                         results: results)
             .padding(.horizontal, BoardLayout.sheetInset)
             .padding(.bottom, Theme.Space.s3)
     }
 
     /// No row of this sheet is a file Quick Look could show.
     private static func noPath(_: String) -> String? { nil }
+
+    @ViewBuilder private func resultLines(_ result: BoardBrowsersSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
 
     private func resultLine(_ result: BoardBrowsersSheet.Result) -> some View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
@@ -260,11 +312,11 @@ struct BoardBrowsersSheetView: View {
         let name = profile.solo ? profile.browser.shortName : profile.name
         let mark: SmartCleanCard.Mark = profile.rowTickable ? browsers.rowMark(of: profile) : .off
         let busy = browsers.isScanning || browsers.isWorking
-        let untickable = BoardBrowsersSheet.untickable(profile)
+        let untickable = BoardBrowsersSheet.untickable(profile, accessAllowed: accessAllowed)
         let tick = BoardToolTick(mark: mark, label: "\(mark == .off ? "Include" : "Leave out") \(name)", locked: busy || untickable != nil,
                                  lockedReason: busy ? nil : untickable) { browsers.toggleRow(profile.key) }
         return BoardToolRow(id: Self.rowID(profile.key), name: name,
-                            reason: profile.locked ? BrowsersCopy.accessTitle : profile.account ?? BrowsersCopy.notSignedIn,
+                            reason: profile.locked ? BrowsersCopy.lockedWords(allowed: accessAllowed) : profile.account ?? BrowsersCopy.notSignedIn,
                             reasonWarns: profile.locked, size: BoardBrowsersSheet.size(of: profile, ticks: browsers.ticks), sizeWidth: Self.sizeColumn,
                             column: (BoardBrowsersSheet.cookies(of: profile), Self.cookiesColumn), sizeQuiet: page.plan(profile.key).isEmpty, tick: tick, open: open,
                             pictureWidth: 0, detailsInset: BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace, focus: $focus,
@@ -305,7 +357,7 @@ struct BoardBrowsersSheetView: View {
         let off = browsers.isScanning || browsers.isWorking || plan.isEmpty || held != nil
         let help = browsers.isWorking ? "Cleaning" : browsers.isScanning ? CleanCopy.waitForScan : plan.isEmpty ? BoardBrowsersSheet.tickFirst : held ?? ""
         return VStack(alignment: .leading, spacing: Theme.Space.s2) {
-            ForEach(BoardBrowsersSheet.parts(of: profile)) { part in partLine(part, of: profile) }
+            ForEach(BoardBrowsersSheet.parts(of: profile, accessAllowed: accessAllowed)) { part in partLine(part, of: profile) }
             if !notes.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(notes, id: \.self) { note in caption(note) }
@@ -313,7 +365,7 @@ struct BoardBrowsersSheetView: View {
                 .padding(.leading, BoardLayout.sheetTick + BoardLayout.sheetRowSpace)
             }
             HStack(spacing: Theme.Space.s2) {
-                if profile.locked {
+                if profile.locked, !accessAllowed {
                     BoardRowButton(title: BrowsersCopy.accessAction, action: actions.reviewAccess).help(BrowsersCopy.accessDetail)
                 }
                 if profile.browser.kind == .safari, !profile.locked {
@@ -361,7 +413,7 @@ struct BoardBrowsersSheetView: View {
     // MARK: Extensions
 
     private func extensionsSegment(_ page: BrowsersPageModel) -> some View {
-        let groups = BoardBrowsersSheet.extensionGroups(page)
+        let groups = BoardBrowsersSheet.extensionGroups(page, accessAllowed: accessAllowed)
         let limit = BoardBrowsersSheet.listLimit
         let shown: (BoardBrowsersSheet.ExtensionGroup) -> [FfiBrowserExtension] = { group in
             expanded.contains(Self.rowID(group.id)) ? group.extensions : Array(group.extensions.prefix(limit))
@@ -474,7 +526,9 @@ struct BoardBrowsersSheetView: View {
         } else {
             switch tabs.phase(browser.kind) {
             case nil, .checking?, .loading?:
-                quietLine(BrowsersCopy.readingTabs)
+                ProgressView().controlSize(.mini).accessibilityLabel(BrowsersCopy.readingTabs)
+                    .padding(.horizontal, BoardLayout.sheetRowInset)
+                    .frame(maxWidth: .infinity, minHeight: BoardLayout.rowButton, alignment: .leading)
             case .needsAccess?, .asking?:
                 gate(title: BrowsersCopy.allowTitle(name), detail: BrowsersCopy.allowDetail, action: BrowsersCopy.allowAction,
                      pending: tabs.phase(browser.kind) == .asking) { tabs.allow(Self.target(browser)) }
@@ -689,7 +743,8 @@ struct BoardBrowsersSheetHost: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             BoardSheetFrame(close: close) {
                 BoardBrowsersSheetView(browsers: browsers, now: context.date, finderOff: finderOff, trail: state.boardCrumb(now: context.date),
-                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue], freed: state.trashFreedLine(on: .browsers),
+                                       saved: state.foundTotals[AppState.Screen.browsers.rawValue],
+                                       accessAllowed: permissions?.observation(.fullDiskAccess).isObserved == true, freed: state.trashFreedLine(on: .browsers),
                                        kept: state.keptList(.browsers, now: context.date), actions: actions)
                     .boardHold(state.boardHold(for: .browsers))
             }

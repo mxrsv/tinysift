@@ -94,14 +94,14 @@ import TinyEngine
         try check(BoardDiskSheet(inputs: failed, apps: apps).body == .failed("The disk could not be read."), "a failure says why, once")
     }
 
-    /// D31, WF10: the groups by size, each in its shade by rank, `Not measured` last; each group opens its level.
+    /// D31, WF10: the groups by size, each in its own colour (D323), `Not measured` last; each group opens its level.
     private static func groupsComeLargestFirstWithTheGapLast() throws {
         let sheet = BoardDiskSheet(inputs: inputs(), apps: apps)
         guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "rows expected") }
         let groups = rows.filter { if case .group = $0.opens { true } else { false } }
-        let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map { LookDiskGroups.name($0.group) }
-        try check(groups.map(\.name) == sizes, "largest first: \(groups.map(\.name))")
-        try check(groups.enumerated().allSatisfy { $1.fill == .shade($0) }, "each in its rank's shade")
+        let sizes = DiskBreakdownTests.report().groups.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }.map(\.group)
+        try check(groups.map(\.name) == sizes.map(LookDiskGroups.name), "largest first: \(groups.map(\.name))")
+        try check(groups.map(\.fill) == sizes.map { .group($0) }, "each in its own colour")
         try check(rows.last?.name == BoardDiskSheet.notMeasured && rows.last?.opens == .notMeasured && rows.last?.quietSize == true
                   && rows.last?.fill == .hatched, "Not measured last, hatched, quiet")
         try check(rows.allSatisfy { $0.detail != nil }, "every row says what it holds")
@@ -208,6 +208,8 @@ import TinyEngine
         guard case .rows(let rows) = sheet.body else { throw CheckFailure(message: "folder rows expected") }
         try check(rows.map(\.name) == ["zeta", "alpha.zip", "Tool.app", "Private", "5 smaller items"],
                   "largest first with omitted last: \(rows.map(\.name))")
+        try check(rows[1].picture == .file("\(rootPath)/alpha.zip") && rows[0].picture == .mark(.folder) && rows[2].picture == .app("\(rootPath)/Tool.app"),
+                  "a file leads with itself, a folder with its tile, an app with its icon (D333): \(rows.map(\.picture))")
         try check(rows[0].opens == .folder("\(rootPath)/zeta") && rows[0].folderActions?.canCleanInside == true
                   && rows[0].folderActions?.canFindLargeFiles == true, "project folder opens and allows both actions")
         try check(rows[2].folderActions?.canCleanInside == false && rows[2].folderActions?.canFindLargeFiles == true,
@@ -271,6 +273,17 @@ import TinyEngine
         let installed = try marks([utm], apps: LookDiskApps { $0 == "com.utmapp.UTM" ? "/Applications/UTM.app" : nil })
         try check(installed.first?.picture == .app("/Applications/UTM.app"), "an installed app shows its own icon")
         try check(!BoardDiskSheet(inputs: inputs(), apps: apps).leadsWithMarks, "the disk's groups keep their swatches")
+        // D333: a file is itself once its folder was read, or with Full Disk Access; else a tile, so no icon asks for a folder.
+        var report = inputs(report: FfiDiskBreakdown(
+            containerBytes: 500_000_000_000, availableBytes: 200_000_000_000, usedBytes: 300_000_000_000, measuredBytes: 300_000_000_000,
+            notMeasuredBytes: 0, inexact: false, entriesWalked: 1_000,
+            groups: [FfiDiskGroupReport(group: .documents, bytes: 1_000_000_000, items: [item("trip.mov", "\(home)/Movies/trip.mov", .file)],
+                                        smallerCount: 0, smallerBytes: 0)], refused: []))
+        for (access, picture) in [(false, BoardDiskSheet.Row.Picture.mark(.file)), (true, .file("\(home)/Movies/trip.mov"))] {
+            report.accessObserved = access
+            guard case .rows(let files) = BoardDiskSheet(inputs: report, level: .group(.documents), apps: apps).body else { throw CheckFailure(message: "rows expected") }
+            try check(files.first?.picture == picture, "Full Disk Access \(access): \(String(describing: files.first?.picture))")
+        }
         for mark in BoardDiskSheet.Mark.allCases {
             try check(NSImage(systemSymbolName: mark.symbol, accessibilityDescription: nil) != nil, "\(mark.symbol) exists on this macOS")
         }

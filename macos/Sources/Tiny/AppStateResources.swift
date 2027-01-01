@@ -82,13 +82,4 @@ extension AppState {
     func overviewSession(of row: AppGroup) -> AgentSession? {
         hasAgentsScreen ? agentSessions.first { $0.usage.id == row.id } : nil
     }
-
-    /// A row on Overview: the screen Overview ranks by, the group's tab with any search cleared so its row is listed,
-    /// and its popover open.
-    func openFromOverview(_ group: AppGroup) {
-        query = ""
-        listTab = group.isApplication ? .apps : .background
-        screen = overviewSort == .memory ? .memory : .cpu
-        inspectGroup(group.id)
-    }
 }

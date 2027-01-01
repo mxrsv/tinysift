@@ -305,3 +305,41 @@ fn a_second_folder_scan_replaces_only_the_first_folders_results() {
     assert_eq!(session.clean_protection().unwrap().discovery_id, None);
     remove(&home);
 }
+
+#[test]
+fn a_folder_left_alone_is_listed_nowhere_in_a_scan() {
+    let (session, home) = session_with_home("folder-left-out");
+    let root = home.join("clients/acme");
+    let web = project(&root, "web", "package.json", "node_modules", 40);
+    let engine = project(&root, "engine", "Cargo.toml", "target", 40);
+    let lib = dist_project(&root, "lib");
+
+    // One project, and one left-out folder inside another's output, which
+    // removing that output would carry away.
+    std::fs::create_dir_all(lib.join("keep")).unwrap();
+    session
+        .set_left_out_folders(vec![
+            root.join("web").to_string_lossy().into_owned(),
+            lib.join("keep").to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+    let discovery = scan_folder(&session, &root, Arc::new(NoTools)).unwrap();
+    assert!(listed(&discovery, &engine));
+    assert!(!listed(&discovery, &web));
+    assert!(!listed(&discovery, &lib));
+
+    // A new list drops what the old one had listed: neither an item nor a
+    // preview of it can run.
+    let id = candidate(&discovery, &engine).id.clone();
+    session.clean_preview(vec![id.clone()]).unwrap();
+    session.set_left_out_folders(Vec::new()).unwrap();
+    assert!(matches!(
+        session.clean_preview(vec![id]),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
+    let discovery = scan_folder(&session, &root, Arc::new(NoTools)).unwrap();
+    for path in [&web, &engine, &lib] {
+        assert!(listed(&discovery, path), "{path:?}");
+    }
+    remove(&home);
+}

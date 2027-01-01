@@ -199,6 +199,12 @@ final class BrowsersState {
                                 basis: clean.cachedHeadroomBasis, gone: clean.goneIDs, ticks: ticks, session: session)
     }
 
+    /// macOS kept a browser of the last report private, so what the scan found is not all there is (widget-board D332).
+    var hasLocked: Bool { report != nil && settledProfiles.contains(where: \.locked) }
+    /// Nothing the last report read says there is something to clean, and macOS kept a browser of it private: `Nothing to clean` would be a
+    /// guess (D332).
+    var needsAccess: Bool { report != nil && (settledPage.needsAccess || (hasLocked && foundTotal == nil)) }
+
     private func settledState(_ id: String) -> BrowsersPageModel.CategoryState {
         guard clean.scopeLedger.covered.contains(id) else { return .unread }
         guard let category = clean.categories.first(where: { $0.id == id }) else { return .read }
@@ -243,7 +249,7 @@ final class BrowsersState {
                 if case .blocked = await safariAccess.value { next.noAccess.insert(.safari) }
                 guard operation == id else { return false }
                 session = next
-                report = found
+                report = Self.installed(found, paths: appPaths)
                 if scannedAt == nil { scannedAt = now() }
                 phase = .ready
                 reported = true
@@ -282,8 +288,36 @@ final class BrowsersState {
         return task
     }
 
+    /// `report` without the browsers macOS refused to list and has no app for: other apps make a browser's folder too, and core cannot look
+    /// inside to tell.
+    private static func installed(_ report: FfiBrowsersReport, paths: (String) -> Set<String>) -> FfiBrowsersReport {
+        // Firefox's other editions share its folder (core's `edition_bundle_ids`).
+        func ids(_ browser: FfiBrowser) -> [String] {
+            [browser.bundleId] + (browser.kind == .firefox ? ["org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"] : [])
+        }
+        var report = report
+        report.browsers.removeAll { browser in
+            browser.profiles.isEmpty && browser.issue?.kind == .permissionDenied && ids(browser).allSatisfy { paths($0).isEmpty }
+        }
+        return report
+    }
+
     /// The task of the scan pressed on this page last: what a Clean waiting on a quit awaits when the quit's own scan started first.
     @ObservationIgnored private var ownScanTask: Task<Void, Never>?
+
+    /// The folders to leave alone changed and core dropped the page's scan: the page is as before a scan. Never while an
+    /// Undo stands (`AppState.browsersUndoHold`): its button is on the list's result line.
+    func forgetList() {
+        guard !ownScanRunning, phase != .scanning, !cleaning else { return }
+        report = nil
+        scannedAt = nil
+        cacheScanFailure = nil
+        detail = nil
+        ticks = BrowserTicks()
+        session = BrowsersPageModel.Session()
+        phase = .idle
+        discover()
+    }
 
     /// Stop: both halves of the page's own scan, core's Browsers scan and the page's Clean scan of its categories (IS1).
     func cancel() {

@@ -15,7 +15,8 @@ use crate::engine_error;
 use crate::error::Result;
 
 use super::freed_size::SharedBlocks;
-use super::process::{AppProbe, PgrepChecker};
+use super::left_out::LeftOutFolders;
+use super::process::AppProbe;
 use super::providers::launch_agents::LaunchAgents;
 use super::providers::project_activity::Activity;
 use super::providers::project_quiet::QuietAnswers;
@@ -70,6 +71,8 @@ pub enum LockReason {
     DriveDisconnected { drive: String },
     /// Chrome runs without a window.
     HeadlessChromeRunning,
+    /// A program in it runs.
+    PackageRunning,
     /// Something in it changed less than a day ago.
     UsedRecently,
     /// A safety check gave no answer.
@@ -96,17 +99,17 @@ impl ScanFindings {
     }
 }
 
-/// The probe of a worker context: workers never decide anything about
-/// running apps, so a call is a bug and must be visible.
+/// The probe of a context that decides nothing about running apps (a worker,
+/// [`ScanContext::unchecked`]): its answer is unknown, never "not running".
 struct NoProbe;
 
 impl AppProbe for NoProbe {
     fn probe(&self, name: &str) -> std::result::Result<bool, String> {
-        Err(format!("worker contexts cannot probe for {name}"))
+        Err(format!("this scan context cannot probe for {name}"))
     }
 }
 
-static WORKER_PROBE: NoProbe = NoProbe;
+static NO_PROBE: NoProbe = NoProbe;
 
 pub struct ScanContext<'a> {
     cancel: Option<&'a AtomicBool>,
@@ -122,8 +125,13 @@ pub struct ScanContext<'a> {
     /// A scan of one folder (FS15): the project walk never goes into a
     /// macOS package, whose contents are an app's or a document's own.
     skips_packages: bool,
+    /// Roots the person added (`CleanOptions::project_folders`): their walk
+    /// steps over packages and cloud apps' folders.
+    added_roots: Vec<PathBuf>,
     /// Whether held folders are measured (`CleanOptions::measure_held`).
     measures_held: bool,
+    /// Folders nothing is listed in (`CleanOptions::left_out`).
+    left_out: LeftOutFolders,
     /// What git said about each project manifest this scan, per idle days.
     activities: RefCell<BTreeMap<(PathBuf, u64), Activity>>,
     /// The same about each git work tree, by its root.
@@ -140,8 +148,6 @@ pub struct ScanContext<'a> {
     git_no_filters: RefCell<BTreeMap<PathBuf, bool>>,
 }
 
-static LEGACY_PROBE: PgrepChecker = PgrepChecker;
-
 impl<'a> ScanContext<'a> {
     pub fn new(cancel: Option<&'a AtomicBool>, probe: &'a dyn AppProbe) -> Self {
         Self {
@@ -152,7 +158,9 @@ impl<'a> ScanContext<'a> {
             findings: RefCell::new(ScanFindings::default()),
             project_walks: RefCell::default(),
             skips_packages: false,
+            added_roots: Vec::new(),
             measures_held: false,
+            left_out: LeftOutFolders::default(),
             activities: RefCell::default(),
             repositories: RefCell::default(),
             quiet: QuietAnswers::default(),
@@ -195,6 +203,16 @@ impl<'a> ScanContext<'a> {
         }
     }
 
+    /// The folders the person added to the project folders. Below them the walk
+    /// steps over packages, whose build output is the app's own, and over a
+    /// cloud app's folder: Desktop and Downloads can hold either.
+    pub fn with_added_roots(self, added: &[PathBuf]) -> Self {
+        Self {
+            added_roots: added.to_vec(),
+            ..self
+        }
+    }
+
     /// Give held folders their size (`CleanOptions::measure_held`).
     pub fn measuring_held(self, measures: bool) -> Self {
         Self {
@@ -203,22 +221,39 @@ impl<'a> ScanContext<'a> {
         }
     }
 
+    /// List nothing in `folders`, nor a folder that holds one.
+    pub fn leaving_out(self, folders: LeftOutFolders) -> Self {
+        Self {
+            left_out: folders,
+            ..self
+        }
+    }
+
+    pub(crate) fn left_out(&self) -> &LeftOutFolders {
+        &self.left_out
+    }
+
     pub(crate) fn measures_held(&self) -> bool {
         self.measures_held
     }
 
-    pub(crate) fn skips_packages(&self) -> bool {
-        self.skips_packages
+    /// Whether the walk of `root` steps over packages.
+    pub(crate) fn skips_packages(&self, root: &Path) -> bool {
+        self.skips_packages || self.is_added(root)
+    }
+
+    pub(crate) fn is_added(&self, root: &Path) -> bool {
+        self.added_roots.iter().any(|added| added == root)
     }
 
     pub fn protected_home(&self) -> Option<&Path> {
         self.protected_home.as_deref()
     }
 
-    /// The CLI's context: never cancelled, and a failed `pgrep` counts as
-    /// "not running", exactly as before checked discovery existed.
+    /// A context to read or measure paths with: never cancelled, and it
+    /// answers no app probe.
     pub fn unchecked() -> ScanContext<'static> {
-        ScanContext::new(None, &LEGACY_PROBE)
+        ScanContext::new(None, &NO_PROBE)
     }
 
     /// The flag a worker thread needs to build its own [`Self::worker`].
@@ -231,7 +266,7 @@ impl<'a> ScanContext<'a> {
     /// into findings of its own and answers no app probe. Hand its
     /// `take_findings` back to the parent through [`Self::absorb`].
     pub fn worker(cancel: Option<&'a AtomicBool>) -> Self {
-        Self::new(cancel, &WORKER_PROBE)
+        Self::new(cancel, &NO_PROBE)
     }
 
     /// Records what a worker context found, as if it had run here.

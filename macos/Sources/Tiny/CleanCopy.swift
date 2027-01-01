@@ -167,6 +167,7 @@ enum CleanCopy {
     /// The row's tooltip: what the switch never changes.
     static var trashesRebuiltReach: String {
         "Your files go to the Trash unless you tick the box in Smart Clean’s confirmation. " + trashesRebuiltAlways
+            + (LowSpaceCleanSwitch.isOn ? " So is what “Clean for me” takes when space runs low." : "")
     }
     private static let trashesRebuiltAlways = "Emptying the Trash, tool pruning, system simulator cache cleanup and runtime removal are always permanent, regardless of this switch."
 
@@ -238,7 +239,7 @@ enum CleanCopy {
         case .owningApp(let name): return "Owner: \(name) (not running)"
         case .owningAppUnknown: return "Owner app unknown"
         case .sensitive: return nil
-        case .simulatorUnavailable(let name, let reason):
+        case .simulatorUnavailable(let name, _, let reason):
             return "simctl reports \(name) unavailable" + (reason.isEmpty ? "" : ": \(reason)")
         case let .simulatorRuntime(identifier, version, build): return runtimeName(identifier: identifier, version: version, build: build)
         // What the Trash holds is a list of its own in Review, not a fact beside the path.
@@ -252,8 +253,13 @@ enum CleanCopy {
         case .agentProject: return nil
         // The pnpm that prunes a store is in its row's words (`ToolLeftovers.pnpmFact`).
         case .prunedBy: return nil
+        case .simulatorsUse(let count): return simulatorsUse(count)
+        // The packages are the row's name (`FoundMore.packages`).
+        case .npxPackages: return nil
         }
     }
+
+    static func simulatorsUse(_ count: UInt64) -> String { count == 1 ? "1 simulator uses it" : "\(count) simulators use it" }
 
     /// "iOS 26.0.1 (23A8464)": the platform comes from the runtime identifier ("…SimRuntime.iOS-26-0"); an identifier
     /// that does not parse is shown whole.
@@ -281,6 +287,22 @@ enum CleanCopy {
             return runtimeName(identifier: identifier, version: version, build: build)
         }
         return nil
+    }
+
+    /// Candidate ID → `iPhone 15 · iOS 17.0`, for simulators whose folder is named by a UUID. Two that read the same also say how their
+    /// folder's name starts: what is deleted must be told apart.
+    static func simulatorNames(_ candidates: [FfiCleanCandidate]) -> [String: String] {
+        let named = candidates.compactMap { candidate -> (candidate: FfiCleanCandidate, name: String)? in
+            for case let .simulatorUnavailable(name, system, _) in candidate.evidence where !name.isEmpty {
+                return (candidate, system.isEmpty ? name : "\(name) · \(system)")
+            }
+            return nil
+        }
+        let counts = named.reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
+        return Dictionary(named.map { entry in
+            let folder = entry.candidate.path.split(separator: "/").last?.prefix(8) ?? ""
+            return (entry.candidate.id, counts[entry.name] == 1 ? entry.name : "\(entry.name) · \(folder)")
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// What a runtime is, where a path would show its folder.
@@ -415,11 +437,12 @@ enum CleanCopy {
 
     /// "You install these again yourself: Playwright browsers (npx playwright install) and Rust toolchains (rustup toolchain install)."
     /// Every kind in `categoryIDs` that comes back only by hand, in the catalogue's order, then virtualenvs, which share their category with
-    /// caches Python writes by itself; nil when there is none.
-    static func installedAgain(_ categoryIDs: Set<String>, virtualenv: Bool = false) -> String? {
+    /// caches Python writes by itself; nil when there is none. `stopsSimulators`: a system some simulator uses is among them.
+    static func installedAgain(_ categoryIDs: Set<String>, virtualenv: Bool = false, stopsSimulators: Bool = false) -> String? {
         let named = CleanCatalog.installedByHand.filter { categoryIDs.contains($0.id) }.map { "\($0.name) (\($0.how))" }
             + (virtualenv ? ["Python environments (python3 -m venv, then pip install)"] : [])
-        return named.isEmpty ? nil : installedAgainOpening + SmartCleanCards.list(named) + "."
+        guard !named.isEmpty else { return nil }
+        return installedAgainOpening + SmartCleanCards.list(named) + "." + (stopsSimulators ? " " + FoundMore.simulatorsStop : "")
     }
 
     /// Admin items need the one macOS authentication, before anything changes.

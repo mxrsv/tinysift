@@ -10,8 +10,12 @@ enum AlertsSwitch {
 }
 
 /// One row of Settings › Alerts (AL1, without "App or session above one core", FU30). Declaration order is the page's order; a new alert is a new case here.
+/// `lowSpace` has no row there: picking it in Settings › Clean is what turns its notice on (`rows`).
 enum AlertKind: String, CaseIterable, Sendable {
-    case diskFull, limitLow, cpuMaxed, memoryCritical, hot, limitRunOut, scheduledScan
+    case diskFull, limitLow, cpuMaxed, memoryCritical, hot, limitRunOut, scheduledScan, lowSpace
+
+    /// Settings › Alerts' rows.
+    static var rows: [AlertKind] { allCases.filter { $0 != .lowSpace } }
 
     var title: String {
         switch self {
@@ -22,13 +26,14 @@ enum AlertKind: String, CaseIterable, Sendable {
         case .hot: "Mac is hot and slowing down"
         case .limitRunOut: "Agent limit runs out before reset"
         case .scheduledScan: "Scheduled scan found space"
+        case .lowSpace: LowSpaceCopy.title
         }
     }
 
     /// `Notify` before the user changes it (AL1, SW3).
     var notifiesByDefault: Bool {
         switch self {
-        case .diskFull, .limitLow, .limitRunOut, .scheduledScan: true
+        case .diskFull, .limitLow, .limitRunOut, .scheduledScan, .lowSpace: true
         case .cpuMaxed, .memoryCritical, .hot: false
         }
     }
@@ -40,27 +45,9 @@ enum AlertKind: String, CaseIterable, Sendable {
         case .limitLow: AlertLevel(range: 1...50, standard: 10, unit: "% left")
         case .cpuMaxed: AlertLevel(range: 71...99, standard: 90, unit: "%")
         case .scheduledScan: AlertLevel(range: 1...100, standard: 5, unit: " GB")
-        case .memoryCritical, .hot, .limitRunOut: nil
+        case .memoryCritical, .hot, .limitRunOut, .lowSpace: nil
         }
     }
-
-    /// Where a click on its notification opens the window (AL1, AL4).
-    var page: AlertPage {
-        switch self {
-        case .diskFull, .scheduledScan: .smartClean
-        case .limitLow, .limitRunOut: .agents
-        case .cpuMaxed, .hot: .cpu
-        case .memoryCritical: .ram
-        }
-    }
-
-    /// How long the reading stays at its level before the notification goes out (AL3: CPU after 5 minutes).
-    var holds: TimeInterval { self == .cpuMaxed ? AlertEpisodes.cpuHold : 0 }
-}
-
-/// A page a notification opens. Smart Clean is its own case because the app reaches it through `openCleanReview`.
-enum AlertPage: Equatable, Sendable {
-    case smartClean, agents, cpu, ram
 }
 
 /// `Alert at`: a whole number in a range, with the words after it ("95% used").
@@ -125,13 +112,13 @@ struct AlertReadings: Equatable, Sendable {
 /// The words of each notification (AL4). Figures are formatted the way the window formats them.
 enum AlertCopy {
     static func notice(_ kind: AlertKind, subject: String, readings: AlertReadings, limit: AlertReadings.Limit? = nil,
-                       at now: Date = Date(), stepUp: Bool = false) -> AlertNotice {
+                       at now: Date = Date(), stepUp: Bool = false, tuning: AlertTuning = .standard) -> AlertNotice {
         let id = subject.isEmpty ? kind.rawValue : "\(kind.rawValue).\(subject)"
-        return AlertNotice(id: id, kind: kind, title: kind.title, body: body(kind, readings: readings, limit: limit, at: now),
-                           toast: MenuBarToastCopy.toast((id, kind), readings: readings, limit: limit, at: now), stepUp: stepUp)
+        return AlertNotice(id: id, kind: kind, title: tuning.title(kind, readings: readings), body: body(kind, readings: readings, limit: limit, at: now, tuning: tuning),
+                           toast: MenuBarToastCopy.toast((id, kind), readings: readings, limit: limit, at: now, tuning: tuning), stepUp: stepUp)
     }
 
-    private static func body(_ kind: AlertKind, readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date) -> String {
+    private static func body(_ kind: AlertKind, readings: AlertReadings, limit: AlertReadings.Limit?, at now: Date, tuning: AlertTuning) -> String {
         switch kind {
         case .diskFull:
             guard let used = readings.diskUsed, let total = readings.diskTotal, total > 0 else { return kind.title }
@@ -141,13 +128,14 @@ enum AlertCopy {
             let resets = limit.resetsAt.formatted(date: .omitted, time: .shortened)
             return "\(limit.tool.displayName) \(AgentLimitWindow.label(minutes: limit.minutes)): \(percent(100 - limit.usedPercent))% left, resets \(resets)"
         case .cpuMaxed:
-            return "\(percent(readings.cpu ?? 0))% of all cores for 5 minutes"
+            return "\(percent(readings.cpu ?? 0))% of all cores for \(AlertTuning.words(tuning.cpuMinutes))"
         case .memoryCritical:
-            guard let used = readings.memoryUsed, let total = readings.memoryTotal else { return "Memory pressure is critical" }
-            return "Memory pressure is critical, \(ResourceFormat.bytes(Double(used))) of \(ResourceFormat.bytes(Double(total))) used"
+            let pressure = readings.memoryPressure == .warning ? "high" : "critical"
+            guard let used = readings.memoryUsed, let total = readings.memoryTotal else { return "Memory pressure is \(pressure)" }
+            return "Memory pressure is \(pressure), \(ResourceFormat.bytes(Double(used))) of \(ResourceFormat.bytes(Double(total))) used"
         case .hot:
             return "macOS is slowing your Mac down to cool it"
-        case .scheduledScan:
+        case .scheduledScan, .lowSpace:
             return kind.title
         case .limitRunOut:
             // UG-A2. Times as the window's forecast writes them (`Out ~… · resets …`): a weekday when it is not today.
@@ -171,6 +159,14 @@ enum AlertCopy {
         return AlertNotice(id: "\(kind.rawValue).clean", kind: kind, title: ScheduledCleanCopy.title, body: words,
                            toast: MenuBarToast(id: "\(kind.rawValue).clean", kind: kind, icon: .broom, severity: nil, title: ScheduledCleanCopy.title,
                                                before: words, figure: "", after: "", spokenLine: words))
+    }
+
+    /// `When space runs low`: one ID, so a later notice replaces the one before it and a click always speaks of the last.
+    static func lowSpaceNotice(_ notice: LowSpaceNotice) -> AlertNotice {
+        let kind = AlertKind.lowSpace
+        return AlertNotice(id: kind.rawValue, kind: kind, title: notice.title, body: notice.body,
+                           toast: MenuBarToast(id: kind.rawValue, kind: kind, icon: .broom, severity: nil, title: notice.title,
+                                               before: notice.fact, figure: "", after: "", spokenLine: notice.fact))
     }
 
     private static func percent(_ value: Double) -> Int { Int(max(0, value).rounded()) }

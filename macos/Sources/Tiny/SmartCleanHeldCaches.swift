@@ -38,6 +38,21 @@ enum SmartCleanHeldCaches {
         }
     }
 
+    /// `categories` without what `hidden` ones hold and without a held folder around such a one: quitting the app would list
+    /// nothing of it that a Clean may take.
+    static func withoutHidden(_ categories: [FfiCleanCategory], hidden: Set<String>) -> [FfiCleanCategory] {
+        guard !hidden.isEmpty else { return categories }
+        let off = categories.filter { hidden.contains($0.id) }.flatMap(\.held).map(\.path)
+        return categories.map { category in
+            guard !category.held.isEmpty else { return category }
+            var category = category
+            category.held.removeAll { folder in
+                hidden.contains(category.id) || off.contains { CleanState.contains(folder.path, $0) }
+            }
+            return category
+        }
+    }
+
     /// One app or background tool holding part of one group.
     struct Held: Equatable, Identifiable {
         /// Core's process name.
@@ -145,13 +160,16 @@ enum SmartCleanHeldCaches {
     }
 
     /// The folders' size, one inside another counted once: Chrome's caches are in Browser Caches and, by their folder, in App Caches.
-    static func bytes(_ folders: [FfiHeldCache]) -> UInt64 {
+    static func bytes(_ folders: [FfiHeldCache]) -> UInt64 { outermost(folders).reduce(0) { $0.saturatingAdd($1.sizeBytes) } }
+
+    /// `folders` without those inside another of them.
+    static func outermost(_ folders: [FfiHeldCache]) -> [FfiHeldCache] {
         var kept: [FfiHeldCache] = []
         for folder in folders.sorted(by: { $0.path.count < $1.path.count })
         where !kept.contains(where: { folder.path == $0.path || folder.path.hasPrefix($0.path + "/") }) {
             kept.append(folder)
         }
-        return kept.reduce(0) { $0.saturatingAdd($1.sizeBytes) }
+        return kept
     }
 
     /// One open app with everything it holds that a Clean would take, in every group.
@@ -168,11 +186,16 @@ enum SmartCleanHeldCaches {
         categories.filter { CleanCatalog.startsSelected.contains($0.id) && !CleanCatalog.ticksSafeItemsOnly.contains($0.id) }
     }
 
+    /// `categories` whose held folders a Clean would take, of those the list shows.
+    static func offered(_ categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry]) -> [FfiCleanCategory] {
+        let shown = Set(entries.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
+        return ticked(categories).filter { shown.contains($0.id) }
+    }
+
     /// The open apps that hold back something a Clean would take, largest first; one with no size comes last.
     @MainActor static func apps(categories: [FfiCleanCategory], entries: [CleanCatalog.SmartEntry], appName: OpenAppName,
                                 line: (Held) -> Line) -> [OpenApp] {
-        let shown = Set(entries.filter { $0.part == .idle }.flatMap(\.card.categoryIDs))
-        let ticked = ticked(categories).filter { shown.contains($0.id) }
+        let ticked = offered(categories, entries: entries)
         let cards = byCard(categories: ticked, entries: entries, appName: appName)
         var groups: [String: [String]] = [:], names: [String: String] = [:], order: [String] = []
         for entry in entries where entry.part == .idle {

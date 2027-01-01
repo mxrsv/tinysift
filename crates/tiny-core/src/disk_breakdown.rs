@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 use crate::progress::{report, ProgressCallback};
 use places::{Layout, Place};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -24,6 +24,9 @@ use volumes::Container;
 const MAX_ITEMS: usize = 2_000;
 /// Most paths kept per refusal reason; the count covers all.
 const MAX_REFUSED_PATHS: usize = 8;
+/// A folder inside an item is reported from this size: far below a change worth naming, so one that crosses it between two
+/// measurements shifts little (the app's `DiskGrowthEntry.minimumBytes`), and the report stays small.
+const MIN_SPOT_BYTES: u64 = 10_000_000;
 const WALK_THREADS: usize = 4;
 const WALK_STACK_BYTES: usize = 16 * 1024 * 1024;
 
@@ -73,6 +76,18 @@ pub struct DiskItem {
     pub path: Option<String>,
     pub bytes: u64,
     pub kind: ItemKind,
+    /// The folders one and two levels inside it that hold at least `MIN_SPOT_BYTES`, by name; a folder's bytes include the
+    /// folders under it.
+    pub inside: Vec<DiskSpot>,
+}
+
+/// A folder inside an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskSpot {
+    /// Its path below the item (`Xcode/DerivedData`).
+    pub name: String,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,11 +204,11 @@ pub(crate) fn measure_with(
         branch.finish()
     });
     let cancelled = cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
-    for (_, (bytes, place)) in claims
+    for (_, (bytes, owner)) in claims
         .into_inner()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
     {
-        *found.items.entry(place).or_insert(0) += bytes;
+        found.settle(&owner, bytes);
     }
     Ok(assemble(
         data_root,
@@ -212,11 +227,12 @@ fn assemble(
     cancelled: bool,
 ) -> DiskBreakdown {
     let mut by_group: BTreeMap<DiskGroup, Vec<DiskItem>> = BTreeMap::new();
+    let mut inside = spots_by_item(&found);
     for (place, bytes) in found.items.into_iter().filter(|(_, bytes)| *bytes > 0) {
-        by_group
-            .entry(place.group)
-            .or_default()
-            .push(item(data_root, place, bytes));
+        by_group.entry(place.group).or_default().push(DiskItem {
+            inside: inside.remove(&place.rel).unwrap_or_default(),
+            ..item(data_root, place, bytes)
+        });
     }
     let used = container.used();
     let mounted: u64 = container
@@ -241,6 +257,7 @@ fn assemble(
             path: None,
             bytes: volume.used,
             kind: ItemKind::Volume,
+            inside: Vec::new(),
         });
     }
     let rest = used.saturating_sub(mounted);
@@ -263,6 +280,7 @@ fn assemble(
                 path: None,
                 bytes: rest,
                 kind: ItemKind::Volume,
+                inside: Vec::new(),
             });
     }
     let groups: Vec<GroupReport> = DiskGroup::ALL
@@ -282,6 +300,37 @@ fn assemble(
         refused: refused(found.refused),
         cancelled,
     }
+}
+
+/// The walk's folder totals under the item each belongs to, small ones left out.
+fn spots_by_item(found: &walk::Walked) -> HashMap<Vec<String>, Vec<DiskSpot>> {
+    let items: HashSet<&[String]> = found
+        .items
+        .keys()
+        .map(|place| place.rel.as_slice())
+        .collect();
+    let mut inside: HashMap<Vec<String>, Vec<DiskSpot>> = HashMap::new();
+    for (spot, bytes) in found
+        .spots
+        .iter()
+        .filter(|(_, bytes)| **bytes >= MIN_SPOT_BYTES)
+    {
+        // An item never holds another item, so the first prefix that is one is the spot's own.
+        let Some(depth) = (1..spot.len()).find(|depth| items.contains(&spot[..*depth])) else {
+            continue;
+        };
+        inside
+            .entry(spot[..depth].to_vec())
+            .or_default()
+            .push(DiskSpot {
+                name: spot[depth..].join("/"),
+                bytes: *bytes,
+            });
+    }
+    for spots in inside.values_mut() {
+        spots.sort_by(|a, b| a.name.cmp(&b.name));
+    }
+    inside
 }
 
 fn group_report(group: DiskGroup, mut items: Vec<DiskItem>) -> GroupReport {
@@ -318,6 +367,7 @@ fn item(data_root: &Path, place: Place, bytes: u64) -> DiskItem {
         path: Some(path.display().to_string()),
         bytes,
         kind: place.kind,
+        inside: Vec::new(),
     }
 }
 

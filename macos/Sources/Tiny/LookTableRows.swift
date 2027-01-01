@@ -66,8 +66,6 @@ struct LookTableColumns: Equatable {
     let main: String
     /// nil: no last column (Memory, DS79).
     let last: String?
-    /// The last column has a figure to sort by; `Last 5 min` is a line and does not sort.
-    var sortsLast = true
     /// The main figure's width: a percent fits the mock's 46; a memory figure with its unit (`942.1 MB`) needs more.
     var figureWidth = LookTableLayout.figureWidth
     /// The main column draws a bar beside its figure; Updates' versions have none (NL-F44).
@@ -77,10 +75,6 @@ struct LookTableColumns: Equatable {
     /// Applications (mock `dd-apps`): the main column is as wide as its figure and bar, and the name's column takes the rest; else the
     /// two share the room 1.3 : 1 and the main column sits midway (NL-U21).
     var fixedMain = false
-    /// The main column's bar and the last column's line: the page's category tone (LV-C2), or `neutralMark` (mock `.nbar`).
-    var barColor = Theme.Look.neutralMark
-
-    static let memoryFigureWidth: CGFloat = 62
 
     /// The main column's fixed width, nil when it shares the room.
     var mainWidth: CGFloat? { fixedMain ? figureWidth + (hasBar ? LookTableLayout.columnGap + barWidth : 0) : nil }
@@ -212,7 +206,7 @@ enum LookTableActions {
             let listed = if case .gone = found { false } else { true }
             return [LookMenuItem(title: "View Details", enabled: listed) { if let row { open(row) } },
                     LookMenuItem(title: "Show in Finder", enabled: path != nil) {
-                        if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                        if let path { Finder.reveal(path) }
                     }]
         }
     }
@@ -246,7 +240,7 @@ enum LookTableActions {
         let listed = if case .gone = found { false } else { true }
         return [LookMenuItem(title: "View Details", enabled: listed) { if let row { open(row) } },
                 LookMenuItem(title: "Show in Finder", enabled: path != nil) {
-                    if let path { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                    if let path { Finder.reveal(path) }
                 }]
     }
 

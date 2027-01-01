@@ -60,8 +60,8 @@ Review, and `Destructive` only for the Trash row when it sets `include_trash`
 ([native discovery](../../crates/tiny-ffi/src/clean.rs)).
 
 `discover_checked` runs each provider in isolation and records found, app running, unavailable
-(missing tool or failed probe) or failed. The CLI collapses that to its old report: unavailable
-and failed categories vanish silently. The app keeps every outcome. Both leave out `/`, the
+(missing tool or failed probe) or failed. The CLI prints a failed category and a failed
+probe and stops before cleanup (`cli_discovery`). The app keeps every outcome. Both leave out `/`, the
 home folder, its ancestors and tool-printed paths outside home
 ([`protected_reason`](../../crates/tiny-core/src/clean/trash_plan.rs)), which the executor would refuse; the CLI
 keeps such a cache when its own tool empties it (uv, pnpm, Bun, pip, conda).
@@ -73,9 +73,8 @@ App gating has two mechanisms, both `pgrep -a -x` on a process name (`pnpm` adds
 inside `discover()` (`ScanContext::known_running`). Right before each move the app re-checks
 `item_apps(path)` and `check_item(path)`. The [CLI executor](../../crates/tiny-core/src/clean/execute.rs)
 removes paths through that same check, and asks both with `RunnerProbe` before a tool-backed batch. A failed
-probe still means "not running" during CLI discovery (`PgrepChecker`), but blocks execution;
-to the app (`RunnerProbe`) it marks the category
-unavailable or refuses the move, while per-path discovery keeps the path for that re-check
+probe never means "not running", in the app and in `sift` alike (`RunnerProbe`): it marks the category
+unavailable, which stops `sift clean` before anything is removed, or refuses the move, while per-path discovery keeps the path for that re-check
 ([`process.rs`](../../crates/tiny-core/src/clean/process.rs)).
 
 `pnpm` runs as `node …/pnpm.cjs` under npm and Corepack installs, so a process name cannot show
@@ -270,6 +269,10 @@ action per provider with `map_action`:
 | Trash       | refused before execution | `ExecAction::Trash`      |
 | Hard delete | `ExecAction::EmptyTrash` | `ExecAction::HardDelete` |
 
+A tool category removes for good under either choice. [`removed_for_good`](../../crates/tiny-core/src/clean/providers/mod.rs) names those
+from the providers themselves, so the plan and the menu of `sift clean` never call one recoverable. The menu has a Trash row only
+when a path still selected after the review can go there and the Trash itself is not selected (`Destination`).
+
 A path's action then becomes a `Removal` (`removal_of`): Trash moves through `FinderTrash`, so Put Back works; Hard delete
 is `Removal::HardDelete`, which the desktop never plans, except that `trash_in_every_mode` categories still go to the Trash
 and an item with a `hard_delete_refusal` stays; the Trash row is `EmptyTrash`. `execute_checked` compares each item with
@@ -317,6 +320,39 @@ from that, and each part is a trap if it slips:
   never overlap: a run is a write, and the [gate](../../crates/tiny-ffi/src/session.rs) refuses
   a write while any feature's scan runs, and every scan while a write runs.
 
+## Folders to search for projects
+
+`FfiCleanOptions.project_folders` (spec [settings redesign](../specs/2026-12-14-settings-redesign.md) S8) adds folders of the home to the
+[dev search roots](glossary.md) of one scan. `judge_added` in
+[`project_roots.rs`](../../crates/tiny-core/src/clean/providers/project_roots.rs) refuses a folder outside the home or on another volume, one
+reached through a link, a hidden one, one that holds what macOS, apps or tools installed, and a cloud app's; every scan judges the list again, so a
+folder that changed since is left out. A folder inside a root, or around one, never makes two roots overlap. The app asks
+`check_project_folders` ([`project_folders.rs`](../../crates/tiny-ffi/src/project_folders.rs)) for the reason it shows. The walk of an added folder steps over
+apps and other packages, and over a folder named as a cloud app names its own (`with_added_roots`), since the Desktop and Downloads can hold
+either. Removing a folder discards the results found with it, so nothing in it can be cleaned before a new scan. What is found there passes
+the same idle, app and Kept path checks as in any other root. `sift` passes no folder.
+
+## Folders to leave alone
+
+`set_left_out_folders(folders)` ([`left_out.rs`](../../crates/tiny-ffi/src/left_out.rs), spec
+[settings redesign](../specs/2026-12-14-settings-redesign.md) S8 and S26) gives the session the folders the person wants left alone.
+The app sends the whole list at launch and after each change, before it stores it.
+
+- **One list, every cleanup scan.** The home's scan, a folder's, the Projects and Browsers pages', a scheduled one, Large Files and Duplicates
+  read it from the session, so no new caller can forget it. [`LeftOutFolders`](../../crates/tiny-core/src/clean/left_out.rs) in core compares
+  each folder both as given and with its links resolved. The walks do not enter such a folder; what a category finds some other way is dropped
+  after its scan (`without_left_out` in [`discover.rs`](../../crates/tiny-core/src/clean/discover.rs)).
+- **A path around one is dropped too.** A cache folder that holds a left-out folder would take it along, so it is not listed, nor is a
+  tool category whose command works on such a place (`tool_works_in`).
+- **Whole folders of the user's too.** The Browsers scan drops a profile whose data is in, or holds, such a folder, with its Privacy clean, and
+  `worktree_list` drops such a worktree, so neither can be named to a write.
+- **It only takes away.** No safety rule reads it, and it is not protection: a Kept path is what stops every clean. Uninstall, Storage, Docker,
+  Leftovers and `sift` do not read it. It decides what is listed, at the scan: a tool's own command, such as `brew cleanup` or `pnpm store prune`,
+  may still tidy a place that came into its reach after that.
+- **A change drops every scan and preview** of Smart Clean, Projects, Browsers, Large Files and Duplicates, since they may hold what is left out
+  now. The worktree list goes too. An Undo stays. It is `Busy` while a scan or a write runs, and `InvalidInput` for a path that is not absolute or is `/`.
+- Duplicates does not see a copy in a left-out folder, so a file there can be called the only copy on this Mac when it is not. That errs towards keeping.
+
 ## A scan of one folder
 
 `clean_discover_in(root, options, …)` is Smart Clean's folder scan ([`clean.rs`](../../crates/tiny-ffi/src/clean.rs)).
@@ -345,10 +381,12 @@ instead of the home's project folders with every rule it applies there.
 
 ## A Clean with nobody watching
 
-`clean_preview_unattended()` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
-[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run.
+`clean_preview_unattended(mode, skipping)` ([`unattended.rs`](../../crates/tiny-ffi/src/clean/unattended.rs), spec
+[scheduled clean](../specs/2026-12-22-scheduled-clean.md)) builds the preview a scheduled Clean would run, or a Clean the app starts
+because the disk runs low (spec [low space](../specs/2026-12-27-low-space-clean.md)).
 The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
-the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`).
+the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`). [`LowSpaceFlow`](../../macos/Sources/Tiny/LowSpace.swift) asks the same way after a scan
+for low space, only for `Clean for me`, which a release does not offer (`LowSpaceCleanSwitch`).
 
 - **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
   and fails as `PreviewInvalid` when there is none.
@@ -356,10 +394,14 @@ the person's own choice is on and nobody is using the app, and only in developme
   (`ComesBack::Rebuild`, such as Playwright's browsers), it is not an old agent release, the scan could fingerprint it, its action is a move to the Trash, and no fact marks it private-looking or
   without an owning app. This is narrower than what a scan ticks for a person: build output and Review items stay, with one exception.
   A folder that holds anything left out stays too, by the preview's own rule.
+- **`skipping` only narrows it.** It names the categories of the groups the person turned off in Smart Clean, which the scan may still have
+  read for the folders around them.
 - **The one Review exception** is `user-caches`, and only a folder with an `OwningApp` fact outside a vendor's
   folder (`is_owned_app_cache`): inside `Google`, that fact names Chrome whichever app made the cache. A Review rating is
   about a person reading the row first, so never widen this to another category without the maintainer's word.
-- **Always the Trash**, whatever delete mode the app uses.
+- **One route for the whole run**, whatever Settings says about rebuilt items. The schedule passes `Trash`: every item moves there. A low
+  disk passes `Permanent`, since the Trash frees nothing: the same items, less any that a permanent run would still move to the Trash,
+  so nothing goes anywhere the person was not told of. Only the choice `Clean for me`, confirmed once, may pass it.
 - `None` means nothing to take, a Kept rule on every item included. Run a preview with `clean_remove`, with every check it makes.
 
 ## A page's own scan
@@ -403,7 +445,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models` and `macos-installers` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `HardDelete` | never by the desktop: `sift clean`'s Hard delete, which the person confirmed for these paths; refused where only the Trash may take the item | `SafeDelete` |
 | `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
@@ -485,7 +527,7 @@ item is still `DeleteFailed`, `Failed` or `ToolFailed`, and counts what was meas
 **Every failure has one cause.** `ItemResult::failure` (FFI `cause` and `raw_error`) carries a
 [`FailureCause`](../../crates/tiny-core/src/clean/failure_cause.rs) beside the raw error text, for
 a skip, a failure and a partial removal (its first entry left). An `io::Error` maps by errno:
-`ENOENT` already gone, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
+`ENOENT` already gone, `ENOSPC`/`EDQUOT` disk full, `EBUSY`/`ETXTBSY` in use, `EROFS` protected by macOS, `ENOTEMPTY`, `ELOOP`,
 `ENOTDIR` and a refused replacement changed since the scan. `EPERM`/`EACCES` look at the entry and
 its folder again: a system flag on either (`restricted`, `schg`, `sappnd`, `sunlnk`) is protected by
 macOS, a lock the user set (`uchg`) on either is other, another owner of either needs an
@@ -612,10 +654,10 @@ two hold the folders under the app's name (`note_held`, a helper named by its ap
 `chat-caches`, `vscode` and `streaming-caches` list, are left to them. With `CleanOptions::web_app_profiles` it also looks in the web
 profiles nested at the places [`web_profiles.rs`](../../crates/tiny-core/src/clean/providers/web_profiles.rs) names, under the same checks,
 and `app-offline-data` ([`app_offline_data.rs`](../../crates/tiny-core/src/clean/providers/app_offline_data.rs)) lists the
-`CacheStorage` of the same folders, Trash only. Both then refuse an app no process list can clear
-(`known_not_running`), and leave it out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
-profile first; `ProvenProfiles` keeps that proof for the rest of the run, for
-the categories scanned with the same options.
+`CacheStorage` of the same folders, Trash only. Nested profiles and offline copies are then refused when no process list can clear their app
+(`known_not_running`), and left out of the scan too, so nothing is ticked that a Clean refuses. A Clean takes the caches that prove a
+profile first; `ProvenProfiles` keeps that proof, for the same folder by device and inode, as long as the process runs, so neither the rest of
+that Clean nor a later one refuses the profile.
 
 **App containers.** `sandbox-caches` and `group-caches`
 ([`app_containers.rs`](../../crates/tiny-core/src/clean/providers/app_containers.rs)) read `~/Library/Containers` and
@@ -624,7 +666,7 @@ the categories scanned with the same options.
 `--category` names one. A container is offered only for an installed app (one Spotlight query for both), entry by entry of its one
 `Library/Caches`; a group, only for an installed vendor. `KEPT_APPS` names the apps whose cache may be the only copy or whose loss locks the
 person out. An app of theirs that runs, or a file open inside, holds the entries at scan (`note_held`) and refuses them at
-removal; an unreadable process list refuses too.
+removal; an unreadable process list leaves them out of the scan and refuses them at removal.
 
 **Re-check before a move (SF2).** `validate` skips an item whose owning app runs (`AppRunning`, cause
 `InUse`) and one whose fingerprint differs (`Changed`, cause `ChangedSinceScan`): a file's size or
@@ -699,6 +741,17 @@ the runtime list names an image by its full version ("iOS 26.4.1") while devices
 short one ("iOS 26.4"). An image is offered only when it is Ready, deletable, the only image for
 its identifier and used by no device; `check_item` repeats the join before the delete. Deletion is
 asynchronous and can stick in "Deleting", so it is reported as requested.
+With `CleanOptions::used_simulator_runtimes`, an image devices use is offered too, as Review with
+`Evidence::SimulatorsUse`, while every one of them is shut down; the check before the delete asks
+again. One listed as unused must still be unused (`recheck_idle`), and one with a recent `lastUsedAt` but
+no device in the sets read is left out. Deleting it leaves those devices unavailable, with their apps' data, until Xcode downloads
+the runtime again ([`simulator_runtimes.rs`](../../crates/tiny-core/src/clean/providers/simulator_runtimes.rs)).
+
+`npx-packages` lists `<npm cache>/_npx/<hash>` only with `CleanOptions::npx_packages` or when
+`sift` names it, as Review and to the Trash in every mode (`trash_in_every_mode`): a package may keep
+its own data beside its code. A folder is locked while a process was started from it or holds a file
+in it, or while something in it changed within the last day
+([`npx_packages.rs`](../../crates/tiny-core/src/clean/providers/npx_packages.rs)).
 
 Without `simctl` (Xcode not installed), `simulator-runtime-images` reports the runtimes from
 CoreSimulator's image registry and nothing more: only System Settings > General > Storage removes
@@ -861,23 +914,28 @@ this Mac left in `~/Library`, for the Applications sheet's Leftovers list. The s
 ([`gone.rs`](../../crates/tiny-core/src/uninstall/gone.rs)) lists an app only when its name is a valid bundle identifier that is not
 macOS's own; nothing in the app folders (the bundles inside each app included), in Spotlight, in the
 hidden and tool folders Spotlight skips (five levels down), among the plug-ins of `/Library` and `~/Library` (`PLUG_IN_DIRS`), linked folders of apps or plug-ins included, running, or in a LaunchAgents or LaunchDaemons folder (a job whose program is gone does not count, unless that was on another drive or behind a link) shares its
-first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`);
+first two labels (three below a host or runtime many share, such as `com.github` and `com.electron`), and no installed command-line tool has
+a name the identifier gives its app or its vendor (`paintcli` and `com.robots.paintcli`; a link to a program that is gone is no tool), which keeps its
+vendor's others off the list too;
 it left a container or a saved window state, or settings and other data under one identifier; and all of it could be read and is unchanged for 14 days (`IDLE_DAYS`). One that is
 unread or changed since, whether it proves an app or not, keeps its vendor's others off the list too. A folder with a plain
 name in `Application Support`, `Caches` or `Logs` joins the one listed app whose identifier names the app so (`Notion` and
 `notion.id`), when nothing on the Mac goes by it (no app, tool, running program, part of macOS or label of a present identifier) and no app,
 running program, tool or launch job's program is inside it
-([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, and a folder of 10 MB or more in
+([`gone/names.rs`](../../crates/tiny-core/src/uninstall/gone/names.rs)). A gone app with such a program in anything it left is not listed, and keeps its vendor's others off the list too. An app whose vendor still has something on the Mac, a gone app whose container has
+something visible in its `Data` beside `Library`, `SystemData`, `tmp`, links and empty folders, or a document never saved in `Library/Autosave Information`
+(`holds_documents`: a person may have made it, such as a drawing or a virtual machine; what an app keeps elsewhere below `Library`,
+in a container or not, cannot be told from its settings and is still offered), and a folder of 10 MB or more in
 `Application Support` that nothing explains, are told in `unsure` with the reason: they have no ID, are never frozen in the listing, and so no call
 can move them. Identifiers that share their first three labels are one row (four
 after the second labels in `SHARED_SECOND_LABELS`, such as `com.github` or `uk.co`), and so are those that extend a shorter one found. An app on a drive that is not connected, which the confirmation says, one outside the app folders that Spotlight has not
 indexed and that is not running, or a helper more than six levels inside its app can still be listed. The call
-fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. An app on the Mac
-whose identifier, or a helper's, cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
+fails, rather than list everything, when Spotlight knows no app or a folder of apps or launch jobs cannot be read. With
+`with_containers`, an app Spotlight has no identifier for is read itself, and a folder only named like an app is passed over. An app on the Mac
+whose identifier, or a helper's, still cannot be read is named above the list, since it may own a row; macOS's own on the system volume are not. Group containers are
 left out, since apps share them. Other apps' containers are read only `with_containers`, which the app passes with Full Disk Access seen
 on: without it macOS would ask, and an application Spotlight has inside another app's container without an identifier is not opened but
-counts by its file name; with access its own files give the identifier. The list exists only while
-[`LeftoversSwitch`](../../macos/Sources/Tiny/LeftoversState.swift) is on, so a release build has none. The category `app-orphans` stays as
+counts by its file name; with access its own files give the identifier. The category `app-orphans` stays as
 it was for the CLI.
 
 The list is also the preview of a move: it is stored, frozen by core, under a single-use listing ID that expires like an uninstall
@@ -930,7 +988,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` (default off, see "Wider rules") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -1059,7 +1117,14 @@ shares the walk and never sets `HomeWalker::wide`):
   with a file deep inside, so `PlannedMove::package` keeps a `PackageStamp` (entries, lengths, newest change) that is read
   again right before the move; any difference is a skip (`Changed`).
 - **Media libraries are group 5 items** (`media_library` in
-  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie.
+  [`owned.rs`](../../crates/tiny-core/src/clean/large_files/owned.rs)): Photos, Music, TV, Final Cut Pro and iMovie. The first three only
+  with `media_libraries`, which the app sets when it has Full Disk Access (`asks_before_reading`): without it macOS asks the person before
+  a scan reads one, so the walk neither lists nor enters it. Music's is `~/Music/Music`, or iTunes' `~/Music/iTunes`. Media outside a
+  library is an ordinary file.
+- **Git is asked again at the move** (`MoveContext::repos`): `git add` leaves a file's fingerprint as it was, so a file any project around it
+  tracks by now is a skip (`Changed`), and so is one git cannot answer for (`SafetyCheckFailed`). Scan and move ask for the same projects
+  (`projects_asked`): none for a file whose only project is the home itself, and installers are asked for at the scan too (`drop_tracked`). Without Apple's command line tools git is never
+  started, since `/usr/bin/git` would offer to install them: every project then counts as unchecked.
 
 The walk reads folders on four threads (`WALK_THREADS`) for both features; files are handed over on one thread, in an
 order that does not depend on the threads.
@@ -1290,8 +1355,8 @@ own figure ([`BrowsersState.requestClean`](../../macos/Sources/Tiny/BrowsersStat
 every profile's full `ProfilePrivacy` in the session under its `generation`, replacing the previous scan; a cancelled
 scan keeps the old one. `browsers_clean_privacy(generation, kind, profile_id)` consents to exactly that profile's
 stored `cookies_to_remove` and `history_to_remove` (`BrowsersState::consented`); core then takes only what a fresh scan
-of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, or a
-profile already cleaned under it, is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
+of the same folder still lists, and reports the rest as skipped (`now_kept`, `not_found`). A replaced generation, a
+profile already cleaned under it, or a scan from before [the folders to leave alone](#folders-to-leave-alone) changed is `PreviewInvalid`. A refusal before anything changed (the browser runs, a file
 changed, the backup or the Undo store failed) leaves the consent usable, so the user can quit the browser and press
 Clean again without a new scan.
 
@@ -1498,11 +1563,11 @@ Tests never depend on what is installed or running on the machine, except the tw
 [`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs) that read the real process list for
 a holder they start themselves:
 
-- [`process.rs`](../../crates/tiny-core/src/clean/process.rs) — `ProcessChecker` and
-  `AppProbe`, both implemented by `MockChecker`.
+- [`process.rs`](../../crates/tiny-core/src/clean/process.rs) — `AppProbe`,
+  implemented by `MockChecker` and `FailingProbe`.
 - [`runner.rs`](../../crates/tiny-core/src/runner.rs) — `CommandRunner`, with `MockRunner` for
   providers that shell out to `docker`, `git`, `tmutil`, `mdfind` and similar.
-- `discover_with_checker`, `execute_with_providers`, `discover_checked` and `execute_checked`
+- `cli_discovery_of`, `execute_with_providers`, `discover_checked` and `execute_checked`
   (with a fake `Trash`, `Delete` and `ElevatedDelete`) take those seams; so do `discover_clean`,
   `execute_clean` and `remove_clean` in `tiny-ffi`. `clean_remove` itself panics under
   `cfg!(test)`, so no test can reach the real dialog. Native clients must inject fake cleanup engines in their UI tests.

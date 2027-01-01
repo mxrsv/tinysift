@@ -5,17 +5,13 @@ import TinyEngine
 /// Fakes only: no pnpm runs and nothing is cleaned.
 @MainActor enum SmartCleanLockedCachesTests {
     static func run() async throws {
-        ToolLeftoversSwitch.override = true
-        defer {
-            ToolLeftoversSwitch.override = nil
-        }
-        try await theScanAsksOnlyWithTheSwitch()
+        try await onlySmartCleansScanAsks()
         try await aStoreAndTheLeftoversSayWhatTheyAre()
         try await aLockedCacheIsListedAndNeverCounted()
         try await onlyLockedCachesFoundStillShowTheirGroups()
         try aKeptFolderHasNoLine()
         try everyReasonHasWords()
-        print("PASS: 6 locked cache checks (asked for only with the switch and by Smart Clean, the rows' names and words, a locked cache listed "
+        print("PASS: 6 locked cache checks (asked for by Smart Clean's scan only, the rows' names and words, a locked cache listed "
               + "outside the total, a scan with nothing else, a Kept folder left out, each reason's words)")
     }
 
@@ -51,22 +47,23 @@ import TinyEngine
         BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent)
     }
 
-    private static func theScanAsksOnlyWithTheSwitch() async throws {
-        defer { ToolLeftoversSwitch.override = true }
-        for on in [true, false] {
-            ToolLeftoversSwitch.override = on
-            let (_, engine, cleanup) = await scanned(found())
-            defer { cleanup() }
-            let asked = await engine.requestedOptions
-            try check(!asked.isEmpty && asked.allSatisfy { $0.everyPnpmStore == on && $0.headlessChrome == on }, "switch \(on)")
-        }
-        try check(ToolLeftovers.name(categoryID: "pnpm", path: "\(stores)/v11") == nil, "off, a row keeps the name it had")
+    private static func onlySmartCleansScanAsks() async throws {
+        let (_, engine, cleanup) = await scanned(found())
+        defer { cleanup() }
+        let asked = await engine.requestedOptions
+        try check(!asked.isEmpty && asked.allSatisfy { $0.everyPnpmStore && $0.headlessChrome }, "Smart Clean's scan")
+        let (folder, other, _, done) = T.make(recordsLastScan: false)
+        defer { done() }
+        await other.useCategories(found())
+        await folder.scan(categoryIDs: ["user-caches", "pnpm"])?.value
+        let page = await other.requestedOptions
+        try check(!page.isEmpty && page.allSatisfy { !$0.everyPnpmStore && !$0.headlessChrome }, "a folder's or a page's scan")
     }
 
     private static func aStoreAndTheLeftoversSayWhatTheyAre() async throws {
         let (clean, _, cleanup) = await scanned(found())
         defer { cleanup() }
-        guard let packages = BoardReviewItems(clean: clean, cardID: "pkg", home: "/u")?.items.first,
+        guard let packages = BoardReviewItems(clean: clean, cardID: "pnpm", home: "/u")?.items.first,
               let leftovers = BoardReviewItems(clean: clean, cardID: "user-caches", home: "/u")?.items.first else {
             throw CheckFailure("no items")
         }
@@ -75,14 +72,14 @@ import TinyEngine
         try check(ToolLeftovers.pnpmFact([]) == "pnpm removes what no project uses", "a version that was not read is left out")
         try check(leftovers.row.name == "Headless Chrome leftovers", leftovers.row.name)
         try check(leftovers.row.line(head: true).hasPrefix("From finished background runs"), leftovers.row.line(head: true))
-        try check(clean.selection.isSuperset(of: ["pnpm-1", "uc-2"]), "both start ticked: \(clean.selection)")
+        try check(clean.selection.contains("uc-2") && !clean.selection.contains("pnpm-1"), "a store waits for its own tick: \(clean.selection)")
     }
 
     private static func aLockedCacheIsListedAndNeverCounted() async throws {
         let (clean, _, cleanup) = await scanned(found(running: true))
         defer { cleanup() }
         let sheet = review(clean)
-        guard let packages = sheet.rows.first(where: { $0.id == "pkg" }), let caches = sheet.rows.first(where: { $0.id == "user-caches" }) else {
+        guard let packages = sheet.rows.first(where: { $0.id == "pnpm" }), let caches = sheet.rows.first(where: { $0.id == "user-caches" }) else {
             throw CheckFailure("rows: \(sheet.rows.map(\.id))")
         }
         try check(packages.locked.map(\.name) == ["pnpm store v3"] && packages.locked.map(\.reason) == ["No installed pnpm can clean it"],
@@ -98,10 +95,10 @@ import TinyEngine
         let (clean, _, cleanup) = await scanned(categories)
         defer { cleanup() }
         let sheet = review(clean)
-        try check(sheet.body == .groups && Set(sheet.rows.map(\.id)) == ["pkg", "user-caches"], "\(sheet.body) \(sheet.rows.map(\.id))")
+        try check(sheet.body == .groups && Set(sheet.rows.map(\.id)) == ["pnpm", "user-caches"], "\(sheet.body) \(sheet.rows.map(\.id))")
         try check(sheet.rows.allSatisfy { $0.heldOnly && $0.check == .off && !$0.discloses && $0.heldOnlyReason == SmartCleanLockedCaches.lockedOnlyReason },
                   "their boxes are off, and no app is named")
-        try check(!sheet.canClean && !sheet.emptySections.flatMap(\.groups).contains { ["pkg", "user-caches"].contains($0.id) },
+        try check(!sheet.canClean && !sheet.emptySections.flatMap(\.groups).contains { ["pnpm", "user-caches"].contains($0.id) },
                   "not said to hold nothing as well")
     }
 
@@ -112,9 +109,10 @@ import TinyEngine
     }
 
     private static func everyReasonHasWords() throws {
-        let words = [FfiLockReason.noMatchingPnpm, .driveDisconnected(drive: "Work Disk"), .headlessChromeRunning, .usedRecently, .unknown(detail: "x")]
+        let words = [FfiLockReason.noMatchingPnpm, .driveDisconnected(drive: "Work Disk"), .headlessChromeRunning, .packageRunning, .usedRecently,
+                     .unknown(detail: "x")]
             .map(SmartCleanLockedCaches.words)
         try check(words == ["No installed pnpm can clean it", "Connect Work Disk first: a project there uses it", "Headless Chrome is running",
-                            "Used in the last 24 hours", "TinySift couldn’t check that it is safe to clean"], "\(words)")
+                            "A tool in it is running", "Used in the last 24 hours", "TinySift couldn’t check that it is safe to clean"], "\(words)")
     }
 }

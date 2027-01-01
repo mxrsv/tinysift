@@ -21,7 +21,7 @@ struct MenuBarToastView: View {
             .fixedSize()
         }
         .padding(Theme.Space.s3)
-        .background(Theme.Look.Board.popover)
+        .lookSurface(.board(.popover))
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
         .firstClickOpens()

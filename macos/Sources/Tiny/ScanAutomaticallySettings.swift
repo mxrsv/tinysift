@@ -20,9 +20,12 @@ struct ScanAutomaticallySettings: View {
     var body: some View {
         SettingsGroup(ScanScheduleCopy.title) {
             TimelineView(.periodic(from: .now, by: Self.refresh)) { context in
-                SettingsChoiceRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date),
-                                  values: ScanSchedule.allCases, label: \.title,
-                                  selection: Binding(get: { settings.scanSchedule }, set: { pick($0) }))
+                // Five steps are too wide for a segmented control at the window's narrowest.
+                SettingsRow(icon: .symbol("calendar"), title: ScanScheduleCopy.howOften, note: facts.note(now: context.date)) {
+                    LookMenuButton(items: ScanSchedule.allCases.map { step in
+                        LookMenuItem(title: step.title, checked: step == settings.scanSchedule) { pick(step) }
+                    }, label: ScanScheduleCopy.howOften, title: settings.scanSchedule.title).fixedSize()
+                }
             }
             if settings.scanSchedule != .off {
                 if ScheduledCleanSwitch.isOn {
@@ -76,7 +79,7 @@ struct ScanAutomaticallySettings: View {
     @ViewBuilder private func notify(_ alerts: AlertMonitor) -> some View {
         let kind = AlertKind.scheduledScan
         let on = alerts.notifies(kind)
-        SettingsRow(icon: .symbol("bell"), title: ScanScheduleCopy.notify) {
+        SettingsRow(icon: .symbol("bell"), title: ScanScheduleCopy.notify, note: on ? AlertTuningCopy.held(settings.alertMute) : nil) {
             HStack(spacing: Theme.Space.s3) {
                 if let spec = kind.level, let value = alerts.level(kind) {
                     SettingsLevelStepper(title: kind.title, spec: spec, value: value) { alerts.setLevel(kind, $0) }
@@ -85,14 +88,6 @@ struct ScanAutomaticallySettings: View {
                     .labelsHidden().toggleStyle(SettingsSwitchStyle()).fixedSize()
             }
         }
-        // The switch is on and nothing would arrive: said here, with the way out. A schedule kept from 0.16 was never asked about.
-        if on, alerts.permission != .allowed {
-            let asked = alerts.permission == .turnedOff
-            SettingsRow(icon: .symbol(Severity.warning.symbol, tone: Theme.Look.warning), title: asked ? AlertsCopy.turnedOff : ScanScheduleCopy.notAsked) {
-                SettingsButton(title: asked ? PermissionCopy.openSettings : ScanScheduleCopy.allow) {
-                    if asked { alerts.openSystemSettings() } else { Task { await alerts.turnOnNotifications() } }
-                }
-            }
-        }
+        if on { SettingsNotificationsRow(alerts: alerts) }
     }
 }

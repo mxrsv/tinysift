@@ -21,7 +21,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 <a href="https://macbase.app/apps/tinysift?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://macbase.app/badge/featured-on-macbase-dark.svg"><img src="https://macbase.app/badge/featured-on-macbase.svg" height="54" alt="TinySift is featured on MacBase"></picture></a>
 <a href="https://www.trymacapps.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png"><img src="https://www.trymacapps.com/badge.png" width="180" alt="Featured on TryMacApps"></picture></a>
 
-<img src=".github/readme/app-overview.webp" width="900" alt="Illustration of the TinySift board on sample data: free disk space, Projects and Smart Clean on top, then large files, duplicates, browsers, applications and login items, then CPU, memory, agent limits and agent sessions">
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-clean-dark.webp"><img src=".github/readme/app-clean-light.webp" width="900" alt="The TinySift window, illustration with sample data: tabs for Clean, Apps, Monitor and Settings, a search field, then Smart Clean with 39.9 GB found, Disk with 118.6 GB free, and tiles for Projects, Large Files, Trash, Duplicates and Browsers"></picture>
 
 </div>
 
@@ -43,8 +43,15 @@ DMG from [tinysift.app](https://tinysift.app) or the
 
 ## What the app does
 
-One window of live tiles, the [board](docs/user/desktop.md#the-board). Each tile opens its tool in a sheet or a popover
+One window of live tiles, the [board](docs/user/desktop.md#the-board), in three tabs: **Clean** (above), **Apps** and
+**Monitor** (below). Each tile opens its tool in a sheet or a popover
 ([desktop guide](docs/user/desktop.md#sheets)). The pictures are illustrations with sample data.
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-monitor-dark.webp"><img src=".github/readme/app-monitor-light.webp" width="900" alt="The Monitor tab, illustration with sample data: CPU at 36 percent with its chart drawn in grains, Codex with 50 percent and Claude Code with 62 percent of their 5-hour limits left, then Memory, Network, Battery, Heat, Sessions and Ports"></picture>
+
+</div>
 
 <table>
 <tr>
@@ -54,9 +61,9 @@ One window of live tiles, the [board](docs/user/desktop.md#the-board). Each tile
 One scan of developer caches, logs and leftovers: Xcode DerivedData, simulators, <code>node_modules</code>, npm, pnpm, cargo and <a href="docs/user/clean.md#categories">more</a>.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/disk.webp" width="100%" alt="Disk, illustration with sample data: 118.6 GB free of 494.4 GB, then Documents, System Data, Applications, macOS and iCloud Drive with their sizes"><br>
+<img src=".github/readme/features/disk.webp" width="100%" alt="Disk, illustration with sample data: 118.6 GB free of 494.4 GB and 18.6 GB more used than 7 days ago, then what changed: Xcode build files, downloaded packages, Downloads and the Trash"><br>
 <b>Disk</b><br>
-What fills the disk, group by group, then item by item. Applications, Documents and Developer lead to the tools that clean them.
+What fills the disk, group by group, and what grew or shrank since a day or a week ago.
 </td>
 </tr>
 <tr>
@@ -99,7 +106,7 @@ What starts by itself, the app behind it, and a switch to turn it off.
 <td width="50%" valign="top">
 <img src=".github/readme/features/cpu-memory.webp" width="100%" alt="CPU and Memory, illustration with sample data: CPU at 36 percent, 14.9 GB of memory, an hour's chart and the busiest apps"><br>
 <b>CPU and Memory</b><br>
-The last hour and the top apps and agents, with Quit in each row.
+The last hour and the top apps and agents, with Quit in each row. Battery, Network, Heat and Ports open the same way.
 </td>
 <td width="50%" valign="top">
 <img src=".github/readme/features/agent-limits.webp" width="100%" alt="Agent limits, illustration with sample data: Claude Code with 82 percent of its weekly limit left, Codex with 50 percent of its 5-hour limit left"><br>
@@ -114,7 +121,7 @@ How much of your Claude Code and Codex limits is left, and when they reset.
 Every Claude Code, Codex, Antigravity and OpenCode session, with its folder, CPU and memory.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/menu-bar.webp" width="100%" alt="Menu bar, illustration with sample data: two readings in the menu bar and a popover with Smart Clean, CPU, Disk and Codex"><br>
+<img src=".github/readme/features/menu-bar.webp" width="100%" alt="Menu bar, illustration with sample data: two readings in the menu bar and a popover with Smart Clean, CPU, Memory, Disk, Codex and Claude Code"><br>
 <b>Menu bar</b><br>
 The same readings one click away; right-click for Smart Clean, Settings and updates.
 </td>
@@ -123,21 +130,22 @@ The same readings one click away; right-click for Smart Clean, Settings and upda
 <td width="50%" valign="top">
 <img src=".github/readme/features/alerts.webp" width="100%" alt="Alerts, illustration with sample data: notifications for an almost full startup disk, a hot Mac and a low agent limit"><br>
 <b>Alerts</b><br>
-A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on.
+A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on, and so is a scan when free space drops below a level you set.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the words free up space, with Smart Clean as the first result"><br>
+<img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the word discord, with Uninstall, Quit and Update Discord as results"><br>
 <b>Search</b><br>
-⌘K, then what you want to do in your own words. It opens the right place and changes nothing.
+⌘K, then what you want to do in your own words: scan, update, uninstall or quit. What deletes or quits asks first.
 </td>
 </tr>
 </table>
 
-Applications also updates the apps you installed with Homebrew, and the full process list opens from CPU or Memory.
+**Applications** also finds newer versions of your apps, with or without Homebrew ([how each one updates](docs/user/desktop.md#sheets)). The full process
+list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: the new board, Trash on the board, Intel Macs, From Disk to the right tool, Build output in Smart Clean and Scan Everything. You are here, 0.17.4. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Leftovers of removed apps, Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, and Low space scan. You are here, 0.17.8. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
@@ -147,12 +155,7 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 | Next, being built now | Later, decided |
 | --- | --- |
-| **Uninstall Homebrew apps** from the same list as every other app | **What filled the disk**: compare it with last week and see which folders grew |
-| **Updates for more apps**, not only the ones from Homebrew | **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles |
-| **A calmer first scan** that says which folders macOS will ask about, and why | **Leftovers of removed apps**: files left by apps no longer on your Mac |
-| **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
-| **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
-| **File previews** for photos, videos and PDFs in the lists | **When space runs low**: a scan below a level you set, off until you turn it on |
+| **Put back** what a clean moved to the Trash | **Share space** between duplicates, with every copy still in its place |
 
 </details>
 
@@ -183,7 +186,7 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
   Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
   looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
-  from its developer, asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
+  from its developer or its public GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
   from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
   **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
   signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
@@ -286,7 +289,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
 node scripts/export-site-metadata.mjs --check
-# Agents need explicit permission for each local run (AGENTS.md).
+# Agents: not on the maintainer's Mac, except for a release (AGENTS.md).
 scripts/test-native.sh
 ```
 

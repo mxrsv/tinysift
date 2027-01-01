@@ -78,7 +78,14 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                 Evidence::OwningApp { name } => ("App".into(), name.clone()),
                 Evidence::OwningAppUnknown => ("App".into(), "unknown".into()),
                 Evidence::Sensitive { reason } => ("Looks private".into(), reason.clone()),
-                Evidence::SimulatorUnavailable { name, .. } => ("Simulator".into(), name.clone()),
+                Evidence::SimulatorUnavailable { name, system, .. } => (
+                    "Simulator".into(),
+                    if system.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{name} · {system}")
+                    },
+                ),
                 Evidence::SimulatorRuntime { version, .. } => ("Runtime".into(), version.clone()),
                 Evidence::BrowserProfile {
                     browser,
@@ -87,6 +94,10 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                 } => ("Profile".into(), format!("{browser} · {profile_name}")),
                 Evidence::ModelTags { names } => ("Tags".into(), names.join(", ")),
                 Evidence::AgentProject { name } => ("Project".into(), name.clone()),
+                Evidence::SimulatorsUse { count } => {
+                    ("Simulators using it".into(), count.to_string())
+                }
+                Evidence::NpxPackages { names } => ("Packages".into(), names.join(", ")),
                 Evidence::PrunedBy { version } => ("Pruned with".into(), version.clone()),
                 Evidence::TrashEntry { .. } | Evidence::TrashRest { .. } => return None,
             };

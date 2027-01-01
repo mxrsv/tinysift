@@ -37,8 +37,10 @@ extension AppState {
     /// A closed window opens again as a new one would: on the board, and Settings on its first section.
     func mainWindowClosed() {
         boardPage = .clean
+        closeSearch()
         showBoard()
         SettingsRoute.shared.section = nil
+        SettingsRoute.shared.row = nil
         SettingsRoute.shared.last = .initial
     }
 }

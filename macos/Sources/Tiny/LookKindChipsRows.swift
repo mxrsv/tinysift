@@ -1,6 +1,6 @@
 import CoreGraphics
 
-// How Large Files' kind chips wrap (`LookKindChips`), as logic the native checks run.
+// How Large Files' kind chips wrap, as logic the native checks run.
 //
 // Public API
 //   LookKindChipsRows.lines(_:width:spacing:)                                  chip indices per line, packed left to right

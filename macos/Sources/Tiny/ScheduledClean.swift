@@ -34,6 +34,9 @@ enum ScheduledCleanCopy {
     }
 }
 
+/// Who runs a Clean with nobody watching. Only the schedule keeps to the Trash; a disk that runs low gets space from a deletion alone.
+enum UnattendedClean: Equatable, Sendable { case schedule, lowSpace }
+
 /// What happens once a scheduled scan has finished, over the steps the app hands it, so the order is checked without the app.
 @MainActor struct ScheduledCleanFlow {
     enum Outcome: Equatable {
@@ -41,6 +44,8 @@ enum ScheduledCleanCopy {
         case nothing
         /// The run broke off with no report: items may or may not have moved.
         case unknown
+        /// Core refused the run once it was asked for; the app wants a new scan.
+        case refused
         case done(moved: UInt64, items: Int, stayed: Int, stopped: Bool = false)
     }
 
@@ -56,7 +61,7 @@ enum ScheduledCleanCopy {
     func scanFinished() async {
         guard ScheduledCleanRule.cleans(isOn: isOn(), quiet: isQuiet()) else { return await sayFound() }
         switch await clean() {
-        case .nothing: await sayFound()
+        case .nothing, .refused: await sayFound()
         case .unknown: await say(ScheduledCleanCopy.unknown)
         case .done(let moved, let items, let stayed, let stopped):
             guard let words = ScheduledCleanCopy.body(moved: moved, items: items, stayed: stayed, stopped: stopped, amount: amount) else { return await sayFound() }

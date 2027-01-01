@@ -41,6 +41,7 @@ fn scan(world: &World) -> FfiLargeFilesScan {
                 limits,
                 last_used: &NoLastUsed,
                 repos: None,
+                media_libraries: false,
                 probe: &NoApps,
             }),
             None,
@@ -124,6 +125,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
         root: None,
         groups_3_4_min_bytes: 99_999_999,
         wider: false,
+        media_libraries: false,
     });
     assert!(
         matches!(under, Err(FfiError::InvalidInput { .. })),
@@ -133,6 +135,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
         root: Some(std::env::temp_dir().to_string_lossy().into_owned()),
         groups_3_4_min_bytes: 500_000_000,
         wider: false,
+        media_libraries: false,
     });
     assert!(
         matches!(outside, Err(FfiError::InvalidInput { .. })),
@@ -354,4 +357,31 @@ fn records_say_which_rows_the_size_filter_hides() {
         by_path(&scan, &export).unwrap().shared_bytes,
         Some(fs::metadata(&export).unwrap().blocks() * 512)
     );
+}
+
+#[test]
+fn a_folder_left_alone_has_nothing_in_the_list() {
+    let world = World::new();
+    let video = file(&world, "Documents/talk.mp4", &big(8), 2);
+    let kept = file(&world, "Documents/keep/talk.mp4", &big(9), 2);
+    let installer = file(&world, "Downloads/Tool.dmg", &big(10), 2);
+    world
+        .session
+        .set_left_out_folders(
+            ["Documents/keep", "Downloads"]
+                .map(|folder| world.home.join(folder).to_string_lossy().into_owned())
+                .to_vec(),
+        )
+        .unwrap();
+    let scan = scan(&world);
+    assert!(by_path(&scan, &video).is_some());
+    assert!(by_path(&scan, &kept).is_none());
+    assert!(by_path(&scan, &installer).is_none());
+    let id = by_path(&scan, &video).unwrap().id.clone();
+    let preview = world.session.preview_large_files(&[id]).unwrap();
+    world.session.set_left_out_folders(Vec::new()).unwrap();
+    assert!(matches!(
+        world.run(&preview.preview_id, &world.trash()),
+        Err(FfiError::PreviewInvalid { .. })
+    ));
 }

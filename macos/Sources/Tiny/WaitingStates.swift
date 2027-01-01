@@ -86,9 +86,11 @@ enum WaitingCopy {
     static let nextCaption = "scan is next"
     static let nextTile = "Scan is next"
 
+    /// The words under a sheet's title, as a sentence starts: `Scanned 3 hours ago · scan is next`.
     static func caption(_ caption: String, queued: Bool) -> String {
-        guard queued else { return caption }
-        return caption.isEmpty ? nextTile : "\(caption) · \(nextCaption)"
+        let start = caption.prefix(1).uppercased() + caption.dropFirst()
+        guard queued else { return start }
+        return caption.isEmpty ? nextTile : "\(start) · \(nextCaption)"
     }
 }
 
@@ -126,7 +128,7 @@ extension BoardReview {
         case .groups where footerWords == BoardReview.nothingSelected && !hold.holdsScan: nil
         case .groups: !canClean || cleanHeld != nil ? hold : nil
         case .kept: hold.waits ? hold : nil
-        case .never, .scanning, .nothing: nil
+        case .never, .scanning, .nothing, .cleaning: nil
         }
     }
 }
@@ -147,14 +149,26 @@ extension BoardTileContent {
             tile.valueTone = .plain
             tile.segments = nil
             tile.foundFill = nil
+            tile.fromLastScan = false
             tile.caption = after.map { "after \($0)" }
             tile.spokenFigure = nil
             tile.compactFigure = nil
         }
         tile.middleCaption = nil
         tile.shortCaption = nil
+        // A large tile would write the last result over these words (`BoardGrid`).
+        tile.largeWords = nil
+        tile.detail = nil
+        tile.marks = nil
         // Neither what is ready to clean nor what a Clean freed leads while the tile says what comes next (D271, D272).
         tile.emphasis = .none
+        tile.captionDates = false
+        // The scan is already on its way, so the button no longer starts one (D353).
+        if tile.graphic == .rescan {
+            tile.graphic = .go
+            tile.target = tile.faceTarget
+            tile.faceTarget = nil
+        }
         if let opens { tile.target = opens }
         return tile
     }

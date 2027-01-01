@@ -21,7 +21,7 @@ extension AppState {
         guard path != NSHomeDirectory() else {
             leaveSmartCleanFolder()
             if fromStorage, boardSheet == .disk { boardFollow(.review(.top)) } else { openReviewSheet(.top) }
-            return clean.scan(categoryIDs: SmartCleanPlaces.scanIDs)
+            return clean.scan(categoryIDs: clean.smartScanIDs)
         }
         // The folder shown before goes; this folder's scan replaces its results in core, so no discard is needed.
         let engine = FolderCleanEngine(base: base, root: path, after: folderDiscard)
@@ -42,7 +42,8 @@ extension AppState {
         folderClean.runRemoved = { [weak self] in self?.clean.runRemoved() }
         folderClean.reportArrived = { [weak self] in
             self?.trashEmptied(by: $0)
-            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+            self?.boardRemoved(BoardRemoval(tile: BoardClean.smartCleanID, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash,
+                                            wentWrong: $0.failedCount > 0 || $0.skippedCount > 0 || $0.stopped != nil))
         }
         folderClean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
         folderClean.trashHoldsUndo = { [weak self] in self?.trashHoldsUndo == true }
@@ -114,6 +115,7 @@ extension AppState {
         let files = LargeFilesState(engine: engine, actions: actions, now: folderClock, sizes: largeFiles.sizes)
         files.writeElsewhere = { [weak self] in self?.runningWrite(besides: .largeFiles) != nil || self?.largeFiles.isBusy == true }
         files.runsBesideWrite = { [weak self] in self?.scansBesideHomebrew(.largeFiles) == true && self?.largeFiles.isBusy != true }
+        files.readsMediaLibraries = { [weak self] in self?.readsEverything == true }
         files.heldBy = { [weak self] in
             self?.runningWrite(besides: .largeFiles) ?? (self?.largeFiles.isBusy == true ? AppState.Screen.largeFiles.title : nil)
         }

@@ -48,6 +48,8 @@ struct BoardRescan: Equatable {
 extension BoardTileContent {
     /// The tile while its tool works: the last figure dimmed, the work under it, and its bar. A click opens the sheet, which holds Stop.
     mutating func show(_ run: BoardRun, target sheet: BoardTarget) {
+        fromLastScan = false
+        captionDates = false
         state = figure.map { .rescanning($0) } ?? .scanning
         caption = run.caption
         shortCaption = run.short
@@ -96,7 +98,7 @@ extension BoardTileContent {
 }
 
 @MainActor extension ProjectsState {
-    /// Words alone: core reports no count for this scan (D153).
+    /// Words alone (D153): the size so far belongs to the new list, not to the one shown.
     var rescan: BoardRescan? { keepsList ? .again(nil) : nil }
 
     var boardRun: BoardRun? {

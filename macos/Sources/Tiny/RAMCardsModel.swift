@@ -6,26 +6,10 @@ import TinyEngine
 enum RAMRules {
     static let mebibyte = 1_048_576.0
     static let gibibyte = 1_073_741_824.0
-    /// RA4: at or above this many MB a minute an app counts as growing (the mock's 20).
-    static let growingMBPerMinute = 20.0
     /// RA5: a 5-minute change at or above this is red; below it only a fall is coloured (green).
     static let redChange = 150 * mebibyte
-    /// RA6: Used moved by less than this over the hour is `steady`.
-    static let steadyUsed = 0.5 * gibibyte
-    /// RA1: swap moved by less than this over the hour is `no change`.
-    static let steadySwap = 64 * mebibyte
     /// RA3: a session at or above this CPU percent now is working; the rest are idle (the Agents page's split, AG4).
     static let workingCPU = 5.0
-    /// RA5: a tile's 5-minute change reads `—` until its series spans five minutes, less the gap that ends a line, so it never shows a
-    /// change over a shorter stretch as the 5-minute one.
-    static var fullChangeSpan: TimeInterval { ResourceSeries.window - ResourceSeries.gapThreshold }
-    /// RA3: the biggest moves Free up lists.
-    static let moves = 3
-    /// RA4: the growers listed under the fastest one, and the muted rows of the calm state.
-    static let runnersUp = 2
-    static let calmListed = 3
-    /// RA1 and RA6: a change over the record needs at least this long a stretch, or it is not claimed.
-    static let minimumChangeSpan: TimeInterval = 300
     static let hour: TimeInterval = 3600
     /// A stretch this close to the hour is called `1 h`; a shorter one says its real length.
     static let wholeHour: TimeInterval = 3300
@@ -38,7 +22,7 @@ enum RAMRules {
     /// `4.1` and `GB`, or `780` and `MB`.
     static func sizeParts(_ bytes: UInt64) -> (number: String, unit: String) {
         let value = Double(bytes)
-        return value >= gigabyteFloor ? (ResourceFormat.decimal(value / gibibyte, digits: 1), "GB") : (String(megabytes(value)), "MB")
+        return value >= gigabyteFloor ? (ResourceFormat.decimal(value / gibibyte, digits: 1), ResourceFormat.gb) : (String(megabytes(value)), ResourceFormat.mb)
     }
 
     static func size(_ bytes: UInt64) -> String {

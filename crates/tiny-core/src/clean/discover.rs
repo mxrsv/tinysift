@@ -15,7 +15,7 @@ use std::sync::{mpsc, Arc};
 
 use super::freed_size::SharedBlocks;
 use super::fs_safe::{dir_size_checked, PathFingerprint};
-use super::process::{AppProbe, PgrepChecker, ProcessChecker};
+use super::process::AppProbe;
 use super::providers::project_activity::BUILD_OUTPUT_SAFE_DAYS;
 use super::providers::{all_providers, all_providers_with, refusal_needs_access, CleanProvider};
 use super::scan_context::{LockedCache, ScanContext, Unreadable};
@@ -340,48 +340,6 @@ fn cli_discovery(
     }
 }
 
-pub fn discover(opts: &CleanOpts) -> Result<DiscoveryReport> {
-    discover_with_progress(opts, None)
-}
-
-pub fn discover_with_checker(
-    opts: &CleanOpts,
-    checker: &dyn ProcessChecker,
-) -> Result<DiscoveryReport> {
-    discover_inner(opts, checker, None)
-}
-
-pub fn discover_with_progress(
-    opts: &CleanOpts,
-    progress: crate::progress::ProgressCallback<'_>,
-) -> Result<DiscoveryReport> {
-    validate_options(opts)?;
-    discover_inner(opts, &PgrepChecker, progress)
-}
-
-/// Lenient probe for the compatibility path: a checker that cannot fail.
-struct Lenient<'a>(&'a dyn ProcessChecker);
-
-impl AppProbe for Lenient<'_> {
-    fn probe(&self, name: &str) -> std::result::Result<bool, String> {
-        Ok(self.0.is_running(name))
-    }
-}
-
-/// The CLI's discovery. Unavailable and failed categories are dropped,
-/// which is what the CLI showed before failures were reported.
-fn discover_inner(
-    opts: &CleanOpts,
-    checker: &dyn ProcessChecker,
-    progress: crate::progress::ProgressCallback<'_>,
-) -> Result<DiscoveryReport> {
-    let providers = select_providers(opts);
-    let probe = Lenient(checker);
-    let ctx = cli_context(None, &probe);
-    let checked = discover_checked(&providers, &ctx, progress);
-    Ok(legacy_report(checked, &providers))
-}
-
 /// Maps checked discovery to the CLI's report: unavailable, failed and
 /// empty categories are dropped, as the CLI showed nothing for them before.
 fn legacy_report(
@@ -539,6 +497,15 @@ fn discover_each(
         );
         let outcome = discover_one(provider.as_ref(), ctx);
         let mut findings = ctx.take_findings();
+        let outcome = match outcome {
+            Some(Ok(items)) => Some(Ok(without_left_out(
+                provider.as_ref(),
+                ctx,
+                items,
+                &mut findings,
+            ))),
+            other => other,
+        };
         if ctx.is_cancelled() {
             // The provider's walk stopped early; its result is partial.
             return Discovering {
@@ -748,6 +715,40 @@ fn discover_one(
     Some(provider.discover(ctx).map_err(|e| CategoryOutcome::Failed {
         error: e.to_string(),
     }))
+}
+
+/// `items` and `findings` without what would take, or only name, something in
+/// a folder the user left out.
+fn without_left_out(
+    provider: &dyn CleanProvider,
+    ctx: &ScanContext<'_>,
+    mut items: Vec<CleanItem>,
+    findings: &mut super::scan_context::ScanFindings,
+) -> Vec<CleanItem> {
+    let left_out = ctx.left_out();
+    if left_out.is_empty() {
+        return items;
+    }
+    // An item that names no file: what its tool may delete, or all of it when
+    // the tool cannot say.
+    let tool_reaches = std::cell::LazyCell::new(|| match provider.tool_works_in() {
+        Ok(paths) => paths.iter().any(|path| left_out.touched_by(path)),
+        Err(_) => true,
+    });
+    items.retain(|item| match item.path.is_absolute() {
+        true => !left_out.touched_by(&item.path),
+        false => !*tool_reaches,
+    });
+    findings.held.retain(|path, _| !left_out.touched_by(path));
+    findings
+        .refused
+        .retain(|path, _| !left_out.touched_by(path));
+    findings
+        .locked
+        .retain(|cache| !left_out.touched_by(&cache.path));
+    // A folder above one of the list was still read for the rest of it.
+    findings.unreadable.retain(|path, _| !left_out.covers(path));
+    items
 }
 
 fn found(

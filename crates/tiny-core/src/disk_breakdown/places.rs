@@ -34,6 +34,13 @@ impl Layout {
     pub(crate) fn classify(&self, rel: &[String], is_dir: bool) -> Class {
         let class = self.place(rel);
         match class {
+            // A file that is an item of its own (`~/film.mov`), not one inside a folder that is.
+            Some(place) if !is_dir && place.kind == ItemKind::Folder && place.rel == rel => {
+                Class::Item(Place {
+                    kind: ItemKind::File,
+                    ..place
+                })
+            }
             Some(place) => Class::Item(place),
             None if is_dir => Class::Descend,
             None => Class::Item(self.loose_file(rel)),

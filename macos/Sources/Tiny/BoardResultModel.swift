@@ -154,6 +154,8 @@ struct BoardResult: Equatable {
 
     /// `Free now 86.6 GB · was 69.5 GB`; nil without both readings.
     let freeLine: String?
+    /// The disk after a run that freed something, for the bar in `freeLine`'s place (D297); nil without the disk's size.
+    var disk: BoardResultDisk?
     /// One of Done's facts; `warns` when it is why core stopped the run (Done draws that line as a warning).
     struct Note: Equatable, Hashable {
         let text: String
@@ -216,7 +218,8 @@ struct BoardResult: Equatable {
                            figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
                            putBackLine: putBack?.line, offersPutBack: !trashGone && putBack?.offers == true,
-                           freeLine: freeSpace?.line, notes: notes, stayed: stayed,
+                           freeLine: freeSpace?.line, disk: done.freedBytes > 0 ? BoardResultDisk(space: freeSpace, freed: done.freedBytes) : nil,
+                           notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,
                            left: left, unread: unread)
     }
@@ -247,9 +250,11 @@ struct BoardResult: Equatable {
         let results = SmartCleanRefreshResults.make(clean: clean)
         // Projects in use are no part of the found figure, so a run that left only them left nothing.
         let left = results.layout.cards.filter { $0.foundBytes > 0 }
-        guard !left.isEmpty else { return nil }
-        let bytes = left.reduce(UInt64(0)) { $0.saturatingAdd($1.foundBytes) }
-        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count)
+        // What open apps hold is a line of that sheet, and part of its figure, beside any group it lists.
+        let held = results.layout.cards.isEmpty ? 0 : FoundMore.heldBytes(in: clean)
+        guard !left.isEmpty || held > 0 else { return nil }
+        let bytes = left.reduce(held) { $0.saturatingAdd($1.foundBytes) }
+        return Left(figure: CleanFigure.amount(bytes, mark: CleanSizeMark.combined(left.map(\.foundMark))), groups: left.count + (held > 0 ? 1 : 0))
     }
 
     /// What the scan could not read, its groups in the Review sheet's order.

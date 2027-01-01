@@ -173,59 +173,62 @@ import TinyEngine
         cards.reduce(UInt64(0)) { $0 + ($1.mark == .on ? max($1.availableBytes, $1.selectedBytes) : $1.mark == .mixed ? $1.selectedBytes : 0) }
     }
 
-    /// A cache no app claims (a release script's work folder in ~/Library/Caches) may be the only copy of something: a scan never ticks it
-    /// and a click on App Caches leaves it out, its figure too. It stays listed for a tick by hand, and alone it keeps the card.
+    /// A cache no app claims (a release script's work folder in ~/Library/Caches) may be the only copy of something: a scan never ticks it, and
+    /// it has a group of its own, so neither App Caches' click nor Select all takes it.
     private static func anUnclaimedCacheWaitsForItsOwnTick() async throws {
         let claimed = T.candidate("uc-app", size: 300, path: "/c/app", evidence: [.owningApp(name: "Figma")])
         let release = T.candidate("uc-release", size: 5_000, path: "/c/tinysift-release", evidence: [.owningAppUnknown])
-        func card(_ clean: CleanState) -> SmartCleanCard? {
-            SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == "user-caches" }
+        func card(_ clean: CleanState, _ id: String = FoundMore.unknownID) -> SmartCleanCard? {
+            SmartCleanCards.make(clean: clean, basis: clean.headroomBasis).cards.first { $0.id == id }
         }
         for risk in [FfiRisk.safe, .review] {
             let (clean, cleanup) = await scanned([T.category("user-caches", risk: risk, candidates: [claimed, release])])
             defer { cleanup() }
-            try check(clean.selection == ["uc-app"] && card(clean)?.availableBytes == 300 && card(clean)?.mark == .on,
+            try check(clean.selection == ["uc-app"] && card(clean, "user-caches")?.availableBytes == 300 && card(clean, "user-caches")?.mark == .on
+                      && card(clean)?.availableBytes == 5_000 && card(clean)?.mark == .off,
                       "a scan ticks the claimed cache alone: \(clean.selection.sorted())")
             clean.toggle(card: "user-caches")
             clean.toggle(card: "user-caches")
-            try check(clean.selection == ["uc-app"], "so does a click on the card: \(clean.selection.sorted())")
+            try check(clean.selection == ["uc-app"], "so does a click on App Caches: \(clean.selection.sorted())")
             clean.toggle(candidate: "uc-release")
-            try check(clean.selection == ["uc-app", "uc-release"] && card(clean)?.selectedBytes == 5_300, "a tick on its own row takes it, and the card says so")
+            try check(clean.selection == ["uc-app", "uc-release"] && card(clean)?.selectedBytes == 5_000 && card(clean, "user-caches")?.selectedBytes == 300,
+                      "a tick on its own row takes it, and its own card says so")
             clean.toggle(card: "user-caches")
-            try check(clean.selection.isEmpty, "a click on the ticked card clears it too")
+            try check(clean.selection == ["uc-release"], "a click on App Caches clears App Caches alone")
 
             let (alone, end) = await scanned([T.category("user-caches", risk: risk, candidates: [release])])
             defer { end() }
-            try check(alone.selection.isEmpty && card(alone)?.availableBytes == 5_000 && card(alone)?.mark == .off,
+            try check(alone.selection.isEmpty && card(alone)?.availableBytes == 5_000 && card(alone)?.mark == .off && card(alone, "user-caches") == nil,
                       "alone it is unticked, and its card is still listed")
             try check(alone.clickAdds(alone.categories[0]) == ["uc-release"], "its row's click is about it")
-            alone.toggle(card: "user-caches")
+            alone.toggle(card: FoundMore.unknownID)
             try check(alone.selection == ["uc-release"], "and so is its card's")
-            alone.toggle(card: "user-caches")
+            alone.toggle(card: FoundMore.unknownID)
             let results = SmartCleanRefreshResults.make(clean: alone)
             results.tickAll(in: alone)
             try check(alone.selection.isEmpty && !results.offersSelectAll, "Select all is not about it")
 
-            // A folder its app made again and left empty has nothing to offer: it must not turn the card into "Nothing to clean".
+            // A folder its app made again and left empty has nothing to offer: it must not hide the other card.
             let empty = T.candidate("uc-empty", size: 0, path: "/c/empty", evidence: [.owningApp(name: "Figma")])
             let (hollow, stop) = await scanned([T.category("user-caches", risk: risk, candidates: [empty, release])])
             defer { stop() }
             try check(card(hollow)?.availableBytes == 5_000 && !hollow.selection.contains("uc-release"), "an empty claimed cache leaves the card reachable")
 
-            // The card's other category holds something: neither the card nor Select all takes the unclaimed folder.
+            // App Caches' other category holds something: neither its card nor Select all takes the unclaimed folder.
             let electron = T.candidate("ea-1", risk: .review, size: 200, path: "/a/Cursor/CachedData", evidence: [.owningApp(name: "Cursor")])
             let (two, close) = await scanned([T.category("user-caches", risk: risk, candidates: [release]),
                                               T.category("electron-app-caches", risk: .review, candidates: [electron])])
             defer { close() }
-            try check(two.selection == ["ea-1"] && card(two)?.mark == .on && card(two)?.availableBytes == 200, "the card is what Cursor holds")
+            try check(two.selection == ["ea-1"] && card(two, "user-caches")?.mark == .on && card(two, "user-caches")?.availableBytes == 200,
+                      "the card is what Cursor holds")
             two.setTicks(in: ["user-caches", "electron-app-caches"], to: [])
             SmartCleanRefreshResults.make(clean: two).tickAll(in: two)
             try check(two.selection == ["ea-1"], "Select all leaves the unclaimed folder: \(two.selection.sorted())")
             two.setTicks(in: ["user-caches", "electron-app-caches"], to: ["uc-release"])
-            try check(card(two)?.mark == .mixed && card(two)?.of == nil && card(two)?.selectedBytes == 5_000,
-                      "ticked alone by hand it reads its own size, never 5 KB of 200 bytes")
+            try check(card(two)?.mark == .on && card(two)?.selectedBytes == 5_000 && card(two, "user-caches")?.selectedBytes == 0,
+                      "ticked alone by hand it reads its own size, and nothing of App Caches")
             let sheet = BoardReview.make(clean: two, busy: false, now: Date(), xcode: .absent)
-            try check(sheet.subtitle.contains(" selected · ") && !sheet.subtitle.contains(" selected of "), "nor does the sheet's line: \(sheet.subtitle)")
+            try check(sheet.subtitle.contains(" selected of \(CleanCopy.bytes(5_200)) found"), "the sheet's line is of all that was found: \(sheet.subtitle)")
         }
     }
 

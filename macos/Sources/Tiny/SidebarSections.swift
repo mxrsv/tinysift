@@ -12,7 +12,7 @@ struct SidebarRowFace: View {
     let selected: Bool
     /// The pointer is over the row, which lifts it (mock `.nnav:hover`).
     var hovered = false
-    /// The page's tile tone (`Theme.Look.pageTile`); nil draws a plain glyph (a picture of a row with no page).
+    /// The page's tile tone; nil draws a plain glyph (a picture of a row with no page).
     var tone: Color?
     /// The figure reads in the critical colour (Storage's free space on a disk that is nearly full).
     var criticalValue = false

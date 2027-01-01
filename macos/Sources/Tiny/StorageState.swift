@@ -385,6 +385,8 @@ final class StorageState {
         capacity = .available(reading)
         updateVolumeComparison()
     }
+    /// The startup disk read now, for a caller that needs this very answer: `refreshCapacity` drops a read a newer one overtook.
+    func capacityNow() async -> FfiDiskCapacity? { await engine.diskCapacity() }
 
     /// What the home's Trash held before `date` (`AppState.readOlderTrash`).
     func trashOlder(than date: Date) async -> FfiTrashOlder? { await engine.trashOlder(than: date) }

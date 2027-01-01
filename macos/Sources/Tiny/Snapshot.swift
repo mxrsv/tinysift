@@ -11,8 +11,8 @@ import TinyEngine
 extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
-        case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
+        case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
+             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -22,6 +22,7 @@ extension Main {
              settingsAbout = "settings-about", settingsKept = "settings-kept", settingsPermissionsBusy = "settings-permissions-busy",
              settingsCleanTrash = "settings-clean-trash", settingsCleanBusy = "settings-clean-busy",
              settingsCleanSchedule = "settings-clean-schedule", settingsCleanScheduleDenied = "settings-clean-schedule-denied",
+             settingsCleanLowSpace = "settings-clean-low-space",
              settingsUpdatesReady = "settings-updates-ready", settingsUpdatesChecking = "settings-updates-checking",
              settingsPermissionsObserved = "settings-permissions-observed", settingsKeptEmpty = "settings-kept-empty",
              settingsKeptUnavailable = "settings-kept-unavailable", settingsGeneral = "settings-general",
@@ -33,7 +34,7 @@ extension Main {
              settingsMonitor = "settings-monitor", settingsAgents = "settings-agents", settingsAlerts = "settings-alerts",
              settingsAlertsDenied = "settings-alerts-denied", settingsAlertsAllowed = "settings-alerts-allowed",
              settingsPermissionsNotifications = "settings-permissions-notifications",
-             settingsGeneralApproval = "settings-general-approval"
+             settingsGeneralApproval = "settings-general-approval", settingsSearch = "settings-search"
         // Menu bar popover
         case menuBarCloseNotice = "menu-bar-close-notice", menuBarToasts = "menu-bar-toasts", popoverCalm = "popover-calm", popoverWarning = "popover-warning",
              popoverShort = "popover-short",
@@ -63,6 +64,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardLastScan = "board-last-scan"
         case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
@@ -73,6 +75,7 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
+        case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"
@@ -84,18 +87,23 @@ extension Main {
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
              boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
              boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
+             boardReviewFoundMore = "board-review-found-more", boardReviewFoundMoreOpen = "board-review-found-more-open",
              boardResultUnread = "board-result-unread"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
              boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
         case boardApps = "board-apps", boardAppsWorst = "board-apps-worst", boardMonitor = "board-monitor", boardMonitorWorst = "board-monitor-worst"
+        case boardPorts = "board-ports", boardPortsWorst = "board-ports-worst", boardBattery = "board-battery", boardBatteryWaiting = "board-battery-waiting",
+             boardNetwork = "board-network", boardHeat = "board-heat", boardClaudeWait = "board-claude-wait"
+        /// The top bar's label after an update, and its panel (D369).
+        case boardWhatsNew = "board-whats-new", boardWhatsNewPanel = "board-whats-new-panel"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultPutBack = "board-result-put-back", boardPutBack = "board-put-back", boardPutBackAfter = "board-put-back-after",
              boardPutBackMany = "board-put-back-many",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",
-             boardReviewScanning = "board-review-scanning", boardReviewRescanning = "board-review-rescanning", boardDiskHeld = "board-disk-held"
+             boardReviewScanning = "board-review-scanning", boardReviewRescanning = "board-review-rescanning", boardReviewCleaning = "board-review-cleaning", boardDiskHeld = "board-disk-held"
         case boardReviewFromDisk = "board-review-from-disk", boardReviewFolder = "board-review-folder",
              boardDiskAfterClean = "board-disk-after-clean",
              boardResultStayedOpen = "board-result-stayed-open",
@@ -119,7 +127,7 @@ extension Main {
              boardProjectsKeptScanning = "board-projects-kept-scanning", boardProjectsScanning = "board-projects-scanning", boardProjectsEmpty = "board-projects-empty",
              boardProjectsFailed = "board-projects-failed", boardProjectsMore = "board-projects-more",
              boardProjectsMove = "board-projects-move", boardProjectsMoved = "board-projects-moved",
-             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history",
+             boardProjectsEmptyTrash = "board-projects-empty-trash", boardCleanHistory = "board-clean-history", boardInterrupted = "board-interrupted",
              boardProjectsReasons = "board-projects-reasons"
         case boardDocker = "board-docker", boardDockerRemoving = "board-docker-removing", boardDockerDone = "board-docker-done",
              boardDockerNotRunning = "board-docker-not-running", boardDockerFirst = "board-docker-first", boardDockerEmpty = "board-docker-empty",
@@ -129,7 +137,8 @@ extension Main {
              boardLoginItemsReading = "board-login-items-reading", boardLoginItemsEmpty = "board-login-items-empty",
              boardLoginItemsFailed = "board-login-items-failed", boardLoginItemsWorst = "board-login-items-worst"
         case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
-             boardBrowsersPerm = "board-browsers-perm", boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
+             boardBrowsersPerm = "board-browsers-perm", boardBrowsersLocked = "board-browsers-locked",
+             boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",
              boardBrowsersEmpty = "board-browsers-empty", boardBrowsersNone = "board-browsers-none", boardBrowsersFailed = "board-browsers-failed",
              boardBrowsersWorst = "board-browsers-worst", boardBrowsersExtensions = "board-browsers-extensions",
              boardBrowsersTabs = "board-browsers-tabs", boardBrowsersTabsAsk = "board-browsers-tabs-ask"
@@ -267,8 +276,8 @@ extension Main {
             try await renderStatsPages(scene, to: url)
             return
         }
-        if searchScenes.contains(scene) {
-            try await renderSearch(scene, to: url)
+        if searchPanelScenes.contains(scene) {
+            try await renderSearchPanel(scene, to: url)
             return
         }
         if agentsSheetScenes.contains(scene) {
@@ -330,14 +339,16 @@ extension Main {
                                   cpuPercent: 1, cpuMeasured: true, memoryBytes: 200_000_000, executablePath: "/usr/local/bin/node", refusal: nil)
         let copies = [hero.requestMove(), clean.requestMove(), ActionCopy.request(node, kind: .graceful).copy, ActionCopy.request(node, kind: .force).copy,
                       UninstallCopy.confirmation(app: "Slack", names: ["Slack", "Slack data", "Slack caches"], bytes: 412_000_000, dataCount: 1),
-                      SupportNavigation.failureCopy(SupportNavigation.userGuide)].compactMap { $0 }
+                      SupportNavigation.failureCopy(SupportNavigation.userGuide),
+                      LowSpaceCopy.confirmation(levelGB: 20)].compactMap { $0 }
         try await render(ZStack {
             Backdrop()
             Theme.scrim
             HStack(alignment: .top, spacing: Theme.Space.s6) {
                 ForEach(copies.indices, id: \.self) { ConfirmDialogCard(copy: copies[$0], respond: { _ in }) }
             }
-        }, size: NSSize(width: CGFloat(copies.count) * (ConfirmDialogCard.width + Theme.Space.s6) + Theme.Space.s6, height: 420), to: url)
+        }, size: NSSize(width: CGFloat(copies.count) * (ConfirmDialogCard.width + Theme.Space.s6) + Theme.Space.s6
+                            + ConfirmDialogCard.rowsWidth - ConfirmDialogCard.width, height: 420), to: url)
         print("Rendered \(copies.count) confirmation dialogs to \(url.path)")
     }
 

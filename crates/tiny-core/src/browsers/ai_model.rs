@@ -6,9 +6,9 @@
 //! (<https://support.google.com/chrome/answer/16961953>). So no category
 //! offers these folders: the app shows their size and opens that setting.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use super::discovery::is_dir;
 use super::{Browser, BrowserKind};
 
 const MODEL_FOLDER: &str = "OptGuideOnDeviceModel";
@@ -23,16 +23,15 @@ pub fn folders(browser: &Browser) -> Vec<PathBuf> {
     std::iter::once(&browser.data_root)
         .chain(browser.profiles.iter().map(|profile| &profile.data_dir))
         .map(|dir| dir.join(MODEL_FOLDER))
-        .filter(|path| is_real_folder(path))
+        .filter(|path| is_dir(path))
         .collect()
-}
-
-fn is_real_folder(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::Path;
+
     use super::*;
     use crate::browsers::discover;
 

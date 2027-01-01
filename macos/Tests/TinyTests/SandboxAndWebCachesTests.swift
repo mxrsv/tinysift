@@ -5,16 +5,14 @@ import TinyEngine
 /// container is read and nothing is cleaned.
 @MainActor enum SandboxAndWebCachesTests {
     static func run() async throws {
-        SandboxAndWebCachesSwitch.override = true
-        defer { SandboxAndWebCachesSwitch.override = nil }
-        try theSwitchAddsItsCategoriesAndNothingElse()
+        try eachCategoryHasItsCard()
         try await containersAreAskedForOnlyWithFullDiskAccess()
         try await aScanWithoutAccessSaysSoAndOffersTheWay()
         try await onlyAppCachesAreTickedByAScan()
         try await anAppIsOneRowAndItsTickTakesItsParts()
         try theAppAndItsFolderAreReadFromThePath()
         try await aGroupWhoseAppsWereLeftOutNeverSaysNothing()
-        print("PASS: 7 sandboxed and web app cache checks (the switch adds its categories and nothing else, containers read only with Full Disk "
+        print("PASS: 7 sandboxed and web app cache checks (each category has its card and names, containers read only with Full Disk "
               + "Access, a scan without it says so and offers the way, shared and offline data never ticked by a scan, one row and one tick per "
               + "app, names and folders from the path, a group whose apps were left out never said to hold nothing)")
     }
@@ -55,17 +53,14 @@ import TinyEngine
         BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent, containersReadable: readable)
     }
 
-    private static func theSwitchAddsItsCategoriesAndNothingElse() throws {
+    private static func eachCategoryHasItsCard() throws {
         let on = C.offeredIDs
         try check(C.card(containing: "sandbox-caches")?.id == "user-caches", "sandboxed apps join App Caches")
         try check(C.card(containing: "group-caches")?.pill == "Review first" && C.card(containing: "app-offline-data")?.pill == "Your files"
                   && C.screen(of: "app-offline-data") == .filesTrash, "the two groups that need a look have their own cards")
         try check(added.allSatisfy { C.plainNames[$0] != nil && CleanCardsAdapter.toolLabels[$0] != nil }, "each has its names")
         try check(["group-caches", "app-offline-data"].allSatisfy { C.cardNames[$0] != nil && SmartCleanGroupSymbol.symbols[$0] != nil }, "and a symbol")
-        SandboxAndWebCachesSwitch.override = false
-        defer { SandboxAndWebCachesSwitch.override = true }
-        try check(Set(on).subtracting(C.offeredIDs) == added && Set(C.offeredIDs).isSubset(of: on) && Set(on).count == on.count, "only these are added")
-        try check(CleanState.validatedScanIDs(["sandbox-caches"]) == nil, "a release never names them")
+        try check(added.isSubset(of: on) && Set(on).count == on.count, "each is offered once")
     }
 
     private static func containersAreAskedForOnlyWithFullDiskAccess() async throws {
@@ -75,13 +70,6 @@ import TinyEngine
             let options = await engine.requestedOptions
             try check(!options.isEmpty && options.allSatisfy { $0.appContainers == readable && $0.webAppProfiles }, "access \(readable): \(options)")
         }
-        SandboxAndWebCachesSwitch.override = false
-        defer { SandboxAndWebCachesSwitch.override = true }
-        let (clean, engine, cleanup) = await scanned(readable: true, [T.category("user-caches", candidates: [T.candidate("uc-1")])])
-        defer { cleanup() }
-        let options = await engine.requestedOptions
-        try check(!options.isEmpty && options.allSatisfy { !$0.appContainers && !$0.webAppProfiles }, "a release asks for neither")
-        try check(!clean.containersLeftOut && review(clean, readable: false).rows.allSatisfy { $0.sandboxed == nil }, "and says nothing")
     }
 
     private static func aScanWithoutAccessSaysSoAndOffersTheWay() async throws {
@@ -122,15 +110,19 @@ import TinyEngine
         try check(sheet.gap?.accessHelps == false, "Full Disk Access is on")
         let quiet = Set(sheet.emptySections.flatMap(\.groups).map(\.id))
         try check(quiet.isDisjoint(with: reasons.keys) && quiet.contains("logs"), "only what was read is said to hold nothing: \(quiet)")
+        // The same beside rows of its own: the group lists what it found and says what it left out.
+        let mixed = T.category("sandbox-caches", candidates: [T.candidate("sb-1", risk: .review, size: 500, path: "\(library)/Containers/com.acme.a/Data/Library/Caches/a")],
+                               refused: [FfiRefusedPath(path: "\(library)/Containers/com.acme.b/Data/Library/Caches", reason: "no process list")])
+        let (partly, _, end) = await scanned(readable: true, [mixed])
+        defer { end() }
+        let listed = review(partly, readable: true)
+        try check(listed.rows.contains { $0.id == "user-caches" } && listed.gap?.groups.map(\.cause) == [.leftOut(["com.acme.b"])],
+                  "a listed group says what it left out too: \(String(describing: listed.gap))")
         try check(SandboxAndWebCaches.couldNotCheck(["Lark", "Notion"]) == "Could not check Lark and Notion", "two are both named")
         var kept = found[1]
         kept.candidates = [T.candidate("oa-1", risk: .review, size: 70, path: "\(library)/Application Support/Figma/Service Worker/CacheStorage")]
         try check(SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .leftOut(["Deck", "Lark", "Notion"]),
                   "nor nothing to clean, when all it has is Kept")
-        SandboxAndWebCachesSwitch.override = false
-        defer { SandboxAndWebCachesSwitch.override = true }
-        try check(SandboxAndWebCaches.leftOut(found).isEmpty && SmartCleanCards.emptyReason([kept], heldBy: nil, gone: []) == .nothingToClean,
-                  "a release reads as before")
     }
 
     private static func onlyAppCachesAreTickedByAScan() async throws {
@@ -154,10 +146,6 @@ import TinyEngine
         try check(word.mark(clean.selection) == .off && clean.selection == ["ea-1"], "a click clears every part and nothing else")
         BoardReviewItems.toggle(word, in: clean)
         try check(clean.selection == ["sb-1", "sb-2", "ea-1"], "and the next takes them all")
-        SandboxAndWebCachesSwitch.override = false
-        defer { SandboxAndWebCachesSwitch.override = true }
-        let released = BoardReviewItems(clean: clean, cardID: "user-caches", home: "/u")?.items
-        try check(released?.map(\.ids) == [["ea-1"]] && released?.first?.row.name != "Notion", "a release lists folders as before")
     }
 
     private static func theAppAndItsFolderAreReadFromThePath() throws {

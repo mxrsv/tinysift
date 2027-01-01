@@ -75,11 +75,22 @@ import Vision
             try VNImageRequestHandler(cgImage: image).perform([request])
             let read = request.results ?? []
             for line in read {
-                guard let text = line.topCandidates(1).first?.string, text.contains("…") || text.contains("..") else { continue }
+                guard let candidate = line.topCandidates(1).first, case let text = candidate.string,
+                      text.contains("…") || text.contains("..") else { continue }
                 // Vision's box is a fraction of the picture, from the bottom left; the window counts points from the top left.
-                let box = CGRect(x: line.boundingBox.minX * size[0], y: (1 - line.boundingBox.maxY) * size[1],
-                                 width: line.boundingBox.width * size[0], height: line.boundingBox.height * size[1])
-                let isMarked = marked.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) || $0.contains(CGPoint(x: box.maxX - 4, y: box.midY)) }
+                func points(_ part: CGRect) -> CGRect {
+                    CGRect(x: part.minX * size[0], y: (1 - part.maxY) * size[1], width: part.width * size[0], height: part.height * size[1])
+                }
+                let box = points(line.boundingBox)
+                // Texts side by side are read as one line, so its middle may stand on a neighbour of the marked text: the words that hold
+                // each "…" are looked up too, and all of them must stand on a marked text.
+                let cuts = text.ranges(of: /…|\.{2,}/).map { try? candidate.boundingBox(for: $0)?.boundingBox }
+                let cutsMarked = !cuts.isEmpty && cuts.allSatisfy { cut in
+                    guard let cut = cut.map(points) else { return false }
+                    return marked.contains { $0.contains(CGPoint(x: cut.midX, y: cut.midY)) }
+                }
+                let isMarked = cutsMarked
+                    || marked.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) || $0.contains(CGPoint(x: box.maxX - 4, y: box.midY)) }
                 print("Ellipsis: \(isMarked ? "marked" : "unmarked") [\(Int(box.minX)),\(Int(box.minY)) \(Int(box.width))x\(Int(box.height))] \(text)")
             }
             print("Text lines read: \(read.count)")

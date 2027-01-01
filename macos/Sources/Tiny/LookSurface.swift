@@ -34,6 +34,9 @@ import SwiftUI
 //                                            what floats over a page: the card's fill, the deeper or the raised flat fill with an
 //                                            edge, a sheet's or popover's whole background, the floating notice (`field`), a
 //                                            detail panel laid over a page's content
+//   .board(.window | .strip | .sheet | .popover | .inset)
+//                                            the widget board's surfaces (spec 2026-12-13-widget-board, D336): solid, or glass
+//                                            for what floats
 //   .primary, .primary(.lit | .pressed | .deep)
 //                                            the one filled button: action, its hover and press steps, Smart Clean's (`deepTop` to
 //                                            `deepBottom`)
@@ -44,6 +47,7 @@ import SwiftUI
 //   View.lookPresentationSurface(_:)         a popover's background
 //   View.lookPanel(cornerRadius:)            the window's content panel: `panel` clipped to its rounded shape
 //   View.lookCastShadow(radius:x:y:)         a floating surface's cast shadow, none on glass
+//   View.boardStripSurface()                 a board strip: its fill and, on solid, its deep shadow
 //   View.lookGlassGroup(spacing:)            sibling glass controls sampled together (`GlassEffectContainer`); nothing on solid
 //   EnvironmentValues.drawsSystemGlass       false in an offscreen scene render, where glass draws its tint flat
 //   EnvironmentValues.shellShowsDesktop      false in a picture of the window inside a view: the shell's glass bends the view behind it
@@ -61,6 +65,7 @@ struct LookSurfaceRole: Equatable {
     enum Control { case quiet, lit, flat, bare, bareLit, well }
     enum Floating { case card, deep, raised, sheet, notice, panel }
     enum Primary { case action, lit, pressed, deep }
+    enum Board { case window, strip, sheet, popover, inset }
 
     let kind: Kind
     fileprivate let face: LookSolidFace
@@ -88,7 +93,8 @@ struct LookSurfaceRole: Equatable {
         case .window: Self(.shell, .color(Theme.Look.sidebar), glass: .window)
         // Look v2's floating sidebar (mock `.nsb`): `group` in Default, the system's sidebar blur under a grey shade on Liquid Glass, with
         // no edge: not the system glass, whose lit edge was thick and bright.
-        case .sidebar: Self(.shell, .color(Theme.Look.cardBottom), glass: .blurred(shade: Theme.Look.Glass.sidebarCard))
+        case .sidebar: Self(.shell, .color(Theme.Look.cardBottom),
+                            glass: .blurred(shade: Theme.Look.Glass.sidebarCard, material: Theme.Look.Glass.sidebarMaterial))
         }
     }
 
@@ -136,10 +142,24 @@ struct LookSurfaceRole: Equatable {
         case .sheet: Self(.floating, .color(Theme.Look.cardBottom), glass: .glass())
         // Mock `.lgtoast-in`: `field` with a faint edge; glass on Liquid Glass.
         case .notice: Self(.floating, .color(Theme.Look.field), edge: Theme.Look.hairline, glass: .glass())
-        // A detail panel laid over a page's content (`statsDetailOverlay`): a card's face in Default, where a card is opaque. On
+        // A panel of words laid over other content (Search's results, D368): a card's face in Default, where a card is opaque. On
         // Liquid Glass it keeps that solid face, no glass and no blur (owner, 2026-11-22; LV-G2): a card there is a plate, white at
         // 5%, made to sit on the page, and over content it let the page's cards show through the panel.
         case .panel: Self(.floating, card(.raised).face.fill, edge: card(.raised).face.edge, glass: .solid)
+        }
+    }
+
+    /// The widget board (D336). Its window is a standard material and its strips a shade: Apple keeps Liquid Glass out of the content
+    /// and an app's background. What floats, a sheet and a popover, is the system's glass. A tile stays its solid self (`BoardTile`).
+    /// `inset` is a panel inside a sheet, which would be glass on glass.
+    static func board(_ face: Board) -> Self {
+        switch face {
+        case .window: Self(.shell, .color(Theme.Look.Board.window),
+                           glass: .blurred(shade: Theme.Look.Glass.boardWindow, material: Theme.Look.Glass.boardMaterial))
+        case .strip: Self(.card, .color(Theme.Look.Board.strip), glass: .tint(Theme.Look.Glass.boardStrip))
+        case .sheet: Self(.floating, .color(Theme.Look.Board.sheetFill), glass: .glass(shade: Theme.Look.Glass.boardFloating))
+        case .popover: Self(.floating, .color(Theme.Look.Board.popover), glass: .glass(shade: Theme.Look.Glass.boardFloating))
+        case .inset: Self(.card, .color(Theme.Look.Board.sheet), glass: .tint(Theme.Look.Glass.well))
         }
     }
 
@@ -164,6 +184,7 @@ extension LookSurfaceRole {
         case .tint where self == .panel(.page): nil
         case .tint(let color): color
         case .plate(let fill, _): fill
+        case .glass(_, let shade?, _) where kind == .floating: shade
         case .glass where kind == .floating || self == .panel(.popover): Theme.Look.Glass.floating
         default: nil
         }
@@ -200,9 +221,9 @@ private enum LookGlassFace: Equatable {
     /// a control does. A tint only lightens the glass, even a dark one (measured, plan task 6), so a surface that must stay dark for
     /// its text and marks takes a shade.
     case glass(tint: Color? = nil, shade: Color? = nil, interactive: Bool = false)
-    /// The system's sidebar blur (`LookBackdropBlur`) under `shade`, with no glass and no edge: look v2's floating sidebar. Where the
-    /// system glass is not drawn (a picture of a view) only the shade draws.
-    case blurred(shade: Color)
+    /// A standard material behind the window (`LookBackdropBlur`) under `shade`, with no glass and no edge: look v2's floating sidebar and
+    /// the board's window. Where the system glass is not drawn (a picture of a view) only the shade draws.
+    case blurred(shade: Color, material: NSVisualEffectView.Material)
     /// A solid plate on glass, no glass of its own, with a faint edge: a card (LV-G1, LV-G2).
     case plate(Color, edge: Color)
     /// The window's own background: the desktop through the system's glass.
@@ -249,9 +270,9 @@ private struct LookSurfaceInShape<S: InsettableShape>: ViewModifier {
             case .tint(let color): clipped(content, in: shape).background(color, in: shape)
             case .plate(let fill, let edge):
                 clipped(content, in: shape).background(fill, in: shape).overlay { self.shape.strokeBorder(edge).allowsHitTesting(false) }
-            case .blurred(let shade):
+            case .blurred(let shade, let backdrop):
                 clipped(content, in: shape).background(shade, in: shape)
-                    .background { if drawsSystemGlass { LookBackdropBlur().clipShape(shape).allowsHitTesting(false) } }
+                    .background { if drawsSystemGlass { LookBackdropBlur(material: backdrop).clipShape(shape).allowsHitTesting(false) } }
             case .glass(let tint, let shade, _) where !drawsSystemGlass:
                 clipped(content, in: shape).background(shade ?? .clear, in: shape).background(tint ?? .clear, in: shape)
             case .glass(let tint, let shade, let interactive):
@@ -362,12 +383,14 @@ private struct LookWindowBackground: View {
     }
 }
 
-/// The system's own sidebar blur, the desktop behind the window blurred and desaturated, as a native macOS sidebar draws it: under the
-/// shade of look v2's floating sidebar, which draws no glass of its own, so no lit edge.
+/// A standard macOS material, the desktop behind the window blurred and desaturated: under the shade of look v2's floating sidebar and of
+/// the board's window, which draw no glass of their own, so no lit edge.
 private struct LookBackdropBlur: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = Theme.Look.Glass.sidebarMaterial
+        view.material = material
         view.blendingMode = .behindWindow
         view.state = .active
         return view
@@ -489,6 +512,18 @@ private struct LookCastShadow: ViewModifier {
     func body(content: Content) -> some View { content.shadow(color: Theme.panelShadow(material), radius: radius, x: x, y: y) }
 }
 
+private struct BoardStripSurface: ViewModifier {
+    let scale: CGFloat
+    @Environment(\.lookMaterial) private var material
+
+    func body(content: Content) -> some View {
+        content
+            .lookSurface(.board(.strip), in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous))
+            .shadow(color: material == .glass ? .clear : Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius,
+                    y: Theme.Look.Board.stripShadowY)
+    }
+}
+
 extension View {
     func lookSurface<S: InsettableShape>(_ role: LookSurfaceRole, in shape: S, clips: Bool = false) -> some View {
         modifier(LookSurfaceInShape(role: role, shape: shape, clips: clips))
@@ -510,6 +545,9 @@ extension View {
 
     /// `Theme.panelShadow` under a floating surface, dropped on glass.
     func lookCastShadow(radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { modifier(LookCastShadow(radius: radius, x: x, y: y)) }
+
+    /// A board strip's surface (D10); on Liquid Glass a shade with no shadow, which would show through it.
+    func boardStripSurface(scale: CGFloat = 1) -> some View { modifier(BoardStripSurface(scale: scale)) }
 
     /// Sibling glass controls, such as a page header's, sampled as one group so they read as one layer; nothing on solid.
     func lookGlassGroup(spacing: CGFloat) -> some View { modifier(LookGlassGroup(spacing: spacing)) }

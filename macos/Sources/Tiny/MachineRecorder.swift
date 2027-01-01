@@ -77,9 +77,9 @@ final class MachineRecorder {
     @ObservationIgnored private var cachedHistory: (revision: UInt64, history: LookHistory)?
     @ObservationIgnored private var cachedCPULane: (revision: UInt64, range: LookRange, line: LookLine, span: TimeInterval)?
     @ObservationIgnored private var cachedNetworkLane: (revision: UInt64, line: LookLine)?
+    @ObservationIgnored private var cachedNetworkLines: (revision: UInt64, lines: BoardNetworkDetail.Lines)?
+    @ObservationIgnored private var cachedBatteryLane: (revision: UInt64, line: LookLine, span: TimeInterval)?
     @ObservationIgnored private var cachedMemoryLane: (revision: UInt64, range: LookRange, totalBytes: UInt64, line: LookLine, span: TimeInterval)?
-    @ObservationIgnored private var cachedOverviewLanes: (revision: UInt64, range: LookRange, totalBytes: UInt64, cpu: LookLine, memory: LookLine, axis: [String])?
-
     /// `diskStore` replaces the app's file for a check; it is used only while `regions` holds Overview. `dayStore` is the new look's
     /// file: the app passes `LookDayRecordStore.standard()`; checks and scenes pass their own or none, so they write nothing.
     init(engine: any MachineEngine, now: @escaping () -> Date = Date.init, battery: @escaping () -> BatteryAvailability = BatteryReader.read,
@@ -158,6 +158,32 @@ final class MachineRecorder {
         return line
     }
 
+    /// The last hour both ways for the Network popover, on one time axis and one scale.
+    func networkLines() -> BoardNetworkDetail.Lines {
+        let revision = historyRevision
+        if let cached = cachedNetworkLines, cached.revision == revision { return cached.lines }
+        let history = lookHistory()
+        let span = history.drawnSpan(for: .hour, sharedBy: [.download, .upload])
+        let down = history.runs(last: span, of: .download), up = history.runs(last: span, of: .upload)
+        let ceiling = LookLine.networkCeiling(down + up)
+        let lines = BoardNetworkDetail.Lines(down: LookLine(runs: down, span: span, newest: history.newest, ceiling: ceiling),
+                                             up: LookLine(runs: up, span: span, newest: history.newest, ceiling: ceiling), span: span)
+        cachedNetworkLines = (revision, lines)
+        return lines
+    }
+
+    /// The charge since launch, up to the record's six hours: the minutes kept across Quit hold no battery.
+    func batteryLane() -> (line: LookLine, span: TimeInterval) {
+        let revision = historyRevision
+        if let cached = cachedBatteryLane, cached.revision == revision { return (cached.line, cached.span) }
+        let runs = record.runs(last: MachineRecord.window) { $0.batteryPercent }
+        let newest = record.samples.last?.at
+        let span = runs.first?.first.flatMap { first in newest.map { $0.timeIntervalSince(first.at) } } ?? 0
+        let line = LookLine(runs: runs, span: span, newest: newest, ceiling: 100)
+        cachedBatteryLane = (revision, line, span)
+        return (line, span)
+    }
+
     /// Cached Memory lane line and drawn span, recomputed only when history, range, or total RAM changes.
     func memoryLane(range: LookRange, totalBytes: UInt64) -> (line: LookLine, span: TimeInterval) {
         let revision = historyRevision
@@ -169,23 +195,6 @@ final class MachineRecorder {
         let line = LookLine(runs: history.runs(last: span, of: .memoryUsed), span: span, newest: history.newest, ceiling: Double(totalBytes))
         cachedMemoryLane = (revision, range, totalBytes, line, span)
         return (line, span)
-    }
-
-    /// Cached Overview CPU and Memory lanes plus shared axis, recomputed only on 10 s history ticks or range changes.
-    func overviewLanes(range picked: LookRange, totalBytes: UInt64) -> (cpu: LookLine, memory: LookLine, axis: [String]) {
-        let revision = historyRevision
-        if let cached = cachedOverviewLanes, cached.revision == revision, cached.range == picked, cached.totalBytes == totalBytes {
-            return (cached.cpu, cached.memory, cached.axis)
-        }
-        let history = lookHistory()
-        let effective = LookRange.effective(picked, covered: history.covered)
-        let span = history.drawnSpan(for: effective, sharedBy: LookOverviewModel.lanes)
-        let silences = history.silences(last: span)
-        let cpu = LookLine(runs: history.runs(last: span, of: .cpu), span: span, newest: history.newest, ceiling: 100, silences: silences)
-        let memory = LookLine(runs: history.runs(last: span, of: .memoryUsed), span: span, newest: history.newest, ceiling: Double(totalBytes), silences: silences)
-        let axis = history.newest == nil ? [] : LookOverviewAxis.labels(span: span)
-        cachedOverviewLanes = (revision, picked, totalBytes, cpu, memory, axis)
-        return (cpu, memory, axis)
     }
 
     /// The read just made is one the menu bar kept (not thrown away after waking): the next tick averages it with the others.
