@@ -57,12 +57,19 @@ struct GrainTileFace: View {
             // The number stays white in warning too: the mark beside it says so.
             ViewThatFits(in: .horizontal) {
                 // A limit's time is worth a figure one step smaller, before it goes.
-                ForEach(steps.prefix(2), id: \.self) { row(figure, step: $0, whole: true) }
-                ForEach(steps, id: \.self) { row(figure, step: $0, whole: false) }
+                // One list: `ViewThatFits` stops the app when two of its children share an ID.
+                ForEach(steps.prefix(2).map { RowTry(step: $0, whole: true) } + steps.map { RowTry(step: $0, whole: false) }, id: \.self) {
+                    row(figure, step: $0.step, whole: $0.whole)
+                }
             }
         } else if let words = content.captionText {
             Text(words).font(.scaled(.lead, .title, by: scale)).foregroundStyle(Theme.Look.Board.value).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private struct RowTry: Hashable {
+        let step: TypeScale.Step
+        let whole: Bool
     }
 
     /// The figure and what stands beside it, each at its full width: a stack shares its room before it knows what each needs, and cut the
