@@ -161,6 +161,15 @@ import TinyEngine
         let review = try item("xcode", "cleanup:xc", sources), derived = try item("derived data", "cleanup:xcode-derived", sources)
         try check(review.value == "12.1 GB" && review.opens == .run(.reviewGroup("xc"), "Show in Smart Clean") && review.extra.isEmpty, "its figure, and its place in the review")
         try check(derived.opens == .openPage("Projects") && derived.landing == .page(.projects) && derived.value == nil, "DerivedData is cleaned in Projects")
+        let empty = try item("simulator", "cleanup:simulators", sources)
+        try check(empty.about?.note == "The last scan has nothing to clean here." && empty.extra.isEmpty, "a group the scan offers nothing of says so")
+        for query in ["cach", "cache", "files", "build"] {
+            try check(found(query).sections.firstIndex { $0.group == .cleanup } ?? 99 > found(query).sections.firstIndex { $0.group == .pages } ?? -1,
+                      "“\(query)” leads to its page first: \(found(query).items.map(\.id))")
+        }
+        sources.smartClean = .init(failed: true)
+        let failed = try item("simulator", "cleanup:simulators", sources)
+        try check(failed.about?.note == "Scan failed. Scan again to clean." && failed.extra == [.run(.scanSmartClean, "Scan Again")], "a failed first scan is not “not scanned yet”")
         sources.smartClean = .init()
         let unread = try item("simulator", "cleanup:simulators", sources)
         try check(unread.extra == [.run(.scanSmartClean, "Scan")] && unread.about?.note?.hasPrefix("Not scanned yet") == true, "before a scan it offers one")

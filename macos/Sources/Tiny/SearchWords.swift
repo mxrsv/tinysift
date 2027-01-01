@@ -75,7 +75,7 @@ enum SearchWords {
     /// What Xcode leaves, in the order a tie keeps: an app's name or a macOS process answered these words alone. The names are the sheets' own.
     static let cleanup: [Cleanup] = [
         cleanup(FoundMore.simulatorsID, "Simulator systems you can download again", ["simulator", "ios simulator", "simulator runtimes"]),
-        cleanup("xc", "Archives, device support and simulator caches", ["simulator", "simulators", "ios simulator", "xcode cache", "archives", "device support"]),
+        cleanup("xc", "Archives, device support and simulator caches", ["simulator", "simulators", "ios simulator", "archives", "device support"]),
         Cleanup(id: derivedData, name: CleanCatalog.plainNames[derivedData] ?? "", line: "DerivedData, listed by project", words: ["derived data", "DerivedData"]),
         cleanup("xcode-previews", "SwiftUI preview builds and their simulators", ["swiftui previews"]),
     ]

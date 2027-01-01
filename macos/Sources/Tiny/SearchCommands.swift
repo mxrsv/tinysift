@@ -566,12 +566,15 @@ enum SearchCommands {
         switch clean.phase {
         case .scanning: item.about?.note = "Smart Clean is scanning now."
         case .cleaning: item.about?.note = "Smart Clean is cleaning now."
-        case .results where clean.cleanable && !clean.failed: item.about?.note = "You see the full list before anything is cleaned."
+        case .results where clean.cleanable && !clean.failed:
+            // Why is the sheet's to say: nothing there, an open app, or a folder macOS kept from the scan.
+            item.about?.note = found == nil ? "The last scan has nothing to clean here." : "You see the full list before anything is cleaned."
         case .never, .results:
             // The sheet has nothing to tick before a scan of this session.
             if clean.waiting { break }
-            item.about?.note = clean.phase == .never ? "Not scanned yet. A scan only reads." : "Scan again to clean."
-            item.extra = [.run(.scanSmartClean, clean.phase == .never ? "Scan" : "Scan Again")]
+            let first = clean.phase == .never && !clean.failed
+            item.about?.note = first ? "Not scanned yet. A scan only reads." : clean.failed ? "\(scanFailed). Scan again to clean." : "Scan again to clean."
+            item.extra = [.run(.scanSmartClean, first ? "Scan" : "Scan Again")]
         }
         return item
     }
