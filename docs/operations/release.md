@@ -281,9 +281,10 @@ from the app.
 | Asset | exactly one `tinysift-<version>-aarch64-apple-darwin.tar.gz` holding `tinysift`, `LICENSE` and `THIRD-PARTY-NOTICES.md` | |
 | Flag | `--latest=false`, always: "Latest" belongs to the app, and the README badge and download links read it | |
 
-1. Raise `version` under `[workspace.package]` and merge that. The Rust checks must pass on exactly the commit you release: `prepare` of
-   an [app release](#release-on-the-maintainers-mac) from the same commit runs them and leaves `~/.tinysift-release/core-checks/<commit>`.
-   Without an app release, run the Rust checks listed in [AGENTS.md](../../AGENTS.md#common-commands) on a clean checkout of it on that Mac.
+1. Raise `version` under `[workspace.package]` and merge that. On exactly the commit you release, `python3 scripts/check-deletion-calls.py`
+   and the Rust checks (fmt, clippy, test) must pass. `prepare` of an [app release](#release-on-the-maintainers-mac) from the same commit
+   runs the Rust checks, not the first one, and leaves `~/.tinysift-release/core-checks/<commit>` unless CI was already green on it.
+   Without an app release, run them from [AGENTS.md](../../AGENTS.md#common-commands) on a clean checkout on that Mac.
 2. Build the archive from a clean checkout of that commit with [release-cli.sh](../../scripts/release-cli.sh).
    It builds for Apple silicon, writes the notices from `Cargo.lock` with `cargo-about`
    ([accepted licences](../../about.toml)), signs with the Developer ID identity, notarizes and prints
