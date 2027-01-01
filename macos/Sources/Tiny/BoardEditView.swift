@@ -73,7 +73,7 @@ private struct BoardEditStrip: View {
     private var emptySlot: some View {
         RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * size.scale, style: .continuous)
             .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
-            .frame(width: BoardLayout.Width.one.points * size.scale, height: BoardLayout.tileHeight * size.scale)
+            .frame(width: BoardLayout.Width.one.points(unit: tiles.first?.unit ?? BoardLayout.unit) * size.scale, height: BoardLayout.tileHeight * size.scale)
             .overlay {
                 Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
@@ -214,7 +214,7 @@ struct BoardTray: View {
             VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
                 if lines.isEmpty {
                     Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: BoardLayout.Width.one.points * scale, height: BoardLayout.tileHeight * scale)
+                        .frame(width: BoardLayout.Width.one.points(unit: tiles.first?.unit ?? BoardLayout.unit) * scale, height: BoardLayout.tileHeight * scale)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .top, spacing: BoardLayout.gap * scale) {

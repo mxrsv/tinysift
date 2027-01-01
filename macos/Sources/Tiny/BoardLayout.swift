@@ -30,6 +30,17 @@ struct BoardCaptionTry: Identifiable, Equatable {
     }
 }
 
+/// One try of a figure's row on a tile in grains, as `BoardCaptionTry`: one list, each with an id of its own. `whole`: with when a limit
+/// resets, which is worth a figure one step smaller before it goes.
+struct GrainRowTry: Hashable {
+    let step: TypeScale.Step
+    let whole: Bool
+
+    static func all(_ steps: [TypeScale.Step]) -> [GrainRowTry] {
+        steps.prefix(2).map { GrainRowTry(step: $0, whole: true) } + steps.map { GrainRowTry(step: $0, whole: false) }
+    }
+}
+
 /// The widget board's geometry (spec 2026-12-13-widget-board, D9, D10; DESIGN.md "Board › Geometry"). A tile is always 100 pt tall
 /// and one of four widths (Smart Clean's own is a fifth, D295); the widths include the 10 pt gaps they span, so tiles of any class line up in a strip. The 10 pt strip
 /// padding and gap are the board's exception to Visual axes rule 3: the approved widths depend on them. A logic type: no view.

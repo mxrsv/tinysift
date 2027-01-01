@@ -50,26 +50,21 @@ struct GrainTileFace: View {
     }
 
     @ViewBuilder private var figureRow: some View {
-        let steps: [TypeScale.Step] = content.tall ? [.hero, .total, .figure, .title] : [.figure, .title, .subfigure, .heading]
+        // A line under the figure takes its room from the chart, so the figure is then a step smaller.
+        let steps: [TypeScale.Step] = content.tall ? [.hero, .total, .figure, .title]
+            : content.aside == nil && content.grain != .bare ? [.title, .subfigure, .heading, .lead] : [.figure, .title, .subfigure, .heading]
         if content.loads {
             LoadingFigure(step: steps[0], scale: scale, width: content.tall ? BoardLayout.Loading.tallFigure : BoardLayout.Loading.figure)
         } else if let figure = content.figure {
             // The number stays white in warning too: the mark beside it says so.
             ViewThatFits(in: .horizontal) {
-                // A limit's time is worth a figure one step smaller, before it goes.
-                // One list: `ViewThatFits` stops the app when two of its children share an ID.
-                ForEach(steps.prefix(2).map { RowTry(step: $0, whole: true) } + steps.map { RowTry(step: $0, whole: false) }, id: \.self) {
+                ForEach(GrainRowTry.all(steps), id: \.self) {
                     row(figure, step: $0.step, whole: $0.whole)
                 }
             }
         } else if let words = content.captionText {
             Text(words).font(.scaled(.lead, .title, by: scale)).foregroundStyle(Theme.Look.Board.value).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private struct RowTry: Hashable {
-        let step: TypeScale.Step
-        let whole: Bool
     }
 
     /// The figure and what stands beside it, each at its full width: a stack shares its room before it knows what each needs, and cut the

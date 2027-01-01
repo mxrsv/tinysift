@@ -194,6 +194,8 @@ import TinyEngine
         try check(small("983 bytes/s") == ["", "983", " B/s"] && small("1 byte/s down") == ["", "1", " B/s down"] && small("9 KB/s") == ["", "9", " KB/s"],
                   "a slow rate's unit is as small as any")
         try check(rates.figure == "9 KB/s" && rates.aside?.up == "95 KB/s" && rates.spoken == "Network, 9 KB/s down, 95 KB/s up", "both rates: \(rates.spoken)")
+        let tries = GrainRowTry.all([.figure, .title, .subfigure])
+        try check(Set(tries).count == tries.count && tries.first?.whole == true && tries.last?.whole == false, "two tries with one id stop the app: \(tries)")
         let battery = BoardMonitor.battery(.reading(BatteryReading(percent: 80, state: .pluggedNotCharging, minutes: nil)))
         try check(aside(battery, held)?.charges == true && aside(battery, facts) == nil, "a bolt on the charger, else the time left on its line")
         try check(BoardMonitor.plugged(.reading(BatteryReading(percent: 80, state: .charging, minutes: 9))) && !BoardMonitor.plugged(.absent), "what counts as plugged")
