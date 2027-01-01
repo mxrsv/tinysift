@@ -64,7 +64,7 @@ struct BoardCPUPopoverView: View {
                     if model.moment != nil {
                         BoardPopoverLink(title: "Back to now") { actions.pickMoment(nil) }
                     } else if let peak = model.line.highest {
-                        BoardPopoverLink(title: "Show peak") { actions.pickMoment(peak.at) }
+                        BoardPopoverLink(title: ranges.picked == .week ? "Show busiest" : "Show peak") { actions.pickMoment(peak.at) }
                     }
                 }
             }
