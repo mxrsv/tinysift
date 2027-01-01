@@ -105,7 +105,10 @@ extension AppState {
         closeSearch()
         switch place {
         case .page(let page):
+            // As `showBoardPopover`: neither a result that waited behind the disk sheet nor an onboarding card stays over the tab.
+            boardAfterDisk = nil
             boardSheet = nil
+            guidedGivesWay()
             show(page)
         case .settings(let section, let row):
             SettingsRoute.shared.row = row
