@@ -80,7 +80,7 @@ struct BoardPutBackSheetView: View {
                 allButton(section).accessibilityLabel("\(BoardPutBack.allButton), \(title)")
             }
         }
-        .padding(.leading, BoardLayout.sheetRowInset)
+        .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.bottom, Theme.Space.s1)
         .padding(.top, section.id == sheet.sections.first?.id ? 0 : Theme.Space.s3)
         .accessibilityElement(children: .contain)
@@ -107,23 +107,36 @@ struct BoardPutBackSheetView: View {
             Spacer(minLength: Theme.Space.s2)
             Text(verbatim: row.size).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.value).numerals().lineLimit(1).fixedSize()
                 .accessibilityHidden(true)
-            if row.standing == .putBack {
-                HStack(spacing: Theme.Space.s1) {
-                    Image(systemName: "checkmark").font(.icon(.micro, .value))
-                    Text(BoardPutBack.done).font(.scaled(.body)).lineLimit(1).fixedSize()
-                }
-                .foregroundStyle(Theme.Look.Board.caption).accessibilityHidden(true)
-            } else if row.offers {
-                BoardSheetButton(title: BoardPutBack.button) { actions.putBack(run, [row.id]) }
-                    .disabled(blocked != nil).help(blocked ?? "Put it back in \(row.folder)")
-                    .accessibilityLabel("\(BoardPutBack.button) \(row.name)")
-            }
+            trailing(row, in: run)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .padding(.vertical, Theme.Space.s2)
         .frame(minHeight: BoardLayout.sheetRow)
         .boardRowFace()
         .accessibilityElement(children: .contain)
+    }
+
+    /// The row's button, or what came of it. Both hold their place on every row, so the sizes stand in one column.
+    private func trailing(_ row: BoardPutBack.Row, in run: String) -> some View {
+        ZStack(alignment: .trailing) {
+            BoardSheetButton(title: BoardPutBack.button) {}.hidden()
+            doneMark.hidden()
+            if row.standing == .putBack {
+                doneMark.accessibilityHidden(true)
+            } else if row.offers {
+                BoardSheetButton(title: BoardPutBack.button) { actions.putBack(run, [row.id]) }
+                    .disabled(blocked != nil).help(blocked ?? "Put it back in \(row.folder)")
+                    .accessibilityLabel("\(BoardPutBack.button) \(row.name)")
+            }
+        }
+    }
+
+    private var doneMark: some View {
+        HStack(spacing: Theme.Space.s1) {
+            Image(systemName: "checkmark").font(.icon(.micro, .value))
+            Text(BoardPutBack.done).font(.scaled(.body)).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(Theme.Look.Board.caption)
     }
 
     @ViewBuilder private func caption(_ row: BoardPutBack.Row) -> some View {

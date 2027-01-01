@@ -78,13 +78,16 @@ extension Main {
         }
         // The board behind follows the same run: the disk's free space after it, and CLEAN's groups as the scan lists them now.
         var board = BoardFixture.busy()
-        // The Trash tile holds what the run moved and what was there before it.
-        let held = TrashTileState.Phase.holds(bytes: (clean.report?.bytesMovedToTrash ?? 0) + (older?.bytes ?? 0),
-                                              items: UInt64(clean.report?.movedCount ?? 0) + (older?.items ?? 0), mark: .exact)
+        // The Trash tile holds what the run moved and what was there before it, less what went back, as the Smart Clean tile says.
+        let back = scene == .boardResultPutBack ? clean.report.map(largestBack)?.putBackBytes ?? 0 : 0
+        let held = TrashTileState.Phase.holds(bytes: (clean.report?.bytesMovedToTrash ?? 0) + (older?.bytes ?? 0) - back,
+                                              items: UInt64(clean.report?.movedCount ?? 0) + (older?.items ?? 0) - (back > 0 ? 1 : 0), mark: .exact)
+        var freed = BoardFreed.of(clean)
+        if let moved = freed?.moved { freed?.moved = moved - min(back, moved) }
         board.system = BoardFixture.system(free: Double(after) / 1_000_000_000, trash: scene == .boardResultUnread ? .needsAccess : held)
         let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
         board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
-                                 cleanable: true, freed: BoardFreed.of(clean), now: BoardFixture.now)
+                                 cleanable: true, freed: freed, now: BoardFixture.now)
         // A star invite never asked before, with no `gh`: the words a first result shows.
         let domain = "tinysift-snapshot-board-result-" + UUID().uuidString
         let starDefaults = UserDefaults(suiteName: domain)!
