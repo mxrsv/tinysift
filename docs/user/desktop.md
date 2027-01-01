@@ -85,7 +85,7 @@ smaller window sizes.
   **Reset all settings** with **Reset…** asks first, then returns **Open in the menu bar only at
   login**, the menu bar item's style, readings and their order, the sidebar pages, the global shortcut, the update
   rate, the network unit, the process list's order, GB or GiB, the alerts with their timing, quiet hours and warning levels, the agent switches,
-  Clean's idle days, the Smart Clean groups, **Delete your files for good too** and automatic scans to their defaults. Your
+  Clean's idle days, the Smart Clean groups, **Delete your files for good too**, **When space runs low** and automatic scans to their defaults. Your
   Kept paths, **Folders to leave alone**, **Search for projects in**, permissions, **Open at login**, the look (macOS 26 and later), **Use Trash for rebuilt items**, **Share anonymous usage**, **Add to the total cleaned on
   tinysift.app**, **Claude Code limits**, **Ask Anthropic for Claude Code limits** and update checks
   stay as they are.
@@ -153,8 +153,10 @@ smaller window sizes.
   **When space runs low** ([group](../../macos/Sources/Tiny/LowSpaceSettings.swift)) is **Off** until you pick **Ask me**: when the startup
   disk's free space stays below the level you set (20 GB, from 5 to 500) for 5 minutes, TinySift runs the same read-only scan and sends one
   notification with what you can clean; a click opens Smart Clean's review, or Large Files when nothing was found. It cleans nothing. One
-  drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are never less than a day
-  apart. Like the schedule, it needs TinySift open, waits while you use the app, and starts only after your first scan. Where no
+  drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are at least a day apart;
+  picking a step again starts afresh. It needs TinySift open, in the menu bar at least, and waits while you use the app, while something
+  else runs and for a day after you change a tick or clean. Until TinySift has asked about Full Disk Access, it waits for your first scan
+  ([watch](../../macos/Sources/Tiny/LowSpaceWatch.swift)). Where no
   notification can be shown, the app shows the message itself ([rule](../../macos/Sources/Tiny/LowSpace.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days

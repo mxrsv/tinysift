@@ -86,7 +86,7 @@ struct LowSpaceStore {
 
     func verdict() -> LowSpaceRule.Verdict {
         LowSpaceRule.verdict(action: settings.lowSpaceAction, free: free(), levelGB: settings.lowSpaceLevelGB, lowSince: lowSince,
-                             memory: store.memory, now: now(), waitsForFirstScan: state.lowSpaceWaitsForFirstScan, quiet: state.isQuietForScheduledScan)
+                             memory: store.memory, now: now(), waitsForFirstScan: state.lowSpaceWaitsForFirstScan, quiet: state.isQuietForLowSpace)
     }
 
     /// One look. The returned task ends when the scan it started, and what followed, have.
@@ -196,6 +196,9 @@ extension AppState {
         ScheduledScanRule.waitsForFirstScan(asksAccess: permissions.asksBeforeScan, lastFinished: clean.lastScan?.finishedAt)
     }
 
+    /// Quiet as for the schedule, and nobody is in the app: this scan can start at any minute, and `Clean for me` deletes after it.
+    var isQuietForLowSpace: Bool { isQuietForScheduledScan && !personIsHere }
+
     /// The startup disk's free space from the app's own record, taken about once a minute; nil before the first reading or when it is odd.
     var freeSpaceLastRead: UInt64? {
         Self.free(on: machine?.disk)
@@ -210,7 +213,7 @@ extension AppState {
     /// `say` answers whether macOS shows it; where it does not, the app does.
     func lowSpaceScanFinished(_ found: LowSpaceFound, say: @escaping (LowSpaceNotice) async -> Bool) async -> Bool {
         let action = { self.settings.lowSpaceAction }
-        let isQuiet = { self.isQuietForScheduledScan }
+        let isQuiet = { self.isQuietForLowSpace }
         // A level moved while core builds the preview, or folders to leave alone that core does not have yet: asked instead.
         let level = settings.lowSpaceLevelGB
         let stands = { action() == .clean && self.settings.lowSpaceLevelGB == level && self.leftOutFoldersStand }

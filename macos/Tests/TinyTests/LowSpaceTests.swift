@@ -32,8 +32,9 @@ import TinyEngine
         try await aGroupTurnedOffWhileCoreAnswersIsAsked()
         try await scanEverythingComesFirst()
         try await aReleaseOnlyAsks()
+        try await nothingStartsWhileSomeoneIsHere()
         try await aPausedAlertIsSaidInTheApp()
-        print("PASS: 28 low space checks")
+        print("PASS: 29 low space checks")
     }
 
     typealias T = CleanTests
@@ -523,6 +524,24 @@ import TinyEngine
         }
         try check(SearchWords.settings.contains { $0.title == LowSpaceCopy.title }, "search lists the group")
         try check(AppSettings.resetCopy(namesLook: false).message.contains("what happens when space runs low"), "Reset names it")
+    }
+
+    /// The board with no sheet open counts as in use too, and someone who comes back while it scans is asked.
+    private static func nothingStartsWhileSomeoneIsHere() async throws {
+        try await with(.clean) { launch in
+            launch.state.visible = true
+            launch.state.isFront = { true }
+            try check(launch.lookOnce() == nil && launch.watch.verdict() == .busy, "not while the window is in front")
+            launch.state.isFront = { false }
+            launch.state.popoverOpen = true
+            try check(launch.watch.check() == nil && launch.watch.verdict() == .busy, "nor while the popover is open")
+            launch.state.popoverOpen = false
+            let scan = launch.watch.check()
+            launch.state.isFront = { true }
+            await scan?.value
+            let executed = await launch.engine.executed
+            try check(scan != nil && executed.isEmpty && launch.said.first?.place == .review, "back during the scan: asked, got \(launch.said)")
+        }
     }
 
     private static func timeAsleepIsNotTimeLow() async throws {
