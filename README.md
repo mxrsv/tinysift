@@ -21,7 +21,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 <a href="https://macbase.app/apps/tinysift?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://macbase.app/badge/featured-on-macbase-dark.svg"><img src="https://macbase.app/badge/featured-on-macbase.svg" height="54" alt="TinySift is featured on MacBase"></picture></a>
 <a href="https://www.trymacapps.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png"><img src="https://www.trymacapps.com/badge.png" width="180" alt="Featured on TryMacApps"></picture></a>
 
-<img src=".github/readme/app-overview.webp" width="900" alt="Illustration of the TinySift board on sample data: free disk space, Projects and Smart Clean on top, then large files, duplicates, browsers, applications and login items, then CPU, memory, agent limits and agent sessions">
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-clean-dark.webp"><img src=".github/readme/app-clean-light.webp" width="900" alt="The TinySift window, illustration with sample data: tabs for Clean, Apps, Monitor and Settings, a search field, then Smart Clean with 39.9 GB found, Disk with 118.6 GB free, and tiles for Projects, Large Files, Trash, Duplicates and Browsers"></picture>
 
 </div>
 
@@ -43,8 +43,15 @@ DMG from [tinysift.app](https://tinysift.app) or the
 
 ## What the app does
 
-One window of live tiles, the [board](docs/user/desktop.md#the-board). Each tile opens its tool in a sheet or a popover
+One window of live tiles, the [board](docs/user/desktop.md#the-board), in three tabs: **Clean** (above), **Apps** and
+**Monitor** (below). Each tile opens its tool in a sheet or a popover
 ([desktop guide](docs/user/desktop.md#sheets)). The pictures are illustrations with sample data.
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/readme/app-monitor-dark.webp"><img src=".github/readme/app-monitor-light.webp" width="900" alt="The Monitor tab, illustration with sample data: CPU at 36 percent with its chart, Claude Code with 62 percent of its 5-hour limit left, then Memory, Battery, Codex, Network, Heat, Sessions and Ports"></picture>
+
+</div>
 
 <table>
 <tr>
@@ -54,9 +61,9 @@ One window of live tiles, the [board](docs/user/desktop.md#the-board). Each tile
 One scan of developer caches, logs and leftovers: Xcode DerivedData, simulators, <code>node_modules</code>, npm, pnpm, cargo and <a href="docs/user/clean.md#categories">more</a>.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/disk.webp" width="100%" alt="Disk, illustration with sample data: 118.6 GB free of 494.4 GB, then Documents, System Data, Applications, macOS and iCloud Drive with their sizes"><br>
+<img src=".github/readme/features/disk.webp" width="100%" alt="Disk, illustration with sample data: 118.6 GB free of 494.4 GB and 18.6 GB more used than 7 days ago, then what changed: Xcode build files, downloaded packages, Downloads and the Trash"><br>
 <b>Disk</b><br>
-What fills the disk, group by group, then item by item. Applications, Documents and Developer lead to the tools that clean them.
+What fills the disk, group by group, and what grew or shrank since a day or a week ago.
 </td>
 </tr>
 <tr>
@@ -114,7 +121,7 @@ How much of your Claude Code and Codex limits is left, and when they reset.
 Every Claude Code, Codex, Antigravity and OpenCode session, with its folder, CPU and memory.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/menu-bar.webp" width="100%" alt="Menu bar, illustration with sample data: two readings in the menu bar and a popover with Smart Clean, CPU, Disk and Codex"><br>
+<img src=".github/readme/features/menu-bar.webp" width="100%" alt="Menu bar, illustration with sample data: two readings in the menu bar and a popover with Smart Clean, CPU, Memory, Disk, Codex and Claude Code"><br>
 <b>Menu bar</b><br>
 The same readings one click away; right-click for Smart Clean, Settings and updates.
 </td>
@@ -126,7 +133,7 @@ The same readings one click away; right-click for Smart Clean, Settings and upda
 A notification when the disk or an agent limit runs low. CPU, memory and heat are yours to turn on.
 </td>
 <td width="50%" valign="top">
-<img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the words free up space, with Smart Clean as the first result"><br>
+<img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the word discord, with Uninstall, Quit and Update Discord as results"><br>
 <b>Search</b><br>
 ⌘K, then what you want to do in your own words: scan, update, uninstall or quit. What deletes or quits asks first.
 </td>
@@ -138,7 +145,7 @@ list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Build output in Smart Clean, Scan Everything, A calmer first scan, Uninstall Homebrew apps, Updates for more apps and File previews. You are here, 0.17.5. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: More caches found, A wider Large Files, Leftovers of removed apps, Search that does it, Clean, Apps and Monitor tabs, and What Changed. You are here, 0.17.7. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
@@ -148,11 +155,8 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 | Next, being built now | Later, decided |
 | --- | --- |
-| **More caches found**: sandboxed apps, web-based apps and every pnpm store | **Put back** what a clean moved to the Trash |
-| **A wider Large Files** that looks inside git projects | **Share space** between duplicates, with every copy still in its place |
-| **Clean, Apps and Monitor tabs**: the board in three parts, with larger tiles | **When space runs low**: a scan below a level you set, off until you turn it on |
-| **What filled the disk**: compare it with last week and see which folders grew | |
-| **Leftovers of removed apps**: files left by apps no longer on your Mac | |
+| **Put back** what a clean moved to the Trash | **Share space** between duplicates, with every copy still in its place |
+| **More behind each Monitor tile**: click Battery, Network, Heat or Ports to see its history | **When space runs low**: a scan below a level you set, off until you turn it on |
 
 </details>
 
