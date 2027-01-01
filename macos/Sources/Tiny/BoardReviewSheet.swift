@@ -15,7 +15,7 @@ struct BoardReviewSheetView: View {
         var close: () -> Void = {}
         var scanAgain: () -> Void = {}
         var stop: () -> Void = {}
-        var tick: (String) -> Void = { _ in }
+        var tick: (String, _ open: Bool) -> Void = { _, _ in }
         /// Select all's click: every group ticked, or all cleared when every one is on (B12).
         var tickAll: () -> Void = {}
         /// One item's tick inside an open group (D80), as the Review panel's.
@@ -427,7 +427,7 @@ struct BoardReviewSheetView: View {
         let opened = open == row.id ? items(row.id) : nil
         return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                  tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
+                                  tick: { pressBox(row, open: opened != nil) },
                                   disclose: row.discloses ? { disclose(row.id) } : nil,
                                   leaveOut: review.canLeaveOut.contains(row.id) ? { actions.leaveOut(row) } : nil) {
             if let opened {
@@ -437,6 +437,19 @@ struct BoardReviewSheetView: View {
             }
         }
         .id(row.id)
+    }
+
+    /// A group's box. What it ticks only while open is for good, so a double click or a held key that opened the group does not tick it too, and
+    /// the items after the ten largest are listed with it.
+    private func pressBox(_ row: BoardReview.Row, open: Bool) {
+        switch row.boxPress(open: open, repeated: StatsClick.isRepeat) {
+        case .ignore: return
+        case .disclose: disclose(row.id)
+        case .tick: actions.tick(row.id, open)
+        case .tickListingAll:
+            if !expanded { withAnimation(motion) { expanded = true } }
+            actions.tick(row.id, open)
+        }
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
@@ -740,7 +753,7 @@ private struct BoardReviewRowView<Items: View>: View {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
                                       lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason,
-                                      hint: row.opensToTick ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
+                                      hint: boxHint, action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
@@ -779,6 +792,11 @@ private struct BoardReviewRowView<Items: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+    }
+
+    private var boxHint: String {
+        if row.boxTicksListed(open: open) { return BoardReview.Row.ticksListedHint }
+        return row.boxDiscloses(open: open) ? Self.discloseLabel(open: open, name: row.name) : ""
     }
 
     /// `Show items in App Caches` closed, `Hide items in App Caches` open.
@@ -879,7 +897,7 @@ struct BoardReviewSheetHost: View {
                 guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
                 SmartCleanRefreshPageRules.stop(clean)
             },
-            tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
+            tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0, listed: $1), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
             tickPart: { BoardReviewItems.toggle($0, in: clean) },

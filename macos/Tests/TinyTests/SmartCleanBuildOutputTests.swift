@@ -186,6 +186,7 @@ import TinyEngine
         let sheet = review(clean)
         try check(sheet.rows.map(\.id) == ["out"] && sheet.rows.first?.check == .off && sheet.allCheck == nil, "it is listed, with no Select all")
         try check(sheet.rows.first?.opensToTick == true, "its box opens it")
+        try check(sheet.rows.first?.boxDiscloses(open: true) == true, "and closes it: its lines have boxes of their own")
         clean.toggle(card: "out")
         try check(clean.selection.isEmpty, "and ticks nothing: \(clean.selection.sorted())")
         guard let line = BoardReviewItems(clean: clean, cardID: "out", home: "/u")?.parts.first else { throw CheckFailure(message: "no line") }

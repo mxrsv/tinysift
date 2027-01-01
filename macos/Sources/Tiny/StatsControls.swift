@@ -37,6 +37,12 @@ extension View {
         guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .leftMouseUp else { return false }
         return event.clickCount >= 2
     }
+
+    /// The press under way repeats the one before it: the second of a double click, or a key held down.
+    static var isRepeat: Bool {
+        if let event = NSApp.currentEvent, event.type == .keyDown { return event.isARepeat }
+        return isSecond
+    }
 }
 
 private struct StatsActivatable<ID: Hashable>: ViewModifier {

@@ -248,8 +248,10 @@ pub enum FfiEvidence {
     Sensitive {
         reason: String,
     },
+    /// `system`: what it ran (`iOS 17.0`), or empty.
     SimulatorUnavailable {
         name: String,
+        system: String,
         reason: String,
     },
     /// A simulator runtime image: `runtimeIdentifier`, version and build.
@@ -755,9 +757,15 @@ impl From<Evidence> for FfiEvidence {
             Evidence::OwningApp { name } => Self::OwningApp { name },
             Evidence::OwningAppUnknown => Self::OwningAppUnknown,
             Evidence::Sensitive { reason } => Self::Sensitive { reason },
-            Evidence::SimulatorUnavailable { name, reason } => {
-                Self::SimulatorUnavailable { name, reason }
-            }
+            Evidence::SimulatorUnavailable {
+                name,
+                system,
+                reason,
+            } => Self::SimulatorUnavailable {
+                name,
+                system,
+                reason,
+            },
             Evidence::SimulatorRuntime {
                 identifier,
                 version,

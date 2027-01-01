@@ -157,7 +157,11 @@ impl SimulatorDevices {
         let list = self.list()?;
         ctx.add_root(devices_root);
         let mut items = Vec::new();
-        for device in list.devices.into_values().flatten() {
+        let devices = list.devices.into_iter().flat_map(|(runtime, devices)| {
+            let system = system_name(&runtime);
+            devices.into_iter().map(move |d| (system.clone(), d))
+        });
+        for (system, device) in devices {
             if device.is_available != Some(false) || !is_udid(&device.udid) {
                 continue;
             }
@@ -174,6 +178,7 @@ impl SimulatorDevices {
                 risk: RiskLevel::Review,
                 evidence: vec![Evidence::SimulatorUnavailable {
                     name: device.name,
+                    system,
                     reason: device.availability_error.unwrap_or_default(),
                 }],
             });
@@ -295,6 +300,22 @@ fn udid_of(path: &Path) -> Option<&str> {
         .filter(|name| is_udid(name))
 }
 
+/// `iOS 17.0` from `com.apple.CoreSimulator.SimRuntime.iOS-17-0`; empty for
+/// any other id.
+fn system_name(runtime: &str) -> String {
+    runtime
+        .split_once(".SimRuntime.")
+        .and_then(|(_, system)| system.split_once('-'))
+        .filter(|(platform, version)| {
+            !platform.is_empty()
+                && version
+                    .split('-')
+                    .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map(|(platform, version)| format!("{platform} {}", version.replace('-', ".")))
+        .unwrap_or_default()
+}
+
 /// `01DADBA3-1A21-4914-A093-29B4D0D7B9C8`: checked before a UDID becomes a
 /// path segment or a `simctl delete` argument.
 pub(super) fn is_udid(s: &str) -> bool {
@@ -380,10 +401,22 @@ mod tests {
             items[0].evidence,
             vec![Evidence::SimulatorUnavailable {
                 name: "iPhone 15".into(),
+                system: "iOS 17.0".into(),
                 reason: "runtime profile not found".into()
             }]
         );
         cleanup(&root);
+    }
+
+    #[test]
+    fn a_runtime_id_names_its_system() {
+        let id = |tail: &str| format!("com.apple.CoreSimulator.SimRuntime.{tail}");
+        assert_eq!(system_name(&id("iOS-17-0")), "iOS 17.0");
+        assert_eq!(system_name(&id("watchOS-10-3-1")), "watchOS 10.3.1");
+        for odd in ["iOS", "iOS-", "iOS-beta", "-17-0"] {
+            assert_eq!(system_name(&id(odd)), "", "{odd}");
+        }
+        assert_eq!(system_name("iOS 17.0"), "");
     }
 
     #[test]

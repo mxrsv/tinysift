@@ -110,6 +110,8 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// click on the card itself is about them.
     var isUnclaimed = false
     var click = Click.open
+    /// It holds what a click takes only while the group is open over its items (`CleanHeadroomBasis.cardClick(listed:)`).
+    var ticksOnceOpen = false
     /// Its size is no part of the found figure until it is ticked (`FoundMore.countsOnlyTicks`).
     var countsOnlyTicks = false
 
@@ -242,6 +244,7 @@ enum SmartCleanCards {
                                                  noBuild: entry.card.id == CleanCatalog.projectOutputID ? basis.noBuildRestores(in: ids, part: entry.part) : nil,
                                                  isUnclaimed: isUnclaimed,
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open,
+                                                 ticksOnceOpen: basis.cardClick(in: ids, part: entry.part, listed: true) != clicked,
                                                  countsOnlyTicks: FoundMore.countsOnlyTicks(entry.card.id))))
         }
         let cards = ranked.sorted {
@@ -372,12 +375,13 @@ extension CleanState {
     /// SL6, FG4: a click (or Space) on a card. Anything of the card selected clears all of its items; otherwise it selects what the card's
     /// figure counts: its `ownClean`, never private-looking items, Kept paths or report-only categories, and the build output of projects
     /// in use only on Recent Projects. Build output that asks for a tick of its own stays out (`cardClick`).
-    func toggle(card id: String) {
+    /// `listed`: the group is open over its items.
+    func toggle(card id: String, listed: Bool = false) {
         guard let entry = smartCards.first(where: { $0.card.id == id }) else { return }
         let ids = Set(entry.card.categoryIDs)
         let basis = cachedHeadroomBasis
         let members = basis.members(of: ids, part: entry.part)
-        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part) : [])
+        setTicks(of: members, to: members.isDisjoint(with: selection) ? basis.cardClick(in: ids, part: entry.part, listed: listed) : [])
     }
 
     /// Select all on one card: it ends with exactly what its click ticks, and what asks for a tick of its own stays as the user left it.
