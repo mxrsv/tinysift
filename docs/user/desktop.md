@@ -242,7 +242,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 - **Disk**, on Clean, and **CPU** and **Memory**, on Monitor, read live and never scan: **Disk** shows the GB free, with an orange triangle after its name once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
-  and agents (each with Quit on hover or keyboard focus) and **Open in Activity Monitor**. Memory's also says macOS's memory
+  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,

@@ -274,6 +274,9 @@ import TinyEngine
                     BatteryAppRow(id: .group("d"), name: "mds", icon: nil, tool: nil, place: 3, ratio: 0.2, cpuPercent: nil),
                     BatteryAppRow(id: .session("s"), name: "tinysift", icon: nil, tool: .codex, place: 2, ratio: 0.5, cpuPercent: nil)]
         try check(detail(.onBattery, apps: .ranked(rows)).rows.map(\.quits) == [true, false, false], "a background process and a session have no Quit here")
+        let own = BoardBatteryDetail(.reading(BatteryReading(percent: 19, state: .onBattery, minutes: nil)), drain: nil, line: line, span: 3600, health: nil,
+                                     apps: .ranked(rows), own: "/Mail.app")
+        try check(own.rows.first?.quits == false, "TinySift offers no Quit of itself")
         try check(detail(.onBattery).trend == "Battery charge from 20% to 60% since 6 h ago", detail(.onBattery).trend)
         try check(BoardBatteryDetail(.unreadable, drain: nil, line: .empty, span: 0, health: nil, apps: .unavailable).figure == nil, "an unread battery has no figure")
     }
@@ -310,5 +313,8 @@ import TinyEngine
         let rows = BoardDetailRow.top([row("a", 80, figure: "80%"), row("b", 20, figure: "20%"), row("c", -1, figure: nil)], sessions: ["b"])
         try check(rows.map(\.share) == [1, 0.25, nil] && rows[2].figure == BoardPopoverRow.unread, "\(rows)")
         try check(rows.map(\.quits) == [true, false, true], "a session is quit in its own list")
+        let own = LookTableRow(id: "own", name: "TinySift", processes: 1, icon: .item(.app(bundlePath: "/TinySift.app")), category: .apps, figure: "9%",
+                               share: nil, last: .text(nil), value: 9)
+        try check(BoardDetailRow.top([own], sessions: [], own: "/TinySift.app").map(\.quits) == [false], "TinySift offers no Quit of itself")
     }
 }
