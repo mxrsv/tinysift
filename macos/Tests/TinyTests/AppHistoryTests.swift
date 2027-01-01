@@ -67,6 +67,10 @@ import TinyEngine
         _ = collector.add([row("TinySift", cpu: 90)], at: at(140), over: 0.25, energy: nil, machine: [])
         let sliver = collector.add([row("Xcode", cpu: 10)], at: at(200), energy: nil, machine: [])
         try check((sliver?.uses.first { $0.app.name == "TinySift" }?.cpu ?? 0) < 0.5, "a sliver's reading does not stand for the minute")
+        var fresh = AppHistoryCollector()
+        _ = fresh.add([row("Xcode")], at: at(0), over: 0, energy: nil, machine: [])
+        try check(fresh.add([row("Xcode")], at: at(60), over: 0, energy: nil, machine: []) == nil, "a list that measured no CPU is no minute without any")
+        try check(fresh.add([row("Xcode", cpu: 30)], at: at(120), over: 60, energy: nil, machine: [])?.uses.first?.cpu == 30, "it starts the next one's count")
         try check(slot?.cpu == 30, "the Mac's CPU is the mean of its own samples")
     }
 
@@ -151,6 +155,8 @@ import TinyEngine
         try check(AppHistoryRanges(.week, machine: 600, week: 600) == AppHistoryRanges(.hour, machine: 600, week: 600), "ten minutes open the hour only")
         try check(AppHistoryRanges(.week, machine: 7_200, week: 7_200).picked == .day, "a closed step draws the longest open one")
         try check(AppHistoryRanges(.week, machine: 90_000, week: 90_000).open.count == 3, "a day and more opens the week")
+        let week = BoardCPUPopover(usage: nil, sampling: false, line: line([(0, 10), (90_000, 38)]), span: 90_000, rows: [], waiting: nil, quarterly: true)
+        try check(week.caption?.contains("busiest 15 min") == true && week.caption?.contains("peak") == false, "a quarter's mean is not called a peak")
         var record = AppHistoryRecord()
         for quarter in 0..<8 where quarter != 4 && quarter != 5 && quarter != 6 {
             record.append(AppHistorySlot(at: at(Double(quarter) * 900 + 60), span: 60, cpu: 10))

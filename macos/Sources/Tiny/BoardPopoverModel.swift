@@ -88,7 +88,7 @@ struct BoardCPUPopover: Equatable {
     }
 
     init(usage: FfiSystemUsage?, sampling: Bool, line: LookLine, span: TimeInterval, rows: [BoardPopoverRow], waiting: String?,
-         thermal: ThermalLevel = .nominal) {
+         thermal: ThermalLevel = .nominal, quarterly: Bool = false) {
         tile = BoardSystem.cpu(usage, missing: sampling ? .warming : .unavailable)
         let severity = ActiveWarnings.severity(of: thermal)
         heat = severity != .normal ? Heat(word: thermal.word, severity: severity) : nil
@@ -101,8 +101,8 @@ struct BoardCPUPopover: Equatable {
             "Load " + [average.one, average.five, average.fifteen].map { ResourceFormat.decimal($0, digits: 1) }.joined(separator: " / ")
         }
         let peak = line.runs.joined().map(\.value).max().map { ResourceFormat.percent(min(max($0, 0), 100)) }
-        // Beyond a day a reading is a quarter of an hour's mean, whose highest is not the peak.
-        let highest = span > 1.5 * AppHistoryRecord.day ? "busiest 15 min" : "peak"
+        // Over the week a reading is a quarter of an hour's mean, whose highest is not the peak.
+        let highest = quarterly ? "busiest 15 min" : "peak"
         caption = [tile.caption, peak.map { "\(highest) \($0) \(Self.within(span))" }].compactMap { $0 }.joined(separator: " · ").nonEmpty
     }
 

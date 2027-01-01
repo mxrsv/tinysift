@@ -1428,7 +1428,9 @@ final class AppState {
     /// or not it was shown.
     private func listForHistory() async throws -> (result: FfiProcessSnapshot, over: TimeInterval?) {
         let result = try await processEngine.list()
-        return (result, appHistory?.listed())
+        let over = appHistory?.listed()
+        // A fresh session measures no CPU in its first lists: they only start the next one's count.
+        return (result, result.cpuMeasured ? over : 0)
     }
 
     /// A list that no screen shows joins the history.

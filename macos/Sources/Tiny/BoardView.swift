@@ -288,7 +288,8 @@ private struct BoardCPUPopoverHost: View {
         let lane = state.appHistoryLane(ranges?.picked ?? .hour, of: .cpu)
         var model = BoardCPUPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, line: lane.line,
                                     span: lane.span, rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))),
-                                    waiting: state.unsampledWords, thermal: state.statsFacts.thermal.level)
+                                    waiting: state.unsampledWords, thermal: state.statsFacts.thermal.level,
+                                    quarterly: ranges?.picked == .week)
         model.ranges = ranges
         if let ranges, let history = state.appHistory, let picked, let point = lane.line.point(at: picked) {
             model.moment = AppHistoryMoment(point, on: lane.line, range: ranges.picked, record: history.record,
