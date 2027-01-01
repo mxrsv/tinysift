@@ -77,7 +77,7 @@ struct BoardCPUPopover: Equatable {
     /// `Thermal state Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
     /// it is not.
     let heat: Heat?
-    /// The range control under the chart; nil while the app history is off (D371).
+    /// The range control under the chart; nil while the app history is off (D372).
     var ranges: AppHistoryRanges?
     /// The moment picked on the chart: the figure and the apps are its own, not now's.
     var moment: AppHistoryMoment?
@@ -144,7 +144,7 @@ struct BoardMemoryPopover: Equatable {
     let parts: [Part]
     let rows: [BoardPopoverRow]
     let waiting: String?
-    /// The chart over the figure's range and its two ends; nil while the app history is off (D371).
+    /// The chart over the figure's range and its two ends; nil while the app history is off (D372).
     var chart: Chart?
     /// What grew since memory was at its lowest in the range; the rows are then these apps and not the largest.
     var growth: AppHistoryGrowth?

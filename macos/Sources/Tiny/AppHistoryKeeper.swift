@@ -19,7 +19,7 @@ final class AppHistoryWriter: @unchecked Sendable {
     }
 }
 
-/// Keeps `AppHistoryRecord` while the app runs (D371). The open window's and the popover's process reads feed it at no cost of their own; with
+/// Keeps `AppHistoryRecord` while the app runs (D372). The open window's and the popover's process reads feed it at no cost of their own; with
 /// both shut it takes one process read a minute, which is less than half of what the open window takes, and none while the Mac sleeps.
 @MainActor @Observable
 final class AppHistoryKeeper {

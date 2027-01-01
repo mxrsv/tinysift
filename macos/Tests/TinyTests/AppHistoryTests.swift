@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-/// What each app used over the week, and what CPU's, Memory's and Battery's popovers say from it (D371).
+/// What each app used over the week, and what CPU's, Memory's and Battery's popovers say from it (D372).
 @MainActor enum AppHistoryTests {
     private static let base = Date(timeIntervalSince1970: 1_800_000_000)
     private static let utc: Calendar = {
@@ -228,9 +228,15 @@ import TinyEngine
         let plugged = slot(60, battery: 100, onBattery: false, energy: 900, uses: [used("Steam", 900)])
         let away = (2...11).map { slot(Double($0) * 60, battery: 100 - Double($0), onBattery: true, energy: 100, uses: [used("Xcode", 60), used("Safari", 30)]) }
         let seen = charge([plugged] + away, now: 670)
-        try check(seen?.unplugged == "unplugged for 10 min" && seen?.axis == ["Unplugged 08:01", "Now"], "from the unplugging: \(seen?.unplugged ?? "none")")
+        try check(seen?.unplugged == "Unplugged for 10 min" && seen?.axis == ["Unplugged 08:01", "Now"], "from the unplugging: \(seen?.unplugged ?? "none")")
         try check(seen?.rows.map(\.name) == ["Xcode", "Safari"] && seen?.rows.map(\.figure) == ["60%", "30%"], "shares of all apps' energy since then")
         try check(seen?.rows.map(\.share) == [1, 0.5] && seen?.rows.map(\.quits) == [true, false], "bars against the first")
+        func detail(_ state: BatteryPowerState) -> BoardBatteryDetail {
+            BoardBatteryDetail(.reading(BatteryReading(percent: 60, state: state, minutes: 190)), drain: 11, line: .empty, span: 0, health: nil, apps: .collecting,
+                               charge: seen)
+        }
+        try check(detail(.onBattery).caption.hasSuffix("\nUnplugged for 10 min") && detail(.onBattery).rows == seen?.rows, "the popover says it on its own line")
+        try check(!detail(.charging).caption.contains("Unplugged") && detail(.charging).rows.isEmpty, "never once the charger is in")
         let unseen = charge(away, now: 670)
         try check(unseen?.unplugged == nil && unseen?.axis.first == "08:01", "an unplugging nobody saw is not claimed")
         try check(charge(away + [slot(720, onBattery: false)], now: 720) == nil, "on the charger there is none")

@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-// What each app used, kept for a week (spec 2026-12-13-widget-board, D371). Value types and the file only: `AppHistoryKeeper` feeds them
+// What each app used, kept for a week (spec 2026-12-13-widget-board, D372). Value types and the file only: `AppHistoryKeeper` feeds them
 // and `AppHistoryDetail` turns them into what the popovers say.
 //
 // Public API

@@ -54,7 +54,7 @@ final class MachineRecorder {
     @ObservationIgnored private var ticks = 0
     /// Told after each reading that landed: the alerts look at it then (AL6), so they need no timer of their own.
     @ObservationIgnored var onSample: @MainActor () -> Void = {}
-    /// Told after each reading too: the app history takes its own pace from it (D371).
+    /// Told after each reading too: the app history takes its own pace from it (D372).
     @ObservationIgnored var onTick: @MainActor () -> Void = {}
     /// Told each disk reading of the recorder's own that it kept, so the window shows it too. A reading it adopted came from the window.
     @ObservationIgnored var onDisk: @MainActor (FfiDiskCapacity?) -> Void = { _ in }

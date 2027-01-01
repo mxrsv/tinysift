@@ -2,7 +2,7 @@
 import Foundation
 import TinyEngine
 
-/// The popovers over the app history (D371), all from fixture slots through the app's own rules: `board-cpu-moment`: the busiest moment of the
+/// The popovers over the app history (D372), all from fixture slots through the app's own rules: `board-cpu-moment`: the busiest moment of the
 /// hour picked on CPU's chart. `board-memory-growth`: Memory's chart and what grew since its lowest. `board-battery-unplugged`: the charge and
 /// the apps since the charger was pulled. Their switch is off in a release.
 extension BoardFixture {
@@ -26,7 +26,7 @@ extension BoardFixture {
         model.ranges = AppHistoryRanges(.hour, machine: 8 * 3600, week: 3 * AppHistoryRecord.day)
         let record = history(minutes: 60) { minute in
             AppHistorySlot(at: historyDate(minute, of: 60), span: 60, uses: [
-                AppHistoryUse(app: xcode, cpu: 51.2), AppHistoryUse(app: agent, cpu: 14.6), AppHistoryUse(app: spotlight, cpu: 7.9),
+                AppHistoryUse(app: xcode, cpu: 47.2), AppHistoryUse(app: agent, cpu: 14.6), AppHistoryUse(app: spotlight, cpu: 7.9),
                 AppHistoryUse(app: safari, cpu: 3.1), AppHistoryUse(app: mail, cpu: 0.8),
             ])
         }
@@ -63,15 +63,15 @@ extension BoardFixture {
     static func batteryUnpluggedPopover() -> BoardContent {
         let minutes = 200
         let record = history(minutes: minutes) { minute in
-            AppHistorySlot(at: historyDate(minute, of: minutes), span: 60, battery: 100 - Double(minute) * 0.18, onBattery: minute > 0, energy: 100, uses: [
+            AppHistorySlot(at: historyDate(minute, of: minutes), span: 60, battery: 100 - Double(minute) * 0.11, onBattery: minute > 0, energy: 100, uses: [
                 AppHistoryUse(app: xcode, energy: 41), AppHistoryUse(app: safari, energy: 22), AppHistoryUse(app: agent, energy: 14),
                 AppHistoryUse(app: music, energy: 6), AppHistoryUse(app: spotlight, energy: 3),
             ])
         }
-        let charge = AppHistoryCharge(record, percent: 64, running: historyRunning, now: now)
+        let charge = AppHistoryCharge(record, percent: 78, running: historyRunning, now: now)
         var board = busy()
         board.shown = BoardShownPopover(tile: BoardMonitor.batteryID, content: .battery(BoardBatteryDetail(
-            .reading(BatteryReading(percent: 64, state: .onBattery, minutes: 212)), drain: 11, line: charge?.line ?? .empty, span: Double(minutes) * 60,
+            .reading(BatteryReading(percent: 78, state: .onBattery, minutes: 212)), drain: 11, line: charge?.line ?? .empty, span: Double(minutes) * 60,
             health: BatteryHealth(percent: 91, cycles: 412), apps: .collecting, charge: charge)), pointedRow: safari.id)
         return board
     }

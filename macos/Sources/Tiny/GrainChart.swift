@@ -37,7 +37,7 @@ struct GrainChart: View, Equatable {
     }
 }
 
-/// A chart whose moments can be picked by a press or a drag: the picked column stands on a light band (D371). The popover offers the same by
+/// A chart whose moments can be picked by a press or a drag: the picked column stands on a light band (D372). The popover offers the same by
 /// keyboard and to VoiceOver with a link, as a press on a picture is neither's.
 struct PickedGrainChart: View {
     let line: LookLine

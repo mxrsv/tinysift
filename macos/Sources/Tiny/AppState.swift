@@ -392,7 +392,7 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
-    /// What each app used over the week (D371); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    /// What each app used over the week (D372); nil while `AppHistorySwitch` is off, and in the checks and scenes.
     var appHistory: AppHistoryKeeper?
     /// Its file; a check passes its own or none.
     @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
@@ -1418,7 +1418,7 @@ final class AppState {
         }
     }
 
-    /// The app history's read while nothing is open (D371). It changes nothing the window shows; a window opened meanwhile reads for itself.
+    /// The app history's read while nothing is open (D372). It changes nothing the window shows; a window opened meanwhile reads for itself.
     func readAppsInBackground() async {
         guard let (result, over) = try? await listForHistory(), !asleep else { return }
         await keepInAppHistory(result, over: over)

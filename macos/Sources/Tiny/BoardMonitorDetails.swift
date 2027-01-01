@@ -307,7 +307,7 @@ struct BoardBatteryDetail: Equatable {
     let listTitle: String
     let unit: String?
 
-    /// `charge` is the app history's stretch since the Mac was unplugged (D371); without it the apps rank since the popover opened.
+    /// `charge` is the app history's stretch since the Mac was unplugged (D372); without it the apps rank since the popover opened.
     init(_ availability: BatteryAvailability?, drain: Double?, line: LookLine, span: TimeInterval, health: BatteryHealth?, apps: BatteryApps,
          charge: AppHistoryCharge? = nil, own: String = BoardPopoverRow.ownBundle) {
         let reading = OverviewBattery(availability: availability, health: nil)
@@ -317,7 +317,9 @@ struct BoardBatteryDetail: Equatable {
         let falls = reading?.state == .onBattery || reading?.state == .low
         // The record's newest minute can still say battery when the charger is already in.
         let charge = falls ? charge : nil
-        caption = [state ?? LookRegionStatus.unavailable, falls ? drain.map(Self.falling) : nil, charge?.unplugged].compactMap { $0 }.joined(separator: " · ")
+        let now = [state ?? LookRegionStatus.unavailable, falls ? drain.map(Self.falling) : nil].compactMap { $0 }.joined(separator: " · ")
+        // A line of its own: beside the other two it would break in its middle.
+        caption = [now, charge?.unplugged].compactMap { $0 }.joined(separator: "\n")
         // One reading draws no line; the hours the recorder holds still do.
         let charts = charge.map { $0.line.runs.joined().count > 1 } ?? false
         self.line = charts ? charge?.line ?? line : line

@@ -15,7 +15,7 @@ struct BoardPopoverActions {
     /// The page `⋯`'s Open in Activity Monitor, kept in the popovers' footer (D67, Kept).
     var activityMonitor: () -> Void = {}
     var quit: (BoardPopoverRow) -> Void = { _ in }
-    /// The chart's range, and the moment picked on it; nil goes back to now (D371).
+    /// The chart's range, and the moment picked on it; nil goes back to now (D372).
     var pickRange: (AppHistoryRange) -> Void = { _ in }
     var pickMoment: (Date?) -> Void = { _ in }
 }
@@ -68,11 +68,12 @@ struct BoardCPUPopoverView: View {
                     }
                 }
             }
-            if let load = model.load {
+            // Load and heat are now's, not the picked moment's.
+            if let load = model.load, model.moment == nil {
                 Text(load).font(.scaled(.body)).monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
                     .accessibilityLabel("Load average over 1, 5 and 15 minutes: \(load.dropFirst(5))")
             }
-            if let heat = model.heat {
+            if let heat = model.heat, model.moment == nil {
                 (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
                     + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
                     .font(.scaled(.body))
@@ -252,7 +253,7 @@ private struct BoardPopoverLink: View {
     }
 }
 
-/// `1h`, `24h`, `7d` under a popover's chart (D371).
+/// `1h`, `24h`, `7d` under a popover's chart (D372).
 private struct BoardHistoryRangeControl: View {
     let ranges: AppHistoryRanges
     let pick: (AppHistoryRange) -> Void

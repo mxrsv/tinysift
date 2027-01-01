@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-// What the popovers say from the app history (spec 2026-12-13-widget-board, D371). Logic only.
+// What the popovers say from the app history (spec 2026-12-13-widget-board, D372). Logic only.
 //
 // Public API
 //   AppHistoryRange     1h, 24h or 7d on CPU's and Memory's popovers
@@ -253,7 +253,7 @@ struct AppHistoryGrowth: Equatable {
 
 /// Battery since it was unplugged.
 struct AppHistoryCharge: Equatable {
-    /// `unplugged for 3h 20m`; nil where the unplugging itself was not seen.
+    /// `Unplugged for 3h 20m`; nil where the unplugging itself was not seen.
     let unplugged: String?
     let line: LookLine
     let axis: [String]
@@ -285,7 +285,7 @@ struct AppHistoryCharge: Equatable {
         // Unplugged while TinySift was not running or the Mac slept: when is not known, only since when it was recorded.
         let seen = !charged && (plugged.map { first.start.timeIntervalSince(minutes[$0].at) <= AppHistoryRecord.minuteGap } ?? false)
         let clock = AppHistoryWords.time(first.start, now: now, calendar: calendar, locale: locale)
-        unplugged = seen ? "unplugged for \(AppHistoryWords.length(now.timeIntervalSince(first.start)))" : nil
+        unplugged = seen ? "Unplugged for \(AppHistoryWords.length(now.timeIntervalSince(first.start)))" : nil
         title = "Used the most since \(clock)"
         axis = [seen ? "Unplugged \(clock)" : clock, "Now"]
         var runs: [[(at: Date, value: Double)]] = [], last: Date?
