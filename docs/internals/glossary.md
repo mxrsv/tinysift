@@ -278,7 +278,7 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 - **Login item** (`LoginItem`, `FfiLoginItem`) — Anything that starts on its own: an Open at Login
   app, a launch agent or daemon, an app's bundled helper, or a launchd override with no plist
-  ([`login_items`](../../crates/tiny-core/src/login_items/mod.rs)). Keyed by domain plus plist (or app)
+  that launchd has loaded or an installed or running app owns ([`login_items`](../../crates/tiny-core/src/login_items/mod.rs)). Keyed by domain plus plist (or app)
   path, never by label. Not: System Settings' own switch state, which needs `sfltool` and an
   administrator, so TinySift never reads it.
 - **Control** (`Control`) — What a row's switch can do: `switchable` (TinySift turns it off and on in

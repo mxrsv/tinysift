@@ -157,7 +157,8 @@ smaller window sizes.
   except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
   **When space runs low** ([group](../../macos/Sources/Tiny/LowSpaceSettings.swift)) is **Off** until you pick **Ask me**: when the startup
   disk's free space stays below the level you set (20 GB, from 5 to 500) for 5 minutes, TinySift runs the same read-only scan and sends one
-  notification with what you can clean; a click opens Smart Clean's review, or Large Files when nothing was found. It cleans nothing. One
+  notification with what it found and how much of that is ready to clean; a click opens Smart Clean's review, or Large Files when nothing was
+  found. It cleans nothing. One
   drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are at least a day apart;
   picking a step again starts afresh. It needs TinySift open, in the menu bar at least, and waits while you use the app, while something
   else runs and for a day after you change a tick or clean. If TinySift still has to ask about Full Disk Access, it waits for your first scan

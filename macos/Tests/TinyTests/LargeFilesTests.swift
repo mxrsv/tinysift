@@ -107,9 +107,9 @@ import TinyEngine
         defer { rig.cleanup() }
         await rig.state.scan()?.value
         let sections = rig.state.sections
-        try check(sections.map(\.group) == [.installers, .onlyCopy, .otherLarge], "Installers, Only copy on this Mac, Other large files")
+        try check(sections.map(\.group) == [.installers, .onlyCopy, .otherLarge], "Installers, May be your only copy, Other large files")
         try check(sections.map { $0.files.map(\.id) } == [["l1-2"], ["l1-1", "l1-3"], ["l1-0", "l1-4"]], "rows keep core's order inside a group")
-        try check(sections.map(\.group.title) == ["Installers", "Only copy on this Mac", "Other large files"], "the titles are the spec's")
+        try check(sections.map(\.group.title) == ["Installers", "May be your only copy", "Other large files"], "the titles, none claiming a comparison nobody made")
         try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false], "only Copies and Installers have Pick all (GR1)")
         rig.state.togglePickAll(.onlyCopy)
         rig.state.togglePickAll(.otherLarge)
@@ -311,11 +311,11 @@ import TinyEngine
         var video = file(7, 900), other = file(8, 800)
         video.group = LargeFilesGroup.onlyCopy.rawValue
         other.group = LargeFilesGroup.onlyCopy.rawValue
-        try check(LargeFilesCopy.confirmation([video]).message.contains("It is the only copy on this Mac. It goes to the Trash and frees"),
-                  "one only copy says so, in the singular: \(LargeFilesCopy.confirmation([video]).message)")
-        try check(LargeFilesCopy.confirmation([video, files[0], files[1]]).message.contains("1 of them is the only copy on this Mac. They go"),
-                  "a mixed pick counts the only copies (TR1)")
-        try check(LargeFilesCopy.confirmation([video, other]).message.contains("Each is the only copy on this Mac."), "and a pick of only copies says each is")
+        try check(LargeFilesCopy.confirmation([video]).message.contains("It may be your only copy. It goes to the Trash and frees"),
+                  "one that may be the only copy says so, in the singular: \(LargeFilesCopy.confirmation([video]).message)")
+        try check(LargeFilesCopy.confirmation([video, files[0], files[1]]).message.contains("1 of them may be your only copy. They go"),
+                  "a mixed pick counts them (TR1)")
+        try check(LargeFilesCopy.confirmation([video, other]).message.contains("Each may be your only copy."), "and a pick of nothing else says each may be")
     }
 
     private static func aConfirmedMoveRunsTheOnePreviewOnceAndWritesTheReport() async throws {
