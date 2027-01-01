@@ -315,6 +315,9 @@ fn what_quitting_cannot_change_is_said_before_an_open_app() {
     fs::remove_dir_all(home.root.join("Folder")).unwrap();
     let said = PutBackOutcome::Moved(UndoOutcome::FolderMissing);
     assert_eq!(open(&item), said);
+    fs::write(&item.moved.trashed, "changed in the Trash").unwrap();
+    let said = PutBackOutcome::Moved(UndoOutcome::Replaced);
+    assert_eq!(open(&item), said);
     fs::remove_file(&item.moved.trashed).unwrap();
     let said = PutBackOutcome::Moved(UndoOutcome::NotInTrash);
     assert_eq!(open(&item), said);

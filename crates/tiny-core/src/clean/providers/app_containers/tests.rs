@@ -500,6 +500,13 @@ fn an_app_that_runs_keeps_its_containers_caches_in_the_trash() {
     // Uninstalled since: nothing runs, so it can go back.
     assert_eq!(asked(&[], Ok(Vec::new()), &gone), Running::Nobody);
     assert_eq!(asked(&[], paint(), &gone), Running::By("Paint".into()));
+    // Deleted while it runs: its process no longer names its file.
+    let deleted = HeldPaths::default().with_deleted_executables("1 process");
+    let unnamed = place(Place::Sandbox, &[], deleted);
+    assert!(matches!(
+        unnamed.blocks_put_back(Some(h.into()), &gone),
+        Running::CannotTell(_)
+    ));
     let widget = h.join(format!(
         "{SANDBOX}/com.acme.Paint.Widget/Data/Library/Caches/a"
     ));

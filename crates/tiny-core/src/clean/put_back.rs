@@ -146,8 +146,12 @@ fn put_back_one(
 fn cannot_go_back(item: &TrashedItem) -> Option<UndoOutcome> {
     let original = &item.moved.original;
     let missing = |path: &Path| fs::symlink_metadata(path).is_err_and(|error| is_missing(&error));
-    if in_trash(item) == InTrash::No {
-        return Some(UndoOutcome::NotInTrash);
+    match in_trash(item) {
+        InTrash::Yes => {}
+        InTrash::No => return Some(UndoOutcome::NotInTrash),
+        InTrash::Replaced => return Some(UndoOutcome::Replaced),
+        // `undo_moves` says why it could not look.
+        InTrash::Unreadable => return None,
     }
     if original.parent().is_some_and(missing) || symlinked_folder(item) {
         return Some(UndoOutcome::FolderMissing);

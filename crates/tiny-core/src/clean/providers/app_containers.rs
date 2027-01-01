@@ -502,7 +502,12 @@ impl Containers {
             Ok(apps) => apps
                 .into_iter()
                 .find(|(app, _)| extends(app, id) || extends(id, app))
-                .map_or(Running::Nobody, |(_, process)| Running::By(process)),
+                // A process whose file is gone (the app was just deleted) is in
+                // no list of apps; asked this way it leaves the answer open.
+                .map_or_else(
+                    || self.open_files.running_from(container),
+                    |(_, process)| Running::By(process),
+                ),
             Err(why) => Running::CannotTell(why),
         }
     }
