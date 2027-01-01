@@ -26,10 +26,10 @@ import TinyEngine
 /// `board-whats-new`: the busy board after an update, its label beside the app's name (D369), wide enough for all its words;
 /// `board-whats-new-panel`: the panel a click on it opens, one row under the pointer.
 extension Main {
-    static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
+    static let boardScenes: Set<SnapshotScene> = Set<SnapshotScene>([.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
-                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel]
+                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel])
     .union(monitorPopoverScenes)
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
