@@ -351,7 +351,7 @@ The app sends the whole list at launch and after each change, before it stores i
   may still tidy a place that came into its reach after that.
 - **A change drops every scan and preview** of Smart Clean, Projects, Browsers, Large Files and Duplicates, since they may hold what is left out
   now. The worktree list goes too. An Undo stays. It is `Busy` while a scan or a write runs, and `InvalidInput` for a path that is not absolute or is `/`.
-- Duplicates does not see a copy in a left-out folder, so a file there can be called the only copy on this Mac when it is not. That errs towards keeping.
+- Duplicates does not see a copy in a left-out folder, so a file whose other copy is there is not listed. That errs towards keeping.
 
 ## A scan of one folder
 
@@ -1017,7 +1017,7 @@ architecture and "installer" tokens cut after the first word). The reason is `<A
 0 bytes is not offered. Tests inject the roots, the threshold and the version table (`InstallerRoots`,
 `scan_installers_above`, `AppVersions`), so they never read the real home.
 
-**Scan, step 2: Only copy on this Mac and Other large files**
+**Scan, step 2: May be your only copy and Other large files**
 ([`discovery.rs`](../../crates/tiny-core/src/clean/large_files/discovery.rs)). One read-only walk of the home
 (`scan_home`): folder listings and file metadata only, nothing hashed, cancellable, progress every 2000 entries. A file
 is looked at only when its allocated blocks reach the smaller threshold; then its private bytes must be above 0 and reach
@@ -1026,7 +1026,8 @@ instead, see step 3. **Sizes (LV-L5):** nothing under `SCAN_FLOOR_BYTES` (100 MB
 2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 100 MB by default
 (`DEFAULT_SIZE_FILTER_BYTES`) and the size filter's choice through `large_files_scan_with` (`SIZE_FILTER_BYTES`). A file of
 a kind group 3 holds (LV-L6, [`row_words.rs`](../../crates/tiny-core/src/clean/large_files/row_words.rs)) is `OnlyCopy`
-("only_copy") whatever its age: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
+("only_copy") whatever its age. The kind alone puts it there and nothing is compared with another file, so the app titles the group
+"May be your only copy" ([`LargeFilesModel.swift`](../../macos/Sources/Tiny/LargeFilesModel.swift)) and never says that it is. The kinds: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
 image no installed app matched (`dmg iso img sparseimage toast`; step 1 claims the matched ones), an archive not
 unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones), a database dump
 (`sql dump`) and an AI model (`gguf safetensors onnx pt pth ckpt`, or a `.bin` inside a hidden folder whose folder or

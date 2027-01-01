@@ -402,7 +402,7 @@ extension SearchAction {
             case .stopSmartClean: "stop.circle"
             case .turn, .turnLoginItem: "power"
             case .settings: "slider.horizontal.3"
-            case .reviewSmartClean, .editBoard, .type: "arrow.up.right"
+            case .reviewSmartClean, .reviewGroup, .editBoard, .type: "arrow.up.right"
             }
         }
     }

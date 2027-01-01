@@ -130,7 +130,7 @@ struct LowSpaceStore {
         let needsALook = (found.cards ?? []).contains { $0.found > 0 }
         let isPartial = found.isLowerBound || state.clean.protection.status != .available
         let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
-                                                      needsALook: needsALook, isPartial: isPartial,
+                                                      found: found.found, needsALook: needsALook, isPartial: isPartial,
                                                       asksOnly: levelMovedSinceStart || settings.lowSpaceLevelGB != startLevelGB))
         if !answered { store.memory.handledAt = nil }
     }

@@ -435,7 +435,7 @@ import TinyEngine
         scan.onFinished = { [weak alerts] found in
             await state.scheduledScanFinished(sayFound: {
                 guard found.isUpperBound != true else { return }
-                await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound)
+                await alerts?.scheduledScanFinished(bytes: found.bytes, isLowerBound: found.isLowerBound, found: found.found)
             }, say: { await alerts?.scheduledCleanFinished($0) })
         }
         scan.start()

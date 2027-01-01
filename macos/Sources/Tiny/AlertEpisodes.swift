@@ -58,7 +58,10 @@ struct AlertEpisodes: Sendable {
     ///
     /// `mayFire` false is a figure the user's own scan or clean left (AL1: only a scheduled scan notifies): it can end an episode, by
     /// being under the level, and never start one.
-    mutating func scanFinished(bytes: UInt64, isLowerBound: Bool, on: Bool, levelGB: Int, mayFire: Bool = true) -> AlertNotice? {
+    ///
+    /// `bytes` is what starts ticked, so cleaning it ends the episode; `found` is everything the scan found, for the notice's words alone.
+    mutating func scanFinished(bytes: UInt64, isLowerBound: Bool, found: CleanFound? = nil, on: Bool, levelGB: Int,
+                               mayFire: Bool = true) -> AlertNotice? {
         guard on else { return nil }
         guard bytes >= UInt64(max(levelGB, 0)) * Self.gigabyte else {
             scanFired = false
@@ -66,7 +69,7 @@ struct AlertEpisodes: Sendable {
         }
         guard mayFire, !scanFired else { return nil }
         scanFired = true
-        return AlertCopy.scanNotice(bytes: bytes, isLowerBound: isLowerBound)
+        return AlertCopy.scanNotice(bytes: bytes, isLowerBound: isLowerBound, found: found)
     }
 
     /// Switching the alert off forgets its episode, so switching it on with space still found notifies once.

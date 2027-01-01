@@ -93,13 +93,13 @@ enum MenuBarToastCopy {
         }
     }
 
-    /// A scheduled scan's toast: what it found as Smart Clean's tile writes it (`3 GB+` when the scan is a lower bound).
+    /// A scheduled scan's toast: what starts ticked, in the words of Smart Clean's tile (`3 GB+` when the scan is a lower bound).
     static func scanToast(id: String, bytes: UInt64, isLowerBound: Bool) -> MenuBarToast {
         let uncertainty = CleanSizeUncertainty(unreadable: isLowerBound)
-        let after = " you can clean · nothing was removed"
+        let after = " ready to clean · nothing was removed"
         return MenuBarToast(id: id, kind: .scheduledScan, icon: .broom, severity: nil, title: AlertKind.scheduledScan.title,
                             before: "", figure: CleanCopy.amount(bytes, uncertainty: uncertainty), after: after,
-                            spokenLine: "\(CleanCopy.spokenAmount(bytes, uncertainty: uncertainty)) you can clean, nothing was removed")
+                            spokenLine: "\(CleanCopy.spokenAmount(bytes, uncertainty: uncertainty)) ready to clean, nothing was removed")
     }
 
     /// `Claude Code 5-hour`, `Codex weekly`: the window's name in lower case mid-sentence.

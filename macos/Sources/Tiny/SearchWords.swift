@@ -5,6 +5,7 @@ import Foundation
 //
 // Public API
 //   SearchWords.page(_:)            a page's line and the words that find it
+//   SearchWords.cleanup             the cleanup groups search lists by name, and the words that find each (D370)
 //   SearchWords.settings            the settings search lists, each with its section
 //   SearchWords.score(_:query:typos:)   how well a query matches such words
 
@@ -58,6 +59,29 @@ enum SearchWords {
         case .overview, .network, .battery, .clean, .cachesLogs, .developer, .filesTrash:
             nil
         }
+    }
+
+    /// One cleanup group of its own row: a Smart Clean card, or what the Projects sheet lists.
+    struct Cleanup: Equatable, Sendable {
+        /// The Smart Clean card's ID, or the category's for what Projects lists.
+        let id: String
+        let name: String
+        let line: String
+        let words: [String]
+    }
+
+    static let derivedData = "xcode-derived"
+
+    /// What Xcode leaves, in the order a tie keeps: an app's name or a macOS process answered these words alone. The names are the sheets' own.
+    static let cleanup: [Cleanup] = [
+        cleanup(FoundMore.simulatorsID, "Simulator systems you can download again", ["simulator", "ios simulator", "simulator runtimes"]),
+        cleanup("xc", "Archives, device support and simulator caches", ["simulator", "simulators", "ios simulator", "xcode cache", "archives", "device support"]),
+        Cleanup(id: derivedData, name: CleanCatalog.plainNames[derivedData] ?? "", line: "DerivedData, listed by project", words: ["derived data", "DerivedData"]),
+        cleanup("xcode-previews", "SwiftUI preview builds and their simulators", ["swiftui previews"]),
+    ]
+
+    private static func cleanup(_ card: String, _ line: String, _ words: [String]) -> Cleanup {
+        Cleanup(id: card, name: CleanCatalog.cardNames[card] ?? "", line: line, words: words)
     }
 
     static let openAtLogin = "Open at login"

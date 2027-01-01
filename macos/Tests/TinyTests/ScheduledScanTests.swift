@@ -321,6 +321,10 @@ import TinyEngine
         await launch.engine.useCategories(small(9))
         try await expect(await launch.check(), "scan 3 runs")
         try check(notifier.posted.count == 1, "still found: the same episode, no second notice")
+        // What starts ticked reaches the level, and the words say everything the sheet lists too.
+        let more = AlertCopy.scanNotice(bytes: 6 * gigabyte, isLowerBound: false, found: CleanFound(bytes: 14 * gigabyte))
+        try check(more.body == "Found \(CleanCopy.bytes(14 * gigabyte)), \(CleanCopy.bytes(6 * gigabyte)) ready to clean. Nothing was removed.",
+                  "both figures, as Smart Clean's tile says them, got \(more.body)")
         // A relaunch keeps the episode.
         let relaunch = Launch(defaults: defaults, clock: { clock })
         let relaunchAlerts = AlertMonitor(settings: relaunch.settings, notifier: notifier, scanStore: relaunch.store)
