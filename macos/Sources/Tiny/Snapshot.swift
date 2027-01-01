@@ -96,6 +96,8 @@ extension Main {
         case boardApps = "board-apps", boardAppsWorst = "board-apps-worst", boardMonitor = "board-monitor", boardMonitorWorst = "board-monitor-worst"
         case boardPorts = "board-ports", boardPortsWorst = "board-ports-worst", boardBattery = "board-battery", boardBatteryWaiting = "board-battery-waiting",
              boardNetwork = "board-network", boardHeat = "board-heat", boardClaudeWait = "board-claude-wait"
+        /// The top bar's label after an update, and its panel (D369).
+        case boardWhatsNew = "board-whats-new", boardWhatsNewPanel = "board-whats-new-panel"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",

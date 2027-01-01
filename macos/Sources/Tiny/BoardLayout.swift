@@ -60,6 +60,9 @@ enum BoardLayout {
     static let topBar: CGFloat = 52
     /// A step of the top bar's `Board | Settings` at its least, so both are one width (D282).
     static let tabStep: CGFloat = 72
+    /// The narrowest windows whose top bar has room between the app's name and the tabs for `New in 0.17.8`, and for `New`; under both the
+    /// label is its gift alone (D369).
+    static let whatsNewTitleRoom: CGFloat = 940, whatsNewShortRoom: CGFloat = 790
     /// The top bar's leading room for the window's close, minimise and zoom buttons.
     static let windowButtons: CGFloat = 84
     /// The close button's leading edge once the three stand on the top bar's middle (D262, `MainWindowButtons`).

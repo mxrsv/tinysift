@@ -23,11 +23,13 @@ import TinyEngine
 /// Each scene shows the tab its state is on (D310): `board-cpu`, `board-memory` and `board-monitor` Monitor, `board-reason-worst` and
 /// `board-apps` Apps, the others Clean. `board-apps-worst` has no Homebrew and login items that could not be read; `board-monitor-worst` a
 /// nearly empty battery, a hot Mac, unread CPU and Memory, three limits on two lines and the longest speeds; both dot the other tabs.
+/// `board-whats-new`: the busy board after an update, its label beside the app's name (D369), wide enough for all its words;
+/// `board-whats-new-panel`: the panel a click on it opens, one row under the pointer.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = [.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
-                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst]
+                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel]
     .union(monitorPopoverScenes)
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
@@ -49,6 +51,11 @@ extension Main {
         case .boardTiles:
             try await render(BoardTilesSpecimen().frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
                              size: NSSize(width: 1200, height: 780), to: url)
+        case .boardWhatsNewPanel:
+            guard let release = WhatsNewRelease.latest else { throw CocoaError(.featureUnsupported) }
+            try await render(WhatsNewPanelView(release: release, pointedRow: release.items.first?.id)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.Look.Board.window),
+                             size: NSSize(width: 440, height: 360), to: url)
         case .boardEdit, .boardEditReset:
             let suite = "tinysift-snapshot-\(scene.rawValue)-\(UUID().uuidString)"
             guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileWriteUnknown) }
@@ -99,10 +106,11 @@ extension Main {
             case .boardNetwork: BoardFixture.networkPopover()
             case .boardHeat: BoardFixture.heatPopover()
             case .boardClaudeWait: BoardFixture.claudeWaitPopover()
+            case .boardWhatsNew: BoardFixture.updated()
             default: BoardFixture.busy()
             }
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
-                : NSSize(width: BoardLayout.defaultWindow.width,
+                : NSSize(width: scene == .boardWhatsNew ? BoardLayout.whatsNewTitleRoom : BoardLayout.defaultWindow.width,
                          height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
@@ -123,6 +131,13 @@ private struct BoardFlightMissing: Error, CustomStringConvertible { let descript
 
 /// The scenes' readings: plain values, as the sampler would hand them over.
 enum BoardFixture {
+    /// The busy board on the first launch after an update.
+    static func updated() -> BoardContent {
+        var content = busy()
+        content.whatsNew = .latest
+        return content
+    }
+
     static let gibibyte = Double(1 << 30)
 
     /// `cpu` nil: the sampler is warming up. `memoryGiB` nil: memory could not be read.

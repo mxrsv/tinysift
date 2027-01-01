@@ -46,11 +46,16 @@ struct SettingsView: View {
     let scanStore: ScheduledScanStore
     /// The startup disk's free space as the app last read it, for Clean's `When space runs low`.
     let freeSpace: () -> UInt64?
+    /// The newest release's row on Updates; nil in scenes of something else.
+    let whatsNew: WhatsNewRelease?
+    let whatsNewActions: WhatsNewActions
     @State private var section: SettingsSection
     @State private var protectionPanel: ProtectionPanel
     /// What is typed in the search field, and the match that was chosen (S5).
     @State private var query: String
     @State private var found: SearchWords.Setting?
+    /// The row something outside Settings opened it on (`SettingsRoute.row`), marked as a found one is.
+    @State private var asked: String?
     @Environment(\.appSettings) private var settings
     /// The app's alerts; without them there is no Alerts section.
     @Environment(\.alertMonitor) private var alerts
@@ -62,7 +67,8 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore(), query: String = "", freeSpace: @escaping () -> UInt64? = { nil }) {
+         scanStore: ScheduledScanStore = ScheduledScanStore(), query: String = "", freeSpace: @escaping () -> UInt64? = { nil },
+         whatsNew: WhatsNewRelease? = nil, whatsNewActions: WhatsNewActions = WhatsNewActions()) {
         self.permissions = permissions
         self.clean = clean
         self.updater = updater
@@ -70,6 +76,8 @@ struct SettingsView: View {
         self.launchAtLogin = launchAtLogin
         self.scanStore = scanStore
         self.freeSpace = freeSpace
+        self.whatsNew = whatsNew
+        self.whatsNewActions = whatsNewActions
         _section = State(initialValue: initialSection)
         _query = State(initialValue: query)
         _protectionPanel = State(initialValue: initialProtectionPanel)
@@ -87,7 +95,9 @@ struct SettingsView: View {
             case .agents: AgentsSettingsView()
             case .clean: CleanSettingsView(clean: clean, permissions: permissions, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore,
                                            freeSpace: freeSpace)
-            case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions)
+            case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions, whatsNew: whatsNew, whatsNewActions: whatsNewActions,
+                                               // A row goes to the board, where a Kept rule being written could not say a refusal.
+                                               waits: clean.protection.isWriting)
             case .about: AboutSettingsView(metadata: metadata)
             }
         }
@@ -99,7 +109,7 @@ struct SettingsView: View {
             LookSettingsSearch(query: $query, results: SettingsSearch.results(query, in: SettingsSearch.entries(alerts: alerts != nil, tuning: settings.alertTuning)),
                                chosen: found, choose: open) { list }
                 .frame(width: SettingsStyle.sideList)
-            pane.environment(\.settingsFound, found?.title)
+            pane.environment(\.settingsFound, found?.title ?? asked)
         }
         // The list's edge and the cards' stand on the board's: a page keeps `pageInset` on both sides of its cards.
         .padding(.leading, SettingsStyle.pageInset)
@@ -115,11 +125,13 @@ struct SettingsView: View {
     /// A match opens its section with its row marked, until the search ends or another section is picked.
     private func open(_ result: SearchWords.Setting) {
         section = result.section
+        asked = nil
         found = result
     }
 
     private func pick(_ picked: SettingsSection) {
         found = nil
+        asked = nil
         section = picked
         navigationFocus = picked
     }
@@ -142,6 +154,8 @@ struct SettingsView: View {
         route.section = nil
         query = ""
         found = nil
+        asked = route.row
+        route.row = nil
         section = requested
         navigationFocus = nil
     }
@@ -259,6 +273,9 @@ struct SettingsSwitchStyle: ToggleStyle {
 struct UpdatesSettingsView: View {
     @ObservedObject var updater: AppUpdater
     let actions: ActionState
+    var whatsNew: WhatsNewRelease?
+    var whatsNewActions = WhatsNewActions()
+    var waits = false
 
     var body: some View {
         SettingsPage(title: "Updates") {
@@ -271,6 +288,7 @@ struct UpdatesSettingsView: View {
                     updater.checkForUpdates()
                 }
                 .disabled(!updater.canCheckForUpdates)
+                if let whatsNew { WhatsNewSettingsRow(release: whatsNew, actions: whatsNewActions).disabled(waits) }
                 if actions.isRunning {
                     Label("Installation must wait until the current operation finishes.", systemImage: "clock")
                         .font(.scaled(.caption)).foregroundStyle(Theme.Look.warning)

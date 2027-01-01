@@ -37,6 +37,11 @@ feed, so Settings says **Updates unavailable in this build** and disables its up
 **Automatically check for updates** uses Sparkle's saved preference. Turning it off still allows
 a manual check, and opening Settings never starts a check or changes that preference.
 
+After an update that adds something to see, a gray [**New in …**](../../macos/Sources/Tiny/WhatsNew.swift) label stands beside the app's name in the top bar; a window
+without the room shows **New**, or only its gift. Its panel lists up to three new things, each of which opens the feature, and **All changes** opens the changelog on
+the website. Closing the panel puts the label away; **Settings → Updates** opens the panel again. A new install has no label, and an update with
+only fixes adds none.
+
 While an update waits, the menu bar item's right-click menu reads **Install Update 0.8.0…** and opens Sparkle's window. A check
 Sparkle schedules shows its window only while TinySift is frontmost.
 
@@ -187,7 +192,7 @@ smaller window sizes.
   look for projects beside the ones they look in already. A folder outside your home or on another disk, a link, a cloud app's folder and a folder that
   holds what macOS, apps or tools keep are refused with the reason. A folder that goes away stays in the list, marked, until you remove it, and
   **Reset all settings** keeps the list. The next scan uses it.
-- **Permissions** shows existing observations; **Updates** shows the installed version and updater controls; **About & Support**
+- **Permissions** shows existing observations; **Updates** shows the updater controls and what is new in the latest release; **About & Support**
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
   sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click.

@@ -40,6 +40,7 @@ extension AppState {
         closeSearch()
         showBoard()
         SettingsRoute.shared.section = nil
+        SettingsRoute.shared.row = nil
         SettingsRoute.shared.last = .initial
     }
 }

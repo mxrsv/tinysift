@@ -41,6 +41,8 @@ struct BoardContent: Equatable {
     var chip: String?
     /// A scene's open popover, drawn in place under its tile (an in-process render draws no popover window); nil in the window.
     var shown: BoardShownPopover? = nil
+    /// The top bar's `New in …` label of a scene (D369).
+    var whatsNew: WhatsNewRelease? = nil
     /// `Scan Everything` on the top bar of a scene, at rest when nil; the window reads its own state.
     var everything: BoardEverythingButton? = nil
 }
@@ -236,6 +238,7 @@ private struct BoardTopBarHost: View {
                     pickTab: { state.pick($0) },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
                     welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }),
+                    whatsNew: state.whatsNew.labelled, whatsNewActions: state.whatsNewActions,
                     everything: BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }))
     }
 }
@@ -651,6 +654,7 @@ extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
         let tab: BoardTab = page != nil ? .settings : .page(shows)
         topBar = { AnyView(BoardTopBar(chip: content.chip, searchable: searchable, openChip: { open(.diskSheet) },
                                        openSearch: openSearch, tab: tab, attention: content.attention, edit: editor.map { editor in { editor.begin() } },
+                                       whatsNew: content.whatsNew,
                                        everything: content.everything ?? BoardEverythingButton(phase: .idle, ended: 0))) }
         inlinePopover = content.shown.map { shown in
             switch shown.content {
@@ -754,15 +758,20 @@ private struct BoardTopBar: View {
     var edit: (() -> Void)? = nil
     /// `Show Welcome`; nil leaves it out of the menu.
     var welcome: BoardWelcome? = nil
+    /// The newest release's label, until its panel is closed once (D369).
+    var whatsNew: WhatsNewRelease? = nil
+    var whatsNewActions = WhatsNewActions()
     /// `Scan Everything` before the `…` button (D285).
     let everything: BoardEverythingButton
     @Environment(\.lookMaterial) private var material
+    @State private var whatsNewFit = WhatsNewFit.symbol
 
     var body: some View {
         ZStack {
             LookWindowDragArea()
             HStack(spacing: Theme.Space.s3) {
                 BoardWordmark().accessibilityAddTraits(.isHeader)
+                if let whatsNew { WhatsNewLabel(release: whatsNew, fit: whatsNewFit, actions: whatsNewActions).disabled(boardWaits) }
                 Spacer(minLength: 0)
                 if let chip, tab.holdsChip { BoardChipView(words: chip, open: openChip).disabled(boardWaits) }
                 HStack(spacing: Theme.Space.s3) {
@@ -787,6 +796,7 @@ private struct BoardTopBar: View {
                 .fixedSize()
         }
         .frame(height: BoardLayout.topBar)
+        .onGeometryChange(for: WhatsNewFit.self, of: { WhatsNewFit(window: $0.size.width) }) { whatsNewFit = $0 }
         // The bar's tabs and `…` are the board's glass controls (D336); the tiles and a sheet's own buttons are content and stay solid.
         .environment(\.lookGlassControls, material == .glass)
     }
