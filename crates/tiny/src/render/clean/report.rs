@@ -3,6 +3,7 @@ use crate::util::{format_bytes, plural};
 use super::discover::{CategoryGroup, DiscoveryReport};
 use super::providers::{desktop_report_only, CleanProvider};
 use super::types::{CleanItem, Evidence};
+use super::Routes;
 
 const PATH_PREVIEW_LIMIT: usize = 20;
 
@@ -84,18 +85,23 @@ pub fn print_summary(report: &DiscoveryReport, failed: &[(String, String)]) {
     }
 }
 
-pub fn print_plan(groups: &[&CategoryGroup], failed: &[(String, String)]) {
+pub fn print_plan(groups: &[&CategoryGroup], routes: &Routes, failed: &[(String, String)]) {
     println!();
     println!("== Cleanup plan ==");
     let mut grand = 0u64;
     for group in groups {
         println!();
         println!(
-            "[{}] {} — {} ({})",
+            "[{}] {} — {} ({}){}",
             group.id,
             group.label,
             size(group.total_size, in_part(group, failed)),
             plural(group.items.len(), "item"),
+            if routes.for_good(group) {
+                ", no Trash: removed for good"
+            } else {
+                ""
+            },
         );
         for item in group.items.iter().take(PATH_PREVIEW_LIMIT) {
             let note = item_note(item)

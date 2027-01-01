@@ -58,7 +58,8 @@ the last two only while it has Full Disk Access.
    Enter confirms.
 2. **Read the plan.** The paths that would be removed, with sizes.
 3. **Choose an action:**
-   - **Move to Trash (recoverable)** — the default.
+   - **Move to Trash (recoverable)** — the default. When part of your selection has no Trash (see [Safety](#safety)), the line
+     names what is deleted for good instead. When nothing in it can move to the Trash, the line is not there and the menu starts on Dry-run.
    - **Dry-run (no changes)** — stop here.
    - **Review paths (drill-down)** — untick individual paths, then come back to this menu.
    - **Hard delete (NOT recoverable)** — asks you to confirm once more.
@@ -262,8 +263,8 @@ private-looking downloads and never ticks them for you.
   menu. With `-y` there is no prompt, so `sift` also requires `TINY_CONFIRM_HARD=1`:
   `TINY_CONFIRM_HARD=1 sift clean --category cargo --hard -y`.
 - **`-y` needs `--category`**, so an unattended run always names its scope.
-- **The Trash can only be emptied**, with Hard delete. With `trash` selected, Move to Trash
-  is refused and nothing is changed.
+- **The Trash can only be emptied**, with Hard delete. With `trash` selected, the menu has
+  no Move to Trash, and `-y` without `--hard` is refused; nothing is changed.
 - **Some cleanup has no Trash.** `homebrew` runs `brew cleanup --prune=30` (old versions and
   downloads older than 30 days; never a formula, since `sift` turns off Homebrew's autoremove),
   and its size is what that command's dry run lists, measured on disk, leaving out
@@ -277,14 +278,15 @@ private-looking downloads and never ticks them for you.
   ([`docker.rs`](../../crates/tiny-core/src/clean/providers/docker.rs));
   `time-machine-local` deletes local snapshots; `simulator-devices` deletes, one by one with
   `xcrun simctl delete`, the simulators that Xcode reports unavailable; `simulator-runtimes` deletes runtimes no simulator uses (`simctl`
-  finishes the removal in the background); `uv` runs `uv cache prune` and `pnpm` runs
+  finishes the removal in the background); `conda-cache` runs `conda clean --all --yes`; `rustup-toolchains` runs
+  `rustup toolchain uninstall`; `uv` runs `uv cache prune` and `pnpm` runs
   `pnpm store prune`, which remove only entries nothing references; `bun-cache` runs
   `bun pm cache rm` and `pip-cache` runs `pip3 cache purge`, which empty the whole cache
   (`pip-cache` only through a Homebrew or Command Line Tools `pip3`, and only when
   `~/Library/Caches/pip` exists; otherwise that folder is part of `user-caches`). An older `pip3`
   cannot empty what a newer pip stored, so `pip-cache` is not listed when its `pip3` has nothing to
   purge. These are permanent
-  whichever action you choose, and `sift` warns you when you pick Move to Trash. These are
+  whichever action you choose, and `sift` says so in the plan and before anything is removed. These are
   Review for that reason, so plain `sift clean` leaves them unticked. `pnpm` used to move its
   store to the Trash, so a script with `--category pnpm` now prunes instead. The desktop app also finds the stores of older pnpm versions and
   what headless Chrome runs left, and shows each one it cannot clean safely now with the reason.
