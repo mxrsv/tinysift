@@ -138,6 +138,15 @@ extension BoardMonitor {
         return leading(ranked.map(\.element))
     }
 
+    /// A figure's number and what stands small beside it. A rate under 1 KB/s is written `983 B/s`, as short as its neighbours.
+    static func split(_ figure: String) -> (lead: String, number: String, unit: String)? {
+        for (long, short) in [(" bytes/s", " B/s"), (" byte/s", " B/s")] {
+            guard let range = figure.range(of: long) else { continue }
+            return ("", String(figure[..<range.lowerBound]), short + figure[range.upperBound...])
+        }
+        return BoardFigure.split(figure)
+    }
+
     /// The first place beside CPU goes to a limit with a reading, ahead of one not said yet: with two, neither has room for its sessions.
     private static func leading(_ tiles: [BoardTileContent]) -> [BoardTileContent] {
         guard let first = tiles.firstIndex(where: { $0.limit != nil }), tiles[first].limit?.window == nil,

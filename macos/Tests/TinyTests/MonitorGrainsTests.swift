@@ -36,6 +36,10 @@ import TinyEngine
         try check(field.heights[5...9].map { $0 ?? -1 } == [2, 3, 4, 5, 6], "two samples of one run fill what lies between: \(field.heights)")
         let quiet = GrainField(line: LookLine(runs: [[point(0, 0), point(1, 0)]]), columns: 4, rows: 6)
         try check(quiet.heights == [1, 1, 1, 1], "a reading at zero is one grain, not a gap: \(quiet.heights)")
+        let slid = GrainField(line: LookLine(runs: [[point(0.26, 0.5), point(1, 0.5)]]), columns: 4, rows: 6)
+        try check(slid.heights == [3, 3, 3, 3], "the step before the oldest reading is no gap: \(slid.heights)")
+        let late = GrainField(line: LookLine(runs: [[point(0.51, 0.5), point(1, 0.5)]]), columns: 4, rows: 6)
+        try check(late.heights == [nil, nil, 3, 3], "an hour that starts late stays empty before it: \(late.heights)")
         try check(GrainField(line: .empty, columns: 4, rows: 6).isEmpty && GrainField(line: line, columns: 0, rows: 0).heights.isEmpty, "no line, and no room")
         let full = GrainField(line: LookLine(runs: [[point(0, 1), point(1, 1)]]), columns: 3, rows: 5)
         try check(full.heights == [5, 5, 5], "a full column stops at the ceiling")
@@ -173,6 +177,9 @@ import TinyEngine
         func aside(_ tile: BoardTileContent?, _ facts: BoardMonitor.Facts) -> BoardTileContent.Aside? { tile.flatMap { BoardMonitor.grained([$0], facts: facts, on: true)[0].aside } }
         try check(aside(memory, facts)?.words == "of 24 GB", "Memory keeps its whole")
         let rates = BoardMonitor.grained([network], facts: facts, on: true)[0]
+        func small(_ figure: String) -> [String]? { BoardMonitor.split(figure).map { [$0.lead, $0.number, $0.unit] } }
+        try check(small("983 bytes/s") == ["", "983", " B/s"] && small("1 byte/s down") == ["", "1", " B/s down"] && small("9 KB/s") == ["", "9", " KB/s"],
+                  "a slow rate's unit is as small as any")
         try check(rates.figure == "9 KB/s" && rates.aside?.up == "95 KB/s" && rates.spoken == "Network, 9 KB/s down, 95 KB/s up", "both rates: \(rates.spoken)")
         let battery = BoardMonitor.battery(.reading(BatteryReading(percent: 80, state: .pluggedNotCharging, minutes: nil)))
         try check(aside(battery, held)?.charges == true && aside(battery, facts) == nil, "a bolt on the charger, else the time left on its line")

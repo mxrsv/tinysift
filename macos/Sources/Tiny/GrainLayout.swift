@@ -59,6 +59,9 @@ struct GrainField: Equatable {
                 }
             }
         }
+        // The window slides off its oldest reading before the next one: an empty first column beside a filled one is that step, not a gap,
+        // and would stand the chart off the figure's edge.
+        if columns > 1, peaks[0] == nil { peaks[0] = peaks[1] }
         heights = peaks.map { peak in peak.map { min(max(Int(($0 * Double(rows)).rounded()), 1), rows) } }
     }
 

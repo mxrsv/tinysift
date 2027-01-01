@@ -140,7 +140,7 @@ struct GrainTileFace: View {
             Text(words).font(.scaled(step.unit, .value, by: scale)).fontDesign(.rounded).foregroundColor(Theme.Look.Board.caption)
         }
         func number(_ words: String) -> Text { Text(words).font(font).numerals().foregroundColor(Theme.Look.Board.value) }
-        if let split = BoardFigure.split(figure) { return small(split.lead) + number(split.number) + small(split.unit) }
+        if let split = BoardMonitor.split(figure) { return small(split.lead) + number(split.number) + small(split.unit) }
         if figure.hasSuffix("%") { return number(String(figure.dropLast())) + small(" %") }
         return Text(figure).font(font).fontDesign(.rounded).foregroundColor(Theme.Look.Board.value)
     }
