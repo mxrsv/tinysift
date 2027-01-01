@@ -1170,8 +1170,11 @@ pairs of step 2b.
 - **The rows.** Every other file is a `copies` row, `Same content as <file name>`, with the same `must_remain` and refusal of a request
   that holds both. The file that stays leaves groups 3 and 4: its copy's row names it. Length and picture are set only for a video whose
   header says them. An archive that is a copy, or whose unpacked folder holds a copy's row, gets no row of step 2c, so no row of the group
-  needs another to stay. An archive unpacked beside itself and its unpacked
-  files are never called `no_copy_found`, whether or not the archive has a row.
+  needs another to stay.
+- **Archives.** A file that a `.zip` of any size lists with its length, unpacked beside it or in a folder of its name, is not
+  `no_copy_found`, even when the rest of the archive's files are gone; nor is a `.zip` with all its files there. The archive needs no
+  row for that. Only its list is read, so names and lengths decide. Other formats, a `.zip` whose list cannot be read, and files moved
+  elsewhere after unpacking are not matched.
 - **Two tools' copies.** Identical models in two hidden folders are no copies to remove; each keeps the group and words it has without a
   comparison.
 - **No other copy found** (`no_copy_found`). A group 3 or 4 file that no compared file is identical to. It says nothing about the places

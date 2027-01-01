@@ -130,6 +130,24 @@ pub(crate) fn unpacked_beside(archive: &Path) -> Option<(Extracted, Vec<PathBuf>
     Some((extracted, files))
 }
 
+/// Where each file `archive` lists could have been unpacked, with its size:
+/// beside the archive, or in a folder named after it. Nothing is looked up.
+pub(crate) fn places_beside(archive: &Path) -> Vec<(PathBuf, u64)> {
+    let (Some(entries), Some(parent), Some(stem)) =
+        (read_entries(archive), archive.parent(), archive.file_stem())
+    else {
+        return Vec::new();
+    };
+    let named = parent.join(stem);
+    entries
+        .iter()
+        .filter(|entry| entry.kind == EntryKind::File)
+        .flat_map(|entry| {
+            [parent, named.as_path()].map(|base| (base.join(&entry.name), entry.size))
+        })
+        .collect()
+}
+
 /// The archive's entries, `None` when it is not a readable zip, is too large
 /// to check, or names a path that could leave its folder.
 pub(crate) fn read_entries(archive: &Path) -> Option<Vec<Entry>> {

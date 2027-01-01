@@ -327,6 +327,48 @@ fn an_archive_row_and_a_copy_row_never_need_each_other() {
     assert!(scan.files[0].extracted.is_some());
 }
 
+/// A `.zip` far under the floor can hold a large file, which then has a copy.
+#[test]
+fn a_file_out_of_a_small_archive_is_not_called_uncopied() {
+    let film = bytes(1);
+    // What the archive lists, as a real one whose contents pack well: its
+    // directory names the full size, and the bytes before it are few.
+    let small = |entries: &[(&str, Vec<u8>)]| {
+        let whole = zip(entries);
+        let end = whole.len() - 22;
+        let at = |i: usize| u32::from_le_bytes(whole[i..i + 4].try_into().unwrap()) as usize;
+        let mut packed = whole[at(end + 16)..end + 16].to_vec();
+        packed.extend([0; 4]);
+        packed.extend(&whole[end + 20..]);
+        assert!(packed.len() < MB / 2);
+        packed
+    };
+    let only_film = small(&[("film.mov", film.clone())]);
+    let two = small(&[("film.mov", film.clone()), ("notes.txt", b"hi".to_vec())]);
+    let row = |group| vec![("film.mov".to_string(), group, None)];
+    for (archive, packed, unpacked) in [
+        ("Movies/set.zip", &only_film, "Movies/film.mov"),
+        ("Movies/set.zip", &only_film, "Movies/set/film.mov"),
+        // `notes.txt` is gone, and the archive still holds the film.
+        ("Movies/set.zip", &two, "Movies/set/film.mov"),
+        ("Movies/set.zip", &two, "Movies/film.mov"),
+    ] {
+        let home = Home::new();
+        home.write(archive, packed);
+        home.write(unpacked, &film);
+        assert_eq!(rows(&home.scan()), row("only_copy"), "{unpacked}");
+    }
+    // Another length, or another folder: not what the archive holds.
+    let home = Home::new();
+    home.write("Movies/set.zip", &only_film);
+    home.write("Movies/film.mov", &vec![1u8; 3 * MB]);
+    assert_eq!(rows(&home.scan()), row("no_copy_found"));
+    let home = Home::new();
+    home.write("Downloads/set.zip", &only_film);
+    home.write("Movies/film.mov", &film);
+    assert_eq!(rows(&home.scan()), row("no_copy_found"));
+}
+
 #[test]
 fn a_length_no_other_file_has_is_never_read() {
     let home = Home::new();

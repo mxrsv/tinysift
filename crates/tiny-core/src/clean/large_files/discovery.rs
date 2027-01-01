@@ -51,7 +51,7 @@ use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::archive_beside::{extracted_beside, is_checked_archive, unpacked_beside};
+use super::archive_beside::{extracted_beside, is_checked_archive, places_beside, unpacked_beside};
 use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
@@ -377,6 +377,8 @@ pub(super) fn scan_home_on(
     let mut frees_nothing = Vec::new();
     let mut in_projects = InProjects::default();
     let mut comparable: Vec<(PathBuf, Metadata)> = Vec::new();
+    // Every `.zip`, small or not: a large file can come out of a small one.
+    let mut zips: Vec<PathBuf> = Vec::new();
     let walked = walk_home_files(
         &HomeWalker {
             home: walk.home,
@@ -398,6 +400,9 @@ pub(super) fn scan_home_on(
             // By length: a sparse or compressed copy holds the same bytes.
             if walk.compare.is_some() && meta.len() >= walk.limits.copy_min_bytes.min(min_bytes) {
                 comparable.push((path.to_path_buf(), meta.clone()));
+            }
+            if walk.compare.is_some() && is_checked_archive(path) {
+                zips.push(path.to_path_buf());
             }
             if allocated(meta) >= walk.limits.copy_min_bytes {
                 if is_video(path) {
@@ -435,10 +440,6 @@ pub(super) fn scan_home_on(
         }
     }
     let mut kept_out = HashSet::new();
-    let met_archives = match walk.compare {
-        Some(_) => archives.clone(),
-        None => Vec::new(),
-    };
     if let Some(repos) = walk.repos {
         let unchecked;
         (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
@@ -477,16 +478,7 @@ pub(super) fn scan_home_on(
         }
     };
     add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
-    // An archive and its unpacked files are copies of each other, whether or
-    // not the archive has a row (git tracks it, or it is a copy itself).
-    for archive in met_archives {
-        if let Some((_, unpacked)) = unpacked_beside(&archive) {
-            alone.remove(&archive);
-            unpacked.iter().for_each(|path| {
-                alone.remove(path);
-            });
-        }
-    }
+    leave_out_unpacked(&mut alone, &zips, cancel);
     for file in &mut scan.files {
         if matches!(file.group, Group::OnlyCopy | Group::OtherLarge) && alone.contains(&file.path) {
             file.group = Group::NoCopyFound;
@@ -1018,6 +1010,37 @@ fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut 
                     .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside))
             })
     });
+}
+
+/// An archive and its unpacked files are copies of each other, whether or not
+/// the archive has a row (it is small, git tracks it, or it is a copy itself),
+/// so neither stays in `alone`. A file counts as soon as the archive lists it
+/// with its size, even when others of the archive are gone. A stop part way
+/// leaves nothing in `alone`: the archives not read may hold any of them.
+fn leave_out_unpacked(alone: &mut HashSet<PathBuf>, zips: &[PathBuf], cancel: Option<&AtomicBool>) {
+    let above: HashSet<PathBuf> = alone
+        .iter()
+        .flat_map(|path| path.ancestors().skip(1))
+        .map(Path::to_path_buf)
+        .collect();
+    for zip in zips {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            alone.clear();
+            return;
+        }
+        // Only an archive beside or above such a file can have given it.
+        if !zip.parent().is_some_and(|folder| above.contains(folder)) {
+            continue;
+        }
+        if alone.contains(zip) && unpacked_beside(zip).is_some() {
+            alone.remove(zip);
+        }
+        for (path, size) in places_beside(zip) {
+            if alone.contains(&path) && fs::symlink_metadata(&path).is_ok_and(|m| m.len() == size) {
+                alone.remove(&path);
+            }
+        }
+    }
 }
 
 /// Group 1 (LV-L6): an archive whose contents sit unpacked beside it leaves
