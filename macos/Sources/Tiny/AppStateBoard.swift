@@ -189,13 +189,13 @@ extension AppState {
     func boardCleaning(now: Date) -> BoardClean.Cleaning? {
         guard let (run, plan) = boardCleanRunning(now: now) else { return nil }
         var cleaning = BoardClean.Cleaning(run: run, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
-        cleaning.listed = SmartCleanScanListSwitch.isOn && plan.groups.contains { run.statuses[$0.id] != nil }
+        cleaning.listed = plan.groups.contains { run.statuses[$0.id] != nil }
         return cleaning
     }
 
-    /// The same run as the Smart Clean sheet lists it, group by group (D315); nil with the scan list's switch off.
+    /// The same run as the Smart Clean sheet lists it, group by group (D315); nil while none runs.
     func boardCleanList(now: Date) -> SmartCleanRunList? {
-        guard SmartCleanScanListSwitch.isOn, let (run, plan) = boardCleanRunning(now: now) else { return nil }
+        guard let (run, plan) = boardCleanRunning(now: now) else { return nil }
         return SmartCleanRunList(run: run, plan: plan, waitingForAuthentication: clean.waitingForAuthentication, stopping: clean.runStopping)
     }
 

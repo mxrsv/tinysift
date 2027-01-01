@@ -129,10 +129,8 @@ import TinyEngine
     }
 
     /// D292: the largest find takes the deepest share, half of Smart Clean's blue, and a board of small finds stays pale; a tile with no
-    /// current figure stays gray, as every tile does with the switch off.
+    /// current figure stays gray.
     private static func aToolIsBluerTheMoreItFound() throws {
-        defer { FoundFillSwitch.override = nil }
-        FoundFillSwitch.override = true
         func found(_ bytes: UInt64) -> BoardTools.Found { BoardTools.Found(page: .found(FoundTotal(bytes: bytes, mark: .exact)), kept: nil) }
         func tools(_ pages: [AppState.Screen: BoardTools.Found], docker: BoardTools.Docker? = nil) -> [String: BoardTileContent] {
             let built = BoardTools(listed: [.projects, .largeFiles, .duplicates, .browsers, .docker], found: pages, docker: docker,
@@ -164,9 +162,6 @@ import TinyEngine
         let working = BoardTools(listed: [.projects, .largeFiles], found: pages, docker: nil, largeFilesFloor: "100 MB", runs: [.projects: .puttingBack], now: now)
         try check(working.tiles.first?.foundFill == nil && working.tiles.last?.foundFill == half, "a tool at work stays gray, and its find still counts (D290)")
         try check(fill(tools([:], docker: .found(0, runtime: "OrbStack")), .docker) == nil, "Docker with nothing to clean stays gray")
-
-        FoundFillSwitch.override = false
-        try check(tools(pages).values.allSatisfy { $0.foundFill == nil }, "with the switch off every tile is as before")
     }
 
     private static func ticked(_ card: SmartCleanCard) -> SmartCleanCard {

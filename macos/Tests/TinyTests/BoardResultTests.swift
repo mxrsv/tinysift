@@ -231,11 +231,7 @@ import TinyEngine
         let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
-        SmartCleanScanListSwitch.override = false
-        defer { SmartCleanScanListSwitch.override = nil }
-        try check(state.boardClean(now: Date()).smart.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
-        // D315: with its groups listed, that click opens the sheet, and the result takes the sheet's place.
-        SmartCleanScanListSwitch.override = true
+        // D315: a click beside its Stop opens the sheet, which lists the groups, and the result takes the sheet's place.
         try check(state.boardClean(now: Date()).smart.faceTarget == .smartClean, "beside Stop the tile opens the sheet")
         state.openReviewSheet()
         let list = state.boardCleanList(now: Date())
@@ -628,8 +624,6 @@ import TinyEngine
     private static func stopOnTheTileSaysSoUntilTheRunEnds() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
-        SmartCleanScanListSwitch.override = true
-        defer { SmartCleanScanListSwitch.override = nil }
         await engine.answerRemoval(with: report(mixed, stopped: .cancelled))
         await engine.holdRemoval()
         pressClean(state)

@@ -28,11 +28,7 @@ struct BoardCPUPopoverView: View {
                           waiting: model.waiting, actions: actions, pointedRow: pointedRow) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 ZStack {
-                    if MonitorGrainsSwitch.isOn {
-                        GrainChart(line: model.line, tone: .cpu, pitch: BoardLayout.Grain.popoverPitch).equatable()
-                    } else {
-                        LookLineChart(line: model.line, color: Theme.Look.Board.cpu, format: { ResourceFormat.percent($0) })
-                    }
+                    GrainChart(line: model.line, tone: .cpu, pitch: BoardLayout.Grain.popoverPitch).equatable()
                     if LoadingShapes.replaces(model.chartNote) {
                         LoadingShape(height: BoardLayout.Loading.chartLine)
                     } else if let note = model.chartNote {

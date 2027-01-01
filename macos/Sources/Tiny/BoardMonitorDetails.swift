@@ -7,7 +7,7 @@ import TinyEngine
 //
 // Public API
 //   BoardMonitorDetail                the tiles with a popover of their own
-//   BoardMonitor.grained(_:facts:)    the tab's tiles with their marks and what a click opens; as they came with the switch off
+//   BoardMonitor.grained(_:facts:)    the tab's tiles with their marks and what a click opens
 //   BoardDetailRow                    a popover's row: a picture, a name, a bar, a figure and its Quit
 //   BoardPortsDetail, BoardBatteryDetail, BoardNetworkDetail, BoardHeatDetail, BoardClaudeWaitDetail
 
@@ -65,8 +65,7 @@ extension BoardMonitor {
     static let batterySettings = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!
     static let networkSettings = URL(string: "x-apple.systempreferences:com.apple.Network-Settings.extension")!
 
-    static func grained(_ tiles: [BoardTileContent], facts: Facts, on: Bool = MonitorGrainsSwitch.isOn) -> [BoardTileContent] {
-        guard on else { return tiles }
+    static func grained(_ tiles: [BoardTileContent], facts: Facts) -> [BoardTileContent] {
         let marked = tiles.map { tile in
             var tile = tile
             // The icon and the name take no colour: it stands on the marks alone.

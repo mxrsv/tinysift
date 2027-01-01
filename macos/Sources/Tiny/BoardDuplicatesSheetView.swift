@@ -104,7 +104,7 @@ struct BoardDuplicatesSheetView: View {
 
     private var banner: Bool { !BoardDuplicatesSheet.lists(page) && shownKept != nil && BoardKeptListView.hasBanner(scanning: page.isScanning) }
     /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
-    private var scansInBody: Bool { ToolScanSwitch.isOn && page.isScanning && !BoardDuplicatesSheet.lists(page) && shownKept == nil }
+    private var scansInBody: Bool { page.isScanning && !BoardDuplicatesSheet.lists(page) && shownKept == nil }
 
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {
@@ -284,7 +284,7 @@ struct BoardDuplicatesSheetView: View {
     private var message: some View {
         let model = BoardDuplicatesSheet.message(page, folder: folder)
         return BoardToolMessage(title: model.title, text: model.sentences.first, more: Array(model.sentences.dropFirst()), counts: model.counts,
-                                spinning: page.isScanning, held: model.button == nil ? nil : scanHeld) {
+                                held: model.button == nil ? nil : scanHeld) {
             switch model.button {
             case .find:
                 BoardActionButton(title: DuplicatesCopy.findTitle, action: scan).disabled(scanHeld != nil).help(scanHeld ?? "")

@@ -1,7 +1,7 @@
 import Foundation
 
 // The Smart Clean sheet while its Clean runs: every group in the run and where it stands (spec 2026-12-13-widget-board, D315).
-// Logic only: `SmartCleanRunListView` draws it. Behind the scan list's switch (`SmartCleanScanListSwitch`).
+// Logic only: `SmartCleanRunListView` draws it.
 //
 // Public API
 //   SmartCleanRunList   the groups in the run, the run's figure, count and percent, and the group being cleaned

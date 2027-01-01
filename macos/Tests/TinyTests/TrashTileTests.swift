@@ -386,8 +386,7 @@ import TinyEngine
     private static func underASheetNothingFlies() async throws {
         let (state, _, _, cleanup) = try await make(holding: holds(300, 1))
         defer { cleanup() }
-        SheetStepsAsideSwitch.override = false
-        defer { SheetStepsAsideSwitch.override = nil }
+        state.usesSheet = { true }
         state.openDiskSheet()
         state.boardRemoved(BoardRemoval(tile: "projects", freed: gb, moved: gb))
         try check(state.boardFlight == nil && state.boardGlow == nil, "the sheet covers the tiles")
@@ -638,16 +637,12 @@ import TinyEngine
         return (state, engine, storage, cleanup)
     }
 
-    /// `make` with the switch on and a flight long enough to look at.
+    /// `make` with a sheet free to step aside and a flight long enough to look at.
     private static func makeStepping() async throws -> (AppState, FakeCleanEngine, FakeStorageEngine, () -> Void) {
         let (state, engine, storage, cleanup) = try await make(holding: holds(300, 1))
-        SheetStepsAsideSwitch.override = true
         state.usesSheet = { false }
         state.boardFlightTimes = BoardFlightTimes(settles: .zero, fades: .milliseconds(50), lands: .milliseconds(50), rest: .milliseconds(400))
-        return (state, engine, storage, {
-            SheetStepsAsideSwitch.override = nil
-            cleanup()
-        })
+        return (state, engine, storage, cleanup)
     }
 
     private static func pressClean(_ state: AppState) {

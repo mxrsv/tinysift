@@ -5,8 +5,6 @@ import TinyEngine
 /// click, and Scan Again over the last scan's groups. Every engine is `FakeCleanEngine`: nothing is cleaned.
 @MainActor enum SmartCleanScanListTests {
     static func run() async throws {
-        defer { SmartCleanScanListSwitch.override = nil }
-        SmartCleanScanListSwitch.override = true
         try aGroupHasAFigureOnlyOnceEveryPlaceIsRead()
         try doneIsNeverCalledEmptyWithoutProof()
         try theOrderHoldsStillAndFiguresAddUp()
@@ -119,9 +117,6 @@ import TinyEngine
                                   cards: [CleanLastScan.Card(id: "xc", found: 9_000_000_000, ticked: 0)])
         let again = tile(saved)
         try check(again.spoken.contains("last ") && again.figure != made.figure, "a rescan keeps the last figure, dimmed (D35): \(again.spoken)")
-        SmartCleanScanListSwitch.override = false
-        defer { SmartCleanScanListSwitch.override = true }
-        try check(tile().faceTarget == nil && tile().clicksOnButton, "off, as D265")
     }
 
     private static func review(_ clean: CleanState) -> BoardReview {

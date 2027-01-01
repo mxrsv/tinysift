@@ -392,7 +392,7 @@ struct BoardReview: Equatable {
             review.readGaps(results, clean: clean, appName: appName)
             // The row says what a finished scan missed; the grid stays while the next one runs, as the rows do.
             if scanning { review.gap = nil }
-            if scanning, SmartCleanScanListSwitch.isOn, clean.progress != nil { review.rescan = clean.scanTracker.line }
+            if scanning, clean.progress != nil { review.rescan = clean.scanTracker.line }
             review.place(locked, entries: clean.smartCards)
             if let sandboxed { review.place(sandboxed, entries: clean.smartCards) }
             return review

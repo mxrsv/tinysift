@@ -125,7 +125,7 @@ struct BoardClean: Equatable {
             // The scanning draft: the arrow becomes Stop, the caption names the place and the count, a white bar fills (D34).
             smart.graphic = .stop
             smart.target = .smartCleanStop
-            if SmartCleanScanListSwitch.isOn { smart.faceTarget = .smartClean }
+            smart.faceTarget = .smartClean
             smart.caption = Self.scanningCaption(scan)
             smart.middleCaption = Self.scanningPlace(scan)
             smart.shortCaption = Self.scanningCaption(scan, place: false)
@@ -477,11 +477,9 @@ struct BoardTools: Equatable {
             if let run = runs[screen] { tile.show(run, target: .screen(screen)) }
             tiles.append(tile)
         }
-        if FoundFillSwitch.isOn {
-            let shares = FoundFill.shares(of: sizes)
-            // A tool at work stays gray, as one that scans does (D290, D292).
-            for index in tiles.indices where !tiles[index].dimmed { tiles[index].foundFill = shares[tiles[index].id] }
-        }
+        let shares = FoundFill.shares(of: sizes)
+        // A tool at work stays gray, as one that scans does (D290, D292).
+        for index in tiles.indices where !tiles[index].dimmed { tiles[index].foundFill = shares[tiles[index].id] }
         self.tiles = tiles
     }
 

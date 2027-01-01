@@ -654,7 +654,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewColumns.swift"
-  "$ROOT/macos/Sources/Tiny/BoardDesignSwitches.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultDisk.swift"
   "$ROOT/macos/Sources/Tiny/BoardToolScan.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"

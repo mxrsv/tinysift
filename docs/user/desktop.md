@@ -282,7 +282,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   projects nobody works on ([rule](../internals/clean.md#project-build-output)); open the group for the rest. **Not in git** and **Hard to
   get back** (files changed after install, or slow or hard to download again) wait for a tick of their own, and the confirmation names what is hard to
   get back in orange. **Recent Projects**, the last group, is build output in use: no scan ticks it and the total leaves it out.
-  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, a click on the tile counts only on its round **Stop** button.
+  Device support comes back only when a device on that OS version connects, and an update only while Apple offers it. While a scan or a clean runs, only the tile's round **Stop** button stops it; a click anywhere else on the tile opens the sheet, which lists each group and where it stands.
   Once pressed during a clean, the tile says *Stopping…* until the item
   under way is done. After a run the
   [result sheet](../../macos/Sources/Tiny/BoardResultSheet.swift)
@@ -317,8 +317,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   bar of what fills it, **Applications** the icons of the eight largest apps, **CPU** its last hour, and the first agent limit a second window.
   A medium tile shows [what its figure counts](../../macos/Sources/Tiny/BoardTileMarks.swift) as icons: the apps with an update on **Updates**, the browsers with something to clean, the kinds of your largest files.
 - **Apps** also has **Updates** and **Leftovers**, two doors to the Applications sheet. [**Monitor**](../../macos/Sources/Tiny/BoardMonitor.swift) also has **Battery**,
-  **Heat**, **Network** and **Ports**; of these only Heat opens anything, CPU's popover.
-  Not released yet, behind the [`monitorGrains`](../../macos/Sources/Tiny/DevFlags.swift) switch: each opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in grains, and the words a tile leaves out show under the pointer.
+  **Heat**, **Network** and **Ports**. Each tile opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in small grains, and the words a tile leaves out show under the pointer.
 - **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the
   disk, the battery, the heat or an agent's limit.
 - What a [scan from before this launch](../../macos/Sources/Tiny/LastScanLook.swift) found is gray, with a clock and its age; the round button on

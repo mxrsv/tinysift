@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The board's small movements (spec 2026-12-13-widget-board, D299; DESIGN.md "Motion"): hover and press on its buttons, bars that glide, a list
-// that fades in when its level changes. None of it moves under reduced motion, where a press only dims, nor with `BoardMotionSwitch` off.
+// that fades in when its level changes. None of it moves under reduced motion, where a press only dims.
 //
 // Public API
 //   BoardMotion.quick(_:) / base(_:)   the token to animate with, nil when nothing should move; the argument is Reduce Motion
@@ -9,20 +9,16 @@ import SwiftUI
 //   boardLevelFade(_:)                 fades a list in when the level it shows changes
 
 enum BoardMotion {
-    static func quick(_ reduceMotion: Bool) -> Animation? { BoardMotionSwitch.isOn && !reduceMotion ? Theme.Motion.quick : nil }
-    static func base(_ reduceMotion: Bool) -> Animation? { BoardMotionSwitch.isOn && !reduceMotion ? Theme.Motion.base : nil }
+    static func quick(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : Theme.Motion.quick }
+    static func base(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : Theme.Motion.base }
 }
 
 struct BoardButtonStyle: PrimitiveButtonStyle {
     /// A press dims under reduced motion. Not the blue button's, whose shade changes anyway.
     var dims = true
 
-    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
-        if BoardMotionSwitch.isOn {
-            Button(configuration).buttonStyle(BoardPressStyle(dims: dims)).handCursor()
-        } else {
-            Button(configuration).buttonStyle(.handPlain)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration).buttonStyle(BoardPressStyle(dims: dims)).handCursor()
     }
 }
 
@@ -44,7 +40,7 @@ private struct BoardPressFace: View {
 
     var body: some View {
         configuration.label
-            // `.plain`, the style with the switch off, dims a disabled label by itself; a style of one's own does not.
+            // `.plain` dims a disabled label by itself; a style of one's own does not.
             // Under reduced motion nothing scales, so a press dims instead.
             .opacity(!enabled ? Theme.Look.Board.dimmed : dims && configuration.isPressed && reduceMotion ? Theme.Look.Board.dimmedFigure : 1)
             .environment(\.boardPressed, configuration.isPressed)
@@ -73,7 +69,7 @@ struct BoardActionFace: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shade: Color {
-        guard BoardMotionSwitch.isOn, enabled else { return .clear }
+        guard enabled else { return .clear }
         return pressed ? Theme.Look.Board.actionPressedShade : hovering ? Theme.Look.Board.actionHoverShade : .clear
     }
 
@@ -92,10 +88,10 @@ private struct BoardLevelFade<Level: Equatable>: ViewModifier {
     let level: Level
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @ViewBuilder func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         // Reduce Motion changes the trigger to one that never fires, so turning it on keeps the list and its scroll.
-        let still = !BoardMotionSwitch.isOn || reduceMotion
-        content.keyframeAnimator(initialValue: 1.0, trigger: still ? nil : level) { view, opacity in
+        let still = reduceMotion
+        return content.keyframeAnimator(initialValue: 1.0, trigger: still ? nil : level) { view, opacity in
             view.opacity(opacity)
         } keyframes: { _ in
             MoveKeyframe(still ? 1.0 : 0.0)

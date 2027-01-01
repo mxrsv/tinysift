@@ -1095,8 +1095,6 @@ struct BoardToolMessage<Actions: View>: View {
     var text: String?
     /// Sentences after `text`, each on its own lines.
     var more: [String] = []
-    /// A scan's count and its label (`18,420` over `Checked`); nil outside a scan.
-    var count: (value: String, label: String)?
     /// A scan in stages: its counts side by side. One not shown yet keeps its room, so nothing moves when it comes.
     var counts: [BoardToolCount] = []
     /// A scan runs: a small spinner, since the code knows no total (D153).
@@ -1125,7 +1123,6 @@ struct BoardToolMessage<Actions: View>: View {
                 sentence(text)
             }
             ForEach(more, id: \.self) { sentence($0) }
-            if let count { figure(count.value, count.label) }
             if !counts.isEmpty {
                 HStack(spacing: Theme.Space.s6) {
                     ForEach(counts) { count in

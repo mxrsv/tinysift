@@ -110,7 +110,7 @@ extension AppState {
 
     /// The open sheet can step aside for a flight (D360): it alone covers the board, and nothing under way in it needs it in view.
     private var sheetMayStepAside: Bool {
-        SheetStepsAsideSwitch.isOn && boardSheet != nil && onlyASheetCovers && permissions.sheet == nil && trash.press == .none
+        boardSheet != nil && onlyASheetCovers && permissions.sheet == nil && trash.press == .none
             && !boardCleanAsks.contains { $0.ask.isWaiting } && ConfirmDialog.isFree && !usesSheet()
     }
 
@@ -245,14 +245,6 @@ extension AppState {
             boardGlowWaits = []
         }
     }
-}
-
-/// Whether an open sheet steps aside for a clean's dots: on in development and canary builds, where the Develop menu turns it off and on;
-/// off in a release until the owner says it is on. Checks set `override`.
-enum SheetStepsAsideSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.sheetStepsAside) }
 }
 
 enum SheetStepsAside {

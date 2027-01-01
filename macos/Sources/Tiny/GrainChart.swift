@@ -91,8 +91,8 @@ extension GrainTone {
 }
 
 extension View {
-    /// A Monitor popover's surface: one solid sheet with nothing boxed on it while the tab is in grains, the board's own otherwise.
-    @ViewBuilder func monitorPopoverSurface() -> some View {
-        if MonitorGrainsSwitch.isOn { background(Theme.Look.Board.Grain.popover) } else { lookSurface(.board(.popover)) }
+    /// A Monitor popover's surface: one solid sheet with nothing boxed on it.
+    func monitorPopoverSurface() -> some View {
+        background(Theme.Look.Board.Grain.popover)
     }
 }

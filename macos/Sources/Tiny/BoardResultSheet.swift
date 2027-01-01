@@ -126,7 +126,7 @@ struct BoardResultSheetView: View {
     }
 
     /// A run that freed something leads with it, large (D297). One that only moved or left things keeps the figures' row.
-    private var payoff: Bool { ResultDiskSwitch.isOn && result.leadIsCleanable }
+    private var payoff: Bool { result.leadIsCleanable }
 
     /// The bar says the free space itself.
     private var showsFreeLine: Bool { result.freeLine != nil && !(payoff && result.disk != nil) }
@@ -232,7 +232,7 @@ struct BoardResultSheetView: View {
     }
 
     private func startCount() {
-        guard payoff, BoardResultCount.takes(run), BoardMotionSwitch.isOn, playsEntryMotion, !reduceMotion else { return }
+        guard payoff, BoardResultCount.takes(run), playsEntryMotion, !reduceMotion else { return }
         countStart = .now
     }
 

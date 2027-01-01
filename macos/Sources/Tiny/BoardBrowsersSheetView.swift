@@ -81,7 +81,7 @@ struct BoardBrowsersSheetView: View {
         let shownKept = listed || browsers.phase == .ready ? nil : kept
         let scanning = browsers.ownScanRunning || browsers.phase == .scanning
         // The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
-        let scansInBody = ToolScanSwitch.isOn && browsers.phase == .scanning && !listed && shownKept == nil
+        let scansInBody = browsers.phase == .scanning && !listed && shownKept == nil
         let banner = !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: scanning)
         VStack(alignment: .leading, spacing: 0) {
             BoardToolHeader(title: BoardBrowsersSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: scanning, stopsInBody: scansInBody,
@@ -133,14 +133,12 @@ struct BoardBrowsersSheetView: View {
         browsers.cancel()
     }
 
-    /// Never scanned (what it looks at, read-only, with Scan: D94), scanning with the browser core reads, no browsers and a failed scan,
+    /// Never scanned (what it looks at, read-only, with Scan: D94), no browsers and a failed scan,
     /// in the words of the page's hub.
     private var hub: some View {
         let held = BoardBrowsersSheet.scanHeld(browsers)
         let model = LookBrowsersHubModel.of(browsers, held: held)
         return BoardToolMessage(title: model.title, text: model.sentence,
-                                count: model.figure.flatMap { $0.shown ? ($0.value, $0.label) : nil },
-                                spinning: browsers.phase == .scanning && model.figure?.shown != true,
                                 quiet: browsers.phase == .idle ? LookLargeFilesHubModel.readOnly : nil,
                                 held: model.actions.contains { $0 != .stop } ? held : nil) {
             ForEach(model.actions.filter { $0 != .stop }, id: \.self) { action in

@@ -184,7 +184,7 @@ struct BoardWindow: View {
         case .screen(let screen): state.screen = screen
         case .smartClean:
             // The second click of a double-click on `Scan this Mac` or on a Clean's Stop opens nothing (D266, D280, D315).
-            guard !SmartCleanScanListSwitch.isOn || stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
+            guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
             state.openReviewSheet(.top)
         // The Smart Clean sheet opens on the scan, or on the first-scan question.
         case .smartCleanScan:
@@ -329,7 +329,7 @@ private struct BoardGridHost: View {
             } else if case .detail(let detail)? = tile.target {
                 BoardMonitorDetailHost(state: state, detail: detail, close: close)
             } else if let limit = tile.limit {
-                if MonitorGrainsSwitch.isOn, limit.awaitsReply {
+                if limit.awaitsReply {
                     BoardClaudeWaitHost(state: state, limit: limit, close: close)
                 } else {
                     limitPopover(state, limit, close)
@@ -438,8 +438,7 @@ extension AppState {
     }
 
     private var boardMonitorFacts: BoardMonitor.Facts {
-        guard MonitorGrainsSwitch.isOn else { return BoardMonitor.Facts() }
-        return BoardMonitor.Facts(memoryLine: memoryTotalBytes > 0 ? machine?.memoryLane(range: .hour, totalBytes: memoryTotalBytes).line ?? .empty : .empty,
+        BoardMonitor.Facts(memoryLine: memoryTotalBytes > 0 ? machine?.memoryLane(range: .hour, totalBytes: memoryTotalBytes).line ?? .empty : .empty,
                                   batteryLine: machine?.batteryLane().line ?? .empty, networkLine: machine?.networkLane() ?? .empty,
                                   thermal: statsFacts.thermal.level, ports: ports, sessions: readsAgents && sessionsRead ? boardSessions : [],
                                   plugged: machine?.battery.map(BoardMonitor.plugged) ?? false)
@@ -598,7 +597,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     }
 
     /// The Monitor tab in grains has wider tiles (D362), and the search field is as wide as they stand.
-    private var wide: Bool { shows == .monitor && MonitorGrainsSwitch.isOn }
+    private var wide: Bool { shows == .monitor }
 }
 
 /// A vertical scroll with the scenes' popover layer (`BoardPopoverAnchor`): the board's strips, and the Agents sheet's limits and sessions.

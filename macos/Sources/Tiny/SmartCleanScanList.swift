@@ -5,17 +5,7 @@ import TinyEngine
 // Logic only: `SmartCleanScanListView` draws it.
 //
 // Public API
-//   SmartCleanScanListSwitch   on in development and canary builds only
 //   SmartCleanScanList         the groups in scan order, what the finished ones hold, and the one being checked
-
-/// Whether a running scan's sheet, or a running Clean's (`SmartCleanRunList`, D315), lists its groups, a click on Smart Clean's tile opens that sheet, and Scan Again says how far it is: on
-/// in development and canary builds, where the Develop menu turns it off and on; off in a release until the owner says it is on. Checks
-/// set `override`.
-enum SmartCleanScanListSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.smartCleanScanList) }
-}
 
 /// The groups of a running scan. Core reads one place at a time and says what each held once it is read; a group is done when every place
 /// of it is, and only then has a figure, so no amount shows for a group still being checked.
@@ -108,11 +98,11 @@ struct SmartCleanScanList: Equatable {
         foundBytes = found.filter { !FoundMore.countsOnlyTicks($0.row.id) }.reduce(UInt64(0)) { $0.saturatingAdd($1.bytes) }
     }
 
-    /// The running scan's list, with no group before core's first update; nil with the switch off or while none runs.
+    /// The running scan's list, with no group before core's first update; nil while none runs.
     @MainActor static func of(_ clean: CleanState) -> SmartCleanScanList? {
         // `scanTracker` is not observed; reading `progress` redraws what shows this on each of core's updates.
         _ = clean.progress
-        guard SmartCleanScanListSwitch.isOn, clean.phase == .scanning else { return nil }
+        guard clean.phase == .scanning else { return nil }
         return SmartCleanScanList(places: clean.scanTracker.places, entries: clean.smartCards)
     }
 

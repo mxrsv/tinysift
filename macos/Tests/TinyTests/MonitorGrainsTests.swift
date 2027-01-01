@@ -10,7 +10,6 @@ import TinyEngine
         try looseGrainsNeverLeaveTheChart()
         try theGridFillsItsPlace()
         try aCountPastTheRowSaysHowManyMore()
-        try offLeavesEveryTileAsItWas()
         try everyTileOpensSomething()
         try anUnsaidLimitSaysSoOverItsSessions()
         try theLargePlaceIsNeverEmpty()
@@ -25,7 +24,7 @@ import TinyEngine
         try networkSaysWhatItMoved()
         try barsRunAgainstTheFirst()
         try popoversStayInTheWindow()
-        print("PASS: 20 Monitor grain checks (the tab's width, the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars, popovers inside the window)")
+        print("PASS: 19 Monitor grain checks (the tab's width, the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars, popovers inside the window)")
     }
 
     private static func point(_ x: Double, _ y: Double) -> LookLine.Point { LookLine.Point(x: x, y: y, at: Date(timeIntervalSince1970: x), value: y * 100) }
@@ -111,16 +110,9 @@ import TinyEngine
         BoardMonitor.Facts(memoryLine: line, batteryLine: line, networkLine: line, thermal: .nominal, ports: ports, sessions: sessions)
     }
 
-    private static func offLeavesEveryTileAsItWas() throws {
-        let plain = tiles()
-        try check(BoardMonitor.grained(plain, facts: facts, on: false) == plain, "with the switch off nothing changes")
-        MonitorGrainsSwitch.override = nil
-        try check(!DevFlags(built: false, defaults: nil).isOn(.monitorGrains), "a distribution build compiles it off")
-    }
-
     private static func everyTileOpensSomething() throws {
         let limits = [BoardAgents.Limit(tool: .claudeCode, window: "5-hour", percentLeft: 50, share: 0.5)]
-        let shown = BoardGrid.place(BoardMonitor.grained(tiles(limits: limits), facts: facts, on: true)).map(\.tile)
+        let shown = BoardGrid.place(BoardMonitor.grained(tiles(limits: limits), facts: facts)).map(\.tile)
         for tile in shown { try check(tile.target != nil && tile.grain != nil, "\(tile.id) opens nothing or has no mark") }
         func tile(_ id: String) -> BoardTileContent? { shown.first { $0.id == id } }
         try check(tile(BoardMonitor.portsID)?.target == .detail(.ports) && tile(BoardMonitor.portsID)?.caption == "3 processes", "Ports: \(String(describing: tile(BoardMonitor.portsID)))")
@@ -130,17 +122,17 @@ import TinyEngine
         try check(tile("limit-claude")?.grain == nil || tile("limit-claude")?.limit != nil, "a limit keeps its own popover")
         var low = facts
         low.thermal = .serious
-        let hot = BoardMonitor.grained([BoardMonitor.heat(.serious)], facts: low, on: true)[0]
+        let hot = BoardMonitor.grained([BoardMonitor.heat(.serious)], facts: low)[0]
         try check(hot.grain == .dots(GrainDots(on: 3, of: 4), .warning), "a hot Mac takes the warning colour")
     }
 
     private static func anUnsaidLimitSaysSoOverItsSessions() throws {
         let waiting = BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0, waiting: true)
-        let tile = BoardMonitor.grained(tiles(limits: [waiting]), facts: facts, on: true).first { $0.limit != nil }
+        let tile = BoardMonitor.grained(tiles(limits: [waiting]), facts: facts).first { $0.limit != nil }
         try check(tile?.figure == BoardMonitor.noLimits && tile?.captionText == BoardMonitor.limitsComeLater, "it says there is none yet: \(String(describing: tile))")
         try check(tile?.grain == .sessions([sessions[0]]), "over the tool's own sessions")
         let unreadable = BoardAgents.Limit(tool: .claudeCode, window: nil, percentLeft: 0, share: 0)
-        let unread = BoardMonitor.grained(tiles(limits: [unreadable]), facts: facts, on: true).first { $0.limit != nil }
+        let unread = BoardMonitor.grained(tiles(limits: [unreadable]), facts: facts).first { $0.limit != nil }
         try check(unread?.state == .unavailable && !unreadable.awaitsReply, "a limit that could not be read is no `not yet`")
     }
 
@@ -149,8 +141,8 @@ import TinyEngine
         let codex = BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1, age: "9d ago")
         var none = facts
         none.sessions = []
-        func placed(_ limits: [BoardAgents.Limit], _ facts: BoardMonitor.Facts, on: Bool = true) -> [BoardGrid.Placed] {
-            BoardGrid.place(BoardMonitor.grained(tiles(limits: limits), facts: facts, on: on))
+        func placed(_ limits: [BoardAgents.Limit], _ facts: BoardMonitor.Facts) -> [BoardGrid.Placed] {
+            BoardGrid.place(BoardMonitor.grained(tiles(limits: limits), facts: facts))
         }
         func full(_ tiles: [BoardGrid.Placed]) -> Bool { tiles.reduce(0) { $0 + $1.cell.width * $1.cell.height } % BoardGrid.columns == 0 }
         func tall(_ tiles: [BoardGrid.Placed]) -> [AgentTool] { tiles.filter { $0.cell.height > 1 }.compactMap { $0.tile.limit?.tool } }
@@ -162,17 +154,16 @@ import TinyEngine
         try check(tall(placed([codex], none)) == [.codex] && tall(placed([waiting], facts)) == [.claudeCode], "one alone with something to show is large")
         let alone = placed([waiting], none)
         try check(tall(alone).isEmpty && full(alone), "one with nothing to show is a row high")
-        try check(tall(placed([waiting, codex], none, on: false)) == [.claudeCode], "nothing moves with the switch off")
     }
 
     private static func theTabIsAsWideAsASheet() throws {
-        let placed = BoardGrid.place(BoardMonitor.grained(tiles(), facts: facts, on: true)), plain = BoardGrid.place(tiles())
+        let placed = BoardGrid.place(BoardMonitor.grained(tiles(), facts: facts)), plain = BoardGrid.place(tiles())
         func size(_ placed: [BoardGrid.Placed]) -> CGSize { placed.reduce(CGRect.zero) { $0.union($1.frame) }.size }
         let scale = BoardTileSize.large.scale
         try check((size(placed).width + 2 * BoardLayout.stripPadding) * scale == BoardLayout.Grain.strip && BoardLayout.Grain.strip == BoardLayout.sheetWidth, "\(size(placed))")
         try check(BoardLayout.Grain.strip + 2 * BoardLayout.Grain.margin <= BoardLayout.Tabs.width, "whole in the smallest window")
         try check(placed.allSatisfy { $0.tile.points == $0.frame.width }, "each tile draws the width of its cells")
-        try check(size(plain).width == BoardLayout.Width.four.points && size(plain).height == size(placed).height, "no other tab, and not with the switch off")
+        try check(size(plain).width == BoardLayout.Width.four.points && size(plain).height == size(placed).height, "no other tab")
         let room = CGSize(width: BoardLayout.Tabs.width, height: 900)
         try check(BoardLayout.Search.results(in: room, width: BoardLayout.Grain.strip).width == BoardLayout.Grain.strip, "Search opens as wide")
     }
@@ -188,9 +179,9 @@ import TinyEngine
         network.caption = "95 KB/s up"
         let codex = BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1, resets: "Thu 12:36")
         let late = BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 10, share: 0.1, resets: "15:30", runsOut: "13:50")
-        func aside(_ tile: BoardTileContent?, _ facts: BoardMonitor.Facts) -> BoardTileContent.Aside? { tile.flatMap { BoardMonitor.grained([$0], facts: facts, on: true)[0].aside } }
+        func aside(_ tile: BoardTileContent?, _ facts: BoardMonitor.Facts) -> BoardTileContent.Aside? { tile.flatMap { BoardMonitor.grained([$0], facts: facts)[0].aside } }
         try check(aside(memory, facts)?.words == "of 24 GB", "Memory keeps its whole")
-        let rates = BoardMonitor.grained([network], facts: facts, on: true)[0]
+        let rates = BoardMonitor.grained([network], facts: facts)[0]
         func small(_ figure: String) -> [String]? { BoardMonitor.split(figure).map { [$0.lead, $0.number, $0.unit] } }
         try check(small("983 bytes/s") == ["", "983", " B/s"] && small("1 byte/s down") == ["", "1", " B/s down"] && small("9 KB/s") == ["", "9", " KB/s"],
                   "a slow rate's unit is as small as any")
@@ -214,14 +205,14 @@ import TinyEngine
         try check(tone("9d ago") == .quiet && tone("1d ago", left: 60) == .quiet, "a day old or more is gray")
         func warns(_ age: String?) -> Bool {
             let limit = BoardAgents.Limit(tool: .codex, window: "30-day", percentLeft: 10, share: 0.1, age: age)
-            return BoardMonitor.grained(BoardAgents.limitTiles([limit], tab: false), facts: facts, on: true)[0].low
+            return BoardMonitor.grained(BoardAgents.limitTiles([limit], tab: false), facts: facts)[0].low
         }
         try check(!warns("9d ago") && warns("2h ago"), "and does not warn, aloud either")
         try check(tone("23h ago") == .warning && tone(nil) == .warning && tone(nil, left: 60) == .plain, "a younger one warns as before")
     }
 
     private static func noTwoTilesShareAMark() throws {
-        let symbols = BoardMonitor.grained(tiles(), facts: facts, on: true).compactMap { tile -> String? in
+        let symbols = BoardMonitor.grained(tiles(), facts: facts).compactMap { tile -> String? in
             if case .symbol(let name) = tile.glyph { name } else { nil }
         }
         try check(Set(symbols).count == symbols.count && symbols.count == tiles().count, "\(symbols)")

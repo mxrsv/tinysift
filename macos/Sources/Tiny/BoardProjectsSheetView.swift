@@ -54,7 +54,7 @@ struct BoardProjectsSheetView: View {
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     /// The first scan has the body to itself, its Stop included (D335); a list, or one kept from before, keeps the header's Stop.
-    private var scansInBody: Bool { ToolScanSwitch.isOn && projects.isScanning && !listed && shownKept == nil }
+    private var scansInBody: Bool { projects.isScanning && !listed && shownKept == nil }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
     private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: projects.isScanning) }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
@@ -397,8 +397,8 @@ struct BoardProjectsSheetView: View {
 
     // MARK: No list
 
-    /// Never scanned (what it looks at, read-only, with Start Scan: D94), scanning in words alone (D153) while `ToolScanSwitch` is off,
-    /// failed, and nothing found, in the Projects page's words.
+    /// Never scanned (what it looks at, read-only, with Start Scan: D94), failed, and nothing found, in the
+    /// Projects page's words. A scan has `BoardToolScanView` in this place.
     @ViewBuilder private var message: some View {
         switch projects.phase {
         case .idle:
@@ -407,7 +407,7 @@ struct BoardProjectsSheetView: View {
                 startButton(ProjectsModel.Hub.startScan)
             }
         case .scanning:
-            BoardToolMessage(title: ProjectsModel.Hub.scanningTitle, spinning: true) { EmptyView() }
+            EmptyView()
         case .failed(let failure):
             BoardToolMessage(title: ProjectsModel.Hub.failedTitle, text: failure, held: held) { startButton(ProjectsModel.Hub.scanAgain) }
         case .ready:

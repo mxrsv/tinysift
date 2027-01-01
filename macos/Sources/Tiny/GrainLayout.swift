@@ -5,19 +5,10 @@ import Foundation
 // `GrainChart.swift` draws them.
 //
 // Public API
-//   MonitorGrainsSwitch     on in development and canary builds only
 //   GrainTone               which reading a mark belongs to: colour stands on charts, bars and dots alone
 //   GrainField(line:...)    how many grains stand in each column
 //   GrainGrid(size:pitch:)  how many columns and rows a place holds, and where a grain stands in it
 //   GrainDots(on:of:)       a count's row of dots, and what does not fit it
-
-/// Whether the Monitor tab takes its grains and its tiles' own popovers: on in development and canary builds, where the Develop menu turns it
-/// off and on; off in a release until the owner says it is on. Checks set `override`.
-enum MonitorGrainsSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.monitorGrains) }
-}
 
 enum GrainTone: Equatable, Sendable {
     case cpu, memory, battery, network, heat, ports
