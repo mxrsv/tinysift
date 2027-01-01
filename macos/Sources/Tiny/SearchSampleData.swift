@@ -68,6 +68,24 @@ import TinyEngine
                       settings: SearchWords.settings, sessionsLocked: locked)
     }
 
+    /// A disk with 14.9 GB free, and what Smart Clean would take toward 40 and 100 GB (D371).
+    static var goal: SearchCommandSources.Goal {
+        let free: UInt64 = 14_900_000_000
+        func reading(_ target: UInt64) -> SpaceGoalReading {
+            SpaceGoalReading(target: target, free: free, ticked: 21_500_000_000, whole: 28_900_000_000, adds: ["simulators"], groups: [
+                .init(id: "user-caches", name: "App Caches", bytes: 9_400_000_000), .init(id: "out", name: "Project Output", bytes: 8_200_000_000),
+                .init(id: FoundMore.simulatorsID, name: "Simulators", bytes: 7_400_000_000, suggested: true), .init(id: "pkg", name: "Package Caches", bytes: 3_900_000_000),
+            ])
+        }
+        var goal = SearchCommandSources.Goal(free: free, total: 494_400_000_000)
+        for asked in [SpaceGoal.free(40_000_000_000), .more(40_000_000_000), .free(100_000_000_000), .more(100_000_000_000)] {
+            goal.readings[asked] = reading(asked.target(free: free))
+        }
+        goal.places = [.init(screen: .largeFiles, title: "Large Files", found: "48.3 GB"), .init(screen: .projects, title: "Projects", found: "8.4 GB"),
+                       .init(screen: .duplicates, title: "Duplicates", found: "3.4 GB")]
+        return goal
+    }
+
     /// What the board already holds for the commands beside them (D340).
     static var commands: SearchCommandSources {
         var held = SearchCommandSources()

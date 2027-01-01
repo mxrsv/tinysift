@@ -44,6 +44,8 @@ struct BoardReviewSheetView: View {
         var scheduleSettings: () -> Void = {}
         /// A group's menu: `Leave Out of Smart Clean`.
         var leaveOut: (BoardReview.Row) -> Void = { _ in }
+        /// Add on the goal's line: ticks what it names (D371).
+        var addForGoal: (Set<String>) -> Void = { _ in }
     }
 
     let review: BoardReview
@@ -52,6 +54,8 @@ struct BoardReviewSheetView: View {
     var trail: [BoardCrumbStep] = []
     /// What the last clean did, at the head of the sheet in place of the found figure while its report stands (D302); nil otherwise.
     var cleaned: BoardReviewCleaned?
+    /// How far the ticks get to the free space asked for in Search (D371); nil when none was.
+    var goal: SpaceGoalStrip?
     /// True while a folder Clean, preview or confirmation holds the folder chip's `×` off (FS8).
     var folderLocked = false
     /// What macOS says of Full Disk Access now, for the unread line.
@@ -86,13 +90,14 @@ struct BoardReviewSheetView: View {
     @Environment(\.boardHold) private var hold
 
     init(review: BoardReview, focus: BoardReviewFocus = .top, trail: [BoardCrumbStep] = [],
-         cleaned: BoardReviewCleaned? = nil, folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
+         cleaned: BoardReviewCleaned? = nil, goal: SpaceGoalStrip? = nil, folderLocked: Bool = false, access: UnreadAccess = .unknown, schedule: ScanSchedule? = nil,
          items: @escaping (String) -> BoardReviewItems? = { _ in nil }, ticked: Set<String> = [],
          expanded: Bool = false, gapOpen: Bool = false, actions: Actions = Actions(), ask: ScanAccessAsk? = nil) {
         self.review = review
         self.focus = focus
         self.trail = trail
         self.cleaned = cleaned
+        self.goal = goal
         self.folderLocked = folderLocked
         self.access = access
         self.schedule = schedule
@@ -114,6 +119,30 @@ struct BoardReviewSheetView: View {
     /// The clean's figure leads what it left, or an empty list. A scan started by hand drops it; Empty Trash's own scan,
     /// and one that waited for the clean to end, do not.
     private var led: BoardReviewCleaned? { review.body == .groups || review.body == .nothing ? cleaned : nil }
+
+    /// The goal stands over a list with live ticks only: a scan, a clean and its result say their own.
+    private var shownGoal: SpaceGoalStrip? { review.body == .groups && !past && led == nil && review.adding == nil ? goal : nil }
+
+    /// `Reaches 36.4 GB of 40 GB free`, what would cover the rest, and Add, which only ticks.
+    private func goalLine(_ goal: SpaceGoalStrip) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            Image(systemName: goal.mark == .reached ? "checkmark.circle.fill" : "target").font(.icon(.medium))
+                .foregroundStyle(goal.mark == .reached ? Theme.Look.Board.cleanable : Theme.Look.Board.value).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(goal.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).numerals()
+                Text(goal.line).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).numerals()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s3)
+            if let add = goal.add, let button = goal.button {
+                BoardSheetButton(title: button) { actions.addForGoal(add) }.disabled(review.locked != nil).help(review.locked ?? goal.line)
+            }
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, Theme.Space.s2)
+        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
+        .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -141,6 +170,7 @@ struct BoardReviewSheetView: View {
                 }
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
             }
+            if let shownGoal { goalLine(shownGoal) }
             if let rescan = review.rescan { SmartCleanRescanLine(line: rescan, share: review.scanShare) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
@@ -436,7 +466,7 @@ struct BoardReviewSheetView: View {
     private func groupRow(_ row: BoardReview.Row) -> some View {
         // Only the open group's items are built: the model walks every candidate of the group.
         let opened = open == row.id ? items(row.id) : nil
-        return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
+        return BoardReviewRowView(row: row, lit: shownGoal?.lit.contains(row.id) == true, locked: review.locked, adding: review.adding,
                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
                                   tick: { pressBox(row, open: opened != nil) },
                                   disclose: row.discloses ? { disclose(row.id) } : nil,
@@ -695,6 +725,8 @@ struct BoardUnreadNotice: View {
 /// row has no tick and nothing to open.
 private struct BoardReviewRowView<Items: View>: View {
     let row: BoardReview.Row
+    /// The goal's line names it (D371).
+    let lit: Bool
     let locked: String?
     /// An app closes for Clean: this row's button waits.
     let adding: String?
@@ -733,7 +765,7 @@ private struct BoardReviewRowView<Items: View>: View {
             }
         }
         .clipped()
-        .boardRowFace(hovering && disclose != nil ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
+        .boardRowFace(lit || hovering && disclose != nil ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
         .accessibilityElement(children: .contain)
         .accessibilityLabel([row.name, row.pill].joined(separator: ", "))
     }
@@ -834,7 +866,7 @@ struct BoardReviewSheetHost: View {
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
-                                     cleaned: BoardReviewCleaned(result),
+                                     cleaned: BoardReviewCleaned(result), goal: goalTarget.flatMap { state.spaceGoalStrip(target: $0) },
                                      folderLocked: folder?.clean.holdsFolderPage == true,
                                      access: UnreadAccess(state.permissions.observation(.fullDiskAccess)),
                                      schedule: folder == nil ? state.settings.scanSchedule : nil, items: { items($0, in: activeClean) },
@@ -849,6 +881,9 @@ struct BoardReviewSheetHost: View {
             .onChange(of: protectionPanel) { _, now in
                 // After the sheet is enabled again (`ProtectionPanelHost`), or the focus request lands on a disabled list.
                 if now == .none { Task { @MainActor in keepDialogClosures += 1 } }
+            }
+            .task(id: goalTarget.map { SpaceGoalState.key([.free($0)], free: state.diskNow?.free, clean: state.clean) }) {
+                if let goalTarget { await state.spaceGoal.ask([.free(goalTarget)], free: state.diskNow?.free, clean: state.clean) }
             }
             .protectionPanels(clean: activeClean, panel: $protectionPanel, focus: $protectionFocus)
             // A build starts and ends while the sheet is open, and an app may close by itself, so each line is read again.
@@ -868,6 +903,12 @@ struct BoardReviewSheetHost: View {
     }
 
     private func close() { state.boardSheet = nil }
+
+    /// The free space asked for in Search, while the sheet is the one it opened (D371).
+    private var goalTarget: UInt64? {
+        guard SpaceGoalSwitch.isOn, case .goal(let target) = focus else { return nil }
+        return target
+    }
 
     /// The first scan's question while it stands in this sheet: `Scan Without It` scans here or, while a job holds the scan, leaves
     /// it to start by itself; `Allow Full Disk Access` keeps the scan.
@@ -939,7 +980,8 @@ struct BoardReviewSheetHost: View {
             leaveOut: { row in
                 guard state.setSmartCleanGroup(row.id, on: false) else { return }
                 state.actions.post(ActionNotice(tone: .info, text: SmartCleanGroups.leftOut(row.name)))
-            }
+            },
+            addForGoal: { state.addForSpaceGoal($0) }
         )
     }
 }

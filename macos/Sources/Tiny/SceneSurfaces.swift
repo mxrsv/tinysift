@@ -47,7 +47,7 @@ enum SceneSurface: Equatable {
     /// Every scene's surface, keyed by its `--snapshot` name.
     static let byScene: [String: SceneSurface] = table([
         (.view("SearchPanelView"), ["search-panel", "search-panel-app", "search-panel-actions", "search-panel-uninstall", "search-panel-none",
-            "search-panel-many"]),
+            "search-panel-many", "search-panel-goal", "search-panel-goal-short"]),
                         (.view("PermissionGuideView"), ["permissions-fda", "permissions-fda-observed", "permissions-fda-reopen",
                                                         "permissions-finder"]),
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
@@ -110,7 +110,7 @@ enum SceneSurface: Equatable {
                                          "board-review-from-disk", "board-review-ask", "board-review-folder", "board-review-unread",
                                          "board-review-unread-open",
                                          "board-review-held-caches", "board-review-held-quitting", "board-review-held-only",
-                                         "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
+                                         "board-review-goal", "board-review-open-apps", "board-review-open-apps-added", "board-review-open-apps-many",
                                          "board-review-open-apps-all", "board-review-locked", "board-review-found-more", "board-review-found-more-open",
                                          "board-review-app-caches", "board-review-no-containers", "board-review-offline-apps",
                                          "board-waiting", "board-waiting-next"]),

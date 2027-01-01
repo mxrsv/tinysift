@@ -173,6 +173,17 @@ actor FakeCleanEngine: CleanEngine {
         heldRemoval = nil
     }
     func failDiscover(with error: FfiError?) { discoverError = error }
+    /// What core would pick for a space goal, scripted from the gap, the ticks and what the sheet offers; nil cannot say.
+    private var goalPick: (@Sendable (UInt64, [String], [String]) -> [String])?
+    private(set) var goalsAsked: [(gap: UInt64, ticked: [String], among: [String])] = []
+    func answerGoal(_ pick: (@Sendable (UInt64, [String], [String]) -> [String])?) { goalPick = pick }
+    func cleanGoal(gapBytes: UInt64, ticked: [String], among: [String], mode: FfiDeleteMode) async throws -> FfiGoalSelection? {
+        goalsAsked.append((gapBytes, ticked, among))
+        return goalPick.map {
+            FfiGoalSelection(candidateIds: $0(gapBytes, ticked, among), sureBytes: 0, gapBytes: gapBytes, shortfallBytes: 0, beyondDefaultCategories: [],
+                             afterTrashBytes: 0, trashMode: mode == .trash, projectsMissing: false, alreadyEnough: false)
+        }
+    }
     /// What the Projects page's grouping returns (`cleanProjects`).
     private var scriptedProjects: [FfiProject] = []
     func useProjects(_ projects: [FfiProject]) { scriptedProjects = projects }

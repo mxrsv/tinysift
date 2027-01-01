@@ -18,6 +18,8 @@ import TinyEngine
 enum BoardReviewFocus: Equatable, Sendable {
     case top
     case group(String)
+    /// At the top, with the free space asked for in Search over the list (D371).
+    case goal(UInt64)
 }
 
 struct BoardReview: Equatable {
@@ -281,7 +283,7 @@ struct BoardReview: Equatable {
     /// The row the sheet scrolls to as it opens: none at the top, a group's own row.
     func row(for focus: BoardReviewFocus) -> String? {
         switch focus {
-        case .top: nil
+        case .top, .goal: nil
         case .group(let id): rows.contains { $0.id == id } ? id : nil
         }
     }

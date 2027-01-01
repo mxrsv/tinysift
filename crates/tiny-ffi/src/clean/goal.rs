@@ -76,7 +76,9 @@ fn overlapping(paths: &HashMap<&str, &std::path::Path>) -> HashSet<String> {
 impl TinySession {
     /// Picks the removals of the last home scan that reach `gap_bytes` of
     /// free space at the lowest price (`docs/internals/clean.md#the-space-goal`).
-    /// `starts_ticked` is the page's default selection; `projects` is the
+    /// `starts_ticked` is the page's selection; `among` names the candidates the
+    /// page offers as one click, and nothing outside both is ever picked, so a
+    /// suggestion never names an item its page would not tick. `projects` is the
     /// Projects page's result, or `None` when it has none this session, in
     /// which case no build output counts. Nothing held by a process, kept by
     /// a rule, private-looking, report-only, administrator-only, bound for
@@ -85,6 +87,7 @@ impl TinySession {
         &self,
         gap_bytes: u64,
         starts_ticked: Vec<String>,
+        among: Vec<String>,
         mode: FfiDeleteMode,
         projects: Option<Vec<FfiProject>>,
     ) -> Result<FfiGoalSelection, FfiError> {
@@ -92,6 +95,7 @@ impl TinySession {
         let policy = self.load_policy()?;
         let matcher = Matcher::new();
         let ticked: HashSet<String> = starts_ticked.into_iter().collect();
+        let offered: HashSet<String> = among.into_iter().collect();
         // By path: the Projects result comes from that page's own scan (`clean_projects`), whose
         // candidate IDs are not the home's.
         let mut project_of: HashMap<String, (bool, Option<i64>)> = HashMap::new();
@@ -128,7 +132,8 @@ impl TinySession {
                 let Some(stored) = discovery.candidates.get(&found.id) else {
                     continue;
                 };
-                if overlap.contains(&found.id) {
+                let named = ticked.contains(&found.id) || offered.contains(&found.id);
+                if !named || overlap.contains(&found.id) {
                     continue;
                 }
                 let kept = stored.item.path.is_absolute()

@@ -282,11 +282,11 @@ private struct SearchDetailView: View {
             .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader).layoutPriority(2)
             // In the smallest window the actions stay whole, and what is said of the result gives way.
             ViewThatFits(in: .vertical) {
-                told(about.facts, note: about.note)
-                told(about.facts, note: nil)
-                told(Array(about.facts.prefix(Self.leastFacts + 2)), note: nil)
-                told(Array(about.facts.prefix(Self.leastFacts + 1)), note: nil)
-                told(Array(about.facts.prefix(Self.leastFacts)), note: nil)
+                told(about, about.facts.count, note: about.note)
+                told(about, about.facts.count, note: nil)
+                told(about, Self.leastFacts + 2, note: nil)
+                told(about, Self.leastFacts + 1, note: nil)
+                told(about, Self.leastFacts, note: nil)
                 Color.clear
             }
             .layoutPriority(1)
@@ -308,9 +308,10 @@ private struct SearchDetailView: View {
 
     private static let leastFacts = 2
 
-    private func told(_ facts: [SearchFact], note: String?) -> some View {
+    private func told(_ about: SearchDetail, _ count: Int, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(facts.enumerated()), id: \.offset) { fact($0.element) }
+            if let meter = about.meter { SearchMeterView(meter: meter).padding(.bottom, Theme.Space.s3) }
+            ForEach(Array(about.facts.prefix(count).enumerated()), id: \.offset) { fact($0.element) }
             if let note {
                 Text(verbatim: note).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.Space.s2)
@@ -322,11 +323,47 @@ private struct SearchDetailView: View {
         VStack(spacing: 0) {
             SearchRule()
             HStack(spacing: Theme.Space.s2) {
+                if let symbol = fact.symbol {
+                    Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.Look.ink2).frame(width: Theme.LookSize.logo).accessibilityHidden(true)
+                }
                 Text(verbatim: fact.label).foregroundStyle(Theme.Look.ink3).lineLimit(1).mayCutOff()
                 Spacer(minLength: 0)
                 Text(verbatim: fact.value).fontWeight(.medium).monospacedDigit().foregroundStyle(Theme.Look.ink).lineLimit(1).layoutPriority(1).mayCutOff()
             }
             .font(.scaled(.body)).frame(height: Theme.LookSize.searchFact)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// How far a clean gets to the free space asked for (D371): gray for what is free now, green for what would be freed, a tick at the goal.
+private struct SearchMeterView: View {
+    let meter: SearchMeter
+
+    var body: some View {
+        let words = HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            Text(verbatim: meter.from).foregroundStyle(Theme.Look.ink3)
+            Spacer(minLength: 0)
+            Text(verbatim: meter.to).fontWeight(.medium).foregroundStyle(Theme.Look.ink)
+        }
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Theme.Look.ink3).frame(width: width * meter.now)
+                        Rectangle().fill(Theme.Look.Board.cleanable).frame(width: width * meter.gain)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: BoardLayout.sheetBar)
+                    .background(Theme.Look.Board.free)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.barRadius))
+                    Rectangle().fill(Theme.Look.ink).frame(width: 2, height: geometry.size.height).offset(x: width * meter.goal - 1)
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: BoardLayout.sheetBar * 2)
+            words.font(.scaled(.body)).monospacedDigit().lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -398,11 +435,11 @@ extension SearchAction {
             switch command {
             case .uninstall, .emptyTrash: "trash"
             case .updateApps, .updateApp: "arrow.down.circle"
-            case .scanSmartClean, .scanEverything, .scan: "viewfinder"
+            case .scanSmartClean, .scanEverything, .scan, .scanForGoal: "viewfinder"
             case .stopSmartClean: "stop.circle"
             case .turn, .turnLoginItem: "power"
             case .settings: "slider.horizontal.3"
-            case .reviewSmartClean, .reviewGroup, .editBoard, .type: "arrow.up.right"
+            case .reviewSmartClean, .reviewGroup, .reviewForGoal, .editBoard, .type: "arrow.up.right"
             }
         }
     }
