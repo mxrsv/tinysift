@@ -353,12 +353,13 @@ impl Reader<'_> {
 
     /// Only root can clear an override, so a removed app leaves `enabled`
     /// behind for good. Such a trace has no installed app and launchd holds
-    /// no job under its label: nothing opens, and there is nothing to switch.
+    /// no job under its label, nor runs an app with that id: nothing opens.
     /// A login session always holds jobs, so an empty table is one that was
     /// not read and proves no label unused.
     fn has_something_to_start(&self, label: &str) -> bool {
         self.launchd.gui.is_empty()
             || self.launchd.gui.contains_key(label)
+            || self.launchd.running_apps.contains_key(label)
             || self.override_owner(label).is_some()
     }
 

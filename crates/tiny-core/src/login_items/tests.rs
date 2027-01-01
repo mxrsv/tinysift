@@ -291,6 +291,7 @@ fn an_enabled_override_nothing_can_start_from_is_not_listed() {
         for label in [
             "com.example.removed.helper",
             "com.example.loaded",
+            "com.example.elsewhere",
             "com.example.theta.LoginHelper",
         ] {
             s.overrides.insert(label.into(), Override::Enabled);
@@ -300,10 +301,14 @@ fn an_enabled_override_nothing_can_start_from_is_not_listed() {
     let mac = FakeMac::default().with(|s| {
         overrides(s);
         s.gui.insert("com.example.loaded".into(), None);
+        // A running app in a folder the app list does not cover.
+        s.gui
+            .insert("application.com.example.elsewhere.12.34".into(), Some(99));
     });
     let report = discover(&fx.env(&mac, &list));
     assert!(!listed(&report, "com.example.removed.helper"));
     assert!(listed(&report, "com.example.loaded"));
+    assert!(listed(&report, "com.example.elsewhere"));
     assert!(listed(&report, "com.example.theta.LoginHelper"));
 
     // No job read at all: that proves no label unused, so none is hidden.
