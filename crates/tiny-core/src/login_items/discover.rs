@@ -344,6 +344,24 @@ impl Reader<'_> {
         Some(item)
     }
 
+    /// The installed app an override with no plist belongs to, by its label.
+    fn override_owner(&self, label: &str) -> Option<&InstalledApp> {
+        self.index
+            .by_bundle_id(label)
+            .or_else(|| self.index.by_label_prefix(label))
+    }
+
+    /// Only root can clear an override, so a removed app leaves `enabled`
+    /// behind for good. Such a trace has no installed app and launchd holds
+    /// no job under its label: nothing opens, and there is nothing to switch.
+    /// A login session always holds jobs, so an empty table is one that was
+    /// not read and proves no label unused.
+    fn has_something_to_start(&self, label: &str) -> bool {
+        self.launchd.gui.is_empty()
+            || self.launchd.gui.contains_key(label)
+            || self.override_owner(label).is_some()
+    }
+
     fn override_item(&self, label: &str) -> LoginItem {
         let id = override_id(label);
         let mut item = self.base(
@@ -355,9 +373,7 @@ impl Reader<'_> {
         item.name = label.to_string();
         item.label = Some(label.to_string());
         item.owner = self
-            .index
-            .by_bundle_id(label)
-            .or_else(|| self.index.by_label_prefix(label))
+            .override_owner(label)
             .map_or_else(Owner::unknown, Owner::installed);
         item.is_tinysift = is_tinysift(&item.owner);
         self.set_launchd_state(&mut item, label, false);
@@ -493,8 +509,10 @@ pub fn discover(env: &Env) -> LoginItemsReport {
         }
     }
 
-    // Overrides with no plist: listed only while enabled. A `com.apple.*`
-    // one has no program to judge and is Apple's own toggle: never listed.
+    // Overrides with no plist: listed only while enabled, and only while
+    // something can start from them (`has_something_to_start`). A
+    // `com.apple.*` one has no program to judge and is Apple's own toggle:
+    // never listed.
     let known: HashSet<String> = items.iter().filter_map(|i| i.label.clone()).collect();
     let mut overrides: Vec<&String> = reader
         .launchd
@@ -504,6 +522,7 @@ pub fn discover(env: &Env) -> LoginItemsReport {
             **value == Override::Enabled
                 && !known.contains(*label)
                 && !label.starts_with("com.apple.")
+                && reader.has_something_to_start(label)
         })
         .map(|(label, _)| label)
         .collect();

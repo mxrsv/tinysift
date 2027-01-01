@@ -240,6 +240,7 @@ fn running_pid_and_overrides_come_from_one_read_each() {
     let mac = FakeMac::default().with(|s| {
         s.gui.insert("dev.t.running".into(), Some(4242));
         s.gui.insert("dev.t.idle".into(), None);
+        s.gui.insert("dev.t.loginhelper".into(), None);
         s.overrides.insert("dev.t.off".into(), Override::Disabled);
         s.overrides
             .insert("dev.t.forcedon".into(), Override::Enabled);
@@ -278,6 +279,37 @@ fn running_pid_and_overrides_come_from_one_read_each() {
         ]
     );
     assert_eq!(mac.codesign_calls(), 0, "no signature on the first paint");
+}
+
+/// A removed app leaves its `enabled` override behind for good: 23 of 61 rows
+/// on a real Mac (2027-01-01) were such traces.
+#[test]
+fn an_enabled_override_nothing_can_start_from_is_not_listed() {
+    let fx = Fixture::new();
+    fx.app("Theta", "com.example.theta");
+    let overrides = |s: &mut fake::State| {
+        for label in [
+            "com.example.removed.helper",
+            "com.example.loaded",
+            "com.example.theta.LoginHelper",
+        ] {
+            s.overrides.insert(label.into(), Override::Enabled);
+        }
+    };
+    let list = MemoryList::with(&[]);
+    let mac = FakeMac::default().with(|s| {
+        overrides(s);
+        s.gui.insert("com.example.loaded".into(), None);
+    });
+    let report = discover(&fx.env(&mac, &list));
+    assert!(!listed(&report, "com.example.removed.helper"));
+    assert!(listed(&report, "com.example.loaded"));
+    assert!(listed(&report, "com.example.theta.LoginHelper"));
+
+    // No job read at all: that proves no label unused, so none is hidden.
+    let unread = FakeMac::default().with(overrides);
+    let report = discover(&fx.env(&unread, &list));
+    assert!(listed(&report, "com.example.removed.helper"));
 }
 
 #[test]

@@ -17,7 +17,9 @@ sift login-items --json    # the same list as JSON
 - Helpers inside installed apps (`Contents/Library/LaunchAgents`, `LaunchDaemons`, `LoginItems`) that
   launchd knows about.
 - launchd's own view: one `launchctl print` of your session, one of the system domain, and
-  `launchctl print-disabled` for what is switched off.
+  `launchctl print-disabled` for what is switched off. That last list also keeps a name for every helper an app ever switched on,
+  after the app is gone. Such a name is listed only while launchd has it loaded or the app it belongs to is installed
+  ([rule](../../crates/tiny-core/src/login_items/discover.rs)).
 
 Apple's own items are left out: anything whose program lives under `/System`, `/usr/libexec` or
 `/usr/sbin` or is signed by Apple. An item named `com.apple.…` whose program Apple did not sign is
