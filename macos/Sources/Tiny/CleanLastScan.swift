@@ -29,11 +29,14 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     }
 
     /// Everything Smart Clean found, ticked or not, with what open apps hold beside a group: its tile's figure. A result kept before cards
-    /// were has the ticked part alone.
+    /// were has the ticked part alone. A group with only a ceiling proves no amount, so beside measured groups it is left out and the rest is a
+    /// floor: one such group must not hide what the others hold.
     var found: CleanFound {
         guard let cards else { return CleanFound(bytes: bytes, mark: mark) }
-        return CleanFound(bytes: cards.reduce(cards.isEmpty ? 0 : held ?? 0) { $0.saturatingAdd($1.found) },
-                          mark: .combined(cards.map { $0.foundMark ?? .exact }))
+        let measured = cards.filter { $0.foundMark != .upTo }
+        let counted = measured.isEmpty ? cards : measured
+        return CleanFound(bytes: counted.reduce(cards.isEmpty ? 0 : held ?? 0) { $0.saturatingAdd($1.found) },
+                          mark: .combined(counted.map { $0.foundMark ?? .exact } + (counted.count < cards.count ? [.atLeast] : [])))
     }
 
     /// The kept cards while the result is fresh, nil when it is stale or was kept before cards were (Overview then draws as never scanned).

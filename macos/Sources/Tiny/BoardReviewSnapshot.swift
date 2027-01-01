@@ -9,8 +9,8 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists. `board-empty-trash-unread`: the same press without
-/// Full Disk Access, when macOS lets no one read what is in the Trash.
+/// window in the app, so the scene draws its card over the scrim, with the names it lists. `board-empty-trash-unread`: Empty Trash on a
+/// Result sheet without Full Disk Access, when macOS lets no one read what is in the Trash; the sheet behind is this one.
 /// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
 /// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
@@ -120,7 +120,7 @@ extension Main {
             if let hard = BoardReviewItems(clean: clean, cardID: CleanCatalog.projectOutputID, home: ReviewFixture.home)?.parts.last {
                 BoardReviewItems.toggle(hard, in: clean)
             }
-        case .boardEmptyTrash, .boardEmptyTrashUnread: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
+        case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         case .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps:
             clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["dd-0", "uc-2", "dl-0", "sh-0"])
         default: break
@@ -175,11 +175,17 @@ extension Main {
         }
         var confirmation: ConfirmationCopy?
         if [.boardEmptyTrash, .boardEmptyTrashUnread, .boardReviewBuildOutputClean].contains(scene) {
-            let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
-            let scope = BoardReviewClean.scope(removal: removal, clean: clean)
+            // An unread Trash has no size, so the sheet lists no row to tick: only `CleanCardsOperations.emptyTrash` asks for it, with this removal.
+            let unread = scene == .boardEmptyTrashUnread
+            let removal = unread ? clean.headroomBasis.ownClean(in: [CleanCardsOperations.trashID])
+                : SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
+            let scope = unread ? CleanControlScope(name: BoardReviewClean.trashName, removal: removal) : BoardReviewClean.scope(removal: removal, clean: clean)
             let copy = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean), scope: scope)
             confirmation = EmptyTrashConfirmation.copy(copy, scope: scope, categories: clean.categories,
                                                        cleanStartedAt: BoardFixture.now.addingTimeInterval(-60), now: BoardFixture.now)
+            guard !unread || confirmation?.message.contains(EmptyTrashConfirmation.unread) == true else {
+                throw NSError(domain: "Tiny", code: 3, userInfo: [NSLocalizedDescriptionKey: "\(scene.rawValue): the dialog does not say the Trash was not read"])
+            }
         }
         if [.boardReviewOpenApps, .boardReviewOpenAppsAdded, .boardReviewOpenAppsMany, .boardReviewOpenAppsAll].contains(scene) {
             let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection

@@ -10,7 +10,9 @@ import TinyEngine
         try theSettingsStartOffAndReset()
         try theConfirmationSaysWhatGoesForGood()
         try theWordsAreTheApprovedOnes()
+        try everythingAScanFoundIsCounted()
         try await askMeScansAndNeverCleans()
+        try await whatDidNotStartTickedIsNamed()
         try await cleanForMeDeletesForGoodOnce()
         try await aDiskStillLowIsNotCleanedAgain()
         try await aNewDipIsAnsweredAgain()
@@ -244,6 +246,32 @@ import TinyEngine
             try check(ran && asked.isEmpty && executed.isEmpty, "it only scans")
             try check(launch.said.count == 1 && launch.said[0].place == .review && launch.state.actions.notice == nil, "and says so once, got \(launch.said)")
         }
+    }
+
+    private static func whatDidNotStartTickedIsNamed() async throws {
+        try await with(.ask) { launch in
+            await launch.engine.useCategories([
+                T.category("user-caches", candidates: [T.candidate("a", size: gigabyte, path: "/u/a")]),
+                T.category("downloads-old", risk: .review, candidates: [T.candidate("dl", risk: .review, size: 7 * gigabyte, path: "/u/Downloads/dl")],
+                           comesBack: .trashOnly),
+            ])
+            _ = await launch.look()
+            let fact = launch.said.first?.fact
+            try check(fact == "Found \(CleanCopy.bytes(8 * gigabyte)), \(CleanCopy.bytes(gigabyte)) ready to clean.", "both figures, got \(String(describing: fact))")
+        }
+    }
+
+    private static func everythingAScanFoundIsCounted() throws {
+        func found(_ cards: [(UInt64, CleanSizeMark?)]?, held: UInt64? = nil) -> CleanFound {
+            CleanLastScan(bytes: 4, isLowerBound: false, finishedAt: start,
+                          cards: cards?.enumerated().map { CleanLastScan.Card(id: "\($0.offset)", found: $0.element.0, ticked: 0, foundMark: $0.element.1) },
+                          held: held).found
+        }
+        try check(found([(300, nil), (100, nil)], held: 50) == CleanFound(bytes: 450), "every group and what open apps hold")
+        try check(found(nil) == CleanFound(bytes: 4), "a result kept before groups were has its one figure")
+        try check(found([(300, .atLeast), (100, nil)]) == CleanFound(bytes: 400, mark: .atLeast), "a floor stays one")
+        try check(found([(300, nil), (9_000, .upTo)]) == CleanFound(bytes: 300, mark: .atLeast), "a ceiling hides no measured group")
+        try check(found([(9_000, .upTo)]) == CleanFound(bytes: 9_000, mark: .upTo), "a ceiling alone stays one")
     }
 
     private static func cleanForMeDeletesForGoodOnce() async throws {
