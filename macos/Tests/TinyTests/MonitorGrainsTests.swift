@@ -24,7 +24,8 @@ import TinyEngine
         try batteryFallsOnlyWhileItDoes()
         try networkSaysWhatItMoved()
         try barsRunAgainstTheFirst()
-        print("PASS: 19 Monitor grain checks (the tab's width, the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars)")
+        try popoversStayInTheWindow()
+        print("PASS: 20 Monitor grain checks (the tab's width, the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars, popovers inside the window)")
     }
 
     private static func point(_ x: Double, _ y: Double) -> LookLine.Point { LookLine.Point(x: x, y: y, at: Date(timeIntervalSince1970: x), value: y * 100) }
@@ -283,6 +284,23 @@ import TinyEngine
         try check(detail.tile.state == .unavailable && detail.window == "last 6 h" && detail.received != nil && detail.axis == ["60 min ago", "Now"], "\(detail)")
         let none = BoardNetworkDetail(usage: nil, sampling: true, unit: .bytes, lines: BoardNetworkDetail.Lines(), totals: nil)
         try check(none.received == nil && none.caption == nil && none.tile.state == .warming, "nothing counted is not zero")
+    }
+
+    private static func popoversStayInTheWindow() throws {
+        let scale = BoardTileSize.large.scale
+        for width in 1...2 {
+            for column in 0...(BoardGrid.columns - width) {
+                let frame = BoardGrid.frame(BoardGrid.Cell(column: column, row: 0, width: width, height: 1), unit: BoardLayout.Grain.unit)
+                let anchor = BoardGrid.popoverAnchor(frame, scale: scale)
+                let middle = BoardLayout.Grain.margin + (BoardLayout.stripPadding + frame.minX) * scale + anchor.midX
+                let half = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow
+                let window = BoardLayout.Grain.strip + 2 * BoardLayout.Grain.margin
+                try check(middle - half >= -0.01 && middle + half <= window + 0.01, "column \(column), \(width) wide: \(middle)")
+                try check(anchor.width > 2 * BoardLayout.Popover.arrow * 0.9 && anchor.minX >= 0 && anchor.maxX <= frame.width * scale + 0.01 && anchor.height == frame.height * scale,
+                          "the anchor is a part of its tile: \(anchor)")
+                if width == 2 { try check(abs(anchor.width - frame.width * scale) < 0.01, "a wide tile hangs its popover from its middle: \(anchor)") }
+            }
+        }
     }
 
     private static func barsRunAgainstTheFirst() throws {
