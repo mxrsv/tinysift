@@ -30,7 +30,7 @@
 //! file of a root into memory, stops at a depth of 12, aborts the whole walk
 //! on one unreadable folder and has no cancellation or progress.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
@@ -1015,14 +1015,30 @@ fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut 
 /// An archive and its unpacked files are copies of each other, whether or not
 /// the archive has a row (it is small, git tracks it, or it is a copy itself),
 /// so neither stays in `alone`. A file counts as soon as the archive lists it
-/// with its size, even when others of the archive are gone. A stop part way
-/// leaves nothing in `alone`: the archives not read may hold any of them.
+/// with its size, even when others of the archive are gone; the archive only
+/// when all its files are in one place. A file is told by its inode: the
+/// archive may spell a name in another case or Unicode form than the folder.
+/// A stop part way leaves nothing in `alone`: the archives not read may hold
+/// any of them.
 fn leave_out_unpacked(alone: &mut HashSet<PathBuf>, zips: &[PathBuf], cancel: Option<&AtomicBool>) {
-    let above: HashSet<PathBuf> = alone
-        .iter()
-        .flat_map(|path| path.ancestors().skip(1))
-        .map(Path::to_path_buf)
-        .collect();
+    if zips.is_empty() {
+        return;
+    }
+    let mut above: HashSet<PathBuf> = HashSet::new();
+    let mut lengths: HashSet<u64> = HashSet::new();
+    let mut by_inode: HashMap<(u64, u64), PathBuf> = HashMap::new();
+    for path in alone.iter() {
+        above.extend(path.ancestors().skip(1).map(Path::to_path_buf));
+        if let Ok(meta) = fs::symlink_metadata(path) {
+            lengths.insert(meta.len());
+            by_inode.insert((meta.dev(), meta.ino()), path.clone());
+        }
+    }
+    let unpacked = |path: &Path, size: u64| {
+        fs::symlink_metadata(path)
+            .ok()
+            .filter(|meta| meta.is_file() && meta.len() == size)
+    };
     for zip in zips {
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             alone.clear();
@@ -1032,12 +1048,21 @@ fn leave_out_unpacked(alone: &mut HashSet<PathBuf>, zips: &[PathBuf], cancel: Op
         if !zip.parent().is_some_and(|folder| above.contains(folder)) {
             continue;
         }
-        if alone.contains(zip) && unpacked_beside(zip).is_some() {
-            alone.remove(zip);
-        }
-        for (path, size) in places_beside(zip) {
-            if alone.contains(&path) && fs::symlink_metadata(&path).is_ok_and(|m| m.len() == size) {
-                alone.remove(&path);
+        for files in places_beside(zip).into_iter().flatten() {
+            if alone.contains(zip)
+                && !files.is_empty()
+                && files
+                    .iter()
+                    .all(|(path, size)| unpacked(path, *size).is_some())
+            {
+                alone.remove(zip);
+            }
+            for (path, size) in files.iter().filter(|(_, size)| lengths.contains(size)) {
+                let met =
+                    unpacked(path, *size).and_then(|meta| by_inode.get(&(meta.dev(), meta.ino())));
+                if let Some(met) = met {
+                    alone.remove(met);
+                }
             }
         }
     }

@@ -369,6 +369,49 @@ fn a_file_out_of_a_small_archive_is_not_called_uncopied() {
     assert_eq!(rows(&home.scan()), row("no_copy_found"));
 }
 
+/// Not every unarchiver puts the files where Archive Utility does.
+#[test]
+fn an_archive_unpacked_another_way_is_not_called_uncopied() {
+    let film = bytes(1);
+    let only_film = zip(&[("film.mov", film.clone())]);
+    let two = zip(&[("film.mov", film.clone()), ("notes.txt", b"hi".to_vec())]);
+    let both = |group| {
+        vec![
+            ("film.mov".to_string(), "only_copy", None),
+            ("set.zip".to_string(), group, None),
+        ]
+    };
+    let home = Home::new();
+    home.write("Movies/set.zip", &only_film);
+    home.write("Movies/set/film.mov", &film);
+    assert_eq!(rows(&home.scan()), both("only_copy"));
+    let home = Home::new();
+    home.write("Movies/set.zip", &two);
+    home.write("Movies/film.mov", &film);
+    // `notes.txt` is only in the archive.
+    assert_eq!(rows(&home.scan()), both("no_copy_found"));
+    home.write("Movies/notes.txt", b"hi");
+    assert_eq!(rows(&home.scan()), both("only_copy"));
+}
+
+/// The archive and the disk can spell one name in two ways.
+#[test]
+fn an_unpacked_file_is_told_by_what_it_is_not_by_its_spelling() {
+    let film = bytes(1);
+    let home = Home::new();
+    home.write("Movies/a.zip", &zip(&[("Set/film.mov", film.clone())]));
+    home.write("Movies/set/film.mov", &film);
+    // APFS finds `Set` as `set`; where case counts, a link stands in.
+    let other = home.root.join("Movies/Set");
+    if !other.exists() {
+        std::os::unix::fs::symlink("set", &other).unwrap();
+    }
+    let scan = home.scan();
+    let film = scan.files.iter().find(|f| f.path.ends_with("film.mov"));
+    assert!(film.is_none_or(|f| f.group.id() == "only_copy"));
+    assert!(scan.files.iter().all(|f| f.group.id() != "no_copy_found"));
+}
+
 #[test]
 fn a_length_no_other_file_has_is_never_read() {
     let home = Home::new();

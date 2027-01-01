@@ -1172,8 +1172,9 @@ pairs of step 2b.
   header says them. An archive that is a copy, or whose unpacked folder holds a copy's row, gets no row of step 2c, so no row of the group
   needs another to stay.
 - **Archives.** A file that a `.zip` of any size lists with its length, unpacked beside it or in a folder of its name, is not
-  `no_copy_found`, even when the rest of the archive's files are gone; nor is a `.zip` with all its files there. The archive needs no
-  row for that. Only its list is read, so names and lengths decide. Other formats, a `.zip` whose list cannot be read, and files moved
+  `no_copy_found`, even when the rest of the archive's files are gone; nor is a `.zip` with all its files in one of those places. The
+  file is told by its inode, so the archive may spell its name in another case or Unicode form. The archive needs no row for that.
+  Only its list is read, so names and lengths decide. Other formats, a `.zip` whose list cannot be read, and files moved
   elsewhere after unpacking are not matched.
 - **Two tools' copies.** Identical models in two hidden folders are no copies to remove; each keeps the group and words it has without a
   comparison.

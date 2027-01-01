@@ -130,22 +130,21 @@ pub(crate) fn unpacked_beside(archive: &Path) -> Option<(Extracted, Vec<PathBuf>
     Some((extracted, files))
 }
 
-/// Where each file `archive` lists could have been unpacked, with its size:
-/// beside the archive, or in a folder named after it. Nothing is looked up.
-pub(crate) fn places_beside(archive: &Path) -> Vec<(PathBuf, u64)> {
-    let (Some(entries), Some(parent), Some(stem)) =
-        (read_entries(archive), archive.parent(), archive.file_stem())
-    else {
-        return Vec::new();
+/// The files `archive` lists, by path and size, at each of the two places an
+/// unarchiver puts them: beside the archive, and in a folder named after it.
+/// Nothing is looked up.
+pub(crate) fn places_beside(archive: &Path) -> Option<[Vec<(PathBuf, u64)>; 2]> {
+    let entries = read_entries(archive)?;
+    let parent = archive.parent()?;
+    let under = |base: PathBuf| {
+        entries
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::File)
+            .map(|entry| (base.join(&entry.name), entry.size))
+            .collect::<Vec<_>>()
     };
-    let named = parent.join(stem);
-    entries
-        .iter()
-        .filter(|entry| entry.kind == EntryKind::File)
-        .flat_map(|entry| {
-            [parent, named.as_path()].map(|base| (base.join(&entry.name), entry.size))
-        })
-        .collect()
+    let named = parent.join(archive.file_stem()?);
+    Some([under(parent.to_path_buf()), under(named)])
 }
 
 /// The archive's entries, `None` when it is not a readable zip, is too large
