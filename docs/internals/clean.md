@@ -270,6 +270,10 @@ action per provider with `map_action`:
 | Trash       | refused before execution | `ExecAction::Trash`      |
 | Hard delete | `ExecAction::EmptyTrash` | `ExecAction::HardDelete` |
 
+A tool category removes for good under either choice. [`removed_for_good`](../../crates/tiny-core/src/clean/providers/mod.rs) names those
+from the providers themselves, so the plan and the menu of `sift clean` never call one recoverable. The menu has a Trash row only
+when a path still selected after the review can go there and the Trash itself is not selected (`Destination`).
+
 A path's action then becomes a `Removal` (`removal_of`): Trash moves through `FinderTrash`, so Put Back works; Hard delete
 is `Removal::HardDelete`, which the desktop never plans, except that `trash_in_every_mode` categories still go to the Trash
 and an item with a `hard_delete_refusal` stays; the Trash row is `EmptyTrash`. `execute_checked` compares each item with

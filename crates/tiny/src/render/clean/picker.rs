@@ -8,6 +8,7 @@ use super::picker_drill;
 use super::providers::{category_family, Family};
 use super::report::truncate;
 use super::types::RiskLevel;
+use super::Destination;
 
 pub use picker_drill::drill_down;
 
@@ -135,19 +136,13 @@ pub enum ActionChoice {
 /// Action menu including the optional `Review paths` entry (drill-down).
 /// `offer_review = false` hides the entry; the caller already knows whether
 /// drill-down is in scope (--review-paths flag, or already drilled once).
-pub fn pick_action_with_review(prefer_hard: bool, offer_review: bool) -> Result<ActionChoice> {
-    // Build items dynamically; record the meaning of each row.
-    let mut items: Vec<&str> = vec!["Move to Trash (recoverable)", "Dry-run (no changes)"];
-    let mut mapping: Vec<ActionChoice> = vec![ActionChoice::Trash, ActionChoice::DryRun];
-    if offer_review {
-        items.push("Review paths (drill-down)");
-        mapping.push(ActionChoice::ReviewPaths);
-    }
-    items.push("Hard delete (NOT recoverable)");
-    mapping.push(ActionChoice::HardDelete);
-    items.push("Cancel");
-    mapping.push(ActionChoice::Cancel);
-
+pub(crate) fn pick_action_with_review(
+    prefer_hard: bool,
+    offer_review: bool,
+    destination: &Destination,
+) -> Result<ActionChoice> {
+    let (items, mapping): (Vec<String>, Vec<ActionChoice>) =
+        action_rows(offer_review, destination).into_iter().unzip();
     let default_idx = if prefer_hard {
         mapping
             .iter()
@@ -163,6 +158,29 @@ pub fn pick_action_with_review(prefer_hard: bool, offer_review: bool) -> Result<
         .interact()
         .context("action menu failed")?;
     Ok(mapping.get(idx).copied().unwrap_or(ActionChoice::Cancel))
+}
+
+/// The menu's rows and what each means. Without a Trash row, Dry-run is the
+/// first and so the default, and Hard delete, which asks once more, is the
+/// only way to remove anything.
+fn action_rows(offer_review: bool, destination: &Destination) -> Vec<(String, ActionChoice)> {
+    let mut rows = Vec::new();
+    if let Some(label) = destination.trash_choice() {
+        rows.push((label, ActionChoice::Trash));
+    }
+    rows.push(("Dry-run (no changes)".into(), ActionChoice::DryRun));
+    if offer_review {
+        rows.push((
+            "Review paths (drill-down)".into(),
+            ActionChoice::ReviewPaths,
+        ));
+    }
+    rows.push((
+        "Hard delete (NOT recoverable)".into(),
+        ActionChoice::HardDelete,
+    ));
+    rows.push(("Cancel".into(), ActionChoice::Cancel));
+    rows
 }
 
 pub fn confirm_hard_delete(item_count: usize, total_size: u64) -> Result<bool> {
@@ -200,6 +218,21 @@ mod tests {
             }],
             total_size: size,
         }
+    }
+
+    #[test]
+    fn a_selection_without_a_trash_route_starts_on_dry_run() {
+        use crate::render::clean::destination_tests::{group, routes};
+        let first = |ids: &[&str]| {
+            let groups: Vec<CategoryGroup> = ids.iter().map(|id| group(id)).collect();
+            let selected: Vec<&CategoryGroup> = groups.iter().collect();
+            let destination = Destination::of(&selected, &Default::default(), &routes());
+            let rows = action_rows(true, &destination);
+            assert!(rows.iter().any(|(_, c)| *c == ActionChoice::HardDelete));
+            rows[0].1
+        };
+        assert_eq!(first(&["conda-cache"]), ActionChoice::DryRun);
+        assert_eq!(first(&["user-logs", "conda-cache"]), ActionChoice::Trash);
     }
 
     #[test]
