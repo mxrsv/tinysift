@@ -1,8 +1,8 @@
 //! Groups 3 and 4 of Large Files (GR1, LV-L6), with the group 1 and group 5
 //! items the same walk meets: one read-only walk of the user's home,
 //! metadata only, nothing hashed. A file of a kind group 3 holds (video,
-//! audio, disk image, archive, database dump, AI model) is "Only copy on this
-//! Mac"; any other file that has not changed for 90 days is "Other large
+//! audio, disk image, archive, database dump, AI model) is "May be your
+//! only copy"; any other file that has not changed for 90 days is "Other large
 //! files"; neither when Smart Clean's Old Downloads already lists it (LV-L5).
 //! Both groups list from `Limits::only_copy_min_bytes` / `other_min_bytes`
 //! (100 MB by default, the size filter's choice, never under the scan floor).

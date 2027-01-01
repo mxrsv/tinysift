@@ -67,7 +67,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         ("OBS-Studio-31.0.2-macOS-Apple.dmg", "OBS", 187, false), ("Raycast.dmg", "Raycast", 132, false)
     ]
 
-    /// (file under the home, name, MB, days since it changed): videos for "Only copy on this Mac", largest first.
+    /// (file under the home, name, MB, days since it changed): videos for "May be your only copy", largest first.
     private static let videos: [(file: String, name: String, megabytes: UInt64, days: Int)] = [
         ("Documents/Creator/Day-43-live/stream.mp4", "Day 43 - Vibe Coding", 1_690, 31),
         ("Documents/Creator/Day-48-live/day48-source-1080p.mp4", "day48-source-1080p", 1_420, 14),

@@ -2,7 +2,7 @@
 //! Trash only when picked (docs/internals/clean.md, "Large Files").
 //!
 //! Groups (GR1, LV-L6): Copies (one recording saved twice, an archive whose
-//! contents sit unpacked beside it), Installers, Only copy on this Mac, Other
+//! contents sit unpacked beside it), Installers, May be your only copy, Other
 //! large files and Remove these elsewhere (listed, never moved from here). Moves reuse Clean's pieces (path
 //! fingerprint, saved "always keep" rules, home volume, protected paths,
 //! the native Trash route, failure causes) in [`move_run`]; nothing here
