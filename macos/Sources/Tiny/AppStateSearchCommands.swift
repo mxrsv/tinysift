@@ -14,7 +14,13 @@ extension AppState {
 
     func searchCommandSources(now: Date) -> SearchCommandSources {
         var sources = SearchCommandSources()
-        sources.smartClean = searchSmartClean(now: now)
+        let source = OverviewCleanLists.source(clean: clean, now: now)
+        sources.smartClean = searchSmartClean(source, now: now)
+        sources.cleanup = source.catalogue.map { entry in
+            let card = source.cards.first { $0.id == entry.id && $0.foundBytes > 0 }
+            return .init(id: entry.id, found: card.map { CleanFigure.amount($0.foundBytes, mark: $0.foundMark) })
+        }
+        if listedScreens.contains(.projects) { sources.cleanup.append(.init(id: SearchWords.derivedData)) }
         if case let .holds(bytes, items, mark) = trash.phase, items > 0, trash.press == .none {
             sources.trash = .init(size: bytes == 0 ? nil : CleanFigure.amount(bytes, mark: mark), items: items)
         }
@@ -49,8 +55,9 @@ extension AppState {
         }
     }
 
-    private func searchSmartClean(now: Date) -> SearchCommandSources.SmartClean {
-        let source = OverviewCleanLists.source(clean: clean, now: now), board = boardClean(now: now)
+    private func searchSmartClean(_ source: (phase: OverviewCleanLists.Phase, catalogue: [OverviewCleanLists.Entry], cards: [SmartCleanCard], refused: Set<String>),
+                                  now: Date) -> SearchCommandSources.SmartClean {
+        let board = boardClean(now: now)
         let phase: SearchCommandSources.SmartClean.Phase = switch source.phase {
         case _ where boardCleaning(now: now) != nil: .cleaning
         case .never: .never
@@ -115,6 +122,7 @@ extension AppState {
         closeSearch()
         switch command {
         case .reviewSmartClean: openReviewSheet(.top)
+        case .reviewGroup(let id): openReviewSheet(.group(id))
         case .scanSmartClean: boardScanSmartClean()
         case .emptyTrash: boardEmptyTrashTile()
         case .updateApps: review(.all)
