@@ -9,7 +9,8 @@ import TinyEngine
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
-/// window in the app, so the scene draws its card over the scrim, with the names it lists.
+/// window in the app, so the scene draws its card over the scrim, with the names it lists. `board-empty-trash-unread`: the same press without
+/// Full Disk Access, when macOS lets no one read what is in the Trash.
 /// `board-clean-tick` (spec 2026-12-26-delete-for-good): caches and files of yours ticked and Clean pressed, its box off; `board-clean-ticked`:
 /// the box on, every file by name, and the cache no app claims still bound for the Trash. `board-review-never`: the sheet reached before any scan, with the
 /// tile's own start in its footer. `board-review-nothing`: a scan that found nothing to clean.
@@ -47,7 +48,7 @@ import TinyEngine
 /// 2.8 GB ready to clean, in two sections; the tile behind says both. `board-review-found-more-open`: Simulators open and ticked, so the second
 /// heading no longer says nothing there is.
 extension Main {
-    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
+    static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardEmptyTrashUnread, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput,
                                                         .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean, .boardReviewNever, .boardReviewNothing,
                                                         .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning, .boardReviewCleaning,
@@ -81,7 +82,7 @@ extension Main {
         case .boardReviewWorst: SmartCleanFixture.mine
         case .boardReviewNothing: []
         case .boardReviewBuildOutput, .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean: BoardFixture.buildOutput
-        case .boardReviewUnread: BoardFixture.unread
+        case .boardReviewUnread, .boardEmptyTrashUnread: BoardFixture.unread
         case .boardEmptyTrash: BoardFixture.fullTrash
         case .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewOpenApps: BoardFixture.heldCaches
         case .boardReviewHeldOnly: BoardFixture.heldCachesAlone
@@ -119,7 +120,7 @@ extension Main {
             if let hard = BoardReviewItems(clean: clean, cardID: CleanCatalog.projectOutputID, home: ReviewFixture.home)?.parts.last {
                 BoardReviewItems.toggle(hard, in: clean)
             }
-        case .boardEmptyTrash: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
+        case .boardEmptyTrash, .boardEmptyTrashUnread: LookSmartCleanScene.tick(.only(CleanCardsOperations.trashID), in: clean)
         case .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps:
             clean.setTicks(in: Set(clean.categories.map(\.id)), to: ["dd-0", "uc-2", "dl-0", "sh-0"])
         default: break
@@ -173,7 +174,7 @@ extension Main {
                                      docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", now: BoardFixture.now)
         }
         var confirmation: ConfirmationCopy?
-        if scene == .boardEmptyTrash || scene == .boardReviewBuildOutputClean {
+        if [.boardEmptyTrash, .boardEmptyTrashUnread, .boardReviewBuildOutputClean].contains(scene) {
             let removal = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).selection
             let scope = BoardReviewClean.scope(removal: removal, clean: clean)
             let copy = CleanCardsConfirmation.copy(SmartCleanSelectedToClean.confirmationBase(removal: removal, clean: clean), scope: scope)
@@ -216,7 +217,7 @@ extension Main {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
                                              trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
                                                  ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
-                                             access: [.boardReviewUnread, .boardReviewUnreadOpen].contains(scene) ? .blocked : .unknown,
+                                             access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardEmptyTrashUnread].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,
                                              expanded: scene == .boardReviewItemsWorst || scene == .boardReviewBuildOutputOpen,

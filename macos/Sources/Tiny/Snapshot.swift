@@ -77,7 +77,8 @@ extension Main {
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
         case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
+             boardEmptyTrash = "board-empty-trash", boardEmptyTrashUnread = "board-empty-trash-unread",
+             boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",

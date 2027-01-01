@@ -7,6 +7,7 @@ import TinyEngine
 // Public API
 //   TrashHoldings.make(categories:ids:)                           what the scanned Trash row holds; nil when the scan read no contents
 //   TrashHoldings.readEmpty(_:)                                   the scan read the whole Trash and it holds nothing
+//   TrashHoldings.unreadFolder(_:ids:)                            the Trash's folder when the scan could not read what is in it
 //   EmptyTrashConfirmation.copy(_:scope:categories:cleanStartedAt:endsUndo:)   the confirmation's words and its boxes of names
 //   TrashFreed.make(_:record:)                                    the line a tool's sheet shows once its Empty Trash emptied the Trash
 
@@ -51,6 +52,15 @@ struct TrashHoldings: Equatable {
         return TrashHoldings(folder: folder, named: named, count: UInt64(named.count).saturatingAdd(rest), bytes: bytes)
     }
 
+    /// The Trash's folder when the scan could not read what is in it, as without Full Disk Access; nil when it could, or when `ids` holds no
+    /// Trash row.
+    static func unreadFolder(_ categories: [FfiCleanCategory], ids: Set<String>) -> String? {
+        guard make(categories: categories, ids: ids) == nil else { return nil }
+        return categories.filter { $0.id == "trash" }.lazy.compactMap { row in
+            row.candidates.first { ids.contains($0.id) && ($0.unreadableEntries > 0 || !row.unreadable.isEmpty) }?.path
+        }.first
+    }
+
     /// The items core did not name.
     var unnamed: UInt64 { count - UInt64(named.count) }
 
@@ -79,6 +89,8 @@ enum EmptyTrashConfirmation {
     static let listedUnderRows = 2
 
     static let deletes = "Everything in the Trash is deleted for good and can’t be put back."
+    static let unread = "TinySift could not read what is in it."
+    static let unreadInTheTrash = "This also deletes everything in the Trash, which TinySift could not read."
     static let undoEnds = "Any Undo still offered ends too."
     static let olderTitle = "There before this clean"
     /// Not `From this clean`: something else may have gone to the Trash after it.
@@ -90,12 +102,20 @@ enum EmptyTrashConfirmation {
 
     /// `base` is the confirmation as `CleanCardsConfirmation` words it. The Trash alone: what was there before the clean that began at
     /// `cleanStartedAt` in a box of its own, asked about in the title, then the rest; with nothing older, one box of the largest names. The
-    /// Trash among other groups: one sentence more. A Trash whose contents the scan could not read keeps today's words. `endsUndo`: a tool
-    /// still offers an Undo that puts back from the Trash, which every one of these ends.
+    /// Trash among other groups: one sentence more. A Trash whose contents the scan could not read has no count and no size to name, so the
+    /// dialog says that and that all of it goes for good. `endsUndo`: a tool still offers an Undo that puts back from the Trash, which every
+    /// one of these ends.
     static func copy(_ base: ConfirmationCopy, scope: CleanControlScope, categories: [FfiCleanCategory], cleanStartedAt: Date? = nil,
                      endsUndo: Bool = false, now: Date = Date()) -> ConfirmationCopy {
         guard let holdings = TrashHoldings.make(categories: categories, ids: scope.candidateIDs) else {
-            return endsUndo ? base.saying("\(base.message) \(undoEnds)") : base
+            let undo = endsUndo ? [undoEnds] : []
+            guard let folder = TrashHoldings.unreadFolder(categories, ids: scope.candidateIDs) else {
+                return endsUndo ? base.saying("\(base.message) \(undoEnds)") : base
+            }
+            guard scope.emptiesTrash else { return base.saying(([base.message, unreadInTheTrash] + undo).joined(separator: " ")) }
+            var copy = base.saying(([unread, deletes] + undo + [CleanCopy.emptyTrashReach]).joined(separator: " "))
+            copy.trashFolder = folder
+            return copy
         }
         let undo = endsUndo ? [undoEnds] : []
         guard scope.emptiesTrash else { return base.saying(([base.message, inTheTrash(holdings.count)] + undo).joined(separator: " ")) }
