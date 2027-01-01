@@ -11,6 +11,7 @@ import TinyEngine
         try aThirdLimitKeepsFourRows()
         try theWindowHoldsFourRows()
         try aHiddenTileStaysHiddenAndTheOrderIsItsOwn()
+        try everyTabIsAsWide()
         try aDragDropsBesideTheTileUnderIt()
         try aLargeTileSaysWhatStandsBehindItsFigure()
         try aLargeSmartCleanLeadsWithItsNumberAlone()
@@ -20,7 +21,7 @@ import TinyEngine
         try aFigureStandsBesideWhatItCounts()
         try aFigureIsSaidOnce()
         try theArrowsCrossALargeTile()
-        print("PASS: 15 board grid checks (the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, a figure's icons, a figure said once, the arrow keys)")
+        print("PASS: 16 board grid checks (the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, a figure's icons, a figure said once, the arrow keys)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -103,7 +104,7 @@ import TinyEngine
         let strip = (BoardGrid.frame(.init(column: 0, row: BoardGrid.rows - 1, width: 1, height: 1)).maxY + 2 * BoardLayout.stripPadding) * scale
         let room = BoardLayout.Tabs.height - BoardLayout.topBar - BoardLayout.Search.room(over: BoardLayout.Tabs.margin) - 2 * BoardLayout.Tabs.margin
         try check(strip <= room, "the grid fits the window with no scroll: \(strip) in \(room)")
-        try check(BoardGrid.frame(.init(column: 0, row: 0, width: 4, height: 2)).size == CGSize(width: BoardLayout.Width.four.points, height: 210), "a cell is a tile and its gap")
+        try check(BoardGrid.frame(.init(column: 0, row: 0, width: 4, height: 2)).size == CGSize(width: BoardLayout.Width.four.points(unit: BoardLayout.Tabs.unit), height: 210), "a cell is a tile and its gap")
     }
 
     private static func aHiddenTileStaysHiddenAndTheOrderIsItsOwn() throws {
@@ -117,15 +118,26 @@ import TinyEngine
         try check(Array(layout.order.keys) == [BoardStripID.cleanPage.rawValue], "and the other pages keep their order")
     }
 
+    /// Every tab stands on the same cells, so changing tab never changes the strip's width (D373).
+    private static func everyTabIsAsWide() throws {
+        for (name, tiles) in [("Clean", clean()), ("Apps", apps())] {
+            let placed = BoardGrid.place(tiles)
+            try check(placed.allSatisfy { $0.tile.unit == BoardLayout.Tabs.unit }, "\(name) stands on a tab's cells")
+            let width = placed.map(\.frame.maxX).max() ?? 0
+            try check((width + 2 * BoardLayout.stripPadding) * BoardTileSize.large.scale == BoardLayout.Tabs.strip, "\(name) is as wide as the strip: \(width)")
+        }
+        try check(BoardLayout.Search.width == BoardLayout.Tabs.strip && BoardLayout.Tabs.strip == BoardLayout.sheetWidth, "the search field and a sheet are as wide")
+    }
+
     private static func aDragDropsBesideTheTileUnderIt() throws {
         let placed = BoardGrid.place(apps())
         func drop(_ id: String, _ x: CGFloat, _ y: CGFloat) -> BoardGrid.Drop? { BoardGrid.drop(id, at: CGPoint(x: x, y: y), on: placed) }
         try check(drop("leftovers", 10, 100) == .init(index: 0, line: CGRect(x: -6, y: 0, width: 2, height: 210)), "before the large tile: \(String(describing: drop("leftovers", 10, 100)))")
-        try check(drop("applications", 420, 200) == .init(index: 3, line: CGRect(x: 434, y: 110, width: 2, height: 100)), "after the last: \(String(describing: drop("applications", 420, 200)))")
-        try check(drop("updates", 300, 50) == .init(index: 1), "on itself nothing moves")
-        try check(drop("updates", 230, 160) == .init(index: 1), "nor before its own neighbour")
+        try check(drop("applications", 578, 200) == .init(index: 3, line: CGRect(x: 592, y: 110, width: 2, height: 100)), "after the last: \(String(describing: drop("applications", 578, 200)))")
+        try check(drop("updates", 400, 50) == .init(index: 1), "on itself nothing moves")
+        try check(drop("updates", 310, 160) == .init(index: 1), "nor before its own neighbour")
         try check(drop("updates", 700, 50) == nil, "off the grid it goes back")
-        let onClean = BoardGrid.drop("trash", at: CGPoint(x: 5, y: 5), on: BoardGrid.place(clean()))
+        let onClean = BoardGrid.drop("trash", at: CGPoint(x: 200, y: 100), on: BoardGrid.place(clean()))
         try check(onClean?.index == 0, "over Smart Clean, which stays, it lands beside it: \(String(describing: onClean))")
     }
 

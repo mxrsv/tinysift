@@ -391,8 +391,9 @@ private struct GuidedPicture: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            // On the narrower cells: a tab's own (D373) would not fit the card.
             BoardStrip(label: nil, grid: true) {
-                BoardGridTiles(placed: BoardGrid.place(Self.tiles)) { BoardTile(content: $0) }
+                BoardGridTiles(placed: BoardGrid.place(Self.tiles, unit: BoardLayout.unit)) { BoardTile(content: $0) }
             }
             .padding(BoardLayout.stripGap)
             .background(Theme.Look.Board.window, in: RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius, style: .continuous))

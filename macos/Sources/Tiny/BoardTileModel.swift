@@ -156,8 +156,8 @@ struct BoardTileContent: Equatable, Identifiable {
     /// What a tile in grains writes beside its figure; nil writes its caption under it.
     var aside: Aside?
 
-    /// The width of the cells it stands on: a tile in grains has the Monitor tab's (D362).
-    var unit: CGFloat { grain == nil ? BoardLayout.unit : BoardLayout.Grain.unit }
+    /// The width of the cells it stands on: a tab's are wider (D373, `BoardGrid.place`), a strip's are not.
+    var unit = BoardLayout.unit
     /// Its own width, in its own points.
     var points: CGFloat { width.points(unit: unit) }
 

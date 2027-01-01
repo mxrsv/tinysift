@@ -10,10 +10,6 @@ enum BoardTileSize: Equatable, Sendable {
     var scale: CGFloat { self == .large ? 1.25 : 1 }
     /// Between a value and the line under it.
     var captionGap: CGFloat { self == .large ? 2 : 0 }
-    /// The steps the line under a value tries, until one fits.
-    var captionSteps: [TypeScale.Step] { self == .large ? [.body, .caption, .micro] : [.micro] }
-    /// The step of words that take two lines there (`Docker isn’t on this Mac`).
-    var wrappedStep: TypeScale.Step { self == .large ? .caption : .micro }
 }
 
 /// One try of a tile's caption in `ViewThatFits`: its words at a step. That view stops the app when two of its children share an id, across
@@ -67,8 +63,8 @@ enum BoardLayout {
     static let windowButtons: CGFloat = 84
     /// The close button's leading edge once the three stand on the top bar's middle (D262, `MainWindowButtons`).
     static let windowButtonInset: CGFloat = 19
-    /// Every tile's one inset (D366), so labels, figures and captions start on the same line down the board. The words of a 1x tile, which
-    /// has nothing at its trailing edge, may run past it to `wordsInset`: 84 pt of room.
+    /// Every tile's one inset (D366), so labels, figures and captions start on the same line down the board. On the cells
+    /// of `unit`, the words of a 1x tile, which has nothing at its trailing edge, may run past it to `wordsInset`: 84 pt of room.
     static let tileInset: CGFloat = 10
     static let wordsInset: CGFloat = 6
     /// The context row's glyph box: an SF Symbol, a ring or an app icon, one size for all (D12).
@@ -143,10 +139,7 @@ enum BoardLayout {
     }
     /// A tile caption's descent (`micro`), from its baseline to the foot of its line: a dot grid stops this far above the tile's inset, so
     /// its last row stands on the caption's baseline rather than in the descenders' room (owner, 2026-12-19).
-    static func captionDescent(_ size: BoardTileSize) -> CGFloat {
-        let font = size == .large ? NSFont.systemFont(ofSize: TypeScale.size(.body)) : NSFont.systemFont(ofSize: TypeScale.size(.micro))
-        return -font.descender * size.scale
-    }
+    static func captionDescent(_ size: BoardTileSize) -> CGFloat { -NSFont.systemFont(ofSize: TypeScale.size(.micro)).descender * size.scale }
     /// Network's line beside its rates.
     static let line = CGSize(width: 62, height: 36)
     /// The startup disk's dot grid (3x): ten columns of five rows, one dot per 2% of the disk.
@@ -194,11 +187,6 @@ enum BoardLayout {
 
     /// The Monitor tab in grains (D362). A tile's are in its own points, as every tile size here.
     enum Grain {
-        /// A cell's width on the Monitor tab (D362), its height and gaps being every tab's: the strip is then as wide as a sheet, 760 pt in the
-        /// window, and its margins a sheet's.
-        static let unit: CGFloat = 139.5
-        static var strip: CGFloat { (4 * unit + 3 * gap + 2 * stripPadding) * BoardTileSize.large.scale }
-        static let margin = sheetInset
         /// From one grain's middle to the next: on a small tile, on CPU's large one, and on a popover.
         static let tilePitch: CGFloat = 3.4
         static let tallPitch: CGFloat = 5
@@ -282,8 +270,8 @@ enum BoardLayout {
         screen == .projects || screen == .largeFiles && !listed.contains(.docker) ? .two : .one
     }
 
-    /// Where a tile's words end.
-    static func trailingInset(_ width: Width) -> CGFloat { width == .one ? wordsInset : tileInset }
+    /// Where a tile's words end; on a tab's wider cells (D373) every tile has the one inset.
+    static func trailingInset(_ width: Width, unit: CGFloat = BoardLayout.unit) -> CGFloat { width == .one && unit == Self.unit ? wordsInset : tileInset }
 
     /// The room a tile's label has on one line: the tile's width inside its insets, after the glyph and its gap (64 pt in a 1x tile).
     static func labelRoom(_ width: Width) -> CGFloat { valueRoom(width) - glyph - glyphGap }
@@ -317,8 +305,8 @@ enum BoardLayout {
         return width(split.lead, unit) + width(split.number, digits) + width(split.unit, unit)
     }
 
-    /// The room a tile's value has: the tile's width inside its insets (84 pt in a 1x tile).
-    static func valueRoom(_ width: Width) -> CGFloat { width.points - tileInset - trailingInset(width) }
+    /// The room a tile's value has: the tile's width inside its insets (84 pt in a 1x tile, 119.5 pt on a tab).
+    static func valueRoom(_ width: Width, unit: CGFloat = BoardLayout.unit) -> CGFloat { width.points(unit: unit) - tileInset - trailingInset(width, unit: unit) }
 
     /// A strip's label line: the `caption` step's line height in the label's weight, rounded up.
     static var labelLine: CGFloat { labelLine(.standard) }
@@ -337,7 +325,11 @@ enum BoardLayout {
     enum Tabs {
         static let rows = 3
         static let margin: CGFloat = 40
-        /// A sheet keeps its whole 760 pt and its inset on both sides; the strips, 562.5 pt, stand in the middle.
+        /// A cell's width on every tab (D373), wider than it is tall: the strip is then as wide as a sheet, 760 pt in the window, and its side
+        /// margins a sheet's.
+        static let unit: CGFloat = 139.5
+        static var strip: CGFloat { (Width.four.points(unit: unit) + 2 * stripPadding) * BoardTileSize.large.scale }
+        static let sides = sheetInset
         static var width: CGFloat { sheetWidth + 2 * sheetInset }
         static var height: CGFloat { height(rows: rows) }
         static func height(rows: Int) -> CGFloat {
@@ -362,7 +354,7 @@ enum BoardLayout {
         static let top: CGFloat = 14
         static let gap: CGFloat = 28
         static let height: CGFloat = 54
-        static var width: CGFloat { stripWidth([.four]) * BoardTileSize.large.scale }
+        static var width: CGFloat { Tabs.strip }
 
         /// The results hang this far under the field, as wide as it, down to the foot of the board's four rows.
         static let drop: CGFloat = 8
@@ -370,17 +362,14 @@ enum BoardLayout {
         /// The results' foot, the list's share of their width, and the clear window left beside the field.
         static let foot: CGFloat = 40
         static let list: CGFloat = 320
-        static let margin: CGFloat = 24
+        static let margin = Tabs.sides
 
         /// What the field adds to a board whose strips keep `padding` clear above them.
         static func room(over padding: CGFloat) -> CGFloat { top + height + gap - padding }
 
-        /// The clear window beside a field `width` wide: a sheet's on the Monitor tab, whose strip is wider.
-        static func margin(_ width: CGFloat) -> CGFloat { width > Self.width ? Grain.margin : margin }
-
         /// The results in the `area` under the top bar, as wide as the field.
-        static func results(in area: CGSize, width: CGFloat = Self.width) -> CGSize {
-            CGSize(width: max(0, min(width, area.width - 2 * margin(width))), height: max(0, min(results, area.height - 2 * top - height - drop)))
+        static func results(in area: CGSize) -> CGSize {
+            CGSize(width: max(0, min(width, area.width - 2 * margin)), height: max(0, min(results, area.height - 2 * top - height - drop)))
         }
 
         /// A window kept from before the field grows once to `needed`, from its top edge, whole on its screen; a taller one stays.
