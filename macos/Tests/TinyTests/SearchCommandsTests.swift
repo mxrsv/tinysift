@@ -162,7 +162,8 @@ import TinyEngine
         try check(review.value == "12.1 GB" && review.opens == .run(.reviewGroup("xc"), "Show in Smart Clean") && review.extra.isEmpty, "its figure, and its place in the review")
         try check(derived.opens == .openPage("Projects") && derived.landing == .page(.projects) && derived.value == nil, "DerivedData is cleaned in Projects")
         let empty = try item("simulator", "cleanup:simulators", sources)
-        try check(empty.about?.note == "The last scan has nothing to clean here." && empty.extra.isEmpty, "a group the scan offers nothing of says so")
+        try check(empty.about?.note == "Nothing to tick here now. Smart Clean says why." && empty.extra.isEmpty, "a group with nothing to tick says so, and never that it is clean: an open Xcode is left out of the scan")
+        try check(ids("xcode cache") == ["cleanup:xc"], "its cache by name")
         for query in ["cach", "cache", "files", "build"] {
             try check(found(query).sections.firstIndex { $0.group == .cleanup } ?? 99 > found(query).sections.firstIndex { $0.group == .pages } ?? -1,
                       "“\(query)” leads to its page first: \(found(query).items.map(\.id))")

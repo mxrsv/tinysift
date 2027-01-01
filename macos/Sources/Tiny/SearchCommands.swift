@@ -568,7 +568,7 @@ enum SearchCommands {
         case .cleaning: item.about?.note = "Smart Clean is cleaning now."
         case .results where clean.cleanable && !clean.failed:
             // Why is the sheet's to say: nothing there, an open app, or a folder macOS kept from the scan.
-            item.about?.note = found == nil ? "The last scan has nothing to clean here." : "You see the full list before anything is cleaned."
+            item.about?.note = found == nil ? "Nothing to tick here now. Smart Clean says why." : "You see the full list before anything is cleaned."
         case .never, .results:
             // The sheet has nothing to tick before a scan of this session.
             if clean.waiting { break }
