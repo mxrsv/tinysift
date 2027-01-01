@@ -64,7 +64,8 @@ pub struct FfiLargeFile {
     #[uniffi(default = None)]
     pub keeper_bytes: Option<u64>,
     /// Why that file stays: "mp4", "mov" or "either"; compared by content, a
-    /// `FfiDuplicateGroup` keep reason, "kept_by_tool" or "not_offered".
+    /// `FfiDuplicateGroup` keep reason, "kept_by_tool", "installer",
+    /// "not_offered" or "unsaid".
     #[uniffi(default = None)]
     pub keep_rule: Option<String>,
     /// Group 1: this file's length in milliseconds, its picture size and its

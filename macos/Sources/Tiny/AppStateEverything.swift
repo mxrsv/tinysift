@@ -174,7 +174,7 @@ extension AppState {
             _ = clean.progress
             return clean.scanTracker.line.place.map { "Checking \($0)" }
         case .projects: return nil
-        case .largeFiles: return checked(largeFiles.checked)
+        case .largeFiles: return largeFiles.reading.map { "\(DuplicatesCopy.read($0.done, of: $0.of)) read" } ?? checked(largeFiles.checked)
         case .duplicates: return checked(duplicates.progress.checked)
         case .browsers: return browsers.scanning.flatMap { $0.isEmpty ? nil : "Checking \($0)" }
         }

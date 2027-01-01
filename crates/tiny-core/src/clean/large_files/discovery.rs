@@ -63,8 +63,8 @@ use super::package_dir::is_package;
 use super::packages::{document_kind, holds_only, is_no_document, stamp, Unstamped};
 use super::repos::{linked_worktrees, RepoFiles};
 use super::row_words::{
-    days_between, idle_days, in_project_reason, is_model_file, kind_of, only_copy_kind,
-    only_copy_reason, other_reason,
+    days_between, idle_days, in_hidden_folder, in_project_reason, is_model_file, kind_of,
+    only_copy_kind, only_copy_reason, other_reason,
 };
 use super::same_content::{compare, CompareContents, ExactCopy};
 use super::video_facts::read_video_facts;
@@ -453,13 +453,24 @@ pub(super) fn scan_home_on(
             let may_go = |path: &Path| {
                 !walk.claimed.contains(path)
                     && !kept_out.contains(path)
+                    && !in_hidden_folder(path, walk.home)
                     && asked.within.is_none_or(|folder| path.starts_with(folder))
                     && private_allocated_bytes(path)
                         .is_ok_and(|frees| frees.bytes >= walk.limits.copy_min_bytes.max(1))
             };
-            let compared = compare(comparable, walk.home, &may_go, cancel, progress);
-            let compared = compared.unwrap_or_default();
-            add_exact_copies(&mut scan, compared.copies, &mut archives);
+            let compared = compare(
+                comparable,
+                walk.home,
+                &may_go,
+                walk.claimed,
+                &walked.in_icloud,
+                cancel,
+                progress,
+            );
+            let mut compared = compared.unwrap_or_default();
+            for path in add_exact_copies(&mut scan, compared.copies, &mut archives) {
+                compared.alone.remove(&path);
+            }
             compared.alone
         }
     };
@@ -513,6 +524,8 @@ pub(crate) struct WalkOutcome {
     pub owned: Vec<OwnedItem>,
     /// Document packages met, never entered (`wide`).
     pub packages: Vec<Found>,
+    /// The lengths of files whose bytes are only in iCloud, not handed over.
+    pub in_icloud: Vec<u64>,
     /// The walk stopped at the cancel flag; what it handed over is partial.
     pub cancelled: bool,
 }
@@ -541,6 +554,7 @@ struct FolderRead {
     visited: u64,
     owned: Vec<OwnedItem>,
     packages: Vec<Found>,
+    in_icloud: Vec<u64>,
     files: Vec<Found>,
     folders: Vec<Pending>,
     /// Device and inode, when the folder is the root of a git project: git
@@ -645,6 +659,7 @@ pub(crate) fn walk_home_files(
             }
             outcome.owned.extend(read.owned);
             outcome.packages.extend(read.packages);
+            outcome.in_icloud.extend(read.in_icloud);
             for file in &read.files {
                 on_file(file);
             }
@@ -817,10 +832,9 @@ fn read_folder(
                 }
                 FolderKind::Document | FolderKind::Package | FolderKind::Closed => {}
             }
-        } else if meta.is_file()
-            && !is_dataless(&meta)
-            && !walker.ignore.is_some_and(|rules| rules.skip_file(&name))
-        {
+        } else if meta.is_file() && is_dataless(&meta) {
+            read.in_icloud.push(meta.len());
+        } else if meta.is_file() && !walker.ignore.is_some_and(|rules| rules.skip_file(&name)) {
             read.files.push(Found {
                 path,
                 meta,
@@ -937,9 +951,15 @@ fn add_copies(
 /// Group 1 by content (`HomeWalk::compare`): a copy leaves groups 3 and 4,
 /// and so does the file that stays, which the copy's row names. An archive of
 /// either kind, and one with a copy's row inside its unpacked folder, is
-/// taken out of `archives`: no row may need another to stay.
-fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut Vec<PathBuf>) {
+/// taken out of `archives`: no row may need another to stay. Returns those
+/// archives and their unpacked files, which are no one's only copy.
+fn add_exact_copies(
+    scan: &mut HomeScan,
+    copies: Vec<ExactCopy>,
+    archives: &mut Vec<PathBuf>,
+) -> Vec<PathBuf> {
     let mut settled: HashSet<PathBuf> = HashSet::new();
+    let mut explained = Vec::new();
     for ExactCopy { row, keeper, rule } in copies {
         let Ok(frees) = private_allocated_bytes(&row.path) else {
             continue;
@@ -985,13 +1005,21 @@ fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut 
         });
     }
     archives.retain(|archive| {
-        !settled.contains(archive)
-            && !unpacked_beside(archive).is_some_and(|(extracted, _)| {
-                scan.files
-                    .iter()
-                    .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside))
-            })
+        let Some((extracted, unpacked)) = unpacked_beside(archive) else {
+            return !settled.contains(archive);
+        };
+        let needed = scan
+            .files
+            .iter()
+            .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside));
+        if !needed && !settled.contains(archive) {
+            return true;
+        }
+        explained.push(archive.clone());
+        explained.extend(unpacked);
+        false
     });
+    explained
 }
 
 /// Group 1 (LV-L6): an archive whose contents sit unpacked beside it leaves

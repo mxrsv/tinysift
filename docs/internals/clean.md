@@ -1161,17 +1161,19 @@ pairs of step 2b.
   them can be offered, with Duplicates' reader (`same_bytes`: the first and last 16 KB, then all of it, BLAKE3, four threads, never
   a file only in iCloud). Progress then reports `compare` (files) and `read` (bytes read of bytes to read). Links of one inode are one file.
 - **Which can be offered.** Not one an installer row claimed, git tracks or cannot answer for, one outside the folder asked for
-  (`CompareContents::within`), or one that frees less than `copy_min_bytes`. Such a file can still be the one that stays.
-- **Which stays.** With one file to offer, a file that cannot be offered (`not_offered`). With more, Duplicates' rule
-  ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)) among those to offer, but an AI model in a hidden folder stays before one
-  in plain sight, since a tool looks for it there (`kept_by_tool`). `keep_rule` carries the reason.
+  (`CompareContents::within`), in a hidden folder (an AI model there is where its tool looks for it), or one that frees less than
+  `copy_min_bytes`. Such a file can still be the one that stays.
+- **Which stays.** The model in a hidden folder when there is one (`kept_by_tool`). Else, with two or more to offer, Duplicates' rule
+  ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)) among those; with one, the file that cannot be offered
+  (`installer` when Installers lists it, else `not_offered`). `keep_rule` is the reason between the row and the file that stays, and
+  `unsaid` when the rule, asked about these two alone, would choose the other.
 - **The rows.** Every other file is a `copies` row, `Same content as <file name>`, with the same `must_remain` and refusal of a request
   that holds both. The file that stays leaves groups 3 and 4: its copy's row names it. Length and picture are set only for a video whose
   header says them. An archive that is a copy, or whose unpacked folder holds a copy's row, gets no row of step 2c, so no row of the group
-  needs another to stay.
+  needs another to stay; neither it nor its unpacked files are then called `no_copy_found`.
 - **No other copy found** (`no_copy_found`). A group 3 or 4 file that no compared file is identical to. It says nothing about the places
   the walk leaves out (`~/Library`, hidden folders, libraries, other drives), so the page writes where it looked beside the title. A file stays
-  in its old group, with its old words, when another of its length could not be read, or when it is a document package.
+  in its old group, with its old words, when another of its length could not be read or is only in iCloud, or when it is a document package.
 
 **Scan, step 3: Remove these elsewhere**
 ([`elsewhere.rs`](../../crates/tiny-core/src/clean/large_files/elsewhere.rs)). `Group::Elsewhere` ("elsewhere") is

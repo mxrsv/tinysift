@@ -20,7 +20,8 @@ extension FfiLargeFile {
 
     /// The row's name as people say it: a recording's date and time when the file name carries them, else core's name.
     var title: String {
-        guard isCopy, let keeperPath else { return name }
+        // A dump or an archive named after its date is no recording.
+        guard isCopy, lensKind == .video || ComparedCopy(self) == nil, let keeperPath else { return name }
         return RecordingName.make(stem: name, folder: RecordingName.sharedFolder(path, keeperPath)) ?? name
     }
 
@@ -160,6 +161,7 @@ struct ComparedCopy: Equatable {
     private static func why(_ rule: String) -> String {
         switch rule {
         case "kept_by_tool": "That one stays because it is in a hidden folder, where a tool may use it."
+        case "installer": "That one is listed under Installers, so only one of the two can go."
         case "not_offered": "That one stays because this list does not offer it."
         case "not_in_downloads_or_backup": "That one stays because it is not in Downloads, Desktop or a backup folder."
         case "original_name": "That one stays because it has the original name."

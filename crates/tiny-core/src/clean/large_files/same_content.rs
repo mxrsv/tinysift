@@ -15,12 +15,13 @@ use crate::clean::duplicates::Member;
 use crate::progress::ProgressCallback;
 
 use super::copies::KeepRule;
+use super::row_words::in_hidden_folder;
 
 /// Compare what large files hold (`HomeWalk::compare`).
 #[derive(Debug, Clone, Copy)]
 pub struct CompareContents<'a> {
-    /// Only files inside this folder are offered: a copy outside it is then
-    /// the one that stays. `None` is the whole home.
+    /// Only files inside this folder are offered; one outside it can be the
+    /// one that stays. `None` is the whole home.
     pub within: Option<&'a Path>,
 }
 
@@ -41,16 +42,22 @@ pub(super) struct Compared {
 
 /// Compares `files`, all a walk met from the floor up. `may_go` says whether
 /// a file can be offered; one that cannot may still be the copy that stays.
+/// `claimed` are the installers' rows, and `in_icloud` the lengths of files
+/// only in iCloud: any of them may be the same as a file of its length.
 /// `None` when cancelled, or when no thread could be started to read on.
 pub(super) fn compare(
     files: Vec<(PathBuf, Metadata)>,
     home: &Path,
     may_go: &dyn Fn(&Path) -> bool,
+    claimed: &HashSet<PathBuf>,
+    in_icloud: &[u64],
     cancel: Option<&AtomicBool>,
     progress: ProgressCallback<'_>,
 ) -> Option<Compared> {
     let mut by_length: HashMap<u64, Vec<(PathBuf, Metadata)>> = HashMap::new();
+    let mut lengths: HashMap<PathBuf, u64> = HashMap::new();
     for (path, meta) in files {
+        lengths.insert(path.clone(), meta.len());
         by_length.entry(meta.len()).or_default().push((path, meta));
     }
     let mut found = Compared::default();
@@ -74,6 +81,8 @@ pub(super) fn compare(
             buckets.push(members);
         }
     }
+    let unsure: HashSet<u64> = in_icloud.iter().copied().collect();
+    found.alone.retain(|path| !unsure.contains(&lengths[path]));
     if buckets.is_empty() {
         return Some(found);
     }
@@ -88,48 +97,56 @@ pub(super) fn compare(
     for member in &same.unread {
         read.remove(&member.length);
     }
+    read.retain(|length, _| !unsure.contains(length));
     found.alone.extend(read.into_values().flatten());
     for mut members in same.groups {
         for member in &members {
             found.alone.remove(&member.path);
         }
         members.sort_by(|a, b| a.path.cmp(&b.path));
-        found.copies.extend(copies_of(members, &offered, home));
+        found
+            .copies
+            .extend(copies_of(members, &offered, claimed, home));
     }
     found.copies.sort_by(|a, b| a.row.path.cmp(&b.row.path));
     Some(found)
 }
 
 /// One of identical `members` stays and every other that may go is a copy of
-/// it. Duplicates' rule picks the one that stays, among those a tool keeps in
-/// a hidden folder when there is one, and else among those that may go. A
-/// file that may not go stays when it is all there is beside a single copy.
-fn copies_of(members: Vec<Member>, offered: &HashSet<PathBuf>, home: &Path) -> Vec<ExactCopy> {
+/// it. A file a tool keeps in a hidden folder stays first, since the tool
+/// looks for it there; then Duplicates' rule picks among those that may go,
+/// and a file that may not stays when only one of them may.
+fn copies_of(
+    members: Vec<Member>,
+    offered: &HashSet<PathBuf>,
+    claimed: &HashSet<PathBuf>,
+    home: &Path,
+) -> Vec<ExactCopy> {
     let (mut free, fixed): (Vec<Member>, Vec<Member>) =
         members.into_iter().partition(|m| offered.contains(&m.path));
-    let best = |of: &[Member]| match of.len() {
-        1 => (0, KeepRule::NotOffered),
-        _ => {
-            let (at, reason) = suggest(of, home);
-            (at, KeepRule::Place(reason))
-        }
-    };
-    let (keeper, rule) = if free.len() < 2 {
-        if fixed.is_empty() {
-            return Vec::new();
-        }
-        (fixed[best(&fixed).0].clone(), KeepRule::NotOffered)
-    } else {
-        let tools: Vec<usize> = (0..free.len())
-            .filter(|&i| in_hidden_folder(&free[i].path, home))
+    let stays = if let Some(tools) = fixed.iter().find(|m| in_hidden_folder(&m.path, home)) {
+        Some((tools.clone(), KeepRule::KeptByTool))
+    } else if free.len() > 1 {
+        let keeper = free.remove(suggest(&free, home).0);
+        return free
+            .into_iter()
+            .map(|row| ExactCopy {
+                rule: between(&keeper, &row, home),
+                keeper: keeper.clone(),
+                row,
+            })
             .collect();
-        if tools.is_empty() || tools.len() == free.len() {
-            let (at, rule) = best(&free);
-            (free.remove(at), rule)
-        } else {
-            let kept: Vec<Member> = tools.iter().map(|&i| free[i].clone()).collect();
-            (free.remove(tools[best(&kept).0]), KeepRule::KeptByTool)
-        }
+    } else {
+        fixed.into_iter().next().map(|keeper| {
+            let rule = match claimed.contains(&keeper.path) {
+                true => KeepRule::Installer,
+                false => KeepRule::NotOffered,
+            };
+            (keeper, rule)
+        })
+    };
+    let Some((keeper, rule)) = stays else {
+        return Vec::new();
     };
     free.into_iter()
         .map(|row| ExactCopy {
@@ -140,6 +157,12 @@ fn copies_of(members: Vec<Member>, offered: &HashSet<PathBuf>, home: &Path) -> V
         .collect()
 }
 
-fn in_hidden_folder(path: &Path, home: &Path) -> bool {
-    super::row_words::in_hidden_folder(path, home)
+/// Why `keeper` stays and `row` goes. The rule ranks the whole set, so
+/// between these two alone it may choose the other way: no reason is then
+/// given.
+fn between(keeper: &Member, row: &Member, home: &Path) -> KeepRule {
+    match suggest(&[keeper.clone(), row.clone()], home) {
+        (0, reason) => KeepRule::Place(reason),
+        _ => KeepRule::Unsaid,
+    }
 }

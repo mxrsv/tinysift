@@ -35,6 +35,11 @@ pub enum KeepRule {
     Either,
     /// Compared by content: Duplicates' rule, by where each file lies.
     Place(KeepReason),
+    /// Compared by content: it stays by Duplicates' rule over the whole set,
+    /// which gives no reason between it and this row.
+    Unsaid,
+    /// Compared by content: it has an installer's row of its own.
+    Installer,
     /// Compared by content: it lies in a hidden folder, where a tool keeps it.
     KeptByTool,
     /// Compared by content: it cannot be offered itself (git tracks it, it
@@ -49,6 +54,8 @@ impl KeepRule {
             Self::Mov => "mov",
             Self::Either => "either",
             Self::Place(reason) => reason.id(),
+            Self::Unsaid => "unsaid",
+            Self::Installer => "installer",
             Self::KeptByTool => "kept_by_tool",
             Self::NotOffered => "not_offered",
         }

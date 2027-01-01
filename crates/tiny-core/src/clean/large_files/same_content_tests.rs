@@ -14,6 +14,7 @@ use tempfile::TempDir;
 use super::boundary_tests::zip;
 use super::last_used::NoLastUsed;
 use super::repos::RepoFiles;
+use super::same_content::compare;
 use super::*;
 use crate::progress::Progress;
 
@@ -180,7 +181,8 @@ fn a_file_that_is_not_offered_stays_for_its_copy() {
         let scan = home.scan();
         assert_eq!(rows(&scan), [copy("app copy.dmg", "app.dmg")]);
         let of = scan.files[0].copy.as_ref().unwrap();
-        assert_eq!(of.keep_rule, KeepRule::NotOffered);
+        let why = [KeepRule::Installer, KeepRule::NotOffered];
+        assert_eq!(of.keep_rule, why[usize::from(tracked)]);
     }
 }
 
@@ -193,6 +195,57 @@ fn a_model_a_tool_keeps_stays_for_the_one_in_plain_sight() {
     assert_eq!(rows(&scan), [copy("x.gguf", "y.gguf")]);
     let of = scan.files[0].copy.as_ref().unwrap();
     assert_eq!(of.keep_rule, KeepRule::KeptByTool);
+}
+
+/// Each tool looks for it in its own folder, so neither file is offered.
+#[test]
+fn a_model_a_tool_keeps_is_never_the_one_that_goes() {
+    let mut home = Home::new();
+    home.write(".local/share/tool/models/x.gguf", &bytes(1));
+    home.write(".other/models/x.gguf", &bytes(1));
+    assert!(rows(&home.scan()).iter().all(|row| row.1 == "only_copy"));
+    // A scan of the tool's own folder, with a copy outside it.
+    home.write("Models/x.gguf", &bytes(1));
+    home.within = Some(home.root.join(".other"));
+    assert!(rows(&home.scan()).iter().all(|row| row.1 == "only_copy"));
+}
+
+/// The one that stays beat another file on age, and this one on its place.
+#[test]
+fn the_reason_is_between_the_row_and_the_file_that_stays() {
+    let home = Home::new();
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
+    home.write("Downloads/x.mp4", &bytes(1));
+    pause();
+    home.write("Movies/x.mp4", &bytes(1));
+    pause();
+    home.write("Documents/x.mp4", &bytes(1));
+    let scan = home.scan();
+    let why = |folder: &str| {
+        let row = scan
+            .files
+            .iter()
+            .find(|f| f.path.starts_with(home.root.join(folder)));
+        row.unwrap().copy.as_ref().unwrap().keep_rule.id()
+    };
+    assert_eq!(why("Downloads"), "not_in_downloads_or_backup");
+    assert_eq!(why("Documents"), "oldest_copy");
+}
+
+/// A file whose bytes are only in iCloud may be the same as one of its length.
+#[test]
+fn nothing_is_claimed_beside_a_file_only_in_icloud() {
+    let home = Home::new();
+    let file = home.write("Movies/a.mp4", &bytes(1));
+    let other = home.write("Movies/b.mp4", &vec![1u8; 3 * MB]);
+    let files = || {
+        let with_meta = |p: &PathBuf| (p.clone(), fs::symlink_metadata(p).unwrap());
+        vec![with_meta(&file), with_meta(&other)]
+    };
+    let none = HashSet::new();
+    let away = [2 * MB as u64];
+    let found = compare(files(), &home.root, &|_| true, &none, &away, None, None).unwrap();
+    assert_eq!(found.alone, HashSet::from([other.clone()]));
 }
 
 #[test]
@@ -242,7 +295,8 @@ fn an_archive_row_and_a_copy_row_never_need_each_other() {
     home.write("Downloads/set.zip", &packed);
     let scan = home.scan();
     assert_eq!(rows(&scan)[1], copy("set.zip", "set.zip"));
-    assert_eq!(rows(&scan)[0], alone("film.mp4"));
+    // The archive holds a copy of it, so it is not called the only one found.
+    assert_eq!(rows(&scan)[0], ("film.mp4".into(), "only_copy", None));
     assert_eq!(scan.files.len(), 2);
     // Its unpacked file is the copy that goes.
     let home = Home::new();
@@ -251,7 +305,10 @@ fn an_archive_row_and_a_copy_row_never_need_each_other() {
     home.write("Movies/film.mp4", &film);
     assert_eq!(
         rows(&home.scan()),
-        [copy("film.mp4", "film.mp4"), alone("set.zip")]
+        [
+            copy("film.mp4", "film.mp4"),
+            ("set.zip".into(), "only_copy", None)
+        ]
     );
     // Neither: the archive's row, as without a comparison.
     let home = Home::new();
