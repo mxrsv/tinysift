@@ -178,7 +178,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let skipsSelectAll: Bool
     /// Where a click on the group stands (`SmartCleanCard.Click`).
     let groupClick: SmartCleanCard.Click
-    /// It may hold what its box ticks only while it is open (`CleanHeadroomBasis.cardClick(listed:)`).
+    /// Open, its box ticks more than closed (`SmartCleanCard.ticksOnceOpen`).
     let ticksOnceOpen: Bool
     /// Everything Select all would tick of it is ticked.
     var isDone: Bool { check == .on || groupClick != .open }
@@ -209,7 +209,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         isInUse = card.isInUse
         skipsSelectAll = card.isInUse || card.isUnclaimed || FoundMore.skipsSelectAll(card.id)
         groupClick = card.click
-        ticksOnceOpen = card.categoryIDs.contains(where: FoundMore.needsOwnTick)
+        ticksOnceOpen = card.ticksOnceOpen
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found

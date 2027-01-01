@@ -110,6 +110,8 @@ struct SmartCleanCard: Equatable, Identifiable {
     /// click on the card itself is about them.
     var isUnclaimed = false
     var click = Click.open
+    /// It holds what a click takes only while the group is open over its items (`CleanHeadroomBasis.cardClick(listed:)`).
+    var ticksOnceOpen = false
     /// Its size is no part of the found figure until it is ticked (`FoundMore.countsOnlyTicks`).
     var countsOnlyTicks = false
 
@@ -242,6 +244,7 @@ enum SmartCleanCards {
                                                  noBuild: entry.card.id == CleanCatalog.projectOutputID ? basis.noBuildRestores(in: ids, part: entry.part) : nil,
                                                  isUnclaimed: isUnclaimed,
                                                  click: clicked.isEmpty ? .nothing : clicked.isSubset(of: ticked) ? .done : .open,
+                                                 ticksOnceOpen: basis.cardClick(in: ids, part: entry.part, listed: true) != clicked,
                                                  countsOnlyTicks: FoundMore.countsOnlyTicks(entry.card.id))))
         }
         let cards = ranked.sorted {

@@ -300,8 +300,6 @@ fn udid_of(path: &Path) -> Option<&str> {
         .filter(|name| is_udid(name))
 }
 
-/// `01DADBA3-1A21-4914-A093-29B4D0D7B9C8`: checked before a UDID becomes a
-/// path segment or a `simctl delete` argument.
 /// `iOS 17.0` from `com.apple.CoreSimulator.SimRuntime.iOS-17-0`; empty for
 /// any other id.
 fn system_name(runtime: &str) -> String {
@@ -318,6 +316,8 @@ fn system_name(runtime: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `01DADBA3-1A21-4914-A093-29B4D0D7B9C8`: checked before a UDID becomes a
+/// path segment or a `simctl delete` argument.
 pub(super) fn is_udid(s: &str) -> bool {
     let groups: Vec<&str> = s.split('-').collect();
     groups.len() == UDID_GROUPS.len()

@@ -427,7 +427,7 @@ struct BoardReviewSheetView: View {
         let opened = open == row.id ? items(row.id) : nil
         return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                  tick: { if row.boxDiscloses(open: opened != nil) { disclose(row.id) } else { actions.tick(row.id, opened != nil) } },
+                                  tick: { pressBox(row, open: opened != nil) },
                                   disclose: row.discloses ? { disclose(row.id) } : nil,
                                   leaveOut: review.canLeaveOut.contains(row.id) ? { actions.leaveOut(row) } : nil) {
             if let opened {
@@ -437,6 +437,18 @@ struct BoardReviewSheetView: View {
             }
         }
         .id(row.id)
+    }
+
+    /// A group's box. What it ticks only while open is for good, so a double click or a held key that opened the group does not tick it too, and
+    /// the items after the ten largest are listed with it.
+    private func pressBox(_ row: BoardReview.Row, open: Bool) {
+        if row.boxTicksListed(open: open) {
+            guard !StatsClick.isRepeat else { return }
+            if !expanded { withAnimation(motion) { expanded = true } }
+        } else if row.boxDiscloses(open: open) {
+            return disclose(row.id)
+        }
+        actions.tick(row.id, open)
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
@@ -740,7 +752,7 @@ private struct BoardReviewRowView<Items: View>: View {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
                                       lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason,
-                                      hint: row.boxDiscloses(open: open) ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
+                                      hint: boxHint, action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
@@ -779,6 +791,11 @@ private struct BoardReviewRowView<Items: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+    }
+
+    private var boxHint: String {
+        if row.boxTicksListed(open: open) { return BoardReview.Row.ticksListedHint }
+        return row.boxDiscloses(open: open) ? Self.discloseLabel(open: open, name: row.name) : ""
     }
 
     /// `Show items in App Caches` closed, `Hide items in App Caches` open.

@@ -40,7 +40,7 @@ struct BoardReview: Equatable {
         let inUse: String?
         /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens the row.
         var opensToTick = false
-        /// Once open, its box ticks what it lists (`cardClick(listed:)`); otherwise the box closes the row again.
+        /// Once open, its box ticks the unavailable simulators in it too (`cardClick(listed:)`), all of them listed by then.
         var ticksOnceOpen = false
         /// What the group is, the catalogue's sentence; nil while an app in use takes its line.
         var about: String?
@@ -52,7 +52,11 @@ struct BoardReview: Equatable {
         var heldOnly = false
 
         /// A press on its box opens or closes the row and ticks nothing.
-        func boxDiscloses(open: Bool) -> Bool { opensToTick && !(open && ticksOnceOpen) }
+        func boxDiscloses(open: Bool) -> Bool { opensToTick && !boxTicksListed(open: open) }
+        /// A press on its box ticks every unavailable simulator in it, which only an open row may: a repeat of the press that opened or
+        /// cleared it must not.
+        func boxTicksListed(open: Bool) -> Bool { open && ticksOnceOpen && check == .off }
+        static let ticksListedHint = "Ticks every item, simulators included"
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
