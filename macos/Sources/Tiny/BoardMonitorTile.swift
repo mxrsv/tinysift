@@ -56,10 +56,9 @@ struct GrainTileFace: View {
         } else if let figure = content.figure {
             // The number stays white in warning too: the mark beside it says so.
             ViewThatFits(in: .horizontal) {
-                ForEach(steps, id: \.self) { step in
-                    row(figure, step: step, whole: true)
-                    if content.aside?.resets != nil || content.aside?.runsOut != nil { row(figure, step: step, whole: false) }
-                }
+                // A time that runs out is worth a smaller figure, before it goes.
+                ForEach(steps.prefix(2), id: \.self) { row(figure, step: $0, whole: true) }
+                ForEach(steps, id: \.self) { row(figure, step: $0, whole: false) }
             }
         } else if let words = content.captionText {
             Text(words).font(.scaled(.lead, .title, by: scale)).foregroundStyle(Theme.Look.Board.value).lineLimit(2).fixedSize(horizontal: false, vertical: true)

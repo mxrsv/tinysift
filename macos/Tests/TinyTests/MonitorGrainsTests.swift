@@ -150,6 +150,7 @@ import TinyEngine
         func tall(_ tiles: [BoardGrid.Placed]) -> [AgentTool] { tiles.filter { $0.cell.height > 1 }.compactMap { $0.tile.limit?.tool } }
         let two = placed([waiting, codex], none)
         try check(tall(two).isEmpty && two.compactMap { $0.tile.limit?.tool } == [.codex, .claudeCode], "two limits are a row each, the one with a reading first")
+        try check(placed([waiting, codex], facts).compactMap { $0.tile.limit?.tool } == [.codex, .claudeCode], "with open sessions too")
         try check(two.filter { $0.cell.width == 2 }.map(\.tile.id).filter { !$0.hasPrefix("limit") } == ["cpu", "memory", BoardMonitor.networkID], "charts are wide")
         try check(two.allSatisfy { $0.cell.row + $0.cell.height <= BoardGrid.rows } && full(two), "the window holds them with no hole")
         try check(tall(placed([codex], none)) == [.codex] && tall(placed([waiting], facts)) == [.claudeCode], "one alone with something to show is large")

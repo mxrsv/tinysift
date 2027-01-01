@@ -143,6 +143,7 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
                     // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
                     .fixedSize()
                     .frame(width: lit || quitFocused ? nil : 0, alignment: .trailing)
+                    .padding(.leading, lit || quitFocused ? 0 : -Theme.Space.s2)
                     .accessibilityHidden(true)
             }
             trail()

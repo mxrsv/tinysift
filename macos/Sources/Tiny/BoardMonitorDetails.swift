@@ -138,10 +138,10 @@ extension BoardMonitor {
         return leading(ranked.map(\.element))
     }
 
-    /// The first place beside CPU goes to a limit that has something to show, ahead of one not said yet with no session either.
+    /// The first place beside CPU goes to a limit with a reading, ahead of one not said yet: with two, neither has room for its sessions.
     private static func leading(_ tiles: [BoardTileContent]) -> [BoardTileContent] {
-        guard let first = tiles.firstIndex(where: { $0.limit != nil }), tiles[first].grain == .bare,
-              let full = tiles.firstIndex(where: { $0.limit != nil && $0.grain != .bare }) else { return tiles }
+        guard let first = tiles.firstIndex(where: { $0.limit != nil }), tiles[first].limit?.window == nil,
+              let full = tiles.firstIndex(where: { $0.limit?.window != nil }) else { return tiles }
         var tiles = tiles
         tiles.swapAt(first, full)
         return tiles
