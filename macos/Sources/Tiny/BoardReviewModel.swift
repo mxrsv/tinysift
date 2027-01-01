@@ -38,8 +38,10 @@ struct BoardReview: Equatable {
         let check: ListCheck?
         /// Partly held back by an open app: `14 MB in use by Slack`.
         let inUse: String?
-        /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens and closes the row.
+        /// All it holds asks for a tick of its own (`CleanHeadroomBasis.ownTicks`) and nothing is ticked: its box opens the row.
         var opensToTick = false
+        /// Once open, its box ticks the unavailable simulators in it too (`cardClick(listed:)`), all of them listed by then.
+        var ticksOnceOpen = false
         /// What the group is, the catalogue's sentence; nil while an app in use takes its line.
         var about: String?
         /// `about` stands in the row; false for a group a scan ticks something of, whose name and pill say enough: it is the row's tooltip (D367).
@@ -60,6 +62,13 @@ struct BoardReview: Equatable {
             let way = sentence?.contains("Trash") == true ? nil : route?.groupWords
             return [pill, way, sentence].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
+
+        /// A press on its box opens or closes the row and ticks nothing.
+        func boxDiscloses(open: Bool) -> Bool { opensToTick && !boxTicksListed(open: open) }
+        /// A press on its box ticks every unavailable simulator in it, which only an open row may: a repeat of the press that opened or
+        /// cleared it must not.
+        func boxTicksListed(open: Bool) -> Bool { open && ticksOnceOpen && check == .off }
+        static let ticksListedHint = "Ticks the unavailable simulators too"
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
@@ -481,7 +490,8 @@ struct BoardReview: Equatable {
             let about: String? = if case .caption(let text) = row.line { text } else { nil }
             return Row(id: row.id, name: row.name, symbol: SmartCleanGroupSymbol.of(row.id), pill: row.outcome, pillWarns: row.outcomeWarns,
                        figure: row.figure, figureSpoken: row.figureSpoken, of: row.of, check: row.check, inUse: inUse,
-                       opensToTick: row.groupClick == .nothing && row.check == .off, about: about)
+                       opensToTick: row.groupClick == .nothing && row.check == .off,
+                       ticksOnceOpen: row.ticksOnceOpen, about: about)
         }
         let held = results.layout.cards.isEmpty ? 0 : held
         let found = results.layout.cards.reduce(held) { $0.saturatingAdd($1.foundBytes) }

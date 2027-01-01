@@ -239,7 +239,7 @@ enum CleanCopy {
         case .owningApp(let name): return "Owner: \(name) (not running)"
         case .owningAppUnknown: return "Owner app unknown"
         case .sensitive: return nil
-        case .simulatorUnavailable(let name, let reason):
+        case .simulatorUnavailable(let name, _, let reason):
             return "simctl reports \(name) unavailable" + (reason.isEmpty ? "" : ": \(reason)")
         case let .simulatorRuntime(identifier, version, build): return runtimeName(identifier: identifier, version: version, build: build)
         // What the Trash holds is a list of its own in Review, not a fact beside the path.
@@ -287,6 +287,22 @@ enum CleanCopy {
             return runtimeName(identifier: identifier, version: version, build: build)
         }
         return nil
+    }
+
+    /// Candidate ID → `iPhone 15 · iOS 17.0`, for simulators whose folder is named by a UUID. Two that read the same also say how their
+    /// folder's name starts: what is deleted must be told apart.
+    static func simulatorNames(_ candidates: [FfiCleanCandidate]) -> [String: String] {
+        let named = candidates.compactMap { candidate -> (candidate: FfiCleanCandidate, name: String)? in
+            for case let .simulatorUnavailable(name, system, _) in candidate.evidence where !name.isEmpty {
+                return (candidate, system.isEmpty ? name : "\(name) · \(system)")
+            }
+            return nil
+        }
+        let counts = named.reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
+        return Dictionary(named.map { entry in
+            let folder = entry.candidate.path.split(separator: "/").last?.prefix(8) ?? ""
+            return (entry.candidate.id, counts[entry.name] == 1 ? entry.name : "\(entry.name) · \(folder)")
+        }, uniquingKeysWith: { first, _ in first })
     }
 
     /// What a runtime is, where a path would show its folder.

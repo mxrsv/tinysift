@@ -71,7 +71,7 @@ struct SmartCleanBand: Equatable {
 /// a click anywhere else on a row, `›` and Return are `review`, which names the group for the modal, or `open` for a group with a page of its own (B7).
 enum SmartCleanRowIntent: Equatable {
     case review(cardID: String)
-    case tick(cardID: String)
+    case tick(cardID: String, listed: Bool = false)
     /// The group's own page, opened in place of Review (`SmartCleanRowPage`).
     case open(AppState.Screen)
 }
@@ -178,6 +178,8 @@ struct SmartCleanResultRow: Equatable, Identifiable {
     let skipsSelectAll: Bool
     /// Where a click on the group stands (`SmartCleanCard.Click`).
     let groupClick: SmartCleanCard.Click
+    /// Open, its box ticks more than closed (`SmartCleanCard.ticksOnceOpen`).
+    let ticksOnceOpen: Bool
     /// Everything Select all would tick of it is ticked.
     var isDone: Bool { check == .on || groupClick != .open }
 
@@ -207,6 +209,7 @@ struct SmartCleanResultRow: Equatable, Identifiable {
         isInUse = card.isInUse
         skipsSelectAll = card.isInUse || card.isUnclaimed || FoundMore.skipsSelectAll(card.id)
         groupClick = card.click
+        ticksOnceOpen = card.ticksOnceOpen
         outcomeWarns = entry.tone == .danger
         line = inUse.map(Line.inUse) ?? .caption(entry.caption)
         self.found = found
@@ -338,9 +341,9 @@ extension SmartCleanRefreshResults {
         switch intent {
         case .review(let id): openReview(id)
         case .open(let page): openPage(page)
-        case .tick(let id):
+        case .tick(let id, let listed):
             guard CleanReviewPanelModel.lockReason(clean) == nil else { return }
-            clean.toggle(card: id)
+            clean.toggle(card: id, listed: listed)
         }
     }
 
