@@ -252,7 +252,8 @@ Things that are not obvious from reading one file.
   change reads `print` and `print-disabled` before and after and reports that state
   ([`actions.rs`](../../crates/tiny-core/src/login_items/actions.rs)).
 - **`launchctl enable` leaves a permanent `=> enabled` override** that only root can clear, so
-  overrides are read with both values. The real-launchd test is `#[ignore]`d for that reason
+  overrides are read with both values. A removed app's stays for good, so one with no plist, no loaded job and no installed or running app is not
+  listed ([`discover.rs`](../../crates/tiny-core/src/login_items/discover.rs)). The real-launchd test is `#[ignore]`d for that reason
   ([`tests.rs`](../../crates/tiny-core/src/login_items/tests.rs)).
 - **`sfltool dumpbtm` can raise an administrator prompt**; nothing in core runs it.
 - **`codesign` takes up to 0.6 s per program** and passes `/bin/sh` or `python3` whatever script they

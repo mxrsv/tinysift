@@ -5,6 +5,7 @@ import TinyEngine
 @MainActor enum EmptyTrashStepTests {
     static func run() async throws {
         try theConfirmationNamesWhatGoes()
+        try aTrashItCouldNotReadSaysSo()
         try whatWasThereBeforeIsNeverOverstated()
         try theTrashAmongOtherGroupsSaysSo()
         try sinceWhenIsSaidByDay()
@@ -14,7 +15,7 @@ import TinyEngine
         try await anEmptiedTrashHasItsOwnResult()
         try await aTrashEmptiedElsewhereEndsTheStep()
         try await aFailedEmptyKeepsTheStep()
-        print("PASS: 10 Empty Trash step checks (the confirmation counts and names what goes, puts what was "
+        print("PASS: 11 Empty Trash step checks (the confirmation counts and names what goes, says when it could not read it, puts what was "
               + "there before the clean apart and only as a floor when it cannot know, since when, the row only after a move to the Trash, its older part, the emptied result, "
               + "a Trash found empty, and a failed one that keeps the step)")
     }
@@ -53,6 +54,26 @@ import TinyEngine
         let one = confirm([entry("a.mov", 10, 1_798_000_010)])
         try check(one.message.hasPrefix("1 item · ") && one.sections[0].rest == nil, "one item, nothing more: \(one.message)")
         try check(confirm([]).message == "base" && confirm([]).sections.isEmpty && confirm([]).trashFolder == nil, "a Trash whose contents were not read keeps today's words")
+    }
+
+    /// Without Full Disk Access the dialog read `1 item · 0 KB+ from the Trash.` over a Trash of thousands, and never that it goes for good.
+    private static func aTrashItCouldNotReadSaysSo() throws {
+        var row = trash([], size: 0)
+        row.candidates[0].unreadableEntries = 1
+        func ask(_ ids: Set<String>, in categoryIDs: Set<String>, endsUndo: Bool = false) -> ConfirmationCopy {
+            let scope = CleanControlScope(name: "the Trash", candidateIDs: ids, categoryIDs: categoryIDs, totals: CleanScopeTotals(count: ids.count, bytes: 0, isFloor: true))
+            let base = ConfirmationCopy(title: "Empty the Trash?", message: "1 item · 0 KB+ from the Trash.", confirmLabel: "Empty Trash", isDestructive: true)
+            return EmptyTrashConfirmation.copy(base, scope: scope, categories: [row], cleanStartedAt: start, endsUndo: endsUndo)
+        }
+        let copy = ask(["tr-1"], in: ["trash"])
+        try check(copy.message == "\(EmptyTrashConfirmation.unread) \(EmptyTrashConfirmation.deletes) \(reach)", "no count, no 0 KB, and for good: \(copy.message)")
+        try check(copy.trashFolder == "/u/.Trash" && copy.sections.isEmpty && copy.isDestructive && copy.title == "Empty the Trash?" && copy.confirmLabel == "Empty Trash",
+                  "the Trash to open and look in first: \(copy)")
+        try check(ask(["tr-1"], in: ["trash"], endsUndo: true).message.contains(EmptyTrashConfirmation.undoEnds), "an Undo that stands is named")
+        let mixed = ask(["tr-1", "uc-1"], in: ["trash", "user-caches"])
+        try check(mixed.message == "1 item · 0 KB+ from the Trash. \(EmptyTrashConfirmation.unreadInTheTrash)" && mixed.trashFolder == nil,
+                  "among other groups, one sentence more: \(mixed.message)")
+        try check(ask(["uc-1"], in: ["user-caches"]).message == "1 item · 0 KB+ from the Trash.", "a clean without the Trash is untouched")
     }
 
     /// The owner emptied 3.1 GB after a clean that had moved 0.3 GB: what was there before has its own box, asked about in the title.

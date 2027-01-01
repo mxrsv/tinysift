@@ -114,7 +114,7 @@ import TinyEngine
                       "\(screen.rawValue): the rows are the tile's figure: \(after.rows.map(\.bytes)) for \(figure.bytes)")
         }
         let files = try require(second.keptLists[Screen.largeFiles.rawValue], "Large Files' list")
-        try check(files.sections().map(\.group) == ["Installers", "Only copy on this Mac"] && files.rows.map(\.mark) == [.exact, .upTo],
+        try check(files.sections().map(\.group) == ["Installers", "May be your only copy"] && files.rows.map(\.mark) == [.exact, .upTo],
                   "under the sheet's headings, a ceiling still marked: \(files.rows)")
         try check(KeptList.size(files.rows[1]).hasPrefix("up to"), "and written so: \(KeptList.size(files.rows[1]))")
         try check(second.keptLists[Screen.projects.rawValue]?.rows.first?.path == "/Users/alice/Code/shop", "a project's row is its folder")

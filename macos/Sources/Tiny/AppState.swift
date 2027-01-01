@@ -143,6 +143,8 @@ final class AppState {
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
     /// The newest release's label on the top bar (D369).
     @ObservationIgnored lazy var whatsNew = WhatsNew(defaults: defaults)
+    /// The Result sheet's one-time offer to tell when the disk runs low.
+    @ObservationIgnored lazy var lowSpaceInvite = LowSpaceInvite(defaults: defaults)
     /// `Scan Everything`: its run and where each tool stands in it.
     @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).

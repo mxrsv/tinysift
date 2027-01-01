@@ -9,6 +9,7 @@ import TinyEngine
         try anEmptyFieldSuggestsWhatThereIsToDo()
         try smartCleanSaysWhereItStands()
         try anAppBringsWhatTheMacHoldsOfIt()
+        try whatXcodeLeavesIsFoundByName()
         try aVerbListsTheAppsItCanTake()
         try aSwitchTurnsInItsRow()
         try nothingFoundOffersWordsThatFind()
@@ -25,7 +26,7 @@ import TinyEngine
         try whatNeedsAnAnswerAsksFirst()
         try await scanEverythingKeepsAnUndo()
         try searchStandsOnTheBoardAlone()
-        print("PASS: 20 search command checks (whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, Scan Everything beside an Undo, closed by a sheet or a tab)")
+        print("PASS: 21 search command checks (what Xcode leaves by its everyday names, whole-word verbs, suggestions, Smart Clean's phases, an app with its scans and processes, a verb's apps, a switch in its row, words for no answer, actions once each with Force Quit last, the arrows' way into them, Return as it was drawn or nothing, no state that is not known, an app without its agents' use, no lookalike for a verb, figures with their marks, the row a person is on, the window's room, what each command opens, nothing done without its own review or question, Scan Everything beside an Undo, closed by a sheet or a tab)")
     }
 
     // MARK: Sources
@@ -134,6 +135,50 @@ import TinyEngine
         try check(browser.value == "1.2 GB" && browser.detail == "3 profiles, 14 extensions", "what Browsers holds: \(browser.detail ?? "none")")
         let quiet = try item("notion", "installed:\(notion)")
         try check(!quiet.sideActions.contains(.quit) && quiet.sideActions.contains(.run(.uninstall(path: notion, name: "Notion"), "Uninstall…")), "an app that is not running has no Quit")
+    }
+
+    /// D370: `simulator`, `derived data` and `xcode` lead to what cleans them, above a macOS process that carries the word.
+    private static func whatXcodeLeavesIsFoundByName() throws {
+        var sources = sources()
+        sources.cleanup = [.init(id: "xc", found: "12.1 GB"), .init(id: "simulators"), .init(id: "xcode-previews"), .init(id: "user-caches", found: "1 GB"),
+                           .init(id: SearchWords.derivedData)]
+        var search = SearchSampleData.sources()
+        let helper = FfiProcessInfo(pid: 77, name: "com.apple.CoreSimulator.CoreSimulatorService", user: "alice", isCurrentUser: true, parentPid: nil, startTime: 10,
+                                    cpuPercent: 1, cpuMeasured: true, memoryBytes: 1024, executablePath: nil, refusal: nil)
+        search.groups += AppGroups.make([helper])
+        func found(_ query: String) -> SearchResults { SearchCommands.results(search, sources, query: query) }
+        func ids(_ query: String) -> [String] { group(found(query), .cleanup).map(\.id) }
+        for query in ["simulator", "Simulators", "ios simulator"] {
+            try check(found(query).sections.first?.group == .cleanup && ids(query) == ["cleanup:simulators", "cleanup:xc"], "“\(query)”: \(found(query).items.map(\.id))")
+        }
+        try check(found("simulator").items.contains { $0.title.contains("CoreSimulator") }, "the process still follows")
+        for query in ["derived data", "DerivedData", "deriveddata", "derived", "delete derived data"] {
+            try check(found(query).items.first?.id == "cleanup:xcode-derived" && ids(query).count == 1, "“\(query)”: \(found(query).items.map(\.id))")
+        }
+        try check(ids("xcode") == ["cleanup:xc", "cleanup:xcode-derived", "cleanup:xcode-previews"] && found("xcode").items.first?.title == "Xcode", "the app, then what it leaves: \(ids("xcode"))")
+        try check(ids("").isEmpty && ids("caches").allSatisfy { $0 != "cleanup:user-caches" }, "only what Xcode leaves has rows, and only once asked")
+
+        let review = try item("xcode", "cleanup:xc", sources), derived = try item("derived data", "cleanup:xcode-derived", sources)
+        try check(review.value == "12.1 GB" && review.opens == .run(.reviewGroup("xc"), "Show in Smart Clean") && review.extra.isEmpty, "its figure, and its place in the review")
+        try check(derived.opens == .openPage("Projects") && derived.landing == .page(.projects) && derived.value == nil, "DerivedData is cleaned in Projects")
+        let empty = try item("simulator", "cleanup:simulators", sources)
+        try check(empty.about?.note == "Nothing to tick here now." && empty.extra.isEmpty, "a group with nothing to tick says so, and never that it is clean: an open Xcode is left out of the scan")
+        try check(ids("xcode cache") == ["cleanup:xc"], "its cache by name")
+        for query in ["cach", "cache", "files", "build"] {
+            try check(found(query).sections.firstIndex { $0.group == .cleanup } ?? 99 > found(query).sections.firstIndex { $0.group == .pages } ?? -1,
+                      "“\(query)” leads to its page first: \(found(query).items.map(\.id))")
+        }
+        sources.smartClean = .init(failed: true)
+        let failed = try item("simulator", "cleanup:simulators", sources)
+        try check(failed.about?.note == "Scan failed. Scan again to clean." && failed.extra == [.run(.scanSmartClean, "Scan Again")], "a failed first scan is not “not scanned yet”")
+        sources.smartClean = .init()
+        let unread = try item("simulator", "cleanup:simulators", sources)
+        try check(unread.extra == [.run(.scanSmartClean, "Scan")] && unread.about?.note?.hasPrefix("Not scanned yet") == true, "before a scan it offers one")
+        sources.cleanup = []
+        try check(ids("simulator").isEmpty, "a group that is turned off has no row")
+        try check(SearchWords.cleanup.allSatisfy { !$0.name.isEmpty }, "each has the sheet's own name")
+        let cards = Set(CleanCatalog.smartCards(projectsOn: true).map(\.card.id))
+        try check(SearchWords.cleanup.allSatisfy { cards.contains($0.id) || $0.id == SearchWords.derivedData }, "and its card")
     }
 
     private static func aVerbListsTheAppsItCanTake() throws {
@@ -340,6 +385,7 @@ import TinyEngine
             try verify(state)
         }
         try after(.reviewSmartClean) { try check($0.boardSheet?.kind == .review && !$0.clean.isBusy, "the Smart Clean sheet, with nothing started") }
+        try after(.reviewGroup("xc")) { try check($0.boardSheet == .review(.group("xc")) && !$0.clean.isBusy, "the same sheet at one group") }
         try after(.updateApps) { try check($0.boardSheet?.kind == .applications && $0.boardUpdateAsk == .all, "the update review") }
         try after(.updateApp(path: notion)) { try check($0.boardUpdateAsk == .app(path: notion), "one app's") }
         try after(.uninstall(path: notion, name: "Notion")) {

@@ -28,6 +28,17 @@ struct CleanLastScan: Codable, Equatable, Sendable {
         var noBuild: NoBuildRestores? = nil
     }
 
+    /// Everything Smart Clean found, ticked or not, with what open apps hold beside a group: its tile's figure. A result kept before cards
+    /// were has the ticked part alone. A group with only a ceiling proves no amount, so beside measured groups it is left out and the rest is a
+    /// floor: one such group must not hide what the others hold.
+    var found: CleanFound {
+        guard let cards else { return CleanFound(bytes: bytes, mark: mark) }
+        let measured = cards.filter { $0.foundMark != .upTo }
+        let counted = measured.isEmpty ? cards : measured
+        return CleanFound(bytes: counted.reduce(cards.isEmpty ? 0 : held ?? 0) { $0.saturatingAdd($1.found) },
+                          mark: .combined(counted.map { $0.foundMark ?? .exact } + (counted.count < cards.count ? [.atLeast] : [])))
+    }
+
     /// The kept cards while the result is fresh, nil when it is stale or was kept before cards were (Overview then draws as never scanned).
     func freshCards(at now: Date) -> [Card]? { standing(at: now) == .stale ? nil : cards }
 
@@ -110,6 +121,27 @@ struct CleanLastScan: Codable, Equatable, Sendable {
     }
 
     static func forget(from defaults: UserDefaults) { defaults.removeObject(forKey: defaultsKey) }
+}
+
+/// A size a scan found, with its bound.
+struct CleanFound: Equatable, Sendable {
+    let bytes: UInt64
+    var mark: CleanSizeMark = .exact
+
+    /// `at least 4.4 GB` in a sentence; nil when it is nothing or only a ceiling, which proves no amount.
+    func words(_ write: (UInt64) -> String) -> String? {
+        guard bytes > 0, mark != .upTo else { return nil }
+        return (mark == .atLeast ? "at least " : mark == .both ? "about " : "") + write(bytes)
+    }
+
+    /// What a notice says a scan found. `ready` is the part that starts ticked; when more was found both are said, as Smart Clean's tile
+    /// does, so a notice never says less than the sheet its click opens. Nil when neither proves an amount.
+    static func sentence(ready: CleanFound, found: CleanFound?, write: (UInt64) -> String) -> String? {
+        let all = (found ?? ready).words(write)
+        guard let part = ready.words(write) else { return all.map { "Found \($0) to look at." } }
+        guard let all, let found, found.bytes > ready.bytes, all != part else { return "Found \(part) you can clean." }
+        return "Found \(all), \(part) ready to clean."
+    }
 }
 
 extension CleanState {

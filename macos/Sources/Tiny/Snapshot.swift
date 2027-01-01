@@ -77,7 +77,8 @@ extension Main {
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
         case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
-             boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
+             boardEmptyTrash = "board-empty-trash", boardEmptyTrashUnread = "board-empty-trash-unread",
+             boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"
         case boardReviewNever = "board-review-never", boardReviewNothing = "board-review-nothing",
              boardReviewUnread = "board-review-unread", boardReviewUnreadOpen = "board-review-unread-open",
@@ -88,7 +89,9 @@ extension Main {
              boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
              boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardReviewFoundMore = "board-review-found-more", boardReviewFoundMoreOpen = "board-review-found-more-open",
-             boardResultUnread = "board-result-unread"
+             boardResultUnread = "board-result-unread",
+             boardResultLowSpace = "board-result-low-space", boardResultLowSpaceOn = "board-result-low-space-on",
+             boardResultLowSpaceOff = "board-result-low-space-off"
         case boardReviewItems = "board-review-items", boardReviewItemsWorst = "board-review-items-worst",
              boardReviewItemsModels = "board-review-items-models", boardReviewBuildOutput = "board-review-build-output",
              boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"

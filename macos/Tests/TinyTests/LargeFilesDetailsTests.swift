@@ -117,8 +117,8 @@ import TinyEngine
         var video = file(1, 900)
         video.group = LargeFilesGroup.onlyCopy.rawValue
         let only = LargeFilesDetails(file: video, modified: nil)
-        try check(only.ifRemoved.hasPrefix("It is the only copy on this Mac. It goes to the Trash") && only.confirmation.message == only.ifRemoved,
-                  "an only copy says so in the panel and in its own confirmation (TR1): \(only.ifRemoved)")
+        try check(only.ifRemoved.hasPrefix("It may be your only copy. It goes to the Trash") && only.confirmation.message == only.ifRemoved,
+                  "a file nobody compared says it may be the only copy, in the panel and in its own confirmation (TR1): \(only.ifRemoved)")
         try check(installer.ifRemoved == "Cap keeps working. It goes to the Trash. Undo restores the last move only.",
                   "if you remove it: \(installer.ifRemoved)")
         try check(installer.confirmationTitle == "Move “Cap 0 installer” (612\u{00A0}MB) to the Trash?", installer.confirmationTitle)

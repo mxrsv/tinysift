@@ -111,7 +111,8 @@ smaller window sizes.
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
   everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
-  Clean, and an app that is not running or a setting is found by name. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
+  Clean, and an app that is not running or a setting is found by name. `simulator`, `xcode` and `derived data` find what Xcode leaves, in Smart Clean
+  or Projects. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
   or updates still opens its own review or question first.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
@@ -157,12 +158,15 @@ smaller window sizes.
   except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
   **When space runs low** ([group](../../macos/Sources/Tiny/LowSpaceSettings.swift)) is **Off** until you pick **Ask me**: when the startup
   disk's free space stays below the level you set (20 GB, from 5 to 500) for 5 minutes, TinySift runs the same read-only scan and sends one
-  notification with what you can clean; a click opens Smart Clean's review, or Large Files when nothing was found. It cleans nothing. One
+  notification with what it found and how much of that is ready to clean; a click opens Smart Clean's review, or Large Files when nothing was
+  found. It cleans nothing. One
   drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are at least a day apart;
   picking a step again starts afresh. It needs TinySift open, in the menu bar at least, and waits while you use the app, while something
   else runs and for a day after you change a tick or clean. If TinySift still has to ask about Full Disk Access, it waits for your first scan
   ([watch](../../macos/Sources/Tiny/LowSpaceWatch.swift)). Where no
   notification can be shown, the app shows the message itself ([rule](../../macos/Sources/Tiny/LowSpace.swift)).
+  While you have never changed that step, a Smart Clean that frees space offers it under its result: **Turn On** picks **Ask me** and lets macOS
+  ask about notifications; once you press it or **✕** it is not offered again ([offer](../../macos/Sources/Tiny/LowSpaceInvite.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that
@@ -196,7 +200,7 @@ smaller window sizes.
   opens the User Guide, Privacy Policy or problem-report form only when requested. **Star** stars TinySift's GitHub
   repository with your account when the GitHub CLI (`gh`) is installed and signed in; the app never reads or keeps the
   sign-in. Without it, or when it fails, the repository page opens in your browser. Nothing runs until you click.
-  A Smart Clean that frees space with no warning under the figure also offers it under the figure; once you press **Star** or **✕** it is
+  A Smart Clean that frees space with no warning under the figure also offers it under the figure, unless the low space offer is there; once you press **Star** or **✕** it is
   not offered again ([star](../../macos/Sources/Tiny/GitHubStar.swift)). The app's name, version and build sit at the
   foot of the Settings sidebar; a missing one is explicitly unavailable.
 

@@ -102,7 +102,7 @@ enum SceneSurface: Equatable {
                                        "board-disk-not-measured", "board-disk-worst", "board-disk-measuring", "board-disk-failed",
                                        "board-disk-held", "board-disk-after-clean", "board-disk-system", "board-disk-applications", "board-disk-macos",
                                        "board-disk-changed", "board-disk-changed-first"]),
-        (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash",
+        (.view("BoardReviewSheetView"), ["board-review", "board-review-kept", "board-review-worst", "board-review-never", "board-review-nothing", "board-empty-trash", "board-empty-trash-unread",
                                          "board-clean-tick", "board-clean-ticked", "board-clean-ticked-apps",
                                          "board-review-after-clean", "board-review-past-cleans", "board-review-items", "board-review-items-worst",
                                          "board-review-items-models", "board-review-build-output", "board-review-build-output-open",
@@ -154,7 +154,8 @@ enum SceneSurface: Equatable {
                                             "board-processes-fold", "board-processes-refused", "board-processes-ended"]),
         (.view("BoardEditTopBar"), ["board-edit", "board-edit-reset"]),
         (.view("BoardResultSheetView"), ["board-result", "board-result-clean", "board-result-trash", "board-result-older", "board-result-worst",
-                                          "board-result-stayed-open", "board-result-unread", "board-result-put-back"]),
+                                          "board-result-stayed-open", "board-result-unread", "board-result-low-space",
+                                          "board-result-low-space-on", "board-result-low-space-off", "board-result-put-back"]),
         (.view("BoardPutBackSheetView"), ["board-put-back", "board-put-back-after", "board-put-back-many", "board-put-back-past"]),
     ])
 

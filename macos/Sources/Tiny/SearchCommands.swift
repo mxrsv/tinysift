@@ -21,6 +21,8 @@ enum SearchToggle: Equatable, Hashable, Sendable {
 enum SearchCommand: Equatable, Sendable {
     /// The Smart Clean sheet, where a Clean starts.
     case reviewSmartClean
+    /// The same sheet at one group, its items open.
+    case reviewGroup(String)
     case scanSmartClean, stopSmartClean
     /// The Trash tile's own press: its red confirmation first.
     case emptyTrash
@@ -158,7 +160,15 @@ struct SearchCommandSources: Equatable, Sendable {
         let scanning: Bool
     }
 
+    /// A cleanup group on offer (`SearchWords.cleanup`); one the person turned off is left out.
+    struct Cleanup: Equatable, Sendable {
+        let id: String
+        /// What the last scan found in it, as its own row writes it; nil when that is nothing, or is not known.
+        var found: String?
+    }
+
     var smartClean = SmartClean()
+    var cleanup: [Cleanup] = []
     /// Nil when it is empty, was not read, or is being emptied.
     var trash: Trash?
     var apps: [App] = []
@@ -191,7 +201,7 @@ enum SearchCommands {
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let places = placeItems(search, sources)
         guard !typed.isEmpty else { return unasked(places, sources, keep: keep) }
-        let all = commandItems(sources) + places + loginItems(sources) + fileItems(sources) + browserItems(sources)
+        let all = commandItems(sources) + places + cleanupItems(sources) + loginItems(sources) + fileItems(sources) + browserItems(sources)
         guard let (verb, rest) = SearchVerb.parse(typed) else { return ranked(all, search: search, query: typed, keep: keep) }
         if verb == .open { return ranked(all, search: search, query: rest.isEmpty ? typed : rest, keep: keep) }
         let own = verbItems(verb, rest: rest, places: places, sources, keep: keep)
@@ -535,6 +545,38 @@ enum SearchCommands {
                         + [SearchFact(label: "PID", value: String(process.pid))]))
             }
         return SearchIndex.cut(items, to: processesShown, keep: keep)
+    }
+
+    // MARK: Cleanup groups
+
+    /// What Xcode leaves, each opened where it is cleaned (D370).
+    private static func cleanupItems(_ sources: SearchCommandSources) -> [SearchItem] {
+        let held = Dictionary(sources.cleanup.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return SearchWords.cleanup.compactMap { told in held[told.id].map { cleanupItem(told, found: $0.found, sources.smartClean) } }
+    }
+
+    private static func cleanupItem(_ told: SearchWords.Cleanup, found: String?, _ clean: SearchCommandSources.SmartClean) -> SearchItem {
+        let inProjects = told.id == SearchWords.derivedData
+        let screen = inProjects ? AppState.Screen.projects : .smartClean
+        var item = SearchItem(id: "cleanup:\(told.id)", group: .cleanup, mark: .command(.symbol(SmartCleanGroupSymbol.of(inProjects ? "xc" : told.id))),
+                              title: told.name, names: [told.name], words: told.words, detail: told.line, value: found, landing: .page(screen),
+                              destination: screen.title, opening: inProjects ? .openPage(screen.title) : .run(.reviewGroup(told.id), "Show in \(screen.title)"))
+        item.about = SearchDetail(title: told.name, status: told.line, facts: found.map { [SearchFact(label: "Found", value: $0)] } ?? [])
+        guard !inProjects else { return item }
+        switch clean.phase {
+        case .scanning: item.about?.note = "Smart Clean is scanning now."
+        case .cleaning: item.about?.note = "Smart Clean is cleaning now."
+        case .results where clean.cleanable && !clean.failed:
+            // Never "clean": an open app, or a folder macOS kept from the scan, looks the same from here.
+            item.about?.note = found == nil ? "Nothing to tick here now." : "You see the full list before anything is cleaned."
+        case .never, .results:
+            // The sheet has nothing to tick before a scan of this session.
+            if clean.waiting { break }
+            let first = clean.phase == .never && !clean.failed
+            item.about?.note = first ? "Not scanned yet. A scan only reads." : clean.failed ? "\(scanFailed). Scan again to clean." : "Scan again to clean."
+            item.extra = [.run(.scanSmartClean, first ? "Scan" : "Scan Again")]
+        }
+        return item
     }
 
     // MARK: What the last scans hold

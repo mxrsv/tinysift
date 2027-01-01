@@ -146,7 +146,76 @@ fn simulator_categories_list_read_only() {
         stderr.contains("cleanup discovery incomplete; no cleanup was started"),
         "stderr:\n{stderr}"
     );
-    assert!(stdout.is_empty(), "stdout:\n{stdout}");
+    assert!(
+        stdout.is_empty() || stdout.starts_with("Cleanup candidates (incomplete)"),
+        "stdout:\n{stdout}"
+    );
+}
+
+/// One folder nobody may read used to hide every category: nothing was
+/// printed but the reason, so a scan of 50 categories showed none of them.
+#[test]
+fn an_unreadable_folder_still_lists_what_was_read_and_cleans_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    project(home.path(), "idle-web", "package.json", "node_modules", 40);
+    project(home.path(), "idle-crate", "Cargo.toml", "target", 40);
+    let locked = home.path().join("Documents/idle-web/node_modules/locked");
+    std::fs::create_dir(&locked).unwrap();
+    let mode = |bits| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    mode(0o000);
+    // Privileged runners cannot reproduce Unix permission denial.
+    if std::fs::read_dir(&locked).is_ok() {
+        mode(0o700);
+        return;
+    }
+    let sift = |args: &[&str]| {
+        let output = Command::cargo_bin("tinysift")
+            .unwrap()
+            .env("HOME", home.path())
+            .arg("clean")
+            .args(args)
+            .args(["--category", "rust-targets", "--category", "node-modules"])
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+    let (dry_ok, dry, dry_errors) = sift(&["--dry-run"]);
+    // Without `-y`: should the refusal ever break, the picker stops here.
+    let (ok, listed, errors) = sift(&[]);
+    mode(0o700);
+
+    for (ok, stdout, stderr) in [(dry_ok, &dry, &dry_errors), (ok, &listed, &errors)] {
+        assert!(!ok, "an incomplete scan is a failure:\n{stdout}");
+        assert!(
+            stdout.starts_with("Cleanup candidates (incomplete)")
+                && stdout.contains("Rust target/ (idle)")
+                && stdout.contains("node_modules (idle)")
+                && stdout.contains("Total: ≥ "),
+            "what was read is listed:\n{stdout}"
+        );
+        assert!(
+            stderr.contains("cleanup discovery incomplete; no cleanup was started")
+                && stderr.contains("--category rust-targets"),
+            "why nothing was cleaned, and what can be:\n{stderr}"
+        );
+    }
+    assert!(
+        dry.contains("idle-web/node_modules") && dry.contains("idle-crate/target"),
+        "--dry-run lists the paths:\n{dry}"
+    );
+    for file in ["idle-web/node_modules/file", "idle-crate/target/file"] {
+        assert!(
+            home.path().join("Documents").join(file).exists(),
+            "{file} is kept"
+        );
+    }
 }
 
 #[test]

@@ -1029,7 +1029,8 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   rule, then 28 pt lines largest first with the name, the folder as a caption after it cut in the middle and the size, Show in Finder
   on hover or keyboard focus, no tick, `Gone · <folder>` and no Show in Finder for a path gone since the run, a hovered line in
   `rowHover` in place of the row's 5%, and after ten `Show N more · <size>`; the parts between the header and Left to clean scroll once
-  they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
+  they pass the sheet's share; spec D156, scene `board-result-stayed-open`); the low space offer, a bell before `Tell me when free space drops below 20 GB` with a quiet `Turn On` and ✕,
+  then a filled bell and `Change…`, or the orange triangle and `Open System Settings` (scenes `board-result-low-space*`), and in its absence the GitHub invite with a white star; then `Left to clean <figure> in N groups` and
   the blue Review over a 1 pt rim. While the run's report stands
   (spec D302; scene `board-review-after-clean`) the Review sheet's found figure gives way to what the clean freed, at
   `figure` in `cleanable` with Show Result at the right, and what is left is the line under it in caption gray (`1.1 GB still here`, spec D367). With nothing ticked

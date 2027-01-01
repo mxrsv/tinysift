@@ -10,7 +10,9 @@ import TinyEngine
         try theSettingsStartOffAndReset()
         try theConfirmationSaysWhatGoesForGood()
         try theWordsAreTheApprovedOnes()
+        try everythingAScanFoundIsCounted()
         try await askMeScansAndNeverCleans()
+        try await whatDidNotStartTickedIsNamed()
         try await cleanForMeDeletesForGoodOnce()
         try await aDiskStillLowIsNotCleanedAgain()
         try await aNewDipIsAnsweredAgain()
@@ -34,7 +36,10 @@ import TinyEngine
         try await aReleaseOnlyAsks()
         try await nothingStartsWhileSomeoneIsHere()
         try await aPausedAlertIsSaidInTheApp()
-        print("PASS: 29 low space checks")
+        try await aResultOffersItOnce()
+        try await theOfferKeepsToWhatThePersonPicked()
+        try await turningItOnAsksMacOS()
+        print("PASS: 32 low space checks")
     }
 
     typealias T = CleanTests
@@ -109,6 +114,16 @@ import TinyEngine
         try check(LowSpaceCopy.found(LowSpaceFound(bytes: 0), free: 1, amount: gb).place == .largeFiles, "nothing found: Large Files")
         let unticked = LowSpaceCopy.found(LowSpaceFound(bytes: 0, needsALook: true), free: 1, amount: gb)
         try check(unticked.place == .review && unticked.body == "Smart Clean found things to look at. Click to review.", "nothing ticked is not nothing found")
+        // 2027-01-01, on a real Mac: 4 KB started ticked of 488 MB found, and the notice named the 4 KB alone.
+        func part(_ bytes: UInt64, of found: CleanFound) -> String {
+            LowSpaceCopy.found(LowSpaceFound(bytes: bytes, found: found, needsALook: found.bytes > 0), free: 1, amount: gb).fact
+        }
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000)) == "Found 9.4 GB, 0.4 GB ready to clean.", "both figures, as the tile says them")
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000, mark: .atLeast)) == "Found at least 9.4 GB, 0.4 GB ready to clean.", "a floor says so")
+        try check(part(0, of: CleanFound(bytes: 9_400_000_000)) == "Found 9.4 GB to look at.", "nothing ticked: what there is to look at")
+        try check(part(9_400_000_000, of: CleanFound(bytes: 9_410_000_000)) == "Found 9.4 GB you can clean.", "one figure when both read the same")
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000, mark: .upTo)) == "Found 0.4 GB you can clean.", "a ceiling proves no amount found")
+        try check(part(0, of: CleanFound(bytes: 9_400_000_000, mark: .upTo)) == "Smart Clean found things to look at.", "nor an amount to look at")
         let partial = LowSpaceCopy.found(LowSpaceFound(bytes: 0, isPartial: true), free: 1, amount: gb)
         try check(partial.body == "Smart Clean could not check everything. Click to review.", "an unread disk is not an empty one, got \(partial.body)")
         func cleaned(stayed: Int = 0, stopped: Bool = false, free: UInt64? = 26_400_000_000, isLow: Bool = false) -> LowSpaceNotice {
@@ -234,6 +249,32 @@ import TinyEngine
             try check(ran && asked.isEmpty && executed.isEmpty, "it only scans")
             try check(launch.said.count == 1 && launch.said[0].place == .review && launch.state.actions.notice == nil, "and says so once, got \(launch.said)")
         }
+    }
+
+    private static func whatDidNotStartTickedIsNamed() async throws {
+        try await with(.ask) { launch in
+            await launch.engine.useCategories([
+                T.category("user-caches", candidates: [T.candidate("a", size: gigabyte, path: "/u/a")]),
+                T.category("downloads-old", risk: .review, candidates: [T.candidate("dl", risk: .review, size: 7 * gigabyte, path: "/u/Downloads/dl")],
+                           comesBack: .trashOnly),
+            ])
+            _ = await launch.look()
+            let fact = launch.said.first?.fact
+            try check(fact == "Found \(CleanCopy.bytes(8 * gigabyte)), \(CleanCopy.bytes(gigabyte)) ready to clean.", "both figures, got \(String(describing: fact))")
+        }
+    }
+
+    private static func everythingAScanFoundIsCounted() throws {
+        func found(_ cards: [(UInt64, CleanSizeMark?)]?, held: UInt64? = nil) -> CleanFound {
+            CleanLastScan(bytes: 4, isLowerBound: false, finishedAt: start,
+                          cards: cards?.enumerated().map { CleanLastScan.Card(id: "\($0.offset)", found: $0.element.0, ticked: 0, foundMark: $0.element.1) },
+                          held: held).found
+        }
+        try check(found([(300, nil), (100, nil)], held: 50) == CleanFound(bytes: 450), "every group and what open apps hold")
+        try check(found(nil) == CleanFound(bytes: 4), "a result kept before groups were has its one figure")
+        try check(found([(300, .atLeast), (100, nil)]) == CleanFound(bytes: 400, mark: .atLeast), "a floor stays one")
+        try check(found([(300, nil), (9_000, .upTo)]) == CleanFound(bytes: 300, mark: .atLeast), "a ceiling hides no measured group")
+        try check(found([(9_000, .upTo)]) == CleanFound(bytes: 9_000, mark: .upTo), "a ceiling alone stays one")
     }
 
     private static func cleanForMeDeletesForGoodOnce() async throws {
@@ -550,5 +591,74 @@ import TinyEngine
             launch.clock.now += 8 * 60 * minute
             try check(launch.watch.check() == nil && launch.watch.verdict() == .settling, "a night asleep starts the hold again")
         }
+    }
+
+    // MARK: The Result sheet's offer
+
+    private static func result(freed: UInt64 = gigabyte, stopped: Bool = false, stayed: Bool = false, trashRun: BoardResult.TrashRun? = nil, _ state: AppState) -> BoardResult {
+        let failures = stayed ? [CleanFailureGroup(kind: .inUse, count: 1, bytes: 620, paths: ["/a"])] : []
+        let done = SmartCleanRefreshDone(stopped: stopped, freedBytes: freed, freedMark: .exact, summary: CleanDoneModel(freedBytes: freed, failures: failures),
+                                         table: SmartCleanRefreshResults.make(clean: state.clean))
+        return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: start, trashRun: trashRun)
+    }
+
+    /// L19, L20: offered after a run that freed something, until it is answered; its answer stays under that run and under no other.
+    private static func aResultOffersItOnce() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let settings = AppSettings(defaults: defaults)
+        let state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+        defer { state.stop() }
+        let run = UUID()
+        func row(_ invite: LowSpaceInvite, _ shown: BoardResult, run: UUID, permission: NotificationPermission? = .allowed) -> LowSpaceInviteRow? {
+            invite.row(for: shown, run: run, settings: settings, permission: permission)
+        }
+        let invite = LowSpaceInvite(defaults: defaults)
+        try check(row(invite, result(state), run: run) == .ask(levelGB: 20), "offered, at the level it starts with")
+        try check(row(invite, result(stayed: true, state), run: run) == .ask(levelGB: 20), "also when something stayed")
+        try check(row(invite, result(freed: 0, state), run: run) == nil, "not after a run that freed nothing")
+        try check(row(invite, result(stopped: true, state), run: run) == nil, "not after a stopped one")
+        for trash in [BoardResult.TrashRun.emptied, .notEmptied] {
+            try check(row(invite, result(trashRun: trash, state), run: run) == nil, "nor after one that only emptied the Trash")
+        }
+        try check(row(LowSpaceInvite(defaults: defaults), result(state), run: UUID()) == .ask(levelGB: 20), "left unanswered, the next result offers it again")
+        invite.turnOn(run: run, settings: settings)
+        try check(settings.lowSpaceAction == .ask, "Turn On picks Ask me")
+        try check(row(invite, result(state), run: run) == .on(levelGB: 20), "and the row says so")
+        settings.lowSpaceLevelGB = 35
+        try check(row(invite, result(state), run: run) == .on(levelGB: 35), "at the level as it is now")
+        try check(row(invite, result(state), run: run, permission: .turnedOff) == .turnedOff, "or that macOS shows none")
+        try check(row(invite, result(state), run: UUID()) == nil, "the next result says nothing")
+        try check(row(LowSpaceInvite(defaults: defaults), result(state), run: run) == nil, "nor does a later launch")
+    }
+
+    /// L20: dismissed, it is gone for good; a step picked in Settings, `Off` included, leaves nothing to offer.
+    private static func theOfferKeepsToWhatThePersonPicked() async throws {
+        for pick in [nil, LowSpaceAction.off, .ask] {
+            let (defaults, cleanup) = suite()
+            defer { cleanup() }
+            let settings = AppSettings(defaults: defaults)
+            let state = AppState(processEngine: ScriptedProcessEngine(), cleanEngine: FakeCleanEngine(), cleanDefaults: defaults, settings: settings)
+            defer { state.stop() }
+            let invite = LowSpaceInvite(defaults: defaults)
+            if let pick { settings.lowSpaceAction = pick } else { invite.dismiss() }
+            for invite in [invite, LowSpaceInvite(defaults: defaults)] {
+                try check(invite.row(for: result(state), run: UUID(), settings: settings, permission: .allowed) == nil, "nothing offered after \(String(describing: pick))")
+            }
+            try check(settings.lowSpaceAction == pick ?? .off, "and nothing turned on")
+        }
+    }
+
+    /// L21: the press is what asks macOS, once.
+    private static func turningItOnAsksMacOS() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        let settings = AppSettings(defaults: defaults)
+        let notifier = FakeNotifier(answer: .turnedOff)
+        let alerts = AlertMonitor(settings: settings, notifier: notifier)
+        LowSpaceInvite(defaults: defaults).turnOn(run: UUID(), settings: settings)
+        try check(notifier.requests == 0, "nothing was asked before")
+        await alerts.setLowSpaceAction(.ask)
+        try check(notifier.requests == 1 && alerts.permission == .turnedOff && settings.lowSpaceAction == .ask, "asked once; the choice stands without it")
     }
 }

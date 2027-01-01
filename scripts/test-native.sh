@@ -334,6 +334,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ScheduledCleanSwitch.swift"
   "$ROOT/macos/Sources/Tiny/LowSpace.swift"
   "$ROOT/macos/Sources/Tiny/LowSpaceCleanSwitch.swift"
+  "$ROOT/macos/Sources/Tiny/LowSpaceInvite.swift"
   "$ROOT/macos/Sources/Tiny/LowSpaceWatch.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"

@@ -5,7 +5,7 @@ import TinyEngine
 // Core decides what a file is, what it frees and why; Swift names the groups, formats the figures and words the confirmation.
 //
 // Public API
-//   LargeFilesGroup          the groups the page draws, in order (Copies, Installers, Only copy on this Mac, Other large files, Remove these elsewhere)
+//   LargeFilesGroup          the groups the page draws, in order (Copies, Installers, May be your only copy, Other large files, Remove these elsewhere)
 //   LargeFilesSection        one group on screen: its files, what they free and what is picked
 //   LargeFilesFigure         one figure the way the app's other Clean figures read (FG-L1; an inexact one is an upper bound)
 //   LargeFilesCopy           the bar, the confirmation and the outcome sentences
@@ -23,7 +23,8 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
         switch self {
         case .copies: "Copies"
         case .installers: "Installers"
-        case .onlyCopy: "Only copy on this Mac"
+        // Core groups these by kind and hashes nothing: another copy may be anywhere, so the title claims none.
+        case .onlyCopy: "May be your only copy"
         case .otherLarge: "Other large files"
         case .elsewhere: "Remove these elsewhere"
         }
@@ -159,13 +160,14 @@ enum LargeFilesCopy {
         return "\(count) of these \(count == 1 ? "is" : "are") hidden by the current filter. "
     }
 
-    /// How many of the files are the only copy on this Mac, as the confirmation's own sentence (TR1); empty when none is.
+    /// How many of the files may be the only copy (the group is by kind, nothing is compared), as the confirmation's own sentence (TR1);
+    /// empty when none is.
     static func onlyCopies(_ items: [FfiLargeFile]) -> String {
         let only = items.filter { $0.groupKind == .onlyCopy }.count
         if only == 0 { return "" }
-        if items.count == 1 { return "It is the only copy on this Mac. " }
-        if only == items.count { return "Each is the only copy on this Mac. " }
-        return "\(only) of them \(only == 1 ? "is" : "are") the only copy on this Mac. "
+        if items.count == 1 { return "It may be your only copy. " }
+        if only == items.count { return "Each may be your only copy. " }
+        return "\(only) of them may be your only copy. "
     }
 
     /// A scan that found nothing but could not read every folder (the sentence naming them comes first).
