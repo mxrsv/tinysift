@@ -50,7 +50,7 @@ struct BoardTileContent: Equatable, Identifiable {
         case halfDots(used: Int)
         /// Smart Clean's round blue arrow: the tile opens its Review, or its first scan (the spec's "Smart Clean arrow").
         case go
-        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it does nothing (D265).
+        /// Smart Clean's round gray Stop while its scan or its clean runs (D34, D78): a click on it stops, one beside it opens the sheet (D280, D315).
         case stop
         /// Smart Clean's round gray Scan Again over a scan from before this launch (D353): a click on it scans, one beside it opens the list.
         case rescan

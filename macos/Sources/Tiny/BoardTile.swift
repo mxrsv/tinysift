@@ -55,7 +55,7 @@ extension EnvironmentValues {
 
 /// One tile. Every tile reserves the same value slot and caption line, so values sit on one baseline across a strip whatever state a
 /// tile is in (D14); only the Disk over its coloured bar stands higher (D323). With `open` it is one button (click, Return, Space, VoiceOver), its rim brighter under the pointer; keyboard focus is
-/// the app's tint, never a ring. While Smart Clean runs, a click counts on its Stop alone (`clicksOnButton`, D265).
+/// the app's tint, never a ring. While Smart Clean runs, its round Stop stops and the rest opens the sheet (D280, D315).
 struct BoardTile: View {
     let content: BoardTileContent
     var open: (() -> Void)? = nil

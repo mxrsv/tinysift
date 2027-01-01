@@ -172,11 +172,11 @@ struct BoardReview: Equatable {
     /// While a scan runs with nothing to list yet, its place and count, as Smart Clean's tile draws them (D153); nil before core's first
     /// count, when the body says `Scanning…` over an empty bar.
     var scan: SmartCleanScanLine?
-    /// While a scan runs with nothing of an earlier one to list: every group and where it stands (D280); nil with its switch off.
+    /// While a scan runs with nothing of an earlier one to list: every group and where it stands (D280).
     var scanList: SmartCleanScanList?
     /// While Smart Clean's own Clean runs: the groups in it and where each stands (D315).
     var runList: SmartCleanRunList?
-    /// While a scan runs over an earlier one's groups, its place and count (D281); nil with the switch off or before core's first count.
+    /// While a scan runs over an earlier one's groups, its place and count (D281); nil before core's first count.
     var rescan: SmartCleanScanLine?
     /// `scanned 2 days ago`; nil for a folder's Smart Clean, which keeps no scan.
     var age: String?

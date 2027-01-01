@@ -259,8 +259,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 - The [**Trash**](../../macos/Sources/Tiny/TrashTile.swift) tile beside **Disk** shows what the Trash holds, or *Needs access* until you allow
   Full Disk Access. Click it to empty the Trash: a confirmation counts what goes, names the largest items and offers **Open Trash in Finder**,
   and Finder then empties it, iCloud Drive's and other disks' Trash included. The tile shows only the Trash on this Mac's own disk. Its size and the
-  Disk's change when a clean ends. When a clean ends with no sheet open, dots fly from the cleaned tile: to the Disk when 100 MB or more was
-  deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. Under an open sheet nothing flies; the tiles light up when it closes. With Reduce Motion on, only the figures change.
+  Disk's change when a clean ends. When a clean ends, dots fly from the cleaned tile: to the Disk when 100 MB or more was
+  deleted, to the Trash when 100 MB or more was moved. If you are in another app when it ends, they wait until you are back. An open sheet [steps aside](../../macos/Sources/Tiny/BoardFlight.swift) for them and comes back. It stays, and the tiles light up when it closes, after a clean that was stopped, with VoiceOver on, or while you type in it or a question in it waits. With Reduce Motion on, only the figures change.
 - The **Clean** tab holds everything that frees space: **Smart Clean**, then **Projects**, **Large Files**, **Duplicates** and **Browsers**, each with its own scan and sheet. **Scan this Mac** on the **Smart Clean** tile opens its sheet and scans there (the first scan asks about
   Full Disk Access in that sheet; closing it leaves the scan running, on the tile). The tile then shows everything it found over how much of it is ticked, as in **2.8 GB ready to clean** (**Review and clean** with nothing ticked), turns
   [blue](../../macos/Sources/Tiny/CleanHighlight.swift) while something is ticked to clean, and opens the

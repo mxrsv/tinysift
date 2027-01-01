@@ -90,7 +90,7 @@ enum BoardLayout {
 
     /// Where the round button stands on a tile of `size`: the trailing bottom corner, inside the tile's insets; on a tile two rows high the
     /// end of the figure's row (D350). While Smart Clean runs, a
-    /// click here is Stop and the rest of the tile takes none (D265).
+    /// click here is Stop and one on the rest of the tile opens the sheet (D280, D315).
     static func buttonFrame(in size: CGSize) -> CGRect {
         let tall = size.height > tileHeight + 1
         let x = size.width - tileInset - goButton
