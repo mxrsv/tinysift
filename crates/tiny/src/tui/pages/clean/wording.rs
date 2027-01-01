@@ -78,7 +78,14 @@ pub fn facts(evidence: &[Evidence], read_at: i64) -> Vec<(String, String)> {
                 Evidence::OwningApp { name } => ("App".into(), name.clone()),
                 Evidence::OwningAppUnknown => ("App".into(), "unknown".into()),
                 Evidence::Sensitive { reason } => ("Looks private".into(), reason.clone()),
-                Evidence::SimulatorUnavailable { name, .. } => ("Simulator".into(), name.clone()),
+                Evidence::SimulatorUnavailable { name, system, .. } => (
+                    "Simulator".into(),
+                    if system.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{name} · {system}")
+                    },
+                ),
                 Evidence::SimulatorRuntime { version, .. } => ("Runtime".into(), version.clone()),
                 Evidence::BrowserProfile {
                     browser,

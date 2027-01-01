@@ -153,6 +153,7 @@ struct CleanRemoval: Equatable {
     private struct CardKey: Hashable {
         let ids: Set<String>
         let part: CleanBuildOutputPart
+        var listed = false
     }
 
     private final class CardMemo {
@@ -200,25 +201,29 @@ struct CleanRemoval: Equatable {
     }
 
     /// What a click on a whole card ticks: its `ownClean`, less `ownTickOnly`, which a closed row would tick unseen.
-    func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle) -> Set<String> {
-        let key = CardKey(ids: categoryIDs, part: part)
+    /// `listed`: the group is open over its items, so unavailable simulators, which a closed row leaves out, are ticked too (owner, 2027-01-01).
+    func cardClick(in categoryIDs: Set<String>, part: CleanBuildOutputPart = .idle, listed: Bool = false) -> Set<String> {
+        let key = CardKey(ids: categoryIDs, part: part, listed: listed)
         if let kept = cardMemo.clicks[key] { return kept }
-        let apart = ownTickOnly(in: categoryIDs)
+        let apart = listed ? ownTickOnly(in: categoryIDs).subtracting(unavailableSimulators(in: categoryIDs)) : ownTickOnly(in: categoryIDs)
         let click = apart.isEmpty ? ownClean(in: categoryIDs, part: part).candidateIDs
             : Set(resolved(ownItems(in: categoryIDs, part: part).filter { !apart.contains($0.id) }).allowed.map(\.id))
         cardMemo.clicks[key] = click
         return click
     }
 
-    /// What no click on a whole card or on Select all takes: `ownTicks`, unavailable simulators, and a system
+    private func unavailableSimulators(in categoryIDs: Set<String>) -> Set<String> {
+        Set(live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id))
+    }
+
+    /// What no click on a closed card or on Select all takes: `ownTicks`, unavailable simulators, and a system
     /// simulators use beside one nothing uses. Deleting a system makes its simulators unavailable, and their apps' data goes with them.
     func ownTickOnly(in categoryIDs: Set<String>) -> Set<String> {
-        let simulators = live.filter { categoryIDs.contains($0.id) && FoundMore.needsOwnTick($0.id) }.flatMap(\.candidates).map(\.id)
         let systems = live.filter { categoryIDs.contains($0.id) }.flatMap(\.candidates)
         let used = systems.filter(FoundMore.isUsedSystem).map(\.id)
         // Alone they are all the group is, and its line names them.
         let apart = used.count < systems.count ? used : []
-        return ownTicks(in: categoryIDs).union(simulators).union(apart)
+        return ownTicks(in: categoryIDs).union(unavailableSimulators(in: categoryIDs)).union(apart)
     }
 
     /// Build output that asks for a tick of its own: Project Output's `Not in git` and `Hard to get

@@ -130,6 +130,8 @@ an item the scope leaves out is dropped from every figure, because core would ex
 a card that showed everything a tick could take promised 34.86 GB on the owner's Mac while a click took 3.5 MB.
 One exception: the figure counts build output that asks for a tick of its own, which the click leaves out (`cardClick`), since a closed row
 would tick it unseen: what is outside git, and what no build gives back as it was (`CleanState.asksForItsOwnTick`).
+Unavailable simulators (`simulator-devices`) are left out of a closed card's click the same way, and of Select all. With the group open over
+them its box ticks them all (`cardClick(listed:)`); when they are all it holds, the first press opens the group (owner, 2027-01-01).
 A card may hold part of a category: Project Output and Recent Projects split the build output categories by item risk
 (`CleanBuildOutputPart`), so per-card work goes by item IDs (`members(of:part:)`, `setTicks(of:to:)`), never by category IDs.
 [`SmartCleanFigureRuleTests`](../../macos/Tests/TinyTests/SmartCleanFigureRuleTests.swift) clicks every card from an empty

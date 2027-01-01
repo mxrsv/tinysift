@@ -15,7 +15,7 @@ struct BoardReviewSheetView: View {
         var close: () -> Void = {}
         var scanAgain: () -> Void = {}
         var stop: () -> Void = {}
-        var tick: (String) -> Void = { _ in }
+        var tick: (String, _ open: Bool) -> Void = { _, _ in }
         /// Select all's click: every group ticked, or all cleared when every one is on (B12).
         var tickAll: () -> Void = {}
         /// One item's tick inside an open group (D80), as the Review panel's.
@@ -427,7 +427,7 @@ struct BoardReviewSheetView: View {
         let opened = open == row.id ? items(row.id) : nil
         return BoardReviewRowView(row: row, locked: review.locked, adding: review.adding,
                                   sandboxed: actions.sandboxed, open: opened != nil, faded: fading == row.id, places: places,
-                                  tick: { if row.opensToTick { disclose(row.id) } else { actions.tick(row.id) } },
+                                  tick: { if row.boxDiscloses(open: opened != nil) { disclose(row.id) } else { actions.tick(row.id, opened != nil) } },
                                   disclose: row.discloses ? { disclose(row.id) } : nil,
                                   leaveOut: review.canLeaveOut.contains(row.id) ? { actions.leaveOut(row) } : nil) {
             if let opened {
@@ -740,7 +740,7 @@ private struct BoardReviewRowView<Items: View>: View {
             if let check = row.check {
                 SmartCleanRefreshTick(check: check, label: "Clean \(row.name)", locked: locked != nil || row.heldOnly,
                                       lockedReason: row.heldOnly && locked == nil ? row.heldOnlyReason : CleanReviewPanelModel.lockedReason,
-                                      hint: row.opensToTick ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
+                                      hint: row.boxDiscloses(open: open) ? Self.discloseLabel(open: open, name: row.name) : "", action: tick)
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
@@ -879,7 +879,7 @@ struct BoardReviewSheetHost: View {
                 guard stopGuard.takesStop(interval: NSEvent.doubleClickInterval) else { return }
                 SmartCleanRefreshPageRules.stop(clean)
             },
-            tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0), in: clean, openReview: { _ in }) },
+            tick: { SmartCleanRefreshResults.perform(.tick(cardID: $0, listed: $1), in: clean, openReview: { _ in }) },
             tickAll: { BoardReview.tickAll(in: clean) },
             tickItem: { BoardReviewItems.toggle($0, in: clean) },
             tickPart: { BoardReviewItems.toggle($0, in: clean) },
