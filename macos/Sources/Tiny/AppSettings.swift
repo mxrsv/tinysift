@@ -567,6 +567,12 @@ final class AppSettings {
         set { withMutation(keyPath: \.lowSpaceAction) { defaults.set(newValue.rawValue, forKey: Key.lowSpaceAction) } }
     }
 
+    /// A step was picked before, `Off` included, so the Result sheet does not offer one.
+    var lowSpaceWasPicked: Bool {
+        access(keyPath: \.lowSpaceAction)
+        return defaults.object(forKey: Key.lowSpaceAction) != nil
+    }
+
     /// The free space, in GB, below which the disk runs low.
     static let lowSpaceLevel = AlertLevel(range: 5...500, standard: 20, unit: " GB")
     var lowSpaceLevelGB: Int {

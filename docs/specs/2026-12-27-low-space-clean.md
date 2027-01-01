@@ -44,6 +44,9 @@ loses anything that does not come back by itself.
 | L17 | Scan Everything comes first: nothing starts or cleans by itself while it runs, and a scan it finds running counts with the ticks of a hand scan. This holds for the schedule too. | `isQuietForScheduledScan`. | agent, after review |
 | L18 | The choice and its level are in no settings file: `Clean for me` is agreed to on each Mac. | `SettingsFile.left`. | contract |
 | L13 | The confirmation's button is red, as every deletion for good in the app is; the drawing had it blue. | `isDestructive`. | agent, from the app's own rule |
+| L19 | The Smart Clean Result sheet offers `Ask me` in one row after a clean that freed something and was not stopped (emptying the Trash alone is not one): `Tell me when free space drops below 20 GB`, `Turn On`, ✕. On for release, with no switch. While it stands, the GitHub invite waits for a later result. | `LowSpaceInvite`, `BoardResult.asksLowSpace`. | owner, 2027-01-01, on the drawing |
+| L20 | It is offered until answered, then never again. A step changed in Settings, also back to `Off`, ends it too, until Reset all settings. Under the run it was answered on, the row says what was turned on, with `Change…` to Settings. | `LowSpaceTests`. | owner saw it with the drawing; Settings' part by agent |
+| L21 | `Turn On` is the press on which macOS asks about notifications. With them turned off in macOS the choice stands, and the row offers System Settings. While macOS's question is unanswered the row reads as turned on: the app shows the message itself then (L12). | `AlertMonitor.setLowSpaceAction`. | owner saw it with the drawing |
 
 **Before `Clean for me` is on for release**, two promises change with it, and the owner approves the words: `PRODUCT.md` ("Clean changes
 nothing until the user confirms") and the website's "Nothing is cleaned until you confirm". `Ask me` keeps both. The desktop guide names
@@ -56,6 +59,7 @@ nothing until the user confirms") and the website's "Nothing is cleaned until yo
 3. Turning the schedule off never stops a low-space run. Check: `LowSpaceTests`.
 4. The group, the confirmation and the notices read as drawn. Check: scenes `settings-clean-low-space` and
    `blocks-confirm-dialogs` on CI, then the real window.
+5. The Result sheet's offer follows L19 to L21. Check: `LowSpaceTests`, and scenes `board-result-low-space*`.
 
 ## Status
 

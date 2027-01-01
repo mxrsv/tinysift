@@ -324,8 +324,9 @@ private-looking downloads and never ticks them for you.
 > (System Settings → General → Storage). Turn that off or use `--dry-run` first.
 
 A failed category scan, a failed running-app check or an unreadable candidate size is reported
-on stderr and stops the CLI before cleanup; a missing optional tool is only reported as
-unavailable. Naming an unavailable category explicitly, or one whose app is running, also
+on stderr and stops the CLI before cleanup. What was read is still listed (with its paths under `--dry-run`), a size read in part
+is marked `≥`, and the command exits nonzero. To clean anyway, name only categories that were read in full with `--category`.
+A missing optional tool is only reported as unavailable. Naming an unavailable category explicitly, or one whose app is running, also
 fails. A cleanup with failed or refused items exits nonzero after printing the per-item report. See [discovery](../../crates/tiny-core/src/clean/discover.rs)
 and [CLI results](../../crates/tiny/src/render/clean/mod.rs).
 

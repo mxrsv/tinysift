@@ -145,11 +145,13 @@ enum AlertCopy {
         }
     }
 
-    /// The scan alert's body (AL4): what the scan found, with its bound, and that nothing was removed.
-    static func scanNotice(bytes: UInt64, isLowerBound: Bool) -> AlertNotice {
+    /// The scan alert's body (AL4): what the scan found, with its bound, and that nothing was removed. `bytes` is what starts ticked, which
+    /// the level reads; `found` is everything the sheet lists.
+    static func scanNotice(bytes: UInt64, isLowerBound: Bool, found: CleanFound? = nil) -> AlertNotice {
         let kind = AlertKind.scheduledScan
+        let sentence = CleanFound.sentence(ready: CleanFound(bytes: bytes, mark: isLowerBound ? .atLeast : .exact), found: found, write: CleanCopy.bytes)
         return AlertNotice(id: kind.rawValue, kind: kind, title: kind.title,
-                           body: "Found \(isLowerBound ? "at least " : "")\(CleanCopy.bytes(bytes)) you can clean. Nothing was removed.",
+                           body: [sentence, "Nothing was removed."].compactMap { $0 }.joined(separator: " "),
                            toast: MenuBarToastCopy.scanToast(id: kind.rawValue, bytes: bytes, isLowerBound: isLowerBound))
     }
 

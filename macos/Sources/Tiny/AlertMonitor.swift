@@ -147,13 +147,13 @@ final class AlertMonitor {
         await deliver(notices)
     }
 
-    /// CA2: a scheduled scan finished and found `bytes`. Once per episode at the alert's level (AL3), through the same permission rules
-    /// as every alert (AL5); the click opens Smart Clean (AL1).
-    func scheduledScanFinished(bytes: UInt64, isLowerBound: Bool) async {
+    /// CA2: a scheduled scan finished with `bytes` ready to clean, of `found` in all. Once per episode at the alert's level (AL3), through
+    /// the same permission rules as every alert (AL5); the click opens Smart Clean (AL1).
+    func scheduledScanFinished(bytes: UInt64, isLowerBound: Bool, found: CleanFound? = nil) async {
         restoreScanEpisode()
         let kind = AlertKind.scheduledScan
         let level = settings.alertLevels[kind] ?? kind.level?.standard ?? 0
-        let notice = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, on: watched.contains(kind), levelGB: level)
+        let notice = episodes.scanFinished(bytes: bytes, isLowerBound: isLowerBound, found: found, on: watched.contains(kind), levelGB: level)
         scanStore?.alertFired = episodes.scanFired
         await deliver(notice.map { [$0] } ?? [])
     }

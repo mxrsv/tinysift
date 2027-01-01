@@ -74,7 +74,7 @@ struct LargeFilesDetails: Equatable {
             ifRemoved = appName.map { "\($0) keeps working. \(Self.trashSentence)" } ?? Self.trashSentence
         default:
             whatItIs = file.reason
-            // Empty unless the file is in "Only copy on this Mac": the panel and its confirmation say so, as the list's does (TR1).
+            // Empty unless the file is in "May be your only copy": the panel and its confirmation say so, as the list's does (TR1).
             ifRemoved = LargeFilesCopy.onlyCopies([file]) + Self.trashSentence
         }
     }
