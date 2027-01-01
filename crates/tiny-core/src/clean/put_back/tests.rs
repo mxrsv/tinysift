@@ -44,12 +44,13 @@ impl Home {
                 fingerprint,
             },
             apps: Vec::new(),
+            parts: Vec::new(),
         }
     }
 }
 
 fn one(item: &TrashedItem) -> PutBackOutcome {
-    put_back(std::slice::from_ref(item), &MockChecker::none()).remove(0)
+    put_back(std::slice::from_ref(item), &[], &MockChecker::none()).remove(0)
 }
 
 fn back() -> PutBackOutcome {
@@ -95,7 +96,7 @@ fn an_item_that_cannot_go_back_stays_and_never_stops_the_others() {
     assert_eq!(in_trash(&swapped), InTrash::Replaced);
     let items = [taken, emptied, swapped, fine];
     assert_eq!(
-        put_back(&items, &MockChecker::none()),
+        put_back(&items, &[], &MockChecker::none()),
         vec![
             PutBackOutcome::Moved(UndoOutcome::OriginalExists),
             PutBackOutcome::Moved(UndoOutcome::NotInTrash),
@@ -147,11 +148,11 @@ fn an_open_app_or_a_check_that_fails_keeps_the_item_in_the_trash() {
     let open = MockChecker::with_running(["Slack"]);
     let items = [item];
     assert_eq!(
-        put_back(&items, &open),
+        put_back(&items, &[], &open),
         vec![PutBackOutcome::AppRunning("Slack".into())]
     );
     assert!(matches!(
-        put_back(&items, &FailingProbe)[..],
+        put_back(&items, &[], &FailingProbe)[..],
         [PutBackOutcome::AppCheckFailed(_)]
     ));
     assert_eq!(in_trash(&items[0]), InTrash::Yes);
@@ -183,7 +184,7 @@ fn a_file_the_app_makes_during_its_check_is_not_replaced() {
         calls: Cell::new(0),
     };
     assert_eq!(
-        put_back(std::slice::from_ref(&item), &probe),
+        put_back(std::slice::from_ref(&item), &[], &probe),
         vec![PutBackOutcome::Moved(UndoOutcome::OriginalExists)]
     );
     assert_eq!(probe.calls.get(), 1);
@@ -231,6 +232,69 @@ fn an_item_moved_to_the_trash_again_by_someone_else_is_not_offered() {
     assert_eq!(in_trash(&item), InTrash::Yes);
     item.added = item.added.map(|then| then - 60);
     assert_eq!(in_trash(&item), InTrash::No);
-    let outcome = put_back(std::slice::from_ref(&item), &MockChecker::none()).remove(0);
+    let outcome = put_back(std::slice::from_ref(&item), &[], &MockChecker::none()).remove(0);
     assert_eq!(outcome, PutBackOutcome::Moved(UndoOutcome::NotInTrash));
+}
+
+/// A category that knows what `self.1` says of anything it lists.
+struct Knows(&'static str, Running);
+
+impl CleanProvider for Knows {
+    fn id(&self) -> &'static str {
+        self.0
+    }
+    fn label(&self) -> &'static str {
+        self.0
+    }
+    fn inclusion_reason(&self) -> String {
+        String::new()
+    }
+    fn risk(&self) -> crate::clean::types::RiskLevel {
+        crate::clean::types::RiskLevel::Review
+    }
+    fn discover(
+        &self,
+        _ctx: &crate::clean::scan_context::ScanContext<'_>,
+    ) -> crate::error::Result<Vec<crate::clean::types::CleanItem>> {
+        Ok(Vec::new())
+    }
+    fn blocks_put_back(&self, _path: &std::path::Path) -> Running {
+        self.1.clone()
+    }
+}
+
+#[test]
+fn a_program_only_a_category_knows_keeps_the_item_in_the_trash() {
+    let home = Home::new();
+    let mut item = home.trashed("a");
+    let part = |id: &str| MovedPart {
+        category_id: id.into(),
+        path: item.moved.original.clone(),
+    };
+    item.parts = vec![part("own"), part("carried")];
+    let ask = |carried: Option<Running>| {
+        let mut providers: Vec<Box<dyn CleanProvider>> =
+            vec![Box::new(Knows("own", Running::Nobody))];
+        providers.extend(carried.map(|r| Box::new(Knows("carried", r)) as Box<dyn CleanProvider>));
+        put_back(
+            std::slice::from_ref(&item),
+            &providers,
+            &MockChecker::none(),
+        )
+        .remove(0)
+    };
+    assert_eq!(
+        ask(Some(Running::By("Gradle".into()))),
+        PutBackOutcome::AppRunning("Gradle".into())
+    );
+    assert_eq!(
+        ask(Some(Running::CannotTell("no list".into()))),
+        PutBackOutcome::AppCheckFailed("no list".into())
+    );
+    assert!(
+        matches!(ask(None), PutBackOutcome::AppCheckFailed(_)),
+        "a category no longer there cannot be asked"
+    );
+    assert_eq!(in_trash(&item), InTrash::Yes);
+    assert_eq!(ask(Some(Running::Nobody)), back());
 }

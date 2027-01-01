@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::fs_safe::{dir_size_checked, list_children};
+use super::open_files::Running;
 use super::scan_context::ScanContext;
 use super::types::{CleanItem, ComesBack, ExecAction, ExecReport, RiskLevel};
 
@@ -369,6 +370,17 @@ pub trait CleanProvider {
     /// `path`; `Err` carries the reason it is refused.
     fn check_item(&self, _path: &Path) -> std::result::Result<(), String> {
         Ok(())
+    }
+
+    /// The program, besides `item_apps`, that must not run while `path` goes
+    /// back from the Trash: one that keeps a cache or a data folder there in
+    /// memory and could mix it with the old files. Only that is asked, since
+    /// `path` is in the Trash and every other rule of `check_item` reads it in
+    /// its place. A program that runs or writes inside `path` itself needs no
+    /// question: it would have to make `path` again first, and Put Back
+    /// replaces nothing.
+    fn blocks_put_back(&self, _path: &Path) -> Running {
+        Running::Nobody
     }
 
     /// True only for `trash`: when the app asks for its row

@@ -5,6 +5,13 @@ use super::*;
 use crate::clean::fs_safe::fingerprint;
 use tempfile::TempDir;
 
+fn part(category_id: &str, path: PathBuf) -> MovedPart {
+    MovedPart {
+        category_id: category_id.into(),
+        path,
+    }
+}
+
 struct Home {
     root: PathBuf,
     store: PutBackStore,
@@ -40,6 +47,10 @@ impl Home {
                     trashed,
                 },
                 apps: vec!["Slack".into()],
+                parts: vec![
+                    part("downloads-old", self.root.join(name)),
+                    part("chat-caches", self.root.join(name).join("inside")),
+                ],
                 added: None,
             },
             put_back: false,
@@ -92,6 +103,7 @@ fn a_run_comes_back_as_it_was_from_an_owner_only_file() {
         assert_eq!(is.trashed.moved.fingerprint, was.trashed.moved.fingerprint);
         assert_eq!(is.trashed.moved.original, was.trashed.moved.original);
         assert_eq!(is.trashed.apps, ["Slack"]);
+        assert_eq!(is.trashed.parts, was.trashed.parts);
         assert_eq!((is.size, &is.category_id), (7, &was.category_id));
     }
 }

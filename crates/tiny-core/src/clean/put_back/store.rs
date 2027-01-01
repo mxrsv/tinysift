@@ -25,7 +25,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use super::{is_missing, TrashedItem, UndoItem};
+use super::{is_missing, MovedPart, TrashedItem, UndoItem};
 use crate::clean::fs_safe::{StoredFingerprint, StoredTime};
 use crate::clean::providers::crash_reports::SYS_DIAG;
 use crate::disk_breakdown::volumes::volume_uuid;
@@ -36,7 +36,8 @@ const VERSION: u32 = 1;
 pub const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// Far more than a month of daily cleans; the oldest go first.
 const MAX_RUNS: usize = 200;
-/// Keeps the file well under what `JsonFile` reads back.
+/// Items and what they carried; keeps the file well under what `JsonFile`
+/// reads back.
 const MAX_ITEMS: usize = 10_000;
 
 /// One item a run moved to the Trash.
@@ -86,6 +87,8 @@ struct Item {
     created: Option<StoredTime>,
     added: Option<i64>,
     apps: Vec<String>,
+    /// What it carried; the item itself is `category_id` at `original`.
+    carried: Vec<MovedPart>,
 }
 
 #[derive(Debug, Clone)]
@@ -240,7 +243,8 @@ impl PutBackStore {
         }
         runs.retain(|run| !run.items.is_empty() && is_recent(run, now));
         runs.drain(..runs.len().saturating_sub(MAX_RUNS));
-        while runs.len() > 1 && runs.iter().map(|run| run.items.len()).sum::<usize>() > MAX_ITEMS {
+        let size = |run: &Run| -> usize { run.items.iter().map(|i| 1 + i.carried.len()).sum() };
+        while runs.len() > 1 && runs.iter().map(size).sum::<usize>() > MAX_ITEMS {
             runs.remove(0);
         }
         self.file.write(&Document {
@@ -266,6 +270,9 @@ fn stored(item: &KeptItem) -> Option<Item> {
     let moved = &item.trashed.moved;
     moved.original.to_str()?;
     moved.trashed.to_str()?;
+    for part in &item.trashed.parts {
+        part.path.to_str()?;
+    }
     Some(Item {
         id: item.id.clone(),
         category_id: item.category_id.clone(),
@@ -277,6 +284,7 @@ fn stored(item: &KeptItem) -> Option<Item> {
         created: created(&moved.trashed),
         added: item.trashed.added,
         apps: item.trashed.apps.clone(),
+        carried: item.trashed.parts.iter().skip(1).cloned().collect(),
     })
 }
 
@@ -292,6 +300,10 @@ fn kept(item: Item) -> Option<KeptItem> {
     if item.created.is_some() && now.is_some() && now != item.created {
         return None;
     }
+    let own = MovedPart {
+        category_id: item.category_id.clone(),
+        path: item.original.clone(),
+    };
     Some(KeptItem {
         id: item.id,
         category_id: item.category_id,
@@ -303,6 +315,7 @@ fn kept(item: Item) -> Option<KeptItem> {
                 fingerprint: item.file.on_device(device),
             },
             apps: item.apps,
+            parts: std::iter::once(own).chain(item.carried).collect(),
             added: item.added,
         },
         put_back: false,

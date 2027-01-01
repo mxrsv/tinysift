@@ -2,19 +2,23 @@
 //! where it was, from what the run recorded (`ItemResult::trashed`). The move
 //! itself is [`undo_moves`]: nothing is replaced, no folder is created, and
 //! each item answers for itself. On top of it, an item whose app is running
-//! stays in the Trash. That covers the apps a provider names
-//! (`CleanProvider::item_apps`), not a program only its `check_item` looks for
-//! (for example sandboxed apps' containers, toolchains, agent transcripts,
-//! Gradle, headless Chrome): such a program may find its old files back.
+//! stays in the Trash: the apps a provider names (`CleanProvider::item_apps`)
+//! and the programs only it knows how to look for
+//! (`CleanProvider::blocks_put_back`).
 
 pub mod store;
 
 use std::fs;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
 
 use super::checked_execute::ancestors_are_real_dirs;
 use super::fs_safe::PathFingerprint;
+use super::open_files::Running;
 use super::process::AppProbe;
 use super::providers::trash::added_at;
+use super::providers::CleanProvider;
 use super::undo::{in_a_trash, is_missing, undo_moves, UndoItem, UndoOutcome};
 
 /// One item in the Trash, as the run that moved it recorded it.
@@ -24,9 +28,19 @@ pub struct TrashedItem {
     /// The apps that had to be closed for the move (`CleanProvider::item_apps`
     /// of the item and all it carried), and have to be for its way back.
     pub apps: Vec<String>,
+    /// The item, then everything it carried. Each category is asked whether a
+    /// program it knows runs (`CleanProvider::blocks_put_back`).
+    pub parts: Vec<MovedPart>,
     /// When it arrived in the Trash, in Unix seconds, read right after the
     /// move. Another date there now is another move, made by someone else.
     pub added: Option<i64>,
+}
+
+/// A category's share of what moved, by its original path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovedPart {
+    pub category_id: String,
+    pub path: PathBuf,
 }
 
 /// What the Trash holds at an item's location now.
@@ -71,12 +85,24 @@ pub fn in_trash(item: &TrashedItem) -> InTrash {
 }
 
 /// Puts each item back, in order. Returns one outcome per item; one that
-/// stays never stops the others.
-pub fn put_back(items: &[TrashedItem], probe: &dyn AppProbe) -> Vec<PutBackOutcome> {
-    items.iter().map(|item| put_back_one(item, probe)).collect()
+/// stays never stops the others. `providers` are all a full scan has: an item
+/// of a category that is not among them stays too.
+pub fn put_back(
+    items: &[TrashedItem],
+    providers: &[Box<dyn CleanProvider>],
+    probe: &dyn AppProbe,
+) -> Vec<PutBackOutcome> {
+    items
+        .iter()
+        .map(|item| put_back_one(item, providers, probe))
+        .collect()
 }
 
-fn put_back_one(item: &TrashedItem, probe: &dyn AppProbe) -> PutBackOutcome {
+fn put_back_one(
+    item: &TrashedItem,
+    providers: &[Box<dyn CleanProvider>],
+    probe: &dyn AppProbe,
+) -> PutBackOutcome {
     for app in &item.apps {
         match probe.probe(app) {
             Ok(false) => {}
@@ -86,6 +112,18 @@ fn put_back_one(item: &TrashedItem, probe: &dyn AppProbe) -> PutBackOutcome {
                     "running-app check for {app} failed: {error}"
                 ))
             }
+        }
+    }
+    for part in &item.parts {
+        let provider = providers.iter().find(|p| p.id() == part.category_id);
+        let running = provider.map_or_else(
+            || Running::CannotTell(format!("unknown category {}", part.category_id)),
+            |provider| provider.blocks_put_back(&part.path),
+        );
+        match running {
+            Running::Nobody => {}
+            Running::By(program) => return PutBackOutcome::AppRunning(program),
+            Running::CannotTell(why) => return PutBackOutcome::AppCheckFailed(why),
         }
     }
     let outcome = match in_trash(item) {

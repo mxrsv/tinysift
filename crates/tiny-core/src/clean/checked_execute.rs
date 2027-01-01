@@ -30,7 +30,7 @@ use super::protection::{Evaluation, Matcher, Relation, INTERNAL_ID_PREFIX};
 use super::protection_store::{StoreError, StoreLease};
 use super::providers::trash::added_at;
 use super::providers::{desktop_report_only, CleanProvider, DesktopTool};
-use super::put_back::TrashedItem;
+use super::put_back::{MovedPart, TrashedItem};
 use super::scan_context::ScanContext;
 use super::trash_plan::{
     can_hard_delete, can_skip_trash, inside_system, protected_reason, removal_for, DeleteMode,
@@ -400,11 +400,11 @@ fn act_on(
     stopped: &mut Option<StopReason>,
 ) -> Acted {
     // Asked while the item is still there, and before the last checks.
-    let apps = match planned.removal {
+    let (apps, parts) = match planned.removal {
         Removal::MoveToTrash => gated_items(planned, ctx)
-            .map(|gated| owning_apps(&gated))
+            .map(|gated| (owning_apps(&gated), moved_parts(&gated)))
             .unwrap_or_default(),
-        _ => BTreeSet::new(),
+        _ => Default::default(),
     };
     let before = match prepare(planned, ctx, run) {
         Ok(before) => before,
@@ -428,7 +428,8 @@ fn act_on(
         Removal::MoveToTrash => match ctx.trash.move_to_trash_reporting(path) {
             Ok(location) => {
                 return Acted {
-                    trashed: location.and_then(|trashed| trashed_item(planned, trashed, apps)),
+                    trashed: location
+                        .and_then(|trashed| trashed_item(planned, trashed, apps, parts)),
                     ..acted(ItemOutcome::MovedToTrash)
                 }
             }
@@ -485,6 +486,7 @@ fn trashed_item(
     planned: &PlannedItem,
     trashed: PathBuf,
     apps: BTreeSet<String>,
+    parts: Vec<MovedPart>,
 ) -> Option<TrashedItem> {
     Some(TrashedItem {
         added: added_at(&trashed),
@@ -494,7 +496,19 @@ fn trashed_item(
             fingerprint: planned.fingerprint.clone()?,
         },
         apps: apps.into_iter().collect(),
+        parts,
     })
+}
+
+/// `gated` as Put Back asks each category about it.
+fn moved_parts(gated: &[(&dyn CleanProvider, &Path)]) -> Vec<MovedPart> {
+    gated
+        .iter()
+        .map(|(provider, path)| MovedPart {
+            category_id: provider.id().into(),
+            path: path.to_path_buf(),
+        })
+        .collect()
 }
 
 /// The apps that must be closed before any of `gated` moves.

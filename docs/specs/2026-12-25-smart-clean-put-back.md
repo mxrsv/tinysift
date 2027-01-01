@@ -42,7 +42,7 @@ An item that was in the Trash can still stay there, with its reason:
 | The original folder is gone | Stays in the Trash. No folder is created |
 | Emptied, renamed or taken out of the Trash | The row says it is no longer in the Trash |
 | Something else has its name in the Trash, or a file was edited there | Refused |
-| The app that owns it is open (the apps core names for the item) | Refused until it quits; the button stays. A program only the Clean's own check looks for (`check_item`: for example sandboxed apps' containers, toolchains, agent transcripts, Gradle, headless Chrome) is not asked about in step 1; that check runs on the way back before the switch goes on for release |
+| The app that owns it is open (the apps core names for the item) | Refused until it quits; the button stays. The same for a program only the category knows how to look for (`blocks_put_back`: Gradle, pnpm, headless Chrome, the app of a container or of an app data folder, a browser by its lock) |
 | macOS refuses to read the Trash or write the folder | Says so and offers the Full Disk Access guide. Never reported as "no longer in the Trash" |
 
 Core identifies a folder by device and inode, not by its contents: files changed inside it while in the Trash go back as they are.

@@ -842,6 +842,12 @@ fn a_move_reports_what_putting_it_back_needs() {
     assert_eq!(trashed.moved.trashed, bin.join("a 2"));
     assert_eq!(trashed.moved.fingerprint, before);
     assert_eq!(trashed.apps, ["Slack"], "the apps of what it carried too");
+    let parts = trashed.parts.iter();
+    assert_eq!(
+        parts.map(|p| p.category_id.as_str()).collect::<Vec<_>>(),
+        ["downloads-old", "chat"]
+    );
+    assert_eq!(trashed.parts[0].path, root.join("a"));
     assert!(report.results[1].trashed.is_none(), "it never moved");
 
     let quiet = Bin { bin, says: false };

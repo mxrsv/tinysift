@@ -289,6 +289,33 @@ pub(super) fn check_app_folder(
     }
 }
 
+/// Whether the app whose data folder `path` goes back to runs, by its lock and
+/// by what the process list says of that folder. With `must_know` an unread
+/// list is no "nobody" (see `known_not_running`).
+pub(super) fn app_blocks_put_back(
+    open_files: &dyn OpenFiles,
+    home: Option<&Path>,
+    path: &Path,
+    must_know: impl Fn(&Path) -> bool,
+) -> Running {
+    let Some(app) = home.and_then(|home| app_of(home, path)) else {
+        return Running::CannotTell("not an app cache folder".into());
+    };
+    match singleton_lock(&app) {
+        None => {}
+        Some(Lock::Pid(_)) => return Running::By(app_name(&app).unwrap_or_default().into()),
+        Some(Lock::Other(why)) => return Running::CannotTell(why),
+    }
+    if let Some(process) = open_files.holder_inside(&app) {
+        return Running::By(without_helper(&process).into());
+    }
+    match open_files.started_from(&app) {
+        Running::CannotTell(_) if !must_know(&app) => Running::Nobody,
+        Running::By(process) => Running::By(without_helper(&process).into()),
+        answer => answer,
+    }
+}
+
 /// The app whose process must not run when `path` is acted on.
 pub(super) fn item_app(path: &Path) -> Vec<String> {
     home()
@@ -331,6 +358,11 @@ impl CleanProvider for ElectronAppCaches {
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
         self.check_in(&home, path)
+    }
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path, |app| {
+            is_nested(app, path)
+        })
     }
 }
 
@@ -411,13 +443,33 @@ fn is_excluded_app(home: &Path, app: &Path) -> bool {
 /// a live process on this Mac, another Mac, or cannot be read. `None` when
 /// there is no lock or its process ended.
 pub(crate) fn singleton_lock_in_use(dir: &Path) -> Option<String> {
+    Some(match singleton_lock(dir)? {
+        Lock::Pid(pid) => format!("it is running (pid {pid})"),
+        Lock::Other(why) => why,
+    })
+}
+
+/// What a `SingletonLock` that may be in use says.
+pub(super) enum Lock {
+    /// Its process is alive on this Mac.
+    Pid(i32),
+    /// Another Mac has the folder open, or the lock could not be read.
+    Other(String),
+}
+
+/// `None` when there is no lock, or its process ended.
+pub(super) fn singleton_lock(dir: &Path) -> Option<Lock> {
     let lock = dir.join(SINGLETON_LOCK);
     let meta = match std::fs::symlink_metadata(&lock) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => return Some(format!("its SingletonLock could not be read ({e})")),
+        Err(e) => {
+            return Some(Lock::Other(format!(
+                "its SingletonLock could not be read ({e})"
+            )))
+        }
     };
-    let unreadable = || Some("its SingletonLock could not be read".to_string());
+    let unreadable = || Some(Lock::Other("its SingletonLock could not be read".into()));
     if !meta.file_type().is_symlink() {
         return unreadable();
     }
@@ -431,9 +483,9 @@ pub(crate) fn singleton_lock_in_use(dir: &Path) -> Option<String> {
         return unreadable();
     };
     if this_host().as_deref() != Some(host) {
-        return Some(format!("it is open on {host}"));
+        return Some(Lock::Other(format!("it is open on {host}")));
     }
-    pid_alive(pid).then(|| format!("it is running (pid {pid})"))
+    pid_alive(pid).then_some(Lock::Pid(pid))
 }
 
 /// This Mac's host name, as Chromium writes it into `SingletonLock`.
@@ -788,5 +840,49 @@ mod tests {
         app(h, "Notion", &dirs[..1]);
         let later = asking(HeldPaths::default());
         assert!(later.check_in(h, &notion.join("Cache")).is_err());
+    }
+
+    /// The cache itself is in the Trash: only its app is asked about.
+    #[test]
+    fn an_app_that_runs_keeps_its_caches_in_the_trash() {
+        let home = tempfile::tempdir().unwrap();
+        let h = home.path();
+        let notion = app(h, "Notion", &["Partitions/main"]);
+        let (own, nested) = (
+            notion.join("GPUCache"),
+            notion.join("Partitions/main/Cache"),
+        );
+        let asked = |held: HeldPaths, path: &Path, must_know: bool| {
+            app_blocks_put_back(&held, Some(h), path, |app| {
+                must_know || is_nested(app, path)
+            })
+        };
+        let idle = HeldPaths::default;
+        assert_eq!(asked(idle(), &own, true), Running::Nobody);
+        let helper = (
+            notion.join("Cookies"),
+            "Notion Helper (Renderer)".to_string(),
+        );
+        assert_eq!(
+            asked(HeldPaths::new([helper]), &own, false),
+            Running::By("Notion".into())
+        );
+        let unread = || HeldPaths::default().with_executables_unread("no process list");
+        assert_eq!(asked(unread(), &own, false), Running::Nobody);
+        for (path, must_know) in [(&nested, false), (&own, true)] {
+            let answer = asked(unread(), path, must_know);
+            assert_eq!(answer, Running::CannotTell("no process list".into()));
+        }
+        let lock = notion.join(SINGLETON_LOCK);
+        let me = format!("{}-{}", this_host().unwrap(), std::process::id());
+        symlink(me, &lock).unwrap();
+        assert_eq!(asked(idle(), &own, false), Running::By("Notion".into()));
+        fs::remove_file(&lock).unwrap();
+        symlink("Other-Mac.local-12", &lock).unwrap();
+        assert!(matches!(asked(idle(), &own, false), Running::CannotTell(_)));
+        assert!(matches!(
+            asked(idle(), &h.join("elsewhere"), false),
+            Running::CannotTell(_)
+        ));
     }
 }

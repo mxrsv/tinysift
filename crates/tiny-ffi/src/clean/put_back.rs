@@ -7,10 +7,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tiny_core::clean::checked_execute::CheckedExecReport;
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
+use tiny_core::clean::providers::{all_providers_with, CleanProvider};
 use tiny_core::clean::put_back::store::{KeptItem, KeptRun, PutBackStore, KEPT_FOR};
 use tiny_core::clean::put_back::{in_trash, put_back, InTrash, PutBackOutcome};
 use tiny_core::clean::trash_plan::PlannedItem;
 use tiny_core::clean::undo::UndoOutcome;
+use tiny_core::options::CleanOptions;
 
 use super::{app_runner, CleanState};
 use crate::{FfiError, TinySession};
@@ -173,16 +175,19 @@ impl TinySession {
         item_ids: Vec<String>,
     ) -> Result<FfiPutBackReport, FfiError> {
         let runner = app_runner();
-        self.put_back_with(&run_id, &item_ids, &RunnerProbe(runner.as_ref()))
+        let providers = all_providers_with(&CleanOptions::default(), runner.clone());
+        let probe = RunnerProbe(runner.as_ref());
+        self.put_back_with(&run_id, &item_ids, &providers, &probe)
     }
 }
 
 impl TinySession {
-    /// `clean_put_back` with an injected probe (the test seam).
+    /// `clean_put_back` with injected providers and probe (the test seam).
     pub(super) fn put_back_with(
         &self,
         run_id: &str,
         item_ids: &[String],
+        providers: &[Box<dyn CleanProvider>],
         probe: &dyn AppProbe,
     ) -> Result<FfiPutBackReport, FfiError> {
         let _gate = self.begin()?;
@@ -211,7 +216,7 @@ impl TinySession {
             // again what already went back.
             let outcome = match item.put_back {
                 true => FfiPutBackOutcome::PutBack,
-                false => put_back(std::slice::from_ref(&item.trashed), probe)
+                false => put_back(std::slice::from_ref(&item.trashed), providers, probe)
                     .remove(0)
                     .into(),
             };

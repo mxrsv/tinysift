@@ -120,7 +120,7 @@ fn a_run_offers_only_what_it_moved_and_puts_it_back() {
 
     let a = item(&run, "/a").to_string();
     let first = session
-        .put_back_with(&id, std::slice::from_ref(&a), &NotRunning)
+        .put_back_with(&id, std::slice::from_ref(&a), &providers(&dir), &NotRunning)
         .unwrap();
     assert_eq!(first.results.len(), 1);
     assert_eq!(first.results[0].outcome, FfiPutBackOutcome::PutBack);
@@ -136,7 +136,9 @@ fn a_run_offers_only_what_it_moved_and_puts_it_back() {
     // Cleaned again and gone from its place: this run never takes it twice.
     fs::remove_file(dir.join("downloads/a")).unwrap();
     let both: Vec<String> = run.items.iter().map(|i| i.item_id.clone()).collect();
-    let second = session.put_back_with(&id, &both, &NotRunning).unwrap();
+    let second = session
+        .put_back_with(&id, &both, &providers(&dir), &NotRunning)
+        .unwrap();
     assert!(second
         .results
         .iter()
@@ -172,7 +174,9 @@ fn emptying_the_trash_ends_earlier_runs_and_not_its_own() {
     let run = session.clean_put_back_run(first.clone()).unwrap();
     assert_eq!(places(&run), [("first", FfiPutBackState::Gone)]);
     let asked = [item(&run, "/first").to_string()];
-    let report = session.put_back_with(&first, &asked, &NotRunning).unwrap();
+    let report = session
+        .put_back_with(&first, &asked, &providers(&dir), &NotRunning)
+        .unwrap();
     assert_eq!(report.results[0].outcome, FfiPutBackOutcome::NotInTrash);
     let run = session.clean_put_back_run(second.put_back_run.unwrap());
     assert_eq!(
@@ -190,7 +194,9 @@ fn an_unknown_run_or_item_or_a_busy_session_moves_nothing() {
     let id = report.put_back_run.unwrap();
     let run = session.clean_put_back_run(id.clone()).unwrap();
     let a = item(&run, "/a").to_string();
-    let call = |run: &str, items: &[String]| session.put_back_with(run, items, &NotRunning);
+    let call = |run: &str, items: &[String]| {
+        session.put_back_with(run, items, &providers(&dir), &NotRunning)
+    };
     assert!(matches!(
         call("b999", std::slice::from_ref(&a)),
         Err(FfiError::InvalidInput { .. })
@@ -229,7 +235,9 @@ fn an_open_app_keeps_its_item_on_offer() {
     }
     let run = session.clean_put_back_run(id.clone()).unwrap();
     let a = [item(&run, "/a").to_string()];
-    let kept = session.put_back_with(&id, &a, &Open("Slack")).unwrap();
+    let kept = session
+        .put_back_with(&id, &a, &providers(&dir), &Open("Slack"))
+        .unwrap();
     assert_eq!(
         kept.results[0].outcome,
         FfiPutBackOutcome::AppRunning {
@@ -237,7 +245,9 @@ fn an_open_app_keeps_its_item_on_offer() {
         }
     );
     assert_eq!(places(&kept.run), [("a", FfiPutBackState::InTrash)]);
-    let back = session.put_back_with(&id, &a, &Open("Safari")).unwrap();
+    let back = session
+        .put_back_with(&id, &a, &providers(&dir), &Open("Safari"))
+        .unwrap();
     assert_eq!(places(&back.run), [("a", FfiPutBackState::PutBack)]);
     remove(&dir);
 }
@@ -258,7 +268,9 @@ fn an_item_changed_in_the_trash_is_never_called_gone() {
     let run = session.clean_put_back_run(id.clone()).unwrap();
     assert_eq!(places(&run), [("a", FfiPutBackState::Replaced)]);
     let a = [item(&run, "/a").to_string()];
-    let kept = session.put_back_with(&id, &a, &NotRunning).unwrap();
+    let kept = session
+        .put_back_with(&id, &a, &providers(&dir), &NotRunning)
+        .unwrap();
     assert_eq!(kept.results[0].outcome, FfiPutBackOutcome::Replaced);
     assert_eq!(places(&kept.run), [("a", FfiPutBackState::Replaced)]);
     assert!(there.exists());
@@ -328,7 +340,7 @@ fn past_runs_survive_a_relaunch_and_end_with_the_trash() {
     );
     let a = item(&runs[0], "/a").to_string();
     let report = second
-        .put_back_with(&id, std::slice::from_ref(&a), &NotRunning)
+        .put_back_with(&id, std::slice::from_ref(&a), &providers(&dir), &NotRunning)
         .unwrap();
     assert_eq!(report.results[0].outcome, FfiPutBackOutcome::PutBack);
     assert_eq!(
@@ -397,7 +409,7 @@ fn an_item_that_left_a_listed_run_stays_in_it_and_refuses_nothing() {
         .contains(".Trash/b"));
     let all: Vec<String> = run.items.iter().map(|item| item.item_id.clone()).collect();
     let report = session
-        .put_back_with(&run.run_id, &all, &NotRunning)
+        .put_back_with(&run.run_id, &all, &providers(&dir), &NotRunning)
         .unwrap();
     assert_eq!(
         places(&report.run),
