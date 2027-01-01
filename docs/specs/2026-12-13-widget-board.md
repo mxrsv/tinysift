@@ -1376,10 +1376,10 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
 - 2026-12-30: D310 to D314, D323, D340, D345, D350 and D353 on for release (owner, for 0.17.7): their switches, the one board's strips and rows,
   `BoardLayout.Width.wide`, the ⌘K box and its scenes are deleted, and the welcome's pictures draw the grid. A distribution build starts the daily
   measurement too. Native checks: not run.
-- 2026-12-30: gray shapes for what is not read yet (D356), on for release in 0.17.7. Logic checks passed on Linux and the views type-check there
+- 2026-12-30: gray shapes for what is not read yet (D356), on for release in 0.17.7. Logic checks ran on Linux (ten fail there with and without it) and the views type-check there
   against stubs; not compiled on macOS. Native checks: not run. Real window not checked.
 - 2026-12-30: D362 and D363 built on `claude/project-thread-v327vw` behind `monitorGrains`, off for release: `GrainLayout.swift`, `GrainChart.swift`,
-  `BoardMonitorDetails.swift`, `BoardMonitorTile.swift`, `BoardMonitorPopovers.swift`. Logic checks passed on Linux and the views type-check there
+  `BoardMonitorDetails.swift`, `BoardMonitorTile.swift`, `BoardMonitorPopovers.swift`. Logic checks ran on Linux (ten fail there with and without it) and the views type-check there
   against stubs; built and opened on macOS before the merge with D364 to D368's branch, whose inset and rimless tile it uses. Native checks: not
   run. Real window not checked. Before it is turned on: the CPU the tab takes, old and new.
 - 2026-12-30: D364 to D368 built on `claude/project-thread-sy81wn`, with no switch, since they change how released screens look and the owner chose
@@ -1392,5 +1392,5 @@ the earlier ones became D40 to D52. Q14 (a scheduled first scan and Full Disk Ac
   0.17.8: `WhatsNew.swift`, `WhatsNewView.swift`. Written without a macOS toolchain. Native checks: not run. Real window not checked.
 - 2027-01-01: D370 built on `claude/project-thread-dxfk6k`, with no switch, as a gap in a released feature. Native checks: not run.
 - 2027-01-01: D371 built on `claude/project-thread-holmas` behind `spaceGoal`, off for release: `SpaceGoal.swift` (what was typed, core's answer, the
-  sheet's line) and `SearchGoal.swift` (the rows). Logic checks passed on Linux and the views type-check there against stubs; not compiled on macOS.
+  sheet's line) and `SearchGoal.swift` (the rows). Logic checks ran on Linux (ten fail there with and without it) and the views type-check there against stubs; not compiled on macOS.
   Native checks: not run. Real window not checked.

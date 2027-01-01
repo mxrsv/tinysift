@@ -117,7 +117,7 @@ extension SearchCommands {
         if !more.isEmpty {
             about.facts.append(SearchFact(label: "\(more.count) more", value: ResourceFormat.diskSize(more.reduce(0) { $0.saturatingAdd($1.bytes) }), symbol: "ellipsis"))
         }
-        about.note = (reading.stopsSimulators ? "\(FoundMore.simulatorsStop) " : "") + "Nothing is cleaned from here. You choose in the next step."
+        about.note = (reading.stopsSimulators ? "\(FoundMore.simulatorsRestore). \(FoundMore.simulatorsStop) " : "") + "Nothing is cleaned from here. You choose in the next step."
     }
 
     /// The bar ends a little past the goal or what is reached, whichever is further.

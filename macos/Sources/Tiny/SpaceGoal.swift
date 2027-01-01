@@ -120,6 +120,7 @@ struct SpaceGoalReading: Equatable, Sendable {
     /// The same with the suggestion ticked too.
     var whole: UInt64 = 0
     var mark = CleanSizeMark.exact
+    var tickedMark = CleanSizeMark.exact
     /// What the suggestion ticks, beyond the ticks; empty when they reach the goal, or there is nothing more.
     var adds: Set<String> = []
     /// What `whole` is made of, largest first.
@@ -157,6 +158,7 @@ struct SpaceGoalReading: Equatable, Sendable {
         let ticks = clean.ticksAsShown, now = split(ticks)
         var reading = SpaceGoalReading(target: target, free: free, ticked: frees(now.split))
         reading.toTrash = now.split.toTrash
+        reading.tickedMark = mark(now.split)
         reading.usesTrash = clean.deleteMode == .trash
         // Ticks that reach it are enough, whatever core would have taken instead.
         let more = reading.isReached ? [] : picks.filter { !ticks.contains($0) }
@@ -230,7 +232,7 @@ struct SpaceGoalReading: Equatable, Sendable {
             let now = SpaceGoalReading.make(clean: clean, target: goal.target(free: free), free: free, picks: [])
             // What the ticks leave, by the sheet's own figure, and a step more: free space moves without a new question. The reading takes only
             // what it needs of the answer.
-            let wanted = now.isFree ? 0 : now.target.saturatingAdd(Self.step)
+            let wanted = now.target.saturatingAdd(Self.step)
             let picks = now.reach >= wanted ? [] : await clean.goalPicks(gap: wanted - now.reach)
             guard !Task.isCancelled else { return }
             answers[goal] = picks.flatMap { discovery == clean.discoveryVersion ? Answer(picks: $0, discovery: discovery) : nil }
@@ -288,18 +290,19 @@ struct SpaceGoalStrip: Equatable {
         let yours = "Your goal is \(goal)\(asked)"
         if reading.isFree { return SpaceGoalStrip(mark: .reached, title: "\(SpaceGoal.words(reading.free)) is free already", line: yours) }
         // An upper estimate may fall short.
-        let could = reading.mark == .upTo || reading.mark == .both
+        func verb(_ mark: CleanSizeMark, _ sure: String, _ unsure: String) -> String { mark == .upTo || mark == .both ? unsure : sure }
+        let reaches = verb(reading.tickedMark, "Reaches", "Could reach"), would = verb(reading.mark, "would", "could")
         if reading.isReached {
-            return SpaceGoalStrip(mark: .reached, title: "\(could ? "Could reach" : "Reaches") \(ResourceFormat.diskSize(reading.reach)) free", line: yours)
+            return SpaceGoalStrip(mark: .reached, title: "\(reaches) \(ResourceFormat.diskSize(reading.reach)) free", line: yours)
         }
-        let title = "\(could ? "Could reach" : "Reaches") \(ResourceFormat.diskSize(reading.reach)) of \(goal) free\(asked)"
+        let title = "\(reaches) \(ResourceFormat.diskSize(reading.reach)) of \(goal) free\(asked)"
         guard answered else { return SpaceGoalStrip(mark: .goal, title: title, line: yours) }
         guard !reading.adds.isEmpty, reading.added > 0 else {
             return SpaceGoalStrip(mark: .goal, title: title, line: rest(reading))
         }
         let names = list(reading.suggested.map(\.name))
-        var line = reading.isCovered ? "\(names) \(could ? "could" : "would") cover the rest" : "\(names) \(could ? "could" : "would") bring it to \(ResourceFormat.diskSize(reading.after))"
-        if reading.stopsSimulators { line += ". \(FoundMore.simulatorsStop)" }
+        var line = reading.isCovered ? "\(names) \(would) cover the rest" : "\(names) \(would) bring it to \(ResourceFormat.diskSize(reading.after))"
+        if reading.stopsSimulators { line += ". \(FoundMore.simulatorsRestore). \(FoundMore.simulatorsStop)" }
         return SpaceGoalStrip(mark: .goal, title: title, line: line, add: reading.adds, button: "Add \(ResourceFormat.diskSize(reading.added))",
                               lit: Set(reading.suggested.map(\.id)))
     }
