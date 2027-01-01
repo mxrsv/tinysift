@@ -246,7 +246,14 @@ import TinyEngine
         try check(clean.selection == ["uc-1", "npm-1"], "Select all: \(clean.selection)")
         clean.toggle(card: "xc")
         try check(clean.selection == ["uc-1", "npm-1"], "nor does its group's box take an unavailable simulator: \(clean.selection)")
-        try check(review(clean).rows.first { $0.id == "xc" }?.opensToTick == true, "that box opens the group instead")
+        let closed = review(clean).rows.first { $0.id == "xc" }
+        try check(closed?.boxDiscloses(open: false) == true && closed?.boxTicksListed(open: true) == true && closed?.boxTicksListed(open: false) == false, "that box opens the group, then ticks it")
+        SmartCleanRefreshResults.perform(.tick(cardID: "xc", listed: true), in: clean, openReview: { _ in })
+        try check(clean.selection == ["uc-1", "npm-1", "sd-1"], "open over its simulators, its box takes them: \(clean.selection)")
+        let ticked = review(clean).rows.first { $0.id == "xc" }
+        try check(ticked?.check == .on && ticked?.boxDiscloses(open: false) == false && ticked?.boxTicksListed(open: true) == false, "and reads ticked")
+        clean.toggle(card: "xc", listed: true)
+        try check(clean.selection == ["uc-1", "npm-1"], "a second press clears them: \(clean.selection)")
         clean.toggle(card: FoundMore.simulatorsID)
         try check(clean.selection.contains("sr-1"), "a group's own box takes it")
         try check(CleanState.isPermanent(found()[5], mode: .permanent) == false && C.notMadeAgain.contains(FoundMore.npxID),

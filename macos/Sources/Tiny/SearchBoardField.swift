@@ -8,6 +8,7 @@ struct SearchBoardField: View {
     let open: () -> Void
     @State private var hovering = false
     @Environment(\.lookMaterial) private var material
+    @Environment(\.boardStripWidth) private var width
 
     static let prompt = "Search or type a command"
 
@@ -26,7 +27,7 @@ struct SearchBoardField: View {
         .onHover { hovering = $0 }
         .opacity(waits ? SettingsStyle.switchDisabledOpacity : 1)
         .disabled(waits)
-        .padding(.horizontal, BoardLayout.Search.margin)
+        .padding(.horizontal, BoardLayout.Search.margin(width))
         .accessibilityLabel("Search").accessibilityHint(Self.prompt)
     }
 }
@@ -34,6 +35,7 @@ struct SearchBoardField: View {
 /// The field's own drawing, one for the field at rest and the one being typed in, so it stands still as Search opens.
 struct SearchFieldPill<Content: View>: View {
     var typing = false
+    @Environment(\.boardStripWidth) private var width
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -43,7 +45,7 @@ struct SearchFieldPill<Content: View>: View {
             content()
         }
         .padding(.leading, Theme.Space.s5).padding(.trailing, Theme.Space.s4)
-        .frame(maxWidth: BoardLayout.Search.width).frame(height: BoardLayout.Search.height)
+        .frame(maxWidth: width).frame(height: BoardLayout.Search.height)
         .background(Theme.Look.Board.tile, in: shape)
         .overlay(shape.strokeBorder(typing ? Theme.Look.data : Theme.Look.border, lineWidth: typing ? BoardLayout.selectedRing : 1).allowsHitTesting(false))
     }

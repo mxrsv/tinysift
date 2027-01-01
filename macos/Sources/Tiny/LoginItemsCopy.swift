@@ -13,22 +13,20 @@ enum LoginItemsCopy {
     static let systemSettings = "System Settings"
     static let systemSettingsHelp = "Open Login Items in System Settings"
 
-    static func items(_ count: Int) -> String { count == 1 ? "item" : "items" }
+    /// `on, of 24`, after the figure.
+    static func onOf(_ total: Int) -> String { "on, of \(total)" }
 
-    /// `of 24 that start on their own`, after the figure.
-    static func ofTotal(_ total: Int) -> String { "of \(total) that start on their own" }
+    /// `11 running now`, at the bar's other end.
+    static func runningNow(_ count: Int) -> String { "\(count) running now" }
 
-    /// The folded line's figure words: `23 items on`.
-    static func itemsOn(_ count: Int) -> String { "\(items(count)) on" }
-
-    /// The toolbar's status: how long ago the list was read.
+    /// The header's caption: how long ago the list was read.
     static func readAgo(_ readAt: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(readAt) / 60)
         switch minutes {
-        case ..<1: return "Read just now"
-        case 1: return "Read 1 minute ago"
-        case ..<60: return "Read \(minutes) minutes ago"
-        default: return "Read \(readAt.formatted(date: .omitted, time: .shortened))"
+        case ..<1: return "Checked just now"
+        case 1: return "Checked 1 minute ago"
+        case ..<60: return "Checked \(minutes) minutes ago"
+        default: return "Checked at \(readAt.formatted(date: .omitted, time: .shortened))"
         }
     }
 
@@ -42,12 +40,6 @@ enum LoginItemsCopy {
 
     static let openAtLogin = "Open at login"
     static let background = "In the background"
-
-    /// A group header's or owner's count: `6 items`.
-    static func count(_ count: Int) -> String { "\(count) \(items(count))" }
-
-    /// In the background's note: how many only System Settings can turn off.
-    static func onlyInSettings(_ count: Int) -> String { "\(count) only in System Settings" }
 
     static let runningWord = "Running"
     static let appGone = "App is gone"

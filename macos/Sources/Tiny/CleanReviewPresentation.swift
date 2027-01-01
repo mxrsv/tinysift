@@ -98,6 +98,7 @@ enum CleanReviewPresentation {
         let paths = categories.flatMap(\.candidates).map(\.path)
         let names = displayNames(paths)
         let counts = paths.reduce(into: [String: Int]()) { $0[components($1).joined(separator: "/"), default: 0] += 1 }
+        let simulators = CleanCopy.simulatorNames(categories.flatMap(\.candidates))
         return categories.map { category in
             let rows = category.candidates.map { candidate in
                 // A runtime's path is a placeholder that names nothing on disk: it shows its name and kind instead.
@@ -108,7 +109,8 @@ enum CleanReviewPresentation {
                 let project = agentProject(candidate)
                 let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path)
                 return ReviewRow(candidate: candidate, size: ReviewSize(candidate),
-                                 name: runtime ?? model ?? project ?? leftover ?? FoundMore.packages(candidate) ?? names[candidate.path] ?? candidate.path,
+                                 name: runtime ?? model ?? project ?? leftover ?? FoundMore.packages(candidate) ?? simulators[candidate.id]
+                                     ?? names[candidate.path] ?? candidate.path,
                                  parentPath: runtime == nil ? parent(of: candidate.path, home: home) : CleanCopy.placeholderKind(path: candidate.path),
                                  sharesPath: (counts[components(candidate.path).joined(separator: "/")] ?? 0) > 1)
             }

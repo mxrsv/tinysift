@@ -131,7 +131,10 @@ extension Theme {
     enum Motion {
         static func ease(_ duration: Double) -> Animation { .timingCurve(0.22, 0.8, 0.24, 1, duration: duration) }
         static let quick = ease(0.2)
-        static let base = ease(0.35)
+        static let base = ease(baseSeconds)
+        /// `ease` and `base` apart, for a keyframe, which takes no `Animation`.
+        static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.22, y: 0.8), endControlPoint: UnitPoint(x: 0.24, y: 1))
+        static let baseSeconds = 0.35
         static let slow = ease(0.6)
         /// A shape in place of a figure not read yet, fading and coming back (D356). It ends after half a minute, so a reading that never
         /// comes leaves no animation running; the count is odd, so it ends on the full shape.

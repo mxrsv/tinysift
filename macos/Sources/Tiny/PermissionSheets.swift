@@ -46,7 +46,7 @@ private struct PermissionGlyph: View {
 
     var body: some View {
         Image(systemName: symbol).font(.icon(.large, weight: .medium)).foregroundStyle(Theme.textSecondary)
-            .frame(width: 52, height: 52).background(Theme.Soft.quiet, in: RoundedRectangle(cornerRadius: 15))
+            .frame(width: 52, height: 52).background(Theme.Soft.quiet, in: RoundedRectangle(cornerRadius: Theme.Radius.group))
             .accessibilityHidden(true)
     }
 }
@@ -109,7 +109,7 @@ struct PermissionGuideView: View {
             }
             footer
         }
-        .padding(26).frame(width: 540)
+        .padding(Theme.Space.s6).frame(width: 540)
         .task { permissions.refresh([kind]) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             returnedFromSettings = true
@@ -132,7 +132,7 @@ struct PermissionGuideView: View {
 
     @ViewBuilder private var finderBody: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Theme.Space.s4) {
                 section("What to know") { bullets(PermissionCopy.finderFacts) }
                 section("How to allow it") { numbered(PermissionCopy.finderSteps) }
             }
@@ -162,7 +162,7 @@ struct PermissionGuideView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .center, spacing: Theme.Space.s3) {
             PermissionGlyph(symbol: kind.symbol)
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 Text(kind.title).font(.scaled(.title, weight: .semibold)).accessibilityAddTraits(.isHeader)
@@ -170,7 +170,7 @@ struct PermissionGuideView: View {
                 case .fullDiskAccess:
                     Text(PermissionCopy.fullDiskLead).font(.scaled(.body)).foregroundStyle(Theme.textMuted)
                 case .finderAutomation:
-                    HStack(spacing: 6) {
+                    HStack(spacing: Theme.Space.s2) {
                         Text("For").foregroundStyle(Theme.textMuted)
                         Pill(text: PermissionCopy.appName)
                     }.font(.scaled(.body))
@@ -181,7 +181,7 @@ struct PermissionGuideView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Theme.Space.s2) {
             // Observed with a scan kept by `Allow Full Disk Access`, the guide has closed and the scan runs (B10): only a guide opened
             // another way reaches Done.
             if kind == .fullDiskAccess, isObserved {
@@ -222,7 +222,7 @@ struct PermissionGuideView: View {
     private func bullets(_ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s2) {
             ForEach(items, id: \.self) { item in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                     Circle().fill(Theme.ink).frame(width: 5, height: 5).offset(y: -2).accessibilityHidden(true)
                     Text(item).fixedSize(horizontal: false, vertical: true)
                 }
@@ -239,7 +239,7 @@ struct PermissionGuideView: View {
     }
 
     private func numberedRow(_ index: Int, spoken: String, text: () -> Text) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
             Text("\(index + 1)").font(.scaled(.caption, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Theme.textSecondary).frame(width: 20, height: 20)
                 .background(Theme.Soft.quiet, in: Circle()).accessibilityHidden(true)
@@ -306,7 +306,7 @@ struct PermissionStatusBlock: View {
                 Button(PermissionCopy.checkAgain) { permissions.refresh([kind]) }.buttonStyle(PillButtonStyle())
             }
         }
-        .padding(14).lookSurface(.card(.well), in: RoundedRectangle(cornerRadius: Theme.Radius.group))
+        .padding(Theme.Space.s3).lookSurface(.card(.well), in: RoundedRectangle(cornerRadius: Theme.Radius.group))
         .accessibilityElement(children: .contain)
     }
 }
@@ -319,7 +319,7 @@ struct FinderConsentNote: View {
     @Environment(\.permissions) private var permissions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             if let permissions {
                 switch permissions.observation(.finderAutomation) {
                 case .observed: EmptyView()
@@ -344,7 +344,7 @@ struct FinderRecoveryAction: View {
     @Environment(\.permissions) private var permissions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             if let permissions {
                 Button("Open Automation Settings") { permissions.openSystemSettings(.finderAutomation) }
                     .buttonStyle(PillButtonStyle()).foregroundStyle(Theme.text)

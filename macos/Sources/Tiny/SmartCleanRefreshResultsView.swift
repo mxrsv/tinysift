@@ -24,7 +24,7 @@ struct SmartCleanRefreshTick: View {
     let locked: Bool
     /// Why a locked box cannot change, in the words of whatever holds it.
     var lockedReason = CleanReviewPanelModel.lockedReason
-    /// What a click does when it ticks nothing.
+    /// What a click does when it ticks nothing, or ticks more than a closed group would.
     var hint = ""
     let action: () -> Void
 

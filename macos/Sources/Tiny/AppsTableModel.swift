@@ -75,6 +75,10 @@ enum AppsTableCopy {
     static func notListed(_ name: String) -> String { "\(name) is not in the list of apps TinySift can uninstall." }
     static let appUpdates = "app updates"
     static func opensAfter(_ name: String) -> String { "The review of \(name) opens after that." }
+    /// The name's tooltip: the date behind `6 days ago`, which the row's actions stand over under the pointer; nil while it is read.
+    static func lastUsed(_ date: Date?, loading: Bool) -> String? {
+        date.map { "Last used \($0.formatted(date: .long, time: .omitted))" } ?? (loading ? nil : "macOS has no last-used date for this app")
+    }
     static func updateTo(_ name: String, _ version: String) -> String { "Update \(name) to \(version)" }
     static func noMatch(_ query: String) -> String { "No app matches “\(query)”" }
     static func updateAll(_ count: Int) -> String { count > 0 ? "Update All (\(count))…" : "Update All…" }
@@ -114,6 +118,18 @@ enum AppsTableModel {
             }
             if order == .orderedSame { return byName(a, b) }
             return sort.ascending ? order == .orderedAscending : order == .orderedDescending
+        }
+    }
+
+    /// `Today`, `Yesterday`, `6 days ago`, then months and years: how long an app has not been used reads at once (D365, for D214's date).
+    static func lastUsedTitle(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case ..<1: return "Today"
+        case 1: return "Yesterday"
+        case ..<31: return "\(days) days ago"
+        case ..<365: return days < 60 ? "1 month ago" : "\(days / 30) months ago"
+        default: return days < 730 ? "1 year ago" : "\(days / 365) years ago"
         }
     }
 
@@ -159,5 +175,6 @@ enum AppsTableModel {
 
     private static func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult { a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame }
 
-    private static func key(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
+    /// A path two sources may write differently, as both compare it.
+    static func key(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
 }

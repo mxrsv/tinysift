@@ -5,7 +5,7 @@ import TinyEngine
 
 /// The Smart Clean Review sheet's scenes (spec 2026-12-13-widget-board, D28 to D30, D55) over the board, on the busy Mac of
 /// `SmartCleanFixture` through a real `CleanState` and the fixture engine; nothing is cleaned. Each is a render, not the running app.
-/// `board-review`: this session's scan with the ticks it starts with, Select all over the groups, the
+/// `board-review`: this session's scan with the ticks it starts with, the every-group tick box in the
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own
@@ -26,7 +26,8 @@ import TinyEngine
 /// `board-review-held` (D152; render "TinySift — Review Sheet — Held"): Large Files' scan holds Clean up, so the footer says why in place of
 /// the split and Clean is off; the board behind shows that scan with its count. `board-review-scanning` (D153; render "— Scanning"): the
 /// first scan part way in, every group listed with where it stands (D280), the footer saying to wait. `board-review-rescanning` (D281): Scan
-/// Again pressed on the busy Mac, its groups dimmed under how far the new scan is.
+/// Again pressed on the busy Mac, its groups dimmed under how far the new scan is. `board-review-cleaning` (D315): a Clean part way in, every
+/// group in it listed with where it stands.
 /// `board-review-unread` (release 0.17 T3): the busy Mac scanned without Full Disk Access, macOS refusing the Trash and Mail's folder.
 /// `board-review-unread-open` (D255): the same Mac with Visual Studio Code open too, which the list does not mention, the warning row
 /// opened on every group and its reason.
@@ -49,7 +50,7 @@ extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput,
                                                         .boardReviewBuildOutputOpen, .boardReviewBuildOutputClean, .boardReviewNever, .boardReviewNothing,
-                                                        .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning,
+                                                        .boardReviewHeld, .boardReviewAsk, .boardReviewScanning, .boardReviewRescanning, .boardReviewCleaning,
                                                         .boardReviewFromDisk, .boardReviewFolder,
                                                         .boardReviewUnread, .boardReviewUnreadOpen,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly,
@@ -147,13 +148,20 @@ extension Main {
             review.cleanHeld = CleanCopy.waitForScan
         }
         var board = BoardFixture.busy()
+        if scene == .boardReviewCleaning, let list = BoardFixture.runList {
+            review = BoardReview.running(list)
+            let caption = [list.line, list.percent].compactMap { $0 }.joined(separator: " · ")
+            board.clean = BoardClean(phase: .results, cards: [], lastScan: clean.lastScan, pills: BoardFixture.pills,
+                                     cleaning: BoardClean.Cleaning(processed: list.figure, caption: caption, level: list.level, stopHeld: false),
+                                     now: BoardFixture.now)
+        }
         if scene == .boardReviewScanning {
             board.clean = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: BoardFixture.pills, scan: review.scan,
                                      list: review.scanList, now: BoardFixture.now)
         } else if scene == .boardReviewRescanning {
             board.clean = BoardClean(phase: .scanning, cards: [], lastScan: clean.lastScan, pills: BoardFixture.pills, scan: review.rescan,
                                      now: BoardFixture.now)
-        } else if !kept, folderScope == nil {
+        } else if !kept, folderScope == nil, scene != .boardReviewCleaning {
             let source = OverviewCleanLists.source(clean: clean, now: BoardFixture.now)
             board.clean = BoardClean(phase: source.phase, cards: source.cards, lastScan: clean.lastScan, pills: BoardFixture.pills,
                                      cleanable: SmartCleanStatus.of(clean).mode == .results, locked: clean.locksCleanTile,

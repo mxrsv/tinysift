@@ -33,7 +33,7 @@ enum FoundMore {
         [simulatorsID, unknownID, npxID, pnpmID].contains(cardID)
     }
 
-    /// Items only their own line ticks, never their group's box.
+    /// Items their own line ticks, or their group's box while the group is open over them: never a closed group's box, nor Select all.
     static func needsOwnTick(_ categoryID: String) -> Bool { categoryID == "simulator-devices" }
 
     /// The sheet's header when all that was found is outside the total.
@@ -124,6 +124,8 @@ struct FoundMoreSections: Equatable {
     struct OpenApps: Equatable {
         static let title = "Caches of open apps"
         static let leftAlone = "left alone while they run"
+        /// The whole line of a kept list, which names no app.
+        static let keptAbout = "Left alone while they run"
         static let symbol = "macwindow"
 
         let names: String

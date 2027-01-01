@@ -4,6 +4,7 @@ import SwiftUI
 //
 // Public API
 //   SmartCleanScanListView   the figure so far, the white bar with its place and count, then every group
+//   SmartCleanRunListView    the same while a Clean runs (D315): the figure so far of the total, the bar, then every group in the run
 //   SmartCleanRescanLine     over the last scan's groups while the next one runs: its place, count and bar
 
 struct SmartCleanScanListView: View {
@@ -64,11 +65,60 @@ private struct SmartCleanScanWords: View {
     }
 }
 
+/// The sheet while Smart Clean's Clean runs (D315).
+struct SmartCleanRunListView: View {
+    let list: SmartCleanRunList
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.Space.s2) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(list.figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                    Text(list.ofTotal).font(.scaled(.body)).numerals().foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                }
+                BoardBar(share: list.level)
+                SmartCleanScanWords(lead: list.line, count: list.percent)
+            }
+            .padding(.vertical, Theme.Space.s1)
+            .accessibilityElement(children: .combine)
+            VStack(spacing: 0) {
+                ForEach(list.rows) { row in SmartCleanRunRow(row: row).id(row.id) }
+            }
+            .padding(.top, Theme.Space.s2)
+        }
+    }
+}
+
+private struct SmartCleanRunRow: View {
+    let row: SmartCleanRunList.Row
+
+    private var waits: Bool { row.state == .waiting }
+    private var current: Bool { if case .cleaning = row.state { true } else { false } }
+
+    var body: some View {
+        SmartCleanListLine(symbol: row.symbol, name: row.name, waits: waits, current: current, spoken: row.spoken) {
+            switch row.state {
+            case .waiting: SmartCleanListMark.waiting
+            case .cleaning: SmartCleanScanSpinner()
+            case .partly(let done, let total): SmartCleanScanRing(share: Double(done) / Double(max(total, 1)))
+            case .done: SmartCleanListMark.done
+            }
+        } end: {
+            if let words = row.words {
+                Text(words).font(.scaled(.body)).numerals().foregroundStyle(current ? Theme.Look.Board.label : Theme.Look.Board.caption)
+                    .lineLimit(1).fixedSize()
+                    .padding(.trailing, Theme.Space.s2)
+            }
+            Text(row.figure).font(.scaled(.body, waits ? .text : .value)).numerals()
+                .foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1).fixedSize()
+        }
+    }
+}
+
 /// One group: its mark, symbol, name and where it stands. Nothing on it takes a click.
 private struct SmartCleanScanRow: View {
     let row: SmartCleanScanList.Row
 
-    private var waits: Bool { row.state == .waiting }
     private var current: Bool { row.state == .scanning }
 
     private var figure: Bool {
@@ -77,38 +127,60 @@ private struct SmartCleanScanRow: View {
     }
 
     var body: some View {
-        HStack(spacing: BoardLayout.sheetRowSpace) {
-            mark.frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
-            Image(systemName: row.symbol).font(.icon(.small)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value)
-                .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
-            Text(row.name).font(.scaled(.body, waits ? .text : .value))
-                .foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1)
-            Spacer(minLength: Theme.Space.s3)
+        SmartCleanListLine(symbol: row.symbol, name: row.name, waits: row.state == .waiting, current: current, spoken: row.spoken) {
+            switch row.state {
+            case .waiting: SmartCleanListMark.waiting
+            case .scanning: SmartCleanScanSpinner()
+            case .partly(let done, let total): SmartCleanScanRing(share: Double(done) / Double(max(total, 1)))
+            case .found: SmartCleanListMark.done
+            case .nothing, .checked: SmartCleanListMark.quiet
+            }
+        } end: {
             if let words = row.words {
                 Text(words).font(.scaled(.body, figure ? .value : .text)).numerals()
                     .foregroundStyle(figure ? Theme.Look.Board.value : current ? Theme.Look.Board.label : Theme.Look.Board.caption)
                     .lineLimit(1).fixedSize()
             }
         }
+    }
+}
+
+/// The still marks of a group's line.
+@MainActor private enum SmartCleanListMark {
+    static var waiting: some View { symbol("circle.dotted", Theme.Look.Board.caption) }
+    static var done: some View { symbol("checkmark.circle.fill", Theme.Look.Board.value) }
+    static var quiet: some View { symbol("checkmark", Theme.Look.Board.caption) }
+
+    private static func symbol(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(color)
+    }
+}
+
+/// The line both lists draw a group on: dimmed while it waits, on the `row` fill while it is at work.
+private struct SmartCleanListLine<Mark: View, End: View>: View {
+    let symbol: String
+    let name: String
+    let waits: Bool
+    let current: Bool
+    let spoken: String
+    @ViewBuilder let mark: () -> Mark
+    @ViewBuilder let end: () -> End
+
+    var body: some View {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            mark().frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick)
+            Image(systemName: symbol).font(.icon(.small)).foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value)
+                .frame(width: BoardLayout.glyph, height: BoardLayout.glyph)
+            Text(name).font(.scaled(.body, waits ? .text : .value))
+                .foregroundStyle(waits ? Theme.Look.Board.caption : Theme.Look.Board.value).lineLimit(1)
+            Spacer(minLength: Theme.Space.s3)
+            end()
+        }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(height: BoardLayout.sheetItemRow)
         .background(current ? Theme.Look.Board.row : .clear, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken)
-    }
-
-    @ViewBuilder private var mark: some View {
-        switch row.state {
-        case .waiting: symbol("circle.dotted", Theme.Look.Board.caption)
-        case .scanning: SmartCleanScanSpinner()
-        case .partly(let done, let total): SmartCleanScanRing(share: Double(done) / Double(max(total, 1)))
-        case .found: symbol("checkmark.circle.fill", Theme.Look.Board.value)
-        case .nothing, .checked: symbol("checkmark", Theme.Look.Board.caption)
-        }
-    }
-
-    private func symbol(_ name: String, _ color: Color) -> some View {
-        Image(systemName: name).font(.icon(.small, .value)).foregroundStyle(color)
+        .accessibilityLabel(spoken)
     }
 }
 

@@ -52,7 +52,7 @@ struct BoardLeftoversView: View {
                 BoardToolList(ids: found.apps.map(\.appId) + found.unsure.map(\.rowID), rows: found.apps.count + found.unsure.count, lazy: true,
                               focus: $focus, path: { id in path(id, in: found) }, content: {
                     BoardRows(found.apps, id: \.appId) { app in
-                        BoardLeftoversRow(leftovers: leftovers, app: app, movable: found.movable, focus: $focus).id(app.appId)
+                        BoardLeftoversRow(leftovers: leftovers, app: app, apps: found.apps, movable: found.movable, focus: $focus).id(app.appId)
                     }
                     if !found.unsure.isEmpty {
                         unsureHeader.padding(.top, found.apps.isEmpty ? 0 : Theme.Space.s3).padding(.bottom, Theme.Space.s1)
@@ -168,19 +168,22 @@ struct BoardLeftoversRunView: View {
     }
 }
 
-/// One app that is gone: its tick, a placeholder for the icon that went with it, what it was called (`LeftoversCopy.title`), what it left
+/// One app that is gone: its tick, a placeholder for the icon that went with it, its name (`LeftoversCopy.title`), what it left
 /// and when that last changed, the size, and Show in Finder. The button opens the largest item; the context menu names every one. An app a kept
 /// path holds has no tick and says so; a list that is only for looking has none at all.
 private struct BoardLeftoversRow: View {
     let leftovers: LeftoversState
     let app: FfiGoneApp
+    /// The whole list, so two apps that would read the same are told apart.
+    let apps: [FfiGoneApp]
     let movable: Bool
     var focus: FocusState<String?>.Binding
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             if movable { tick.frame(width: BoardLayout.sheetTick) }
-            BoardLeftoversLine(title: LeftoversCopy.title(app), reason: LeftoversCopy.reason(app), bytes: app.sizeBytes, heldBy: app.heldBy)
+            BoardLeftoversLine(title: LeftoversCopy.title(app, among: apps), whole: app.bundleId, reason: LeftoversCopy.reason(app, among: apps),
+                               bytes: app.sizeBytes, heldBy: app.heldBy, ticks: movable)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(LeftoversCopy.spoken(app))
             BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: app.appId) { revealFirst(app.paths) }
@@ -205,7 +208,7 @@ private struct BoardUnsureLeftoversRow: View {
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
-            BoardLeftoversLine(title: shown.name, reason: LeftoversCopy.reason(shown), bytes: shown.sizeBytes)
+            BoardLeftoversLine(title: LeftoversCopy.title(shown), whole: shown.bundleId ?? shown.name, reason: LeftoversCopy.reason(shown), bytes: shown.sizeBytes)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(LeftoversCopy.spoken(shown))
             BoardApplicationsRowAction(finder: true, label: BoardFinderButton.title, focus: focus, id: shown.rowID) { revealFirst(shown.paths) }
@@ -217,21 +220,30 @@ private struct BoardUnsureLeftoversRow: View {
 /// The picture, title, reason and size both kinds of row show.
 private struct BoardLeftoversLine: View {
     let title: String
+    /// Its identifier whole, for the tooltip.
+    let whole: String
     let reason: String
     let bytes: UInt64
     var heldBy: FfiProtectionGuard?
+    /// The row has a tick, or its room, before this line.
+    var ticks = false
+
+    /// A name's room up to what the app left, which starts in one column down the sheet, ticked rows or not.
+    private var nameWidth: CGFloat {
+        let start = BoardLayout.sheetRowInset + (ticks ? BoardLayout.sheetTick + BoardLayout.sheetRowSpace : 0) + BoardLayout.sheetPicture + BoardLayout.sheetRowSpace
+        return BoardLayout.sheetFileNoteColumn - start - BoardLayout.sheetRowSpace
+    }
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
             Image(systemName: "app.dashed").font(.icon(.medium)).foregroundStyle(Theme.Look.Board.caption)
                 .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+            HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
                 Text(verbatim: title).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(title)
+                    .lineLimit(1).truncationMode(.middle).mayCutOff().help(whole).frame(width: nameWidth, alignment: .leading)
                 Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                    .numerals().lineLimit(1).mayCutOff().help(reason)
+                    .numerals().lineLimit(1).mayCutOff().help(reason).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: Theme.Space.s2)
             if let heldBy {
                 Text(CleanCopy.protectionPill(heldBy)).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.label)
                     .lineLimit(1).fixedSize().help(CleanCopy.protection(heldBy))

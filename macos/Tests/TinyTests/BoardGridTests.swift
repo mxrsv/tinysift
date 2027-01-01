@@ -17,8 +17,10 @@ import TinyEngine
         try aLargeSmartCleanFromBeforeThisLaunch()
         try theRoundButtonStandsInTheFiguresRow()
         try aSmallNetworkTileKeepsItsRate()
+        try aFigureStandsBesideWhatItCounts()
+        try aFigureIsSaidOnce()
         try theArrowsCrossALargeTile()
-        print("PASS: 13 board grid checks (the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, the arrow keys)")
+        print("PASS: 15 board grid checks (the approved places, no hole for any set of tiles, no stretched small tile, four rows, the window, hiding and order, a drop and its line, a large tile's detail, Smart Clean's words and its round button, a small Network, a figure's icons, a figure said once, the arrow keys)")
     }
 
     private static func tile(_ id: String, _ width: BoardLayout.Width = .one) -> BoardTileContent {
@@ -182,10 +184,11 @@ import TinyEngine
             let last = CleanLastScan(bytes: 992_000_000, isLowerBound: false, finishedAt: now.addingTimeInterval(-21 * hour))
             return BoardClean(phase: .results, cards: [card], lastScan: last, pills: [:], cleanable: cleanable, now: now).smart
         }
-        let words: [(CleanSizeMark, String)] = [(.exact, "found"), (.atLeast, "found at least"), (.upTo, "found at most"), (.both, "found, estimated")]
-        for (mark, found) in words {
+        let words: [(CleanSizeMark, String)] = [(.exact, "Review and clean"), (.atLeast, "found at least · review and clean"),
+                                                (.upTo, "found at most · review and clean"), (.both, "found, estimated · review and clean")]
+        for (mark, caption) in words {
             let large = BoardGrid.place([smart(mark, cleanable: true)] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
-            try check(large.tall && large.figure == "992 MB" && large.caption == "\(found) · review and clean", "\(mark): \(large.figure ?? "nil"), \(large.caption ?? "nil")")
+            try check(large.tall && large.figure == "992 MB" && large.caption == caption, "\(mark): \(large.figure ?? "nil"), \(large.caption ?? "nil")")
             guard case .rows(let rows)? = large.detail else { throw CheckFailure(message: "its rows") }
             try check(rows[0].amount == "992 MB" && rows[0].spoken == CleanFigure(bytes: 992_000_000, mark: mark).spoken, "a row's mark is said: \(rows)")
         }
@@ -207,20 +210,19 @@ import TinyEngine
             return BoardGrid.place([smart] + ["a", "b", "c", "d"].map { tile($0) })[0].tile
         }
         let old = large()
-        try check(old.tall && old.dimmed && old.figure == "992 MB" && old.captionDates && old.caption == "Last scan 21 hours ago" && old.detail != nil, "gray and dated: \(old)")
+        try check(old.tall && old.dimmed && old.figure == "992 MB" && old.captionDates && old.caption == "21 hours ago" && old.detail != nil, "gray and dated: \(old)")
         try check(old.graphic == .rescan && old.hasRoundButton && old.target == .smartCleanScan && old.faceTarget == .smartClean, "its button scans: \(old)")
         try check(old.spoken.contains("up to 992 MB") && old.spoken.contains("Last scan 21 hours ago"), "VoiceOver keeps how sure the size is: \(old.spoken)")
         let waiting = large(waiting: true)
         try check(waiting.caption == BoardClean.waitingToScan && !waiting.captionDates, "a scan that waits says so: \(waiting)")
-        try check(LastScanLook.breakdown("2 days ago") == "Breakdown from 2 days ago", "the large Disk's words")
     }
 
     /// Stop takes clicks only on its own circle, so the area follows the button up to the figure's row.
     private static func theRoundButtonStandsInTheFiguresRow() throws {
         let tall = BoardGrid.frame(.init(column: 0, row: 0, width: 2, height: 2)).size
         let button = BoardLayout.buttonFrame(in: tall)
-        let row = BoardLayout.tallInset + BoardLayout.tallHeader + BoardLayout.tallHeaderGap
-        try check(button.midY == row + BoardLayout.tallFigure / 2 && button.maxX == tall.width - BoardLayout.tallInset, "beside the figure: \(button)")
+        let row = BoardLayout.tileInset + BoardLayout.tallHeader + BoardLayout.tallHeaderGap
+        try check(button.midY == row + BoardLayout.tallFigure / 2 && button.maxX == tall.width - BoardLayout.tileInset, "beside the figure: \(button)")
         let low = BoardLayout.buttonFrame(in: CGSize(width: tall.width, height: BoardLayout.tileHeight))
         try check(low.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "in the corner of a tile one row high: \(low)")
     }
@@ -231,6 +233,57 @@ import TinyEngine
         let small = BoardGrid.place([tile("a"), tile("b"), tile("c"), network])[3].tile
         try check(small.figure == "2.4 MB/s" && small.spoken.contains("2.4 MB/s down"), "small: \(small)")
         try check(BoardGrid.place([tile("a"), tile("b"), network])[2].tile.figure == "2.4 MB/s down", "with two columns it keeps the word")
+    }
+
+    /// D366: a medium tile's figure stands beside the icons of what it counts, and no other tile's does.
+    private static func aFigureStandsBesideWhatItCounts() throws {
+        func app(_ name: String, _ bytes: UInt64) -> FfiInstalledApp {
+            FfiInstalledApp(appId: name, name: name, bundleId: nil, path: "/Applications/\(name).app", sizeBytes: bytes, lastUsedDays: nil, blockedReason: nil)
+        }
+        let apps = [app("Small", 1), app("Big", 900), app("Mid", 40), app("Current", 5000), app("Huge", 1000)]
+        let paths = apps.filter { $0.name != "Current" }.map(\.path)
+        let updates = BoardTileMarks.updates(paths: paths, apps: apps, count: 18)
+        try check(updates?.marks == ["Huge", "Big", "Mid"].map { .app("/Applications/\($0).app") } && updates?.more(after: 3) == "+15" && updates?.more(after: 1) == "+17",
+                  "the largest three, then how many more: \(String(describing: updates))")
+        try check(BoardTileMarks.updates(paths: ["/Applications/Small.app/"], apps: apps, count: 1)?.more(after: 1) == nil, "one update: one icon, no number")
+        try check(BoardTileMarks.updates(paths: ["/opt/tool"], apps: apps, count: 1) == nil, "an update of something not listed draws nothing")
+
+        func row(_ id: Int, _ bytes: UInt64, path: String? = nil, group: String? = nil) -> KeptList.Row {
+            .init(id: id, name: "\(id)", path: path, bytes: bytes, group: group)
+        }
+        let kept = KeptList(rows: [row(0, 5, path: "/Users/me/a.zip"), row(1, 9, path: "/Users/me/b.DMG"), row(2, 1, path: "/Users/me/c.mov"),
+                                   row(3, 7, path: "/Users/me/d"), row(4, 8, path: "/Users/me/e.dmg"), row(5, 6, path: "/Users/me/f.tinyblob")],
+                            finishedAt: Date())
+        let files = BoardTileMarks.largeFiles(kept, drawn: { $0 != "tinyblob" })
+        try check(files?.marks == [.file("dmg"), .file("zip"), .file("mov")] && files?.more(after: 3) == nil,
+                  "the kinds of the largest files, each once, never a blank sheet: \(String(describing: files))")
+        try check(BoardTileMarks.largeFiles(kept, drawn: { _ in false }) == nil, "no kind with a picture, no icons")
+        let browsers = BoardTileMarks.browsers(KeptList(rows: [row(0, 5, group: "Arc"), row(1, 4, group: "Chrome"), row(2, 4, group: "Chrome"), row(3, 100)],
+                                                        finishedAt: Date()))
+        try check(browsers?.marks == [.bundle("com.google.Chrome"), .bundle("company.thebrowser.Browser")] && browsers?.more(after: 2) == nil, "a browser once, its profiles added up: \(String(describing: browsers))")
+        let kinds: [(FfiBrowserKind, String)] = [(.chrome, "Google Chrome"), (.arc, "Arc"), (.brave, "Brave"), (.edge, "Microsoft Edge"), (.vivaldi, "Vivaldi"),
+                                                 (.opera, "Opera"), (.safari, "Safari"), (.firefox, "Firefox")]
+        try check(Set(kinds.map { BrowsersCopy.shortName($0.0, name: $0.1) }) == Set(BoardTileMarks.browserIDs.keys), "every browser core reads has its icon")
+        try check(BoardTileMarks.largeFiles(nil, drawn: { _ in true }) == nil && BoardTileMarks.browsers(nil) == nil, "no kept list, no icons")
+
+        var wide = tile("updates", .two)
+        wide.marks = updates
+        try check(wide.shownMarks == updates, "beside a figure on a medium tile")
+        func hidden(_ change: (inout BoardTileContent) -> Void) -> Bool {
+            var tile = wide
+            change(&tile)
+            return tile.shownMarks == nil
+        }
+        try check(hidden { $0.width = .one } && hidden { $0.tall = true } && hidden { $0.graphic = .bar(0.5) } && hidden { $0.progress = 0.4 }
+                  && hidden { $0.state = .neverScanned } && hidden { $0.state = .scanning }, "and nowhere else")
+    }
+
+    /// D366: Applications says how many updates wait only while the Updates tile beside it does not.
+    private static func aFigureIsSaidOnce() throws {
+        let apps = apps()
+        try check(apps[0].caption == "10 updates", "the caption as the tile comes: \(apps[0].caption ?? "nil")")
+        try check(BoardGrid.place(apps)[0].tile.caption == nil, "the Updates tile says it")
+        try check(BoardGrid.place(apps.filter { $0.id != BoardApps.updatesID })[0].tile.caption == "10 updates", "hidden, its count is said here")
     }
 
     private static func theArrowsCrossALargeTile() throws {

@@ -51,14 +51,15 @@ struct BoardApplicationsSheetView: View {
     private var list: some View {
         let rows = sheet.rows(running: running)
         return VStack(alignment: .leading, spacing: 0) {
+            // `Installed 41` already counts the apps (D365).
             BoardToolHeader(title: BoardApplicationsSheet.title,
-                            caption: BoardApplicationsSheet.caption(listing: sheet.uninstall.listing, sizing: sheet.uninstall.sizing),
+                            caption: sheet.offersLeftovers ? "" : BoardApplicationsSheet.caption(listing: sheet.uninstall.listing, sizing: sheet.uninstall.sizing),
                             offersScan: false, scanAgain: {}, stop: {}, close: close, trail: trail, trailBack: trailBack) {
                 LookMenuButton(items: menu, label: "More", boxed: true, height: BoardLayout.sheetButton).help("More")
             }
             if let freed { freed }
             if let line = sheet.line { resultLine(line) }
-            segments
+            bar { if showsTable { filter } }
             content(rows)
         }
     }
@@ -72,25 +73,46 @@ struct BoardApplicationsSheetView: View {
 
     private func leftoversScan(_ leftovers: LeftoversState) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardApplicationsSheet.title, caption: LeftoversCopy.caption, scanning: leftovers.isScanning,
+            BoardToolHeader(title: BoardApplicationsSheet.title, caption: "", scanning: leftovers.isScanning,
                             scanHeld: leftovers.scanHeld, scanAgain: { leftovers.scan() }, stop: { leftovers.stop() }, close: close,
                             trail: trail, trailBack: trailBack) { EmptyView() }
             if let freed { freed }
             if let line = sheet.line { resultLine(line) }
-            segments
+            bar {
+                Text(LeftoversCopy.caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)
                 .boardHold(leftoversHold)
         }
     }
 
-    /// `Installed 128` and `Leftovers 4`, while the sheet has a Leftovers list.
-    @ViewBuilder private var segments: some View {
-        if sheet.offersLeftovers {
-            LookSegmented(items: BoardApplicationsSheet.Segment.allCases.map {
-                LookSegmented<BoardApplicationsSheet.Segment>.Item(id: $0, title: $0 == .installed ? "Installed" : "Leftovers",
-                                                                   count: sheet.count($0).map { "\($0)" })
-            }, picked: sheet.segment, label: "Applications sections", compact: true, pickedFill: Theme.Look.Board.action) { sheet.segment = $0 }
-                .fixedSize().padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+    /// The one line under the header (D365): `Installed 128` and `Leftovers 4`, while the sheet has a Leftovers list, and at its end what
+    /// the picked list needs.
+    @ViewBuilder private func bar<Trailing: View>(@ViewBuilder _ trailing: () -> Trailing) -> some View {
+        if sheet.offersLeftovers || showsTable {
+            HStack(spacing: Theme.Space.s3) {
+                if sheet.offersLeftovers {
+                    LookSegmented(items: BoardApplicationsSheet.Segment.allCases.map {
+                        LookSegmented<BoardApplicationsSheet.Segment>.Item(id: $0, title: $0 == .installed ? "Installed" : "Leftovers",
+                                                                           count: sheet.count($0).map { "\($0)" })
+                    }, picked: sheet.segment, label: "Applications sections", compact: true) { sheet.segment = $0 }
+                        .fixedSize()
+                }
+                Spacer(minLength: Theme.Space.s3)
+                trailing()
+            }
+            .frame(minHeight: Theme.LookSize.segmentTrackCompact)
+            .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+        }
+    }
+
+    /// The list of apps is in, so the filter and `Update All (N)…` have something to act on.
+    private var showsTable: Bool {
+        switch sheet.uninstall.listing {
+        case .failed, .loading: sheet.sizing
+        case .loaded(let apps): !apps.isEmpty
+        case .idle, .waiting: false
         }
     }
 
@@ -149,7 +171,6 @@ struct BoardApplicationsSheetView: View {
         case .idle, .loading where !sheet.sizing:
             messageBody(title: "Reading your apps…", spinning: true) { EmptyView() }
         default:
-            toolbar
             checkLine
             BoardApplicationsColumnTitles(sheet: sheet)
             BoardToolList(ids: rows.map(\.app.path), rows: rows.count, lazy: true, focus: $focus, path: { _ in nil },
@@ -185,19 +206,14 @@ struct BoardApplicationsSheetView: View {
     }
 
     /// The filter and `Update All (N)…` beside it (D207).
-    private var toolbar: some View {
+    @ViewBuilder private var filter: some View {
         @Bindable var sheet = sheet
         let control = sheet.updateAllControl
-        return HStack(spacing: Theme.Space.s3) {
-            LookFilterField(text: $sheet.query, prompt: LookInstalled.filterPrompt)
-            Spacer(minLength: Theme.Space.s3)
-            BoardSheetButton(title: AppsTableCopy.updateAll(sheet.updateCount)) { sheet.updateAllPressed() }
-                .disabled(!control.enabled)
-                .help(control.help)
-                .pressWhileDisabled(control.waits ? { sheet.waitPressed = true } : nil, help: control.help)
-        }
-        .padding(.horizontal, BoardLayout.sheetInset)
-        .padding(.bottom, Theme.Space.s3)
+        LookFilterField(text: $sheet.query, prompt: LookInstalled.filterPrompt)
+        BoardSheetButton(title: AppsTableCopy.updateAll(sheet.updateCount)) { sheet.updateAllPressed() }
+            .disabled(!control.enabled)
+            .help(control.help)
+            .pressWhileDisabled(control.waits ? { sheet.waitPressed = true } : nil, help: control.help)
     }
 
     /// The update check failed: one line with what recovers it, in the page's words.
@@ -218,20 +234,25 @@ struct BoardApplicationsSheetView: View {
 
 // MARK: Columns
 
-/// One place for the columns' widths, so the titles and every row line up: Name takes the rest; Kind, Last Used, Size and the row
-/// actions' reserved slot are fixed, so sizes end on one edge and nothing shifts on hover.
-private struct BoardApplicationsColumns<Name: View, Kind: View, Last: View, Size: View>: View {
+/// One place for the columns' widths, so the titles and every row line up: Name takes the rest; Kind, Last Used, Size and Update are
+/// fixed, so sizes end on one edge and nothing shifts on hover.
+private struct BoardApplicationsColumns<Name: View, Kind: View, Last: View, Size: View, Update: View>: View {
+    /// The row's actions stand over Kind and Last Used (D365).
+    var covered = false
     @ViewBuilder let name: Name
     @ViewBuilder let kind: Kind
     @ViewBuilder let last: Last
     @ViewBuilder let size: Size
+    @ViewBuilder let update: Update
 
     var body: some View {
         HStack(spacing: Theme.Space.s2) {
             name.frame(maxWidth: .infinity, alignment: .leading)
-            kind.frame(width: BoardLayout.appsKind, alignment: .leading)
-            last.frame(width: BoardLayout.appsLastUsed, alignment: .leading)
+            kind.frame(width: BoardLayout.appsKind, alignment: .leading).opacity(covered ? 0 : 1)
+            last.frame(width: BoardLayout.appsLastUsed, alignment: .leading).opacity(covered ? 0 : 1)
             size.frame(width: BoardLayout.appsSize, alignment: .trailing)
+            // The column keeps its width in a row with nothing to update.
+            Color.clear.frame(width: BoardLayout.appsUpdate, height: BoardLayout.rowButton).overlay(alignment: .trailing) { update }
         }
     }
 }
@@ -250,9 +271,10 @@ private struct BoardApplicationsColumnTitles: View {
             title("Last Used", .lastUsed)
         } size: {
             title("Size", .size)
+        } update: {
+            EmptyView()
         }
-        .padding(.leading, BoardLayout.sheetInset + BoardLayout.sheetRowInset)
-        .padding(.trailing, BoardLayout.sheetInset + BoardLayout.sheetRowInset + BoardLayout.appsActions + BoardLayout.sheetRowSpace)
+        .padding(.horizontal, BoardLayout.sheetInset + BoardLayout.sheetRowInset)
         .padding(.bottom, Theme.Space.s1)
     }
 
@@ -279,9 +301,9 @@ private struct BoardApplicationsColumnTitles: View {
 
 // MARK: A row
 
-/// One app (D208, D211, D214): its icon, its name with its update, Kind, Last Used and Size on one line, the reason it
-/// cannot be uninstalled after the name (`Running` stands there too), and its actions in a reserved slot, shown under the pointer or
-/// with keyboard focus, in its context menu and as accessibility actions.
+/// One app (D208, D211, D214, D365): its icon, its name with a green dot while it runs, Kind, Last Used, Size and its update in columns.
+/// Under the pointer or with keyboard focus the reason it cannot be uninstalled follows the name and its actions take the place of Kind
+/// and Last Used; they are in its context menu and its accessibility actions too.
 private struct BoardApplicationsRow: View {
     let sheet: BoardApplicationsSheet
     let row: AppsTableRow
@@ -303,49 +325,52 @@ private struct BoardApplicationsRow: View {
 
     var body: some View {
         let caption = BoardApplicationsSheet.caption(of: row, active: active)
+        let acts = active || sheet.quitting == row.app.path
         HStack(spacing: BoardLayout.sheetRowSpace) {
-            HStack(spacing: BoardLayout.sheetRowSpace) {
-                ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
-                    .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-                    .accessibilityHidden(true)
-                BoardApplicationsColumns {
-                    HStack(spacing: Theme.Space.s2) {
-                        // The reason comes and goes with the pointer: it takes only what the name leaves, so the name never moves.
-                        Text(verbatim: row.app.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                            .lineLimit(1).truncationMode(.middle).mayCutOff().help(row.app.name).layoutPriority(1)
-                        if row.running {
-                            Text("Running").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).fixedSize()
-                        }
-                        if let update = row.update {
-                            updatePill(updating: sheet.isUpdating(update), control: sheet.rowUpdateControl(row, update)) { sheet.updatePressed(row, update) }
-                        } else if let release = row.release {
-                            updatePill(updating: sheet.isUpdating(release), control: sheet.rowUpdateControl(release)) { sheet.updatePressed(release) }
-                        }
-                        if let caption {
-                            Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                                .help(caption)
-                        }
+            ItemIcon(source: .app(URL(fileURLWithPath: row.app.path)), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
+                .accessibilityHidden(true)
+            BoardApplicationsColumns(covered: acts) {
+                HStack(spacing: Theme.Space.s2) {
+                    // The reason comes and goes with the pointer: it takes only what the name leaves, so the name never moves.
+                    Text(verbatim: row.app.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
+                        .lineLimit(1).truncationMode(.middle).mayCutOff()
+                        .help([row.app.name, whenUsed].compactMap { $0 }.joined(separator: "\n")).layoutPriority(1)
+                    if row.running { BoardRunningMark() }
+                    if let caption {
+                        Text(verbatim: caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+                            .help(caption)
                     }
-                } kind: {
-                    Text(AppsTableModel.kindTitle(row.kind)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-                } last: {
-                    lastUsed
-                } size: {
-                    size
+                }
+            } kind: {
+                Text(AppsTableModel.kindTitle(row.kind)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+            } last: {
+                lastUsed
+            } size: {
+                size
+            } update: {
+                if let update = row.update {
+                    updatePill(updating: sheet.isUpdating(update), control: sheet.rowUpdateControl(row, update)) { sheet.updatePressed(row, update) }
+                } else if let release = row.release {
+                    updatePill(updating: sheet.isUpdating(release), control: sheet.rowUpdateControl(release)) { sheet.updatePressed(release) }
                 }
             }
-            .contentShape(Rectangle())
-            // Before the row's own action, or SwiftUI hands that action to `Update` too and VoiceOver's press never reaches the button.
-            .accessibilityElement(children: .contain)
-            // A click or Return puts the focus on the row, which shows its actions; the row itself opens nothing.
-            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
-                focus.wrappedValue = id
-            }
-            // It holds a button, so it is not one itself: VoiceOver may take a button for a leaf.
-            .accessibilityRemoveTraits(.isButton)
-            .accessibilityLabel(spoken)
-            .accessibilityActions { menuItems }
-            actions
+        }
+        .contentShape(Rectangle())
+        // Before the row's own action, or SwiftUI hands that action to `Update` too and VoiceOver's press never reaches the button.
+        .accessibilityElement(children: .contain)
+        // A click or Return puts the focus on the row, which shows its actions; the row itself opens nothing.
+        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id) {
+            focus.wrappedValue = id
+        }
+        // It holds a button, so it is not one itself: VoiceOver may take a button for a leaf.
+        .accessibilityRemoveTraits(.isButton)
+        .accessibilityLabel(spoken)
+        .accessibilityActions { menuItems }
+        // Beside the row's own press, not inside it: over Kind and Last Used, before Size and Update.
+        .overlay(alignment: .trailing) {
+            actions(shown: acts)
+                .padding(.trailing, BoardLayout.appsSize + BoardLayout.appsUpdate + 2 * Theme.Space.s2)
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
@@ -358,9 +383,12 @@ private struct BoardApplicationsRow: View {
         var parts = [row.app.name]
         if row.running { parts.append("Running") }
         if let reason = BoardApplicationsSheet.caption(of: row, active: true) { parts.append(reason) }
+        if row.lastUsed != nil, let whenUsed { parts.append(whenUsed) }
         if !row.loading, !row.unread { parts.append(ResourceFormat.fileBytes(row.size ?? 0)) }
         return parts.joined(separator: ", ")
     }
+
+    private var whenUsed: String? { AppsTableCopy.lastUsed(row.lastUsed, loading: row.loading) }
 
     @ViewBuilder private func updatePill(updating: Bool, control: AppsTableControl, press: @escaping () -> Void) -> some View {
         if updating {
@@ -381,13 +409,13 @@ private struct BoardApplicationsRow: View {
 
     @ViewBuilder private var lastUsed: some View {
         if let date = row.lastUsed {
-            // The locale's short date, two-digit year, never `N days ago` (D214).
-            Text(date.formatted(.dateTime.day().month(.defaultDigits).year(.twoDigits))).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
-                .numerals().lineLimit(1).mayCutOff()
+            // How long ago; the date is in the name's tooltip, since the actions stand here under the pointer (D365).
+            Text(AppsTableModel.lastUsedTitle(date, now: .now)).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
+                .numerals().lineLimit(1).fixedSize()
         } else if row.loading {
             ProgressView().controlSize(.mini).accessibilityLabel("Calculating")
         } else {
-            Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).help("macOS has no last-used date for this app")
+            Text("—").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
         }
     }
 
@@ -402,11 +430,10 @@ private struct BoardApplicationsRow: View {
         }
     }
 
-    /// The reserved slot: the same width whether the actions show or not.
-    private var actions: some View {
+    /// The actions start where Kind does, so they stand in one place on every row.
+    private func actions(shown: Bool) -> some View {
         let control = sheet.uninstallControl(row)
         let inFlight = sheet.quitting == row.app.path
-        let shown = active || inFlight
         return HStack(spacing: Theme.Space.s1) {
             if row.running {
                 if let quitTarget {
@@ -429,7 +456,7 @@ private struct BoardApplicationsRow: View {
                 }
             }
         }
-        .frame(width: BoardLayout.appsActions, alignment: .trailing)
+        .frame(width: BoardLayout.appsKind + Theme.Space.s2 + BoardLayout.appsLastUsed, alignment: .leading)
         .opacity(shown ? 1 : 0)
     }
 

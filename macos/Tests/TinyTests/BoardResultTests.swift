@@ -151,11 +151,12 @@ import TinyEngine
         clean.setTrashesRebuilt(true)
         try check(review().nextStep?.ids == ["ya-1"], "nor what has no Trash route while Settings moves rebuilt items there")
         clean.setTrashesRebuilt(false)
+        let left = try require(review().leftToClean, "the head says what is left")
         step.select(in: clean)
         try check(clean.selection == ["ya-1", "hb-1"] && clean.phase == .ready && state.boardCleanRun == nil, "Select ticks and starts nothing: \(clean.selection)")
         try check(review().nextStep == nil && review().canClean && review().cleanTitle == step.title.replacingOccurrences(of: "Select", with: "Clean") + "…",
                   "then Clean is the button, with the same figure: \(step.title), \(review().cleanTitle)")
-        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftUnlisted == nil, "a tick leaves the head as it was")
+        try check(BoardReviewCleaned(state.boardResult(now: Date())) == head && review().leftToClean == left, "a tick leaves the head as it was")
         clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
         try check(review().nextStep == step, "clearing the ticks brings Select back")
         // What the next run fails on is not offered, and what the run before failed on is again.
@@ -230,7 +231,15 @@ import TinyEngine
         let tile = state.boardClean(now: Date()).smart
         try check(tile.target == .smartCleanStop && tile.progress != nil && tile.caption?.hasPrefix("Cleaning") == true,
                   "the Smart Clean tile shows the run and stops it: \(String(describing: tile.caption))")
-        try check(tile.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
+        SmartCleanScanListSwitch.override = false
+        defer { SmartCleanScanListSwitch.override = nil }
+        try check(state.boardClean(now: Date()).smart.clicksOnButton, "a click beside its Stop leaves the clean running (D265)")
+        // D315: with its groups listed, that click opens the sheet, and the result takes the sheet's place.
+        SmartCleanScanListSwitch.override = true
+        try check(state.boardClean(now: Date()).smart.faceTarget == .smartClean, "beside Stop the tile opens the sheet")
+        state.openReviewSheet()
+        let list = state.boardCleanList(now: Date())
+        try check(Set(list?.rows.map(\.id) ?? []) == ["user-caches", "logs"] && list?.stopHeld == false, "it lists the two ticked groups: \(String(describing: list))")
         await engine.releaseRemoval()
         try await until { state.boardSheet == .result }
         try check(state.boardClean(now: Date()).smart.target != .smartCleanStop, "the tile leaves the run once it ended")
@@ -403,7 +412,8 @@ import TinyEngine
             let failures = stayed > 0 ? [CleanFailureGroup(kind: .noPermission, count: 1, bytes: stayed, paths: ["/l/lg-1"])] : []
             let summary = CleanDoneModel(freedBytes: freed, trashBytes: trash, failures: failures)
             let done = SmartCleanRefreshDone(stopped: false, freedBytes: freed, freedMark: .exact, summary: summary, table: table)
-            return BoardResult.make(done: done, freeSpace: nil, left: nil, finishedAt: nil, now: Date())
+            let space = LookSmartCleanFreeSpace(before: 40_000_000_000, now: 41_000_000_000, capacity: 500_000_000_000)
+            return BoardResult.make(done: done, freeSpace: space, left: nil, finishedAt: nil, now: Date())
         }
         let freed = result(freed: 1_000_000_000, trash: 5_000_000_000, stayed: 8_000_000_000)
         try check(freed.figures.map(\.kind) == [.freed, .moved, .stayed] && freed.leadIsCleanable, "freed leads, then D72's order")
@@ -413,6 +423,7 @@ import TinyEngine
         try check(trash.figures.map(\.kind) == [.moved] && trash.trashStep != nil, "only what moved: \(trash.figures)")
         let nothing = result(freed: 0, trash: 0, stayed: 0)
         try check(nothing.figures.map(\.kind) == [.freed] && !nothing.leadIsCleanable, "freed alone, its zero never green")
+        try check(freed.disk?.freed == 1_000_000_000 && none.disk == nil && nothing.disk == nil, "the disk bar follows a run that freed something (D297)")
     }
 
     /// D73: one Stayed row per cause with its one action; "already gone" is no failure. The GitHub invite asks only after a run that freed
@@ -617,16 +628,18 @@ import TinyEngine
     private static func stopOnTheTileSaysSoUntilTheRunEnds() async throws {
         let (state, engine, cleanup) = await make()
         defer { cleanup() }
+        SmartCleanScanListSwitch.override = true
+        defer { SmartCleanScanListSwitch.override = nil }
         await engine.answerRemoval(with: report(mixed, stopped: .cancelled))
         await engine.holdRemoval()
         pressClean(state)
         try await until { await engine.removalHeld }
         let running = state.boardClean(now: Date()).smart
-        try check(running.target == .smartCleanStop && running.spoken.contains(", \(BoardTileContent.stop),"), "running, the tile is Stop: \(running.spoken)")
+        try check(running.target == .smartCleanStop, "running, the tile is Stop: \(running.spoken)")
         state.boardStopSmartClean()
         let stopping = state.boardClean(now: Date()).smart
-        try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == nil,
-                  "pressed, it says so and Stop is off: \(String(describing: stopping.captionText))")
+        try check(state.clean.phase == .executing && stopping.captionText == PageCleanRunNotice.stopping && stopping.target == .smartClean,
+                  "pressed, it says so, Stop is off and the tile opens the sheet: \(String(describing: stopping.captionText))")
         try check(stopping.graphic == running.graphic && stopping.figure != nil && stopping.progress != nil, "nothing else on the tile moves")
         try check(stopping.spoken.hasSuffix(PageCleanRunNotice.stopping) && !stopping.spoken.contains(", \(BoardTileContent.stop),"),
                   "VoiceOver reads it, with no Stop to press: \(stopping.spoken)")

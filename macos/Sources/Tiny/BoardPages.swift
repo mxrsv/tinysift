@@ -72,7 +72,8 @@ extension AppState {
         func low(_ tiles: [BoardTileContent]) -> Bool { tiles.contains { $0.low && !hidden.contains(BoardArrangement.key($0.id)) } }
         var pages: Set<BoardPage> = []
         if low([BoardSystem.disk(storage.diskCapacity ?? machine?.disk, missing: .warming)]) { pages.insert(.clean) }
-        let limits = readsAgents ? BoardAgents.limitTiles(boardLimits(now: Date()), tab: false) : []
+        // Through the tab's own rules, so the dot never warns of what its tile does not.
+        let limits = readsAgents ? BoardMonitor.grained(BoardAgents.limitTiles(boardLimits(now: Date()), tab: false), facts: BoardMonitor.Facts()) : []
         if low([BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 } + limits) {
             pages.insert(.monitor)
         }

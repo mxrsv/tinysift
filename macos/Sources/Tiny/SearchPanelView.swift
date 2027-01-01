@@ -11,6 +11,7 @@ struct SearchPanelView: View {
     var asking = false
     let run: (SearchAction, SearchItem) -> Void
     let dismiss: () -> Void
+    @Environment(\.boardStripWidth) private var width
     @FocusState private var typing: Bool
     /// The row the last click landed on. A double click runs only the row that took both: the first may have put another list under it.
     @State private var clicked: String?
@@ -29,7 +30,7 @@ struct SearchPanelView: View {
 
     var body: some View {
         GeometryReader { area in
-            let size = BoardLayout.Search.results(in: area.size)
+            let size = BoardLayout.Search.results(in: area.size, width: width)
             ZStack(alignment: .top) {
                 // The board beside the results keeps its light; a click on it closes Search and does nothing else.
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: dismiss).accessibilityHidden(true)
@@ -82,9 +83,11 @@ struct SearchPanelView: View {
             SearchRule()
             foot
         }
-        .lookSurface(.floating(.deep), in: shape, clips: true)
+        // Solid on Liquid Glass too (D368): it hangs over the board's tiles, and a blue one behind quiet words left them unreadable. A solid
+        // face has no shadow of its glass, so it casts the strips' in both materials.
+        .lookSurface(.floating(.panel), in: shape, clips: true)
         .overlay(shape.strokeBorder(Theme.Look.border).allowsHitTesting(false))
-        .lookCastShadow(radius: 35, y: 26)
+        .shadow(color: Theme.Look.Board.stripShadow, radius: Theme.Look.Board.stripShadowRadius, y: Theme.Look.Board.stripShadowY)
     }
 
     private var input: some View {

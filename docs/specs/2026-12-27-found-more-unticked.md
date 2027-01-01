@@ -66,6 +66,7 @@ is listed beside the rest and stays unticked.
 | A1 | Unavailable simulators are no longer ticked by a scan. | Deleting a system in use makes its simulators unavailable, so the next scan would tick them, and their apps' data, for deletion. |
 | A2 | `Xcode & Simulators` keeps its name beside `Simulators`. | It still holds the simulators' caches and unavailable devices. |
 | A3 | Select all leaves the added groups alone, and no group's box ticks an unavailable simulator: each needs a tick of its own. | A tick here was not to be made for the person (D2); an unavailable simulator's apps' data goes with it. |
+| A7 | Replaces A3 for the box of `Xcode & Simulators` (owner, 2027-01-01): pressed while the group is open with nothing ticked, it ticks every unavailable simulator and lists them all. Closed, it opens the group when they are all it holds. Select all still leaves them alone. | A box that only opened the group read as broken. |
 | A6 | The `Simulators` box takes only the systems nothing uses while the group holds both kinds; with systems in use alone it takes them. | Otherwise unticking and ticking the box again would add systems in use to the one the scan ticked. |
 | A5 | npx packages go to the Trash in either delete mode. | Some keep data beside their code, such as an MCP server's memory file, and no download brings it back. |
 | A4 | A scan with open apps' caches and nothing else says it found nothing to clean. | Nothing there can be ticked. |
