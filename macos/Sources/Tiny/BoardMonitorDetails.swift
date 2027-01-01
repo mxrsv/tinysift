@@ -303,19 +303,33 @@ struct BoardBatteryDetail: Equatable {
     /// What the rows' place says when there is none; nil while they are on their way.
     let note: String?
     let waiting: Bool
+    /// The list's heading, and what its figures are a share of where it has some.
+    let listTitle: String
+    let unit: String?
 
+    /// `charge` is the app history's stretch since the Mac was unplugged (D371); without it the apps rank since the popover opened.
     init(_ availability: BatteryAvailability?, drain: Double?, line: LookLine, span: TimeInterval, health: BatteryHealth?, apps: BatteryApps,
-         own: String = BoardPopoverRow.ownBundle) {
+         charge: AppHistoryCharge? = nil, own: String = BoardPopoverRow.ownBundle) {
         let reading = OverviewBattery(availability: availability, health: nil)
         figure = reading?.percent.map { "\($0)%" }
         low = reading?.isLow ?? false
         let state = if case .reading(let power)? = availability, power.minutes == nil { reading?.stateWord } else { reading?.timeLine }
         let falls = reading?.state == .onBattery || reading?.state == .low
-        caption = [state ?? LookRegionStatus.unavailable, falls ? drain.map(Self.falling) : nil].compactMap { $0 }.joined(separator: " · ")
-        self.line = line
-        axis = Self.axis(line, span: span)
+        caption = [state ?? LookRegionStatus.unavailable, falls ? drain.map(Self.falling) : nil, charge?.unplugged].compactMap { $0 }.joined(separator: " · ")
+        // One reading draws no line; the hours the recorder holds still do.
+        let charts = charge.map { $0.line.runs.joined().count > 1 } ?? false
+        self.line = charts ? charge?.line ?? line : line
+        axis = charts ? charge?.axis ?? [] : Self.axis(line, span: span)
+        listTitle = charge?.title ?? "Using the most energy"
+        unit = charge == nil ? nil : AppHistoryCharge.unit
         self.health = health?.percent.map { "\($0)%" }
         cycles = health?.cycles.map { "\($0)" }
+        if let charge {
+            rows = charge.rows
+            waiting = false
+            note = nil
+            return
+        }
         rows = apps.rows.prefix(BoardPopoverRow.count).map { row in
             var id = "", quits = false
             switch row.id {
@@ -339,7 +353,7 @@ struct BoardBatteryDetail: Equatable {
     var trend: String {
         let values = line.runs.joined().map(\.value)
         guard let first = values.first, let last = values.last else { return "Battery charge" }
-        return "Battery charge from \(Int(first.rounded()))% to \(Int(last.rounded()))% since \(axis.first ?? "TinySift opened")"
+        return "Battery charge from \(Int(first.rounded()))% to \(Int(last.rounded()))% since \(axis.first.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? "TinySift opened")"
     }
 
     /// `falling 14% per hour`.

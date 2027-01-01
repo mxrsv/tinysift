@@ -77,6 +77,10 @@ struct BoardCPUPopover: Equatable {
     /// `Thermal state Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
     /// it is not.
     let heat: Heat?
+    /// The range control under the chart; nil while the app history is off (D371).
+    var ranges: AppHistoryRanges?
+    /// The moment picked on the chart: the figure and the apps are its own, not now's.
+    var moment: AppHistoryMoment?
 
     struct Heat: Equatable {
         let word: String
@@ -92,8 +96,7 @@ struct BoardCPUPopover: Equatable {
         self.rows = rows
         self.waiting = waiting
         chip = usage?.cpuBrand?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-        let labels = line.isEmpty ? [] : LookOverviewAxis.labels(span: span)
-        axis = labels.count >= 2 ? [labels[0], labels[labels.count - 1]] : []
+        axis = AppHistoryWords.axis(span: span, empty: line.isEmpty)
         load = usage?.loadAverage.map { average in
             "Load " + [average.one, average.five, average.fifteen].map { ResourceFormat.decimal($0, digits: 1) }.joined(separator: " / ")
         }
@@ -109,9 +112,11 @@ struct BoardCPUPopover: Equatable {
         return LookRegionStatus.collecting
     }
 
-    /// `in the last hour`, or the minutes the record holds while it is younger than an hour.
+    /// `in the last hour`, or the minutes the record holds while it is younger than an hour; a longer chart says its own hours or days.
     static func within(_ span: TimeInterval) -> String {
         let minutes = Int((span / 60).rounded())
+        if minutes >= 2 * 24 * 60 { return "in the last \(Int((span / AppHistoryRecord.day).rounded())) days" }
+        if minutes >= 90 { return "in the last \(Int((span / 3600).rounded())) hours" }
         return minutes >= 59 || minutes < 1 ? "in the last hour" : "in the last \(minutes) min"
     }
 }
@@ -137,6 +142,16 @@ struct BoardMemoryPopover: Equatable {
     let parts: [Part]
     let rows: [BoardPopoverRow]
     let waiting: String?
+    /// The chart over the figure's range and its two ends; nil while the app history is off (D371).
+    var chart: Chart?
+    /// What grew since memory was at its lowest in the range; the rows are then these apps and not the largest.
+    var growth: AppHistoryGrowth?
+
+    struct Chart: Equatable {
+        let line: LookLine
+        let axis: [String]
+        let ranges: AppHistoryRanges
+    }
 
     init(usage: FfiSystemUsage?, sampling: Bool, rows: [BoardPopoverRow], waiting: String?) {
         tile = BoardSystem.memory(usage, missing: sampling ? .warming : .unavailable)

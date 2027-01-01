@@ -4,6 +4,7 @@ import SwiftUI
 //
 // Public API
 //   GrainChart(line:tone:pitch:)   a reading over time, one drawing that stands still until its line changes
+//   PickedGrainChart(line:tone:pitch:picked:pick:)   the same, and a press picks a moment
 //   GrainDotRow(dots:tone:)        a count in dots
 //   GrainBar(share:tone:)          a share in one thin solid bar
 
@@ -33,6 +34,41 @@ struct GrainChart: View, Equatable {
             context.fill(loose, with: .color(tone.color.opacity(Theme.Look.Board.Grain.loose)))
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// A chart whose moments can be picked by a press or a drag: the picked column stands on a light band (D371). The popover offers the same by
+/// keyboard and to VoiceOver with a link, as a press on a picture is neither's.
+struct PickedGrainChart: View {
+    let line: LookLine
+    let tone: GrainTone
+    let pitch: CGFloat
+    /// Where the picked moment stands, 0 to 1.
+    let picked: Double?
+    let pick: (Date?) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            let grid = GrainGrid(size: geometry.size, pitch: pitch)
+            ZStack(alignment: .topLeading) {
+                if let picked, grid.columns > 1 {
+                    let width = pitch * BoardLayout.Grain.pickedColumns
+                    let column = min(max(Int(picked * Double(grid.columns)), 0), grid.columns - 1)
+                    let middle = grid.frame(column: column, row: 0).midX
+                    RoundedRectangle(cornerRadius: width / 2, style: .continuous).fill(Theme.Look.Board.Grain.raisedHover)
+                        .frame(width: width, height: geometry.size.height)
+                        .offset(x: min(max(middle - width / 2, 0), geometry.size.width - width))
+                }
+                GrainChart(line: line, tone: tone, pitch: pitch).equatable()
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                guard geometry.size.width > 0, let point = line.picked(at: value.location.x / geometry.size.width, columns: grid.columns) else { return }
+                pick(point.at)
+            })
+        }
+        .handCursor()
+        .help("Click a moment to see its apps")
     }
 }
 

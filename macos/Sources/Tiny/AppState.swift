@@ -392,6 +392,10 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
+    /// What each app used over the week (D371); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    var appHistory: AppHistoryKeeper?
+    /// Its file; a check passes its own or none.
+    @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
     /// The Battery page's memory of the process energy counters, kept in memory only and set by `AppStateBattery`: the window's start
     /// (`nil` until `startBatteryWindow`).
     var batteryWindowEnergy: EnergyTracker?
@@ -1356,6 +1360,7 @@ final class AppState {
         let started = uptime()
         // A read that follows the last one by less than a totals tick measures CPU over that sliver (an action, a selection, a queued
         // refresh); so does one after a pause or a warm-up. Such a list is shown, but the next tick reads again instead of waiting 25 s.
+        var listed = false
         var shortWindow = resumed || lastListStart.map { started - $0 < Double(settings.refreshInterval) } ?? false
         do {
             // A discarded sample restarts the CPU deltas; the engine spaces the next one.
@@ -1380,12 +1385,15 @@ final class AppState {
             lastListStart = started
             lastProcessRead = shortWindow ? nil : started
             apply(result)
+            listed = true
         } catch is CancellationError { return }
         catch {
             guard interval == visibleInterval else { return }
             recordListError(error)
         }
         if readsAgents { await refreshAgentSessions(interval: interval) }
+        // Before anything else waits: the history reads the energy counters beside the list they belong to.
+        if listed, !Task.isCancelled, interval == visibleInterval { await keepInAppHistory() }
         if !Task.isCancelled, windowReads, let selection { await refreshDetail(selection, generation: generation, interval: interval) }
         else { detailLoading = false }
         guard interval == visibleInterval else { return }
@@ -1406,6 +1414,18 @@ final class AppState {
             guard interval == visibleInterval else { return }
             recordListenersError(error)
         }
+    }
+
+    /// The app history's read while nothing is open (D371). It changes nothing the window shows; a window opened meanwhile reads for itself.
+    func readAppsInBackground() async {
+        guard let result = try? await processEngine.list(), result.cpuMeasured, !reading, !asleep else { return }
+        let rows = result.processes, tools = settings.agentToolsOn
+        let roots = readsAgents ? AgentSessions.roots(in: rows, tools: tools).map(\.row.pid) : []
+        let folders = roots.isEmpty ? [:] : await processEngine.workingDirectories(roots)
+        guard !reading, !asleep else { return }
+        let sessions = readsAgents ? AgentSessions.make(rows, workingDirectories: folders, tools: tools) : []
+        await appHistory?.add(groups: AppGroups.make(rows, catalog: catalog.descriptors(for: rows)), sessions: sessions,
+                              cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine)
     }
 
     func applyListeners(_ result: FfiListeners) {

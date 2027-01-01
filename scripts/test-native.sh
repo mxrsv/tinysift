@@ -466,6 +466,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookMemoryModel.swift"
   "$ROOT/macos/Sources/Tiny/LookCPUModel.swift"
   "$ROOT/macos/Sources/Tiny/LookAppsModel.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistory.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistoryDetail.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistoryKeeper.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistorySwitch.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsRecording.swift"
@@ -859,6 +863,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookAppsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskBarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LastScanLookTests.swift" \
