@@ -2,14 +2,19 @@
 //! domain, one `print-disabled`, the Open at Login list and core's record of
 //! what TinySift turned off. No signatures.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::{
-    deny, launch_plist, launchd, owner, AppIndex, Control, Domain, Env, GuardedFolders,
-    InstalledApp, ItemKind, LaunchPlist, ListedApp, Location, LoginItem, LoginItemsReport,
-    Override, Owner, OwnerState, StartKind, TurnedOff, TINYSIFT_BUNDLE_IDS,
+    deny, launch_plist, launchd, owner, startup_files, AppIndex, Control, Domain, Env,
+    GuardedFolders, InstalledApp, ItemKind, LaunchPlist, ListedApp, Location, LoginItem,
+    LoginItemsReport, Override, Owner, OwnerState, Roots, StartKind, TurnedOff,
+    TINYSIFT_BUNDLE_IDS,
 };
+use crate::runner::CommandRunner;
+use crate::uninstall::PresentApps;
+
 /// What one discovery read from launchd.
 struct LaunchdView {
     gui: launchd::Services,
@@ -146,9 +151,13 @@ pub(super) fn is_tinysift(owner: &Owner) -> bool {
 }
 
 struct Reader<'a> {
+    roots: &'a Roots,
     launchd: LaunchdView,
     index: AppIndex,
     guarded: &'a GuardedFolders,
+    /// Set when the startup files removed apps left behind are looked for.
+    runner: Option<&'a dyn CommandRunner>,
+    apps_anywhere: OnceCell<Option<PresentApps>>,
 }
 
 impl Reader<'_> {
@@ -181,7 +190,17 @@ impl Reader<'_> {
             check_path: None,
             deferred: false,
             opened: false,
+            removable: false,
         }
+    }
+
+    /// Asked once, and only when a file is left behind by all else.
+    fn apps_anywhere(&self) -> Option<&PresentApps> {
+        let read = || {
+            let running = self.launchd.running_apps.keys();
+            startup_files::apps_anywhere(self.runner?, &self.index, running)
+        };
+        self.apps_anywhere.get_or_init(read).as_ref()
     }
 
     fn set_launchd_state(&self, item: &mut LoginItem, label: &str, plist_disabled: bool) {
@@ -309,6 +328,19 @@ impl Reader<'_> {
                 }
                 item.control = control;
                 item.is_tinysift = is_tinysift(&item.owner);
+                item.removable = self.runner.is_some()
+                    && startup_files::left_behind(
+                        &item,
+                        &startup_files::Evidence {
+                            roots: self.roots,
+                            index: &self.index,
+                            associated: &plist.associated_bundle_ids,
+                            // A login session always holds jobs: an empty
+                            // table was not read.
+                            launchd_read: !self.launchd.gui.is_empty(),
+                            apps: &|| self.apps_anywhere(),
+                        },
+                    );
                 Some(item)
             }
         }
@@ -457,13 +489,26 @@ fn denied_by_path(item: &LoginItem) -> bool {
 /// checks. Never fails: what cannot be read becomes a warning or an
 /// `unreadable` row.
 pub fn discover(env: &Env) -> LoginItemsReport {
+    discover_with(env, None)
+}
+
+/// [`discover`], which also marks the startup files removed apps left behind
+/// ([`LoginItem::removable`]). It asks Spotlight when there may be one.
+pub fn discover_startup_files(env: &Env) -> LoginItemsReport {
+    discover_with(env, Some(env.runner))
+}
+
+fn discover_with(env: &Env, runner: Option<&dyn CommandRunner>) -> LoginItemsReport {
     let mut warnings = Vec::new();
     let launchd = LaunchdView::read(env, &mut warnings);
     let index = AppIndex::read(&env.roots.app_dirs);
     let reader = Reader {
+        roots: &env.roots,
         launchd,
         index,
         guarded: &env.guarded,
+        runner,
+        apps_anywhere: OnceCell::new(),
     };
     let mut items = Vec::new();
 

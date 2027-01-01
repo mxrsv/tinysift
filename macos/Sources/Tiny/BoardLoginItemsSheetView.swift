@@ -5,7 +5,8 @@ import TinyEngine
 // The board's Login Items sheet (spec 2026-12-13-widget-board, track B; D94, D98, D104, D106, D108, D150, D201, D242 to D248), drawn over
 // the dimmed board on the shared tool-sheet blocks (`BoardToolSheet.swift`) with no render (D201). `BoardLoginItemsSheet` (logic) says
 // what it shows. Each row's switch acts at once through `LoginItemsState.toggle`, the page's one flow: core switches and reads the item
-// back, and the result line under the header offers Undo. No tick, no footer, no confirmation (D243). Opening the sheet reads nothing
+// back, and the result line under the header offers Undo. No footer, and no tick or confirmation (D243) but for the startup files of
+// removed apps, which the person ticks and moves to the Trash through one dialog. Opening the sheet reads nothing
 // new: the board read the list when it showed (D94).
 //
 // Public API
@@ -25,7 +26,7 @@ struct BoardLoginItemsSheetView: View {
     let trail: [BoardCrumbStep]
     let actions: Actions
     /// The groups whose `Show N more` was opened.
-    @State private var expanded: Set<LoginItemRow.Section>
+    @State private var expanded: Set<Int>
     @FocusState private var focus: String?
 
     /// `opened`: groups drawn past ten from the start (a scene's worst case).
@@ -35,7 +36,7 @@ struct BoardLoginItemsSheetView: View {
         self.now = now
         self.trail = trail
         self.actions = actions
-        _expanded = State(initialValue: opened)
+        _expanded = State(initialValue: Set(opened.map(\.rawValue)))
     }
 
     var body: some View {
@@ -128,7 +129,7 @@ struct BoardLoginItemsSheetView: View {
     }
 
     private func shown(_ group: BoardLoginItemsSheet.Group) -> [BoardLoginItemsSheet.Row] {
-        expanded.contains(group.section) ? group.rows : Array(group.rows.prefix(BoardLoginItemsSheet.rowLimit))
+        expanded.contains(group.id) ? group.rows : Array(group.rows.prefix(BoardLoginItemsSheet.rowLimit))
     }
 
     private func groupView(_ group: BoardLoginItemsSheet.Group) -> some View {
@@ -137,12 +138,36 @@ struct BoardLoginItemsSheetView: View {
         return VStack(alignment: .leading, spacing: 0) {
             BoardLoginItemsHeading(title: group.title, figure: group.figure)
             BoardRows(rows) { row in
-                BoardLoginItemRow(row: row, busy: items.changing[row.id] != nil, focus: $focus) { items.toggle(row.id) }
+                if row.leftBehind != nil {
+                    BoardStartupFileRow(row: row, ticked: items.startupTicks.contains(row.id), locked: items.startupAsks || items.movesStartupFiles,
+                                        focus: $focus) { items.toggleStartupTick(row.id) }
+                } else {
+                    BoardLoginItemRow(row: row, busy: items.changing[row.id] != nil, focus: $focus) { items.toggle(row.id) }
+                }
             }
             if hidden > 0 {
-                BoardToolMoreLine(title: BoardLoginItemsSheet.more(hidden), ticks: false) { expanded.insert(group.section) }
+                BoardToolMoreLine(title: BoardLoginItemsSheet.more(hidden), ticks: group.move != nil) { expanded.insert(group.id) }
                     .accessibilityHint("Shows the rest of \(group.title)")
             }
+            if let move = group.move { moveLine(move) }
+        }
+    }
+
+    private func moveLine(_ move: BoardLoginItemsSheet.Move) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            Text(move.words).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals().lineLimit(1)
+            Spacer(minLength: Theme.Space.s4)
+            BoardActionButton(title: move.title) { confirmMove() }.disabled(!move.enabled).help(move.help)
+        }
+        .padding(.leading, BoardLayout.sheetRowInset)
+        .padding(.vertical, Theme.Space.s3)
+    }
+
+    private func confirmMove() {
+        let items = items
+        Task {
+            guard let copy = await items.requestStartupMove() else { return }
+            ConfirmDialog.confirmMove(copy, unavailable: { items.startupConfirmationUnavailable() }, finish: { items.finishStartupConfirmation($0) })
         }
     }
 }
@@ -266,6 +291,50 @@ private struct BoardLoginItemRow: View {
             Toggle(row.name, isOn: Binding(get: { row.on }, set: { _ in toggle() })).labelsHidden().toggleStyle(SettingsSwitchStyle())
                 .fixedSize()
         }
+    }
+}
+
+/// A startup file its removed app left behind: a tick, the dashed app, the app's name, and when it starts. It has no switch: what it would
+/// start is gone. A click on the line ticks it, as Space does.
+private struct BoardStartupFileRow: View {
+    let row: BoardLoginItemsSheet.Row
+    let ticked: Bool
+    let locked: Bool
+    var focus: FocusState<String?>.Binding
+    let toggle: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            BoardToolTickView(tick: BoardToolTick(mark: ticked ? .on : .off, label: row.name, locked: locked, lockedReason: LoginItemsCopy.startupMoving,
+                                                  action: toggle))
+            HStack(spacing: BoardLayout.sheetRowSpace) {
+                ItemIcon(source: .symbol("app.dashed"), size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                    .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).layoutPriority(1).mayCutOff()
+                    if let part = row.part {
+                        Text(verbatim: part).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).truncationMode(.middle).mayCutOff()
+                    }
+                    if let reason = row.leftBehind {
+                        Text(verbatim: reason).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize()
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(row.whole)
+            }
+            .contentShape(Rectangle())
+            .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: row.id,
+                              onSpace: toggle) { toggle() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.spoken)
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetRow)
+        .boardRowFace(hovering ? Theme.Look.Board.rowHover : Theme.Look.Board.row)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .contain)
     }
 }
 

@@ -100,6 +100,7 @@ import TinyEngine
             try await BrowserTabsTests.run()
             // End of look v2 region browsers
             try await LoginItemsTests.run()
+            try await StartupFilesTests.run()
             try await DockerPageTests.run()
             try BoardTests.run()
             try DevFlagsTests.run()

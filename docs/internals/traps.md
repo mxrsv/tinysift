@@ -262,6 +262,9 @@ Things that are not obvious from reading one file.
   macOS ask for that folder right after launch, in TinySift's name. The app's read lists such an item as
   `deferred` and does not open it; it gets no verdict until the person opens the Login Items sheet
   ([`guarded.rs`](../../crates/tiny-core/src/login_items/guarded.rs)).
+- **`gui/<uid>/<label>` names a label, not a file.** Two plists may share one, and an empty label names the whole session, so a `bootout`
+  after a plist moved runs only when `launchctl print` gives that plist as the job's `path`, and a file with an empty label is never offered
+  ([`startup_files.rs`](../../crates/tiny-core/src/login_items/startup_files.rs)).
 - **`LSSharedFileList` is deprecated.** Its loss only locks the Open at Login switches. Insert after the
   last real item: the "last" constant crashes some callers
   ([`cf.rs`](../../crates/tiny-core/src/login_items/cf.rs)).

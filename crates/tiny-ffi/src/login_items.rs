@@ -3,7 +3,10 @@
 //! `codesign` step, read-only and outside the gate like process queries, so
 //! a long check never blocks Refresh or a switch; the two writes take the
 //! gate. A refusal is a result (`outcome: Refused`), not an error: nothing
-//! ran, and Swift shows why.
+//! ran, and Swift shows why. Moving a removed app's startup files is its own
+//! pair of calls ([`startup_files`]).
+
+mod startup_files;
 
 use std::path::Path;
 use std::sync::{Arc, MutexGuard, PoisonError};
@@ -16,6 +19,8 @@ use tiny_core::login_items::{
 };
 use tiny_core::runner::RealRunner;
 
+pub use startup_files::*;
+
 use crate::session::ScanSlot;
 use crate::{lossy, FfiError, TinySession};
 
@@ -25,6 +30,10 @@ use crate::{lossy, FfiError, TinySession};
 pub struct LoginItemsState {
     last: Option<LoginItemsReport>,
     signatures: Arc<SignatureCache>,
+    /// The startup files last previewed for a move, until they are used.
+    startup: Option<startup_files::StoredStartupFiles>,
+    /// How many previews were made, so each has its own ID.
+    previews: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -122,6 +131,9 @@ pub struct FfiLoginItem {
     pub turned_back_on: bool,
     /// TinySift's own item; Swift switches it through `SMAppService`.
     pub is_tinysift: bool,
+    /// A startup file its removed app left behind, which
+    /// `login_items_startup_preview` takes.
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -205,15 +217,20 @@ impl TinySession {
     /// The first paint: everything that starts on its own, without
     /// signature checks (a few tens of ms). Takes the Login Items scan slot.
     /// Opens no file in a folder macOS asks about, so it raises no question
-    /// and never waits for one with the slot held.
-    pub fn login_items(&self) -> Result<FfiLoginItemsReport, FfiError> {
+    /// and never waits for one with the slot held. `startup_files` also marks
+    /// the startup files removed apps left behind (`removable`), which asks
+    /// Spotlight, for at most 5 seconds, when there may be one.
+    pub fn login_items(&self, startup_files: bool) -> Result<FfiLoginItemsReport, FfiError> {
         let _gate = self.begin_scan(ScanSlot::LoginItems)?;
         let home = home()?;
         let runner = RealRunner;
         let list = SessionList;
         let mut env = Env::for_home(&home, &runner, &list);
         env.guarded = GuardedFolders::for_home(&home);
-        let report = login_items::discover(&env);
+        let report = match startup_files {
+            true => login_items::discover_startup_files(&env),
+            false => login_items::discover(&env),
+        };
         let out = report_record(&report);
         self.login_items_state().last = Some(report);
         Ok(out)
@@ -395,6 +412,7 @@ pub(crate) fn item_record(item: &LoginItem) -> FfiLoginItem {
         turned_off_by_tinysift: item.turned_off_by_tinysift,
         turned_back_on: item.turned_back_on,
         is_tinysift: item.is_tinysift,
+        removable: item.removable,
     }
 }
 
@@ -436,7 +454,7 @@ mod tests {
             session.login_item_turn_off("gui:/nowhere/x.plist".into()),
             Err(FfiError::Busy)
         ));
-        assert!(matches!(session.login_items(), Err(FfiError::Busy)));
+        assert!(matches!(session.login_items(true), Err(FfiError::Busy)));
         drop(scan);
         let write = session.begin().unwrap();
         assert!(matches!(

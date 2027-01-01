@@ -1014,6 +1014,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   with no × until Refresh or the next switch. An item is called by its app, or by its program, never by its label, which with its path is the
   tooltip; when it starts and `Running` stand in columns of their own before the switch, a lock beside a switch it cannot use (Login Items, spec D242 to D247, D364, no render (D201);
   [`BoardLoginItemsSheetView.swift`](macos/Sources/Tiny/BoardLoginItemsSheetView.swift), scenes `board-login-items*`).
+  The startup files of removed apps stand first there, while `StartupFilesSwitch` is on, and are the one group with ticks in place of switches: no tick is
+  set for the person, the dashed app leads, `At login · its app is gone` follows the name, and under the group alone stand `N selected · startup files
+  only` and the blue `Move N to Trash…`, which asks first (scene `board-login-items-left`).
   The Processes sheet (D99, D218 to D227; [`BoardProcessesSheetView.swift`](macos/Sources/Tiny/BoardProcessesSheetView.swift)) is no tool sheet: the same frame, header and 32 pt rows, but a
   `CPU · Memory` switch, the lane and range across the width, one 8 pt Breakdown bar in solid tints, and a table whose rows end in a chevron and
   open a level in place (crumb `Processes › <name>`, [`BoardProcessesLevelView.swift`](macos/Sources/Tiny/BoardProcessesLevelView.swift)); a level's footer holds Force Quit on the destructive fill and Quit

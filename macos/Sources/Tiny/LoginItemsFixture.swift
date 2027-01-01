@@ -28,12 +28,12 @@ enum LoginItemsFixture {
                             domain: .session, name: name, label: nil, plistPath: nil, program: nil, appPath: path,
                             owner: Owner.app(name, "fixture.\(name)").record, start: .atLogin, keepAlive: false, enabled: on, loaded: on,
                             pid: running ? 4_200 : nil, control: own ? .systemSettings : .switchable, unreadable: nil, notAppleSigned: false,
-                            signatureChecked: true, runsAppExecutable: false, turnedOffByTinysift: !on, turnedBackOn: false, isTinysift: tinysift)
+                            signatureChecked: true, runsAppExecutable: false, turnedOffByTinysift: !on, turnedBackOn: false, isTinysift: tinysift, removable: false)
     }
 
     /// A background item: an agent (switchable), a daemon (`admin`) or an app's registered item (`systemSettings`).
     static func helper(_ id: String, _ name: String, label: String, owner: Owner, start: FfiLoginItemStart, running: Bool,
-                       control: FfiLoginItemControl = .switchable, on: Bool = true, program: String? = nil) -> FfiLoginItem {
+                       control: FfiLoginItemControl = .switchable, on: Bool = true, program: String? = nil, removable: Bool = false) -> FfiLoginItem {
         let daemon = control == .admin
         let folder = daemon ? "/Library/LaunchDaemons" : "/Users/fixture/Library/LaunchAgents"
         return FfiLoginItem(id: "\(daemon ? "system" : "gui"):\(folder)/\(id).plist", kind: daemon ? .launchDaemon : .launchAgent,
@@ -41,7 +41,8 @@ enum LoginItemsFixture {
                             label: program == nil ? label : nil, plistPath: "\(folder)/\(id).plist", program: program, appPath: nil,
                             owner: owner.record, start: start, keepAlive: start == .alwaysOn, enabled: on, loaded: on, pid: running ? 4_300 : nil,
                             control: control, unreadable: nil, notAppleSigned: false, signatureChecked: true, runsAppExecutable: false,
-                            turnedOffByTinysift: false, turnedBackOn: false, isTinysift: false)
+                            turnedOffByTinysift: false, turnedBackOn: false, isTinysift: false,
+                            removable: removable)
     }
 
     private static let chrome = Owner.app("Google Chrome", "com.google.Chrome")
@@ -86,6 +87,16 @@ enum LoginItemsFixture {
                program: "/opt/homebrew/opt/ccblocks/libexec/ccblocks-daemon.sh"),
         // Already off when read (`launchctl print-disabled` lists it disabled): drawn off; its switch turns it on.
         helper("tool-scout", "tool-scout", label: "", owner: .unknown, start: .scheduled, running: false, on: false, program: "~/bin/tool-scout.sh"),
+    ]
+
+    /// `typical` with three startup files removed apps left, beside LogiTune's agent, whose program is still there.
+    static let leftBehind: [FfiLoginItem] = typical + [
+        helper("com.acme.paint.helper", "com.acme.paint.helper", label: "", owner: .gone("Paint Box", "com.acme.paint"), start: .atLogin,
+               running: false, removable: true),
+        helper("com.acme.sketchbook.sync", "com.acme.sketchbook.sync", label: "", owner: .gone("Sketchbook", "com.acme.sketchbook"), start: .alwaysOn,
+               running: false, removable: true),
+        helper("com.acme.vpn.agent", "com.acme.vpn.agent", label: "", owner: .gone("Old VPN", "com.acme.vpn"), start: .atLogin, running: false,
+               removable: true),
     ]
 
     /// The mock's `WORST`: 80 items, long names and labels, many owners, several gone or unknown.
@@ -137,7 +148,7 @@ final class DisplayLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         self.stallsChange = stallsChange
     }
 
-    func loginItems() async throws -> FfiLoginItemsReport {
+    func loginItems(startupFiles: Bool) async throws -> FfiLoginItemsReport {
         if stallsRead { try await Task.sleep(for: .seconds(3_600)) }
         if failsRead { throw FfiError.Busy }
         return FfiLoginItemsReport(items: items, openAtLoginAvailable: true, warnings: [], deferred: [])
@@ -152,6 +163,10 @@ final class DisplayLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         return FfiLoginItemChange(id: id, outcome: outcome, succeeded: true, enabled: false, loaded: false,
                                   pid: item?.kind == .openAtLogin ? item?.pid : nil, refusal: nil, detail: nil, recordError: nil)
     }
+
+    func loginItemsStartupPreview(_ ids: [String]) async throws -> FfiStartupFilesPreview { throw FfiError.Busy }
+
+    func loginItemsMoveStartupFiles(_ previewId: String) async throws -> FfiStartupFilesReport { throw FfiError.Busy }
 
     func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange {
         FfiLoginItemChange(id: id, outcome: .on, succeeded: true, enabled: true, loaded: true, pid: nil, refusal: nil, detail: nil,

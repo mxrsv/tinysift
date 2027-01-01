@@ -5,7 +5,7 @@
 //! caller judges a change only by reading the state again afterwards.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::runner::CommandRunner;
@@ -77,6 +77,18 @@ pub fn parse_overrides(text: &str) -> HashMap<String, Override> {
             Some((label.to_string(), value))
         })
         .collect()
+}
+
+/// How a job's file is told in `launchctl print`.
+const JOB_PATH: &str = "\tpath = ";
+
+/// The `path = …` line of `launchctl print <domain>/<label>`; a job with no
+/// file has none, or one in brackets (`(submitted by …)`).
+pub fn parse_job_file(text: &str) -> Option<PathBuf> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(JOB_PATH))
+        .filter(|path| path.starts_with('/'))
+        .map(PathBuf::from)
 }
 
 /// `launchctl` for one user id.
@@ -166,6 +178,16 @@ impl Launchctl<'_> {
         self.call(&["bootstrap", &self.gui(), &plist]).map(drop)
     }
 
+    /// The file launchd read the job `label` from (`print gui/<uid>/<label>`),
+    /// `None` for a job with no file.
+    pub fn job_file(&self, label: &str) -> Result<Option<PathBuf>, CallFailure> {
+        let text = self.call(&["print", &format!("{}/{label}", self.gui())])?;
+        if !text.lines().any(|line| line.starts_with(JOB_PATH)) {
+            return Err(CallFailure(format!("launchctl names no path for {label}")));
+        }
+        Ok(parse_job_file(&text))
+    }
+
     /// One label's state in `gui/<uid>`, read fresh: two calls, a few ms each.
     pub fn label_state(&self, label: &str) -> Result<LabelState, CallFailure> {
         let services = self.gui_services()?;
@@ -220,6 +242,18 @@ mod tests {
         let text = "gui/501 = {\n\tservices = {\n\t\t    1234      0 \tMy Custom Agent\n\t}\n}\n";
         let services = parse_services(text);
         assert_eq!(services["My Custom Agent"].pid, Some(1234));
+    }
+
+    #[test]
+    fn a_job_names_the_file_it_was_read_from() {
+        let text = "gui/501/a.b = {\n\tactive count = 0\n\tpath = /Users/x/Library/LaunchAgents/a b.plist\n\ttype = LaunchAgent\n\tenvironment = {\n\t\tpath = /bin\n\t}\n}\n";
+        assert_eq!(
+            parse_job_file(text),
+            Some("/Users/x/Library/LaunchAgents/a b.plist".into())
+        );
+        for none in ["gui/501/a.b = {\n}\n", "\tpath = (submitted by x.1)\n"] {
+            assert_eq!(parse_job_file(none), None);
+        }
     }
 
     #[test]
