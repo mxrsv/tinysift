@@ -14,6 +14,7 @@ import TinyEngine
         try everyTileOpensSomething()
         try anUnsaidLimitSaysSoOverItsSessions()
         try theLargePlaceIsNeverEmpty()
+        try theTabIsAsWideAsASheet()
         try aFigureStandsWithFewWords()
         try anOldLimitKeepsItsWordsAndLosesItsColour()
         try noTwoTilesShareAMark()
@@ -23,7 +24,7 @@ import TinyEngine
         try batteryFallsOnlyWhileItDoes()
         try networkSaysWhatItMoved()
         try barsRunAgainstTheFirst()
-        print("PASS: 18 Monitor grain checks (the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars)")
+        print("PASS: 19 Monitor grain checks (the tab's width, the large place, few words, an old limit, marks of their own, peaks, gaps, shades, loose grains, the grid, dots, the switch off, what each tile opens, an unsaid limit, ports, their Quit and their owners, battery, network, the lists' bars)")
     }
 
     private static func point(_ x: Double, _ y: Double) -> LookLine.Point { LookLine.Point(x: x, y: y, at: Date(timeIntervalSince1970: x), value: y * 100) }
@@ -161,6 +162,18 @@ import TinyEngine
         let alone = placed([waiting], none)
         try check(tall(alone).isEmpty && full(alone), "one with nothing to show is a row high")
         try check(tall(placed([waiting, codex], none, on: false)) == [.claudeCode], "nothing moves with the switch off")
+    }
+
+    private static func theTabIsAsWideAsASheet() throws {
+        let placed = BoardGrid.place(BoardMonitor.grained(tiles(), facts: facts, on: true)), plain = BoardGrid.place(tiles())
+        func size(_ placed: [BoardGrid.Placed]) -> CGSize { placed.reduce(CGRect.zero) { $0.union($1.frame) }.size }
+        let scale = BoardTileSize.large.scale
+        try check((size(placed).width + 2 * BoardLayout.stripPadding) * scale == BoardLayout.Grain.strip && BoardLayout.Grain.strip == BoardLayout.sheetWidth, "\(size(placed))")
+        try check(BoardLayout.Grain.strip + 2 * BoardLayout.Grain.margin <= BoardLayout.Tabs.width, "whole in the smallest window")
+        try check(placed.allSatisfy { $0.tile.points == $0.frame.width }, "each tile draws the width of its cells")
+        try check(size(plain).width == BoardLayout.Width.four.points && size(plain).height == size(placed).height, "no other tab, and not with the switch off")
+        let room = CGSize(width: BoardLayout.Tabs.width, height: 900)
+        try check(BoardLayout.Search.results(in: room, width: BoardLayout.Grain.strip).width == BoardLayout.Grain.strip, "Search opens as wide")
     }
 
     private static func aFigureStandsWithFewWords() throws {

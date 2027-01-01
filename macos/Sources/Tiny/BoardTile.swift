@@ -33,6 +33,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct BoardStripWidthKey: EnvironmentKey { static let defaultValue = BoardLayout.Search.width }
+
+extension EnvironmentValues {
+    /// How wide the shown tab's strip is drawn, which the search field and its results follow.
+    var boardStripWidth: CGFloat {
+        get { self[BoardStripWidthKey.self] }
+        set { self[BoardStripWidthKey.self] = newValue }
+    }
+}
+
 private struct BoardOpenTilesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
 
 extension EnvironmentValues {
@@ -146,7 +156,7 @@ struct BoardTile: View {
         }
         .padding([.vertical, .leading], BoardLayout.tileInset * scale)
         .padding(.trailing, (content.grain != nil ? BoardLayout.tileInset : BoardLayout.trailingInset(content.width)) * scale)
-        .frame(width: content.width.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
+        .frame(width: content.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
         .background(alignment: .bottom) { tallChart }
         .overlay(alignment: .bottomLeading) {
             // A running scan's white bar (D34) on the bottom inset, in the lane its strip keeps under every value (D231), ending

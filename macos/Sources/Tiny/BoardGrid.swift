@@ -78,7 +78,7 @@ enum BoardGrid {
         let tile: BoardTileContent
         let cell: Cell
         /// In the tiles' own points, before the board enlarges them (`BoardTileSize`), from the grid's leading top corner.
-        var frame: CGRect { BoardGrid.frame(cell) }
+        var frame: CGRect { BoardGrid.frame(cell, unit: tile.unit) }
         /// Its line can show a bar, so every value on it keeps the bar's lane (D231).
         let lane: Bool
 
@@ -258,9 +258,9 @@ enum BoardGrid {
 
     // MARK: Points
 
-    static func frame(_ cell: Cell) -> CGRect {
-        let step = BoardLayout.unit + BoardLayout.gap
-        return CGRect(x: CGFloat(cell.column) * step, y: CGFloat(cell.row) * step, width: CGFloat(cell.width) * step - BoardLayout.gap,
+    static func frame(_ cell: Cell, unit: CGFloat = BoardLayout.unit) -> CGRect {
+        let step = unit + BoardLayout.gap
+        return CGRect(x: CGFloat(cell.column) * step, y: CGFloat(cell.row) * (BoardLayout.tileHeight + BoardLayout.gap), width: CGFloat(cell.width) * step - BoardLayout.gap,
                       height: height(tall: cell.height > 1))
     }
 

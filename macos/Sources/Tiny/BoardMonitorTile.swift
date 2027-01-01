@@ -50,7 +50,7 @@ struct GrainTileFace: View {
     }
 
     @ViewBuilder private var figureRow: some View {
-        let steps: [TypeScale.Step] = content.tall ? [.hero, .total, .figure, .title] : [.title, .subfigure, .heading, .lead]
+        let steps: [TypeScale.Step] = content.tall ? [.hero, .total, .figure, .title] : [.figure, .title, .subfigure, .heading]
         if content.loads {
             LoadingFigure(step: steps[0], scale: scale, width: content.tall ? BoardLayout.Loading.tallFigure : BoardLayout.Loading.figure)
         } else if let figure = content.figure {
@@ -123,7 +123,7 @@ struct GrainTileFace: View {
     }
 
     /// A sentence (`No limits yet`) reads a step under a number.
-    private func wordStep(_ step: TypeScale.Step) -> TypeScale.Step { step == .hero || step == .total ? .title : step }
+    private func wordStep(_ step: TypeScale.Step) -> TypeScale.Step { step == .hero || step == .total || step == .figure ? .title : step }
 
     private var warning: some View {
         HStack(spacing: Theme.Space.s1 * scale) {

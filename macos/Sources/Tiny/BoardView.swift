@@ -550,7 +550,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                 // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
                 // HIDDEN tray (D42, D52). The top bar stays.
                 // The tiles start at one height on every tab, whatever it holds.
-                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, top: field ? BoardLayout.Search.gap : nil) { _, _ in
+                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: wide ? BoardLayout.Grain.margin : nil, top: field ? BoardLayout.Search.gap : nil) { _, _ in
                     VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
                         strip(shows.strip)
                         if editor?.editing == true { tray(shows.strip) }
@@ -590,7 +590,11 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             openSearch()
         })
         .environment(\.boardEditor, editor)
+        .environment(\.boardStripWidth, wide ? BoardLayout.Grain.strip : BoardLayout.Search.width)
     }
+
+    /// The Monitor tab in grains has wider tiles (D362), and the search field is as wide as they stand.
+    private var wide: Bool { shows == .monitor && MonitorGrainsSwitch.isOn }
 }
 
 /// A vertical scroll with the scenes' popover layer (`BoardPopoverAnchor`): the board's strips, and the Agents sheet's limits and sessions.
@@ -598,6 +602,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
 struct BoardScroll<Content: View>: View {
     var inlinePopover: AnyView? = nil
     var padding = BoardLayout.stripGap
+    /// The clear room at both sides where it is not `padding`.
+    var sides: CGFloat?
     /// The clear room above the content where it is not `padding`.
     var top: CGFloat?
     @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
@@ -606,7 +612,7 @@ struct BoardScroll<Content: View>: View {
         GeometryReader { window in
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    content(window.size.width - 2 * padding, proxy)
+                    content(window.size.width - 2 * (sides ?? padding), proxy)
                         .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
                             if let anchor, let inlinePopover {
                                 GeometryReader { geometry in
@@ -617,7 +623,8 @@ struct BoardScroll<Content: View>: View {
                                 }
                             }
                         }
-                        .padding([.horizontal, .bottom], padding)
+                        .padding(.horizontal, sides ?? padding)
+                        .padding(.bottom, padding)
                         .padding(.top, top ?? padding)
                 }
                 .scrollBounceBehavior(.basedOnSize)

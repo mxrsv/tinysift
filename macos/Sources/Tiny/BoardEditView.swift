@@ -202,7 +202,7 @@ struct BoardTray: View {
     var body: some View {
         let scale = size.scale
         let hidden = editor.arrangement.arranged(tiles, in: strip).hidden
-        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points)
+        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points(unit: tiles.first?.unit ?? BoardLayout.unit))
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous)
         VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
             Text(verbatim: "HIDDEN")

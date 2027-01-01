@@ -178,6 +178,11 @@ enum BoardLayout {
 
     /// The Monitor tab in grains (D362). A tile's are in its own points, as every tile size here.
     enum Grain {
+        /// A cell's width on the Monitor tab (D362), its height and gaps being every tab's: the strip is then as wide as a sheet, 760 pt in the
+        /// window, and its margins a sheet's.
+        static let unit: CGFloat = 139.5
+        static var strip: CGFloat { (4 * unit + 3 * gap + 2 * stripPadding) * BoardTileSize.large.scale }
+        static let margin = sheetInset
         /// From one grain's middle to the next: on a small tile, on CPU's large one, and on a popover.
         static let tilePitch: CGFloat = 3.4
         static let tallPitch: CGFloat = 5
@@ -221,16 +226,18 @@ enum BoardLayout {
         case one, two, three, four
 
         /// 100, 210, 320, 430: `n` units and the `n − 1` gaps between them.
-        var points: CGFloat {
+        var points: CGFloat { points(unit: BoardLayout.unit) }
+
+        func points(unit: CGFloat) -> CGFloat {
             switch self {
-            case .one: Self.spanning(1)
-            case .two: Self.spanning(2)
-            case .three: Self.spanning(3)
-            case .four: Self.spanning(4)
+            case .one: Self.spanning(1, unit)
+            case .two: Self.spanning(2, unit)
+            case .three: Self.spanning(3, unit)
+            case .four: Self.spanning(4, unit)
             }
         }
 
-        private static func spanning(_ units: CGFloat) -> CGFloat { units * BoardLayout.unit + (units - 1) * BoardLayout.gap }
+        private static func spanning(_ units: CGFloat, _ unit: CGFloat) -> CGFloat { units * unit + (units - 1) * BoardLayout.gap }
     }
 
     /// A strip hugs its tiles (D10): their widths, the gaps between them and its padding on both sides.
@@ -352,9 +359,12 @@ enum BoardLayout {
         /// What the field adds to a board whose strips keep `padding` clear above them.
         static func room(over padding: CGFloat) -> CGFloat { top + height + gap - padding }
 
-        /// The results in the `area` under the top bar.
-        static func results(in area: CGSize) -> CGSize {
-            CGSize(width: max(0, min(width, area.width - 2 * margin)), height: max(0, min(results, area.height - 2 * top - height - drop)))
+        /// The clear window beside a field `width` wide: a sheet's on the Monitor tab, whose strip is wider.
+        static func margin(_ width: CGFloat) -> CGFloat { width > Self.width ? Grain.margin : margin }
+
+        /// The results in the `area` under the top bar, as wide as the field.
+        static func results(in area: CGSize, width: CGFloat = Self.width) -> CGSize {
+            CGSize(width: max(0, min(width, area.width - 2 * margin(width))), height: max(0, min(results, area.height - 2 * top - height - drop)))
         }
 
         /// A window kept from before the field grows once to `needed`, from its top edge, whole on its screen; a taller one stays.

@@ -655,7 +655,8 @@ they become app-wide at cut-over is an open question in the spec.
   names are neutral and colour stays in the chart. Grains ([`GrainChart.swift`](macos/Sources/Tiny/GrainChart.swift)) draw a line over time and nothing
   else: progress is a thin solid bar, a count is a row of dots. They stand still. A low figure stays white beside its triangle, a limit's too,
   and a small tile's trailing inset is 10 pt, not 6, since its chart ends there. A figure has at most a few words beside it (`GrainTileFace`, `Aside`)
-  and no line under it, unless that line is news (the battery's time left, a hot Mac); the rest shows under the pointer. A popover is one solid surface under hairlines, with no card inside it.
+  and no line under it, unless that line is news (the battery's time left, a hot Mac); the rest shows under the pointer. Its cells are
+  139.5 pt wide (`BoardLayout.Grain.unit`), the other tabs' 100, and the search field is as wide as the strip under it. A popover is one solid surface under hairlines, with no card inside it.
 - The board leads with what needs you: the Disk's figure is the only one at `hero` (at `figure` over its coloured bar, D323), and only the figure of an agent limit
   that runs out, a low battery or a hot Mac turns orange (spec D259, D312, D366): the Disk's stays white beside its orange triangle, so Smart Clean's blue is the board's one large colour.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
