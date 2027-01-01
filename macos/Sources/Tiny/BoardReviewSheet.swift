@@ -442,13 +442,14 @@ struct BoardReviewSheetView: View {
     /// A group's box. What it ticks only while open is for good, so a double click or a held key that opened the group does not tick it too, and
     /// the items after the ten largest are listed with it.
     private func pressBox(_ row: BoardReview.Row, open: Bool) {
-        if row.boxTicksListed(open: open) {
-            guard !StatsClick.isRepeat else { return }
+        switch row.boxPress(open: open, repeated: StatsClick.isRepeat) {
+        case .ignore: return
+        case .disclose: disclose(row.id)
+        case .tick: actions.tick(row.id, open)
+        case .tickListingAll:
             if !expanded { withAnimation(motion) { expanded = true } }
-        } else if row.boxDiscloses(open: open) {
-            return disclose(row.id)
+            actions.tick(row.id, open)
         }
-        actions.tick(row.id, open)
     }
 
     /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click

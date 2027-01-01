@@ -56,6 +56,12 @@ struct BoardReview: Equatable {
         /// A press on its box ticks every unavailable simulator in it, which only an open row may: a repeat of the press that opened or
         /// cleared it must not.
         func boxTicksListed(open: Bool) -> Bool { open && ticksOnceOpen && check == .off }
+        enum BoxPress: Equatable { case disclose, tick, tickListingAll, ignore }
+        /// What a press on its box does. `repeated`: the second of a double click or a held key (`StatsClick.isRepeat`).
+        func boxPress(open: Bool, repeated: Bool) -> BoxPress {
+            if boxTicksListed(open: open) { return repeated ? .ignore : .tickListingAll }
+            return boxDiscloses(open: open) ? .disclose : .tick
+        }
         static let ticksListedHint = "Ticks the unavailable simulators too"
 
         /// Nothing of it is ticked: its figure is gray.
