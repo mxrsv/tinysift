@@ -56,7 +56,7 @@ struct BoardReview: Equatable {
         /// A press on its box ticks every unavailable simulator in it, which only an open row may: a repeat of the press that opened or
         /// cleared it must not.
         func boxTicksListed(open: Bool) -> Bool { open && ticksOnceOpen && check == .off }
-        static let ticksListedHint = "Ticks every item, simulators included"
+        static let ticksListedHint = "Ticks the unavailable simulators too"
 
         /// Nothing of it is ticked: its figure is gray.
         var quiet: Bool { check == .off || check == nil }
