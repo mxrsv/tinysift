@@ -109,6 +109,16 @@ import TinyEngine
         try check(LowSpaceCopy.found(LowSpaceFound(bytes: 0), free: 1, amount: gb).place == .largeFiles, "nothing found: Large Files")
         let unticked = LowSpaceCopy.found(LowSpaceFound(bytes: 0, needsALook: true), free: 1, amount: gb)
         try check(unticked.place == .review && unticked.body == "Smart Clean found things to look at. Click to review.", "nothing ticked is not nothing found")
+        // 2027-01-01, on a real Mac: 4 KB started ticked of 488 MB found, and the notice named the 4 KB alone.
+        func part(_ bytes: UInt64, of found: CleanFound) -> String {
+            LowSpaceCopy.found(LowSpaceFound(bytes: bytes, found: found, needsALook: found.bytes > 0), free: 1, amount: gb).fact
+        }
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000)) == "Found 9.4 GB, 0.4 GB ready to clean.", "both figures, as the tile says them")
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000, mark: .atLeast)) == "Found at least 9.4 GB, 0.4 GB ready to clean.", "a floor says so")
+        try check(part(0, of: CleanFound(bytes: 9_400_000_000)) == "Found 9.4 GB to look at.", "nothing ticked: what there is to look at")
+        try check(part(9_400_000_000, of: CleanFound(bytes: 9_410_000_000)) == "Found 9.4 GB you can clean.", "one figure when both read the same")
+        try check(part(400_000_000, of: CleanFound(bytes: 9_400_000_000, mark: .upTo)) == "Found 0.4 GB you can clean.", "a ceiling proves no amount found")
+        try check(part(0, of: CleanFound(bytes: 9_400_000_000, mark: .upTo)) == "Smart Clean found things to look at.", "nor an amount to look at")
         let partial = LowSpaceCopy.found(LowSpaceFound(bytes: 0, isPartial: true), free: 1, amount: gb)
         try check(partial.body == "Smart Clean could not check everything. Click to review.", "an unread disk is not an empty one, got \(partial.body)")
         func cleaned(stayed: Int = 0, stopped: Bool = false, free: UInt64? = 26_400_000_000, isLow: Bool = false) -> LowSpaceNotice {

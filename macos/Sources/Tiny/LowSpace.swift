@@ -81,10 +81,13 @@ struct LowSpaceNotice: Equatable, Sendable {
 
 /// What a finished scan found, as the scan alert reads it.
 struct LowSpaceFound: Equatable, Sendable {
+    /// What starts ticked.
     let bytes: UInt64
     var isLowerBound = false
     /// The figure is only a ceiling, so it proves no amount.
     var isUpperBound = false
+    /// Everything the scan found, ticked or not; nil when that is not known.
+    var found: CleanFound?
     /// Nothing would be ticked, yet the scan found something.
     var needsALook = false
     /// Part of the disk or the Kept rules could not be read, so an empty scan proves nothing.
@@ -141,11 +144,9 @@ enum LowSpaceCopy {
         guard found.bytes > 0 || found.needsALook else {
             return LowSpaceNotice(title: title, fact: "Smart Clean found nothing to clean.", click: "Click to find large files.", place: .largeFiles)
         }
-        guard found.bytes > 0, !found.isUpperBound else {
-            return LowSpaceNotice(title: title, fact: "Smart Clean found things to look at.", click: "Click to review.", place: .review)
-        }
-        return LowSpaceNotice(title: title, fact: "Found \(found.isLowerBound ? "at least " : "")\(amount.removed(found.bytes)) you can clean.", click: "Click to review.",
-                              place: .review)
+        let ready = CleanFound(bytes: found.bytes, mark: found.isLowerBound ? .atLeast : found.isUpperBound ? .upTo : .exact)
+        let fact = CleanFound.sentence(ready: ready, found: found.found, write: amount.removed) ?? "Smart Clean found things to look at."
+        return LowSpaceNotice(title: title, fact: fact, click: "Click to review.", place: .review)
     }
 
     /// `freed` is what the run measured. `free` is read after it; nil when it could not be read.

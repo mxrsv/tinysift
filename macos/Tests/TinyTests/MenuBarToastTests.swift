@@ -210,7 +210,7 @@ import TinyEngine
         let hot = toast(.hot, AlertReadings(thermal: .serious))
         try check(hot.line == "Thermal state Serious" && hot.severity == .warning, "a hot Mac: \(hot.line)")
         let scan = MenuBarToastCopy.scanToast(id: "scheduledScan", bytes: 14_320_000_000, isLowerBound: true)
-        try check(scan.severity == nil && scan.figure == scanFigure && scan.spokenLine.hasPrefix("at least") && !scan.spokenLine.contains("·"),
+        try check(scan.severity == nil && scan.figure == scanFigure && scan.after == " ready to clean · nothing was removed" && scan.spokenLine.hasPrefix("at least") && !scan.spokenLine.contains("·"),
                   "a scan: no warning tone, `+` spoken: \(scan.spokenLine)")
     }
 
