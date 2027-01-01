@@ -10,9 +10,9 @@
 pub mod drives;
 mod figures;
 mod folders;
-mod keeper;
+pub(crate) mod keeper;
 mod kind;
-mod matcher;
+pub(crate) mod matcher;
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

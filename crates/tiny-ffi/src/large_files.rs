@@ -31,9 +31,9 @@ use tiny_core::clean::large_files::owned::scan_known_locations;
 use tiny_core::clean::large_files::repos::{GitRepoFiles, RepoFiles};
 use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::large_files::{
-    drop_tracked, scan_elsewhere, scan_home, scan_installers_above, ElsewhereRoots, HomeWalk,
-    InstallerRoots, LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES, INSTALLER_MIN_BYTES,
-    SCAN_FLOOR_BYTES, SIZE_FILTER_BYTES,
+    drop_tracked, scan_elsewhere, scan_home, scan_installers_above, CompareContents,
+    ElsewhereRoots, HomeWalk, InstallerRoots, LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES,
+    INSTALLER_MIN_BYTES, SCAN_FLOOR_BYTES, SIZE_FILTER_BYTES,
 };
 use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
@@ -173,6 +173,7 @@ impl TinySession {
             None,
             limits,
             WalkRules::Plain,
+            false,
             &token,
             progress.as_ref(),
         )
@@ -183,7 +184,8 @@ impl TinySession {
     /// its list, so a change of filter keeps the picks. A minimum under the
     /// floor or a `root` outside the home is `InvalidInput`, and nothing is
     /// scanned. `wider` also searches git projects, lists files of any age
-    /// and document packages (docs/internals/clean.md, "Wider rules").
+    /// and document packages (docs/internals/clean.md, "Wider rules");
+    /// `compare_contents` reads files of one length ("Compared by content").
     pub fn large_files_scan_with(
         &self,
         options: FfiLargeFilesScanOptions,
@@ -211,6 +213,7 @@ impl TinySession {
             root.as_deref(),
             limits,
             rules,
+            options.compare_contents,
             &token,
             progress.as_ref(),
         )
@@ -238,6 +241,7 @@ impl TinySession {
             Some(&root),
             limits,
             WalkRules::Plain,
+            false,
             &token,
             progress.as_ref(),
         )
@@ -377,6 +381,8 @@ pub(crate) struct HomeSettings<'a> {
     pub repos: Option<&'a dyn RepoFiles>,
     /// `FfiLargeFilesScanOptions::media_libraries`.
     pub media_libraries: bool,
+    /// `FfiLargeFilesScanOptions::compare_contents`.
+    pub compare: bool,
     /// Whether UTM or Cap is running (group 5).
     pub probe: &'a dyn AppProbe,
 }
@@ -407,12 +413,14 @@ impl TinySession {
 
     /// The whole scan of `home` with the app's own tools, listing only what
     /// lies inside `within` when it is set.
+    #[allow(clippy::too_many_arguments)]
     fn scan_large_files_of_home(
         &self,
         home: &Path,
         within: Option<&Path>,
         limits: Limits,
         rules: WalkRules,
+        compare: bool,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiLargeFilesScan, FfiError> {
@@ -436,6 +444,7 @@ impl TinySession {
                         media_libraries: true
                     }
                 ),
+                compare,
                 probe: &probe,
             }),
             within,
@@ -461,7 +470,8 @@ impl TinySession {
 
     /// `scan_large_files` listing only what lies inside `within` when it is
     /// set. The scan itself is the whole one, so what a file is called (a
-    /// copy, the only copy) never depends on the folder asked for; the list
+    /// copy, the only copy) never depends on the folder asked for, but for
+    /// which of two identical files stays (`CompareContents::within`); the list
     /// and the folders a move may reach are narrowed to `within` afterwards.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn scan_large_files_within(
@@ -496,6 +506,7 @@ impl TinySession {
                     last_used: walk.last_used,
                     repos: walk.repos,
                     media_libraries: walk.media_libraries,
+                    compare: walk.compare.then_some(CompareContents { within }),
                     now: SystemTime::now(),
                     claimed: &claimed,
                     left_out: &left_out,

@@ -61,7 +61,11 @@ extension BoardTileContent {
 
 @MainActor extension LargeFilesState {
     /// The line over the kept list; nil while no scan keeps one.
-    var rescan: BoardRescan? { keepsList ? .again(checked > 1 ? LargeFilesCopy.checked(checked) : nil) : nil }
+    var rescan: BoardRescan? {
+        guard keepsList else { return nil }
+        if let reading { return .again("\(DuplicatesCopy.read(reading.done, of: reading.of)) read") }
+        return .again(checked > 1 ? LargeFilesCopy.checked(checked) : nil)
+    }
 
     var boardRun: BoardRun? {
         if let moving {

@@ -58,6 +58,10 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     var stale = false
     /// UR-L1: a move that takes the first of its files, then waits for the token as core's does between files; the rest are not attempted.
     var stoppableMove = false
+    /// The scan compared contents (`LargeFilesContentsSwitch`): copies of any kind, and files nothing matched.
+    var compared = false
+    /// With `held`: the walk is over and the scan reads files that share a size.
+    var reads = false
 
     private static let home = NSHomeDirectory()
     /// (installer file, app, version in the name, MB, reason) — the apps are real, so their icons are the Mac's own.
@@ -90,6 +94,29 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
 
     static var files: [FfiLargeFile] {
         installers + groupFiles + elsewhere + copies + smallFiles
+    }
+
+    /// The same home once contents are compared: three copies, each with the file that stays, and the videos and old files nothing matched.
+    static var comparedFiles: [FfiLargeFile] {
+        let copies: [(file: String, stays: String, rule: String, megabytes: UInt64, milliseconds: UInt64?, lens: String)] = [
+            ("Desktop/Demo final.mov", "Movies/Demo.mov", "not_in_downloads_or_backup", 4_100, 754_000, "video"),
+            ("Downloads/photos-2022 (1).zip", "Documents/Backups/photos-2022.zip", "original_name", 2_200, nil, "archive"),
+            ("Movies/Talks/keynote copy.mov", "Movies/Talks/keynote.mov", "original_name", 1_300, 2_412_000, "video")
+        ]
+        let rows = copies.enumerated().map { index, row in
+            FfiLargeFile(id: "c-\(index)", path: "\(home)/\(row.file)", name: ((row.file as NSString).lastPathComponent as NSString).deletingPathExtension,
+                         group: "copies", reason: "Same content as \((row.stays as NSString).lastPathComponent)", freesBytes: row.megabytes * 1_000_000,
+                         freesIsExact: true, matchedAppPath: nil,
+                         previewPath: row.milliseconds == nil ? nil : DisplayPreviews.image("compared\(index)", hue: 0.55 + Double(index) * 0.06),
+                         keeperPath: "\(home)/\(row.stays)", keeperBytes: row.megabytes * 1_000_000, keepRule: row.rule,
+                         durationMs: row.milliseconds, keeperDurationMs: row.milliseconds, lens: row.lens)
+        }
+        let alone = (groupFiles + smallFiles).map { file in
+            var file = file
+            file.group = "no_copy_found"
+            return file
+        }
+        return rows + installers + alone.sorted { $0.freesBytes > $1.freesBytes } + elsewhere
     }
 
     private static var smallFiles: [FfiLargeFile] {
@@ -181,7 +208,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
     }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         let waits = await rescans?.holds ?? false
         if held || waits {
@@ -189,12 +216,16 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
                 progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,
                                                           category: nil, currentCategory: nil))
             }
+            if reads {
+                progress.onProgress(progress: FfiProgress(operation: "read", completed: 3_400_000_000, total: 12_600_000_000, message: "", foundBytes: nil,
+                                                          category: nil, currentCategory: nil))
+            }
             while !token.isCancelled() { try await Task.sleep(for: .milliseconds(20)) }
             throw FfiError.Cancelled
         }
         if busy { throw FfiError.Busy }
         if fails { throw FfiError.Io(detail: failure) }
-        let listed = empty ? [] : worst ? Self.worstFiles : few ? Array(Self.files.prefix(3)) : Self.files
+        let listed = empty ? [] : worst ? Self.worstFiles : few ? Array(Self.files.prefix(3)) : compared ? Self.comparedFiles : Self.files
         let running = listed.map { file in
             var file = file
             if ownerRunning, file.appName == "UTM" { file.appRunning = true }

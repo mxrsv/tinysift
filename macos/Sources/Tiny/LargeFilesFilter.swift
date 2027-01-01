@@ -84,7 +84,7 @@ extension FfiLargeFile {
     /// nothing the home walk handed over (core's `followsSizeFilter`, FN1) by the size it shares: the walk hands those over from the
     /// groups 3 and 4 minimum, so a scan at core's floor shows no more of them at 500 MB than a scan at 500 MB did.
     var sizeFilterBytes: UInt64? {
-        if groupKind == .onlyCopy || groupKind == .otherLarge { return freesBytes }
+        if let groupKind, [.noCopyFound, .onlyCopy, .otherLarge].contains(groupKind) { return freesBytes }
         return followsSizeFilter ? sharedBytes ?? freesBytes : nil
     }
 }

@@ -14,6 +14,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// Large Files reads files of one size and says which have a copy (`LargeFilesContentsSwitch`).
+    case largeFilesContents = "TinyDevLargeFilesContents"
 
     var id: String { rawValue }
 
@@ -24,6 +26,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
+        case .largeFilesContents: "Large Files Compares Contents"
         }
     }
 }

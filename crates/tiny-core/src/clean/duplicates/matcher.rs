@@ -117,7 +117,6 @@ pub(super) fn scan_duplicates_on(
     cancel: Option<&AtomicBool>,
     progress: ProgressCallback<'_>,
 ) -> Option<DuplicateScan> {
-    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
     let listing = |p: Progress| {
         if let Some(callback) = progress {
             callback(Progress {
@@ -206,44 +205,10 @@ pub(super) fn scan_duplicates_on(
         .filter(|members| members.len() > 1)
         .collect();
     buckets.sort_by_key(|members| std::cmp::Reverse(members[0].length));
-    let candidates: u64 = buckets.iter().map(|b| b.len() as u64).sum();
-    report(progress, "compare", 0, Some(candidates), "Comparing");
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(READ_THREADS)
-        .thread_name(|i| format!("tiny-duplicates-{i}"))
-        .start_handler(|_| {
-            if let Some(policy) = NoDownloads::on_this_thread() {
-                policy.for_good();
-            }
-        })
-        .build()
-        .ok()?;
-    let unread = Mutex::new(Vec::new());
-    let read = AtomicU64::new(0);
-    let partial = pool.install(|| split(buckets, &unread, |m| partial_hash(m, cancel, &read)));
-    if cancelled() {
-        return None;
-    }
-    let to_read: u64 = partial.iter().flatten().map(|m| m.length).sum();
-    report(
-        progress,
-        "compare",
-        candidates,
-        Some(candidates),
-        "Compared",
-    );
+    let pool = read_pool()?;
     let full_read = AtomicU64::new(0);
-    let reading = |done: u64| report(progress, "read", done, Some(to_read), "Reading");
-    reading(0);
-    let full = pool.install(|| {
-        split(partial, &unread, |m| {
-            full_hash(&Target::of(m), cancel, &full_read, &reading)
-        })
-    });
-    if cancelled() {
-        return None;
-    }
-    report(progress, "read", to_read, Some(to_read), "Done");
+    let same = same_bytes(&pool, buckets, &full_read, cancel, progress)?;
+    let full = same.groups;
     if walk.folders {
         let hashed = Hashed {
             groups: &full,
@@ -254,8 +219,8 @@ pub(super) fn scan_duplicates_on(
         scan.folder_groups =
             pool.install(|| find(walk, device, &hashed, cancel, &full_read, &step))?;
     }
-    scan.bytes_read = read.load(Ordering::Relaxed) + full_read.load(Ordering::Relaxed);
-    let mut unread = unread.into_inner().unwrap_or_else(|e| e.into_inner());
+    scan.bytes_read = same.edges_read + full_read.load(Ordering::Relaxed);
+    let mut unread: Vec<PathBuf> = same.unread.into_iter().map(|m| m.path).collect();
     unread.sort();
     scan.unread_files = unread;
     for mut members in full {
@@ -295,6 +260,75 @@ pub(super) fn scan_duplicates_on(
         )
     });
     Some(scan)
+}
+
+/// The threads a comparison reads on.
+pub(crate) fn read_pool() -> Option<rayon::ThreadPool> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(READ_THREADS)
+        .thread_name(|i| format!("tiny-duplicates-{i}"))
+        .start_handler(|_| {
+            if let Some(policy) = NoDownloads::on_this_thread() {
+                policy.for_good();
+            }
+        })
+        .build()
+        .ok()
+}
+
+/// What reading files of one length for one another came to.
+pub(crate) struct SameBytes {
+    /// Two members or more each, all with the same bytes.
+    pub groups: Vec<Vec<Member>>,
+    /// Members that could not be read to the end: nothing is known of them.
+    pub unread: Vec<Member>,
+    /// Bytes read for the partial hashes.
+    edges_read: u64,
+}
+
+/// Splits `buckets`, each of files of one length, into groups of identical
+/// files. Shared with Large Files. `full_read` counts the bytes read for the
+/// full hashes. `None` when cancelled.
+pub(crate) fn same_bytes(
+    pool: &rayon::ThreadPool,
+    buckets: Vec<Vec<Member>>,
+    full_read: &AtomicU64,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+) -> Option<SameBytes> {
+    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
+    let candidates: u64 = buckets.iter().map(|b| b.len() as u64).sum();
+    report(progress, "compare", 0, Some(candidates), "Comparing");
+    let unread = Mutex::new(Vec::new());
+    let read = AtomicU64::new(0);
+    let partial = pool.install(|| split(buckets, &unread, |m| partial_hash(m, cancel, &read)));
+    if cancelled() {
+        return None;
+    }
+    let to_read: u64 = partial.iter().flatten().map(|m| m.length).sum();
+    report(
+        progress,
+        "compare",
+        candidates,
+        Some(candidates),
+        "Compared",
+    );
+    let reading = |done: u64| report(progress, "read", done, Some(to_read), "Reading");
+    reading(0);
+    let groups = pool.install(|| {
+        split(partial, &unread, |m| {
+            full_hash(&Target::of(m), cancel, full_read, &reading)
+        })
+    });
+    if cancelled() {
+        return None;
+    }
+    report(progress, "read", to_read, Some(to_read), "Done");
+    Some(SameBytes {
+        groups,
+        unread: unread.into_inner().unwrap_or_else(|e| e.into_inner()),
+        edges_read: read.into_inner(),
+    })
 }
 
 /// True when both paths name one entry of one folder.
@@ -342,12 +376,25 @@ fn fold_links(mut seen: Vec<Seen>, synced: &Synced) -> Vec<Member> {
     members
 }
 
+/// `files` of one length as members, one per inode.
+pub(crate) fn members_of(files: Vec<(PathBuf, Metadata)>) -> Vec<Member> {
+    let seen = files
+        .into_iter()
+        .map(|(path, meta)| Seen {
+            path,
+            meta,
+            on_another_drive: false,
+        })
+        .collect();
+    fold_links(seen, &Synced::none())
+}
+
 /// Splits every bucket by `hash` in parallel: members with equal hashes
 /// stay together, a bucket left with one member is dropped, and a member
 /// `hash` could not read goes to `unread`.
 fn split(
     buckets: Vec<Vec<Member>>,
-    unread: &Mutex<Vec<PathBuf>>,
+    unread: &Mutex<Vec<Member>>,
     hash: impl Fn(&Member) -> io::Result<Option<[u8; 32]>> + Sync,
 ) -> Vec<Vec<Member>> {
     buckets
@@ -362,7 +409,7 @@ fn split(
                     Err(_) => unread
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .push(member.path),
+                        .push(member),
                 }
             }
             by_hash.into_values().filter(|members| members.len() > 1)

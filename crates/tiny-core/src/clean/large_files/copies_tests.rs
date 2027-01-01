@@ -196,6 +196,7 @@ impl Home {
                 last_used: &NoLastUsed,
                 repos: None,
                 media_libraries: false,
+                compare: None,
                 now: SystemTime::now(),
                 claimed: &claimed,
             },
@@ -265,8 +266,8 @@ fn the_same_bytes_twice_are_a_copy_and_one_file_stays() {
     let copy = row.copy.as_ref().unwrap();
     assert_eq!(copy.keeper, stays);
     assert_eq!(copy.keep_rule, KeepRule::Either);
-    assert_eq!(copy.facts.duration_ms, 1_195_300);
-    assert_eq!(copy.keeper_duration_ms, 1_195_300);
+    assert_eq!(copy.facts.unwrap().duration_ms, 1_195_300);
+    assert_eq!(copy.keeper_duration_ms, Some(1_195_300));
     assert!(row.frees.bytes >= 2 * MB as u64);
     // The row leaves "Only copy"; the file that stays remains there.
     assert_eq!(only_copies(&scan), vec![stays]);

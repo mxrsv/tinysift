@@ -3,7 +3,8 @@
 //!
 //! Groups (GR1, LV-L6): Copies (one recording saved twice, an archive whose
 //! contents sit unpacked beside it), Installers, May be your only copy, Other
-//! large files and Remove these elsewhere (listed, never moved from here). Moves reuse Clean's pieces (path
+//! large files and Remove these elsewhere (listed, never moved from here); a
+//! scan that compares contents adds No other copy found. Moves reuse Clean's pieces (path
 //! fingerprint, saved "always keep" rules, home volume, protected paths,
 //! the native Trash route, failure causes) in [`move_run`]; nothing here
 //! deletes for good, and [`undo`] only puts a trashed item back.
@@ -25,6 +26,7 @@ pub(crate) mod package_dir;
 pub mod packages;
 pub mod repos;
 mod row_words;
+mod same_content;
 pub mod undo;
 pub mod video_facts;
 pub mod where_from;
@@ -50,6 +52,7 @@ pub use installers::{
     INSTALLER_MIN_BYTES,
 };
 pub use packages::PackageStamp;
+pub use same_content::CompareContents;
 
 /// How sure a removal is (GR1), in the order the groups are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +60,9 @@ pub enum Group {
     /// One recording saved twice; the original stays (CP1).
     Copies,
     Installers,
+    /// Compared with every other file of its length the scan met, and none is
+    /// the same (`HomeWalk::compare`): what would else be one of the next two.
+    NoCopyFound,
     OnlyCopy,
     OtherLarge,
     /// App-managed data and files that free nothing (OW1, FN1): listed, and
@@ -69,11 +75,13 @@ impl LargeFile {
     /// minimum (LV-L5): those groups' rows, and a file that frees nothing
     /// the home walk handed over (FN1).
     pub fn follows_size_filter(&self) -> bool {
-        matches!(self.group, Group::OnlyCopy | Group::OtherLarge)
-            || self
-                .elsewhere
-                .as_ref()
-                .is_some_and(|e| e.follows_size_filter)
+        matches!(
+            self.group,
+            Group::NoCopyFound | Group::OnlyCopy | Group::OtherLarge
+        ) || self
+            .elsewhere
+            .as_ref()
+            .is_some_and(|e| e.follows_size_filter)
     }
 }
 
@@ -83,6 +91,7 @@ impl Group {
         match self {
             Self::Copies => "copies",
             Self::Installers => "installers",
+            Self::NoCopyFound => "no_copy_found",
             Self::OnlyCopy => "only_copy",
             Self::OtherLarge => "other_large",
             Self::Elsewhere => "elsewhere",
@@ -187,6 +196,9 @@ mod copies_tests;
 
 #[cfg(test)]
 mod boundary_tests;
+
+#[cfg(test)]
+mod same_content_tests;
 
 #[cfg(test)]
 mod wide_tests;

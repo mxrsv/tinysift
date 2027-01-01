@@ -27,7 +27,7 @@ import TinyEngine
         var error: FfiError?
         var held = false
 
-        func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+        func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken, progress: any ProgressListener) async throws
             -> FfiLargeFilesScan {
             if held {
                 for completed: UInt64 in [0, 18_420] {

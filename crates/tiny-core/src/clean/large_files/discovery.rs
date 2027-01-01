@@ -66,6 +66,8 @@ use super::row_words::{
     days_between, idle_days, in_project_reason, is_model_file, kind_of, only_copy_kind,
     only_copy_reason, other_reason,
 };
+use super::same_content::{compare, CompareContents, ExactCopy};
+use super::video_facts::read_video_facts;
 use super::where_from::downloaded_from;
 use super::{FreesNothing, Group, LargeFile};
 
@@ -315,6 +317,11 @@ pub struct HomeWalk<'a> {
     /// the person before an app without Full Disk Access reads one, so the
     /// app sets it only with that access; `false` never looks inside one.
     pub media_libraries: bool,
+    /// Set to read large files of one length and say which are identical:
+    /// Copies then holds any file with an identical one that stays, and
+    /// `Group::NoCopyFound` what nothing matched. `None` reads only videos of
+    /// one name in folders beside each other.
+    pub compare: Option<CompareContents<'a>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -369,6 +376,7 @@ pub(super) fn scan_home_on(
     let mut files = Vec::new();
     let mut frees_nothing = Vec::new();
     let mut in_projects = InProjects::default();
+    let mut comparable: Vec<(PathBuf, Metadata)> = Vec::new();
     let walked = walk_home_files(
         &HomeWalker {
             home: walk.home,
@@ -386,6 +394,10 @@ pub(super) fn scan_home_on(
             let (path, meta) = (found.path.as_path(), &found.meta);
             if allocated(meta) >= walk.limits.copy_min_bytes.min(min_bytes) {
                 in_projects.note(found);
+            }
+            // By length: a sparse or compressed copy holds the same bytes.
+            if walk.compare.is_some() && meta.len() >= walk.limits.copy_min_bytes.min(min_bytes) {
+                comparable.push((path.to_path_buf(), meta.clone()));
             }
             if allocated(meta) >= walk.limits.copy_min_bytes {
                 if is_video(path) {
@@ -422,16 +434,41 @@ pub(super) fn scan_home_on(
             Ok(None) | Err(_) => {}
         }
     }
+    let mut kept_out = HashSet::new();
     if let Some(repos) = walk.repos {
-        let (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
+        let unchecked;
+        (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
         scan.files.retain(|f| !kept_out.contains(&f.path));
         scan.frees_nothing.retain(|f| !kept_out.contains(&f.path));
         videos.retain(|v| !kept_out.contains(&v.path));
         archives.retain(|a| !kept_out.contains(a));
         scan.unchecked_projects = unchecked;
     }
-    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
+    let alone = match walk.compare {
+        None => {
+            add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
+            HashSet::new()
+        }
+        Some(asked) => {
+            let may_go = |path: &Path| {
+                !walk.claimed.contains(path)
+                    && !kept_out.contains(path)
+                    && asked.within.is_none_or(|folder| path.starts_with(folder))
+                    && private_allocated_bytes(path)
+                        .is_ok_and(|frees| frees.bytes >= walk.limits.copy_min_bytes.max(1))
+            };
+            let compared = compare(comparable, walk.home, &may_go, cancel, progress);
+            let compared = compared.unwrap_or_default();
+            add_exact_copies(&mut scan, compared.copies, &mut archives);
+            compared.alone
+        }
+    };
     add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
+    for file in &mut scan.files {
+        if matches!(file.group, Group::OnlyCopy | Group::OtherLarge) && alone.contains(&file.path) {
+            file.group = Group::NoCopyFound;
+        }
+    }
     scan.files
         .sort_by(|a, b| b.frees.bytes.cmp(&a.frees.bytes).then(a.path.cmp(&b.path)));
     report(progress, "scan", scan.visited, None, "Done");
@@ -890,11 +927,71 @@ fn add_copies(
                 keeper_bytes: pair.keeper.bytes,
                 keeper_fingerprint: pair.keeper.fingerprint,
                 keep_rule: pair.keep_rule,
-                facts: pair.facts,
-                keeper_duration_ms: pair.keeper_duration_ms,
+                facts: Some(pair.facts),
+                keeper_duration_ms: Some(pair.keeper_duration_ms),
             }),
         });
     }
+}
+
+/// Group 1 by content (`HomeWalk::compare`): a copy leaves groups 3 and 4,
+/// and so does the file that stays, which the copy's row names. An archive of
+/// either kind, and one with a copy's row inside its unpacked folder, is
+/// taken out of `archives`: no row may need another to stay.
+fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut Vec<PathBuf>) {
+    let mut settled: HashSet<PathBuf> = HashSet::new();
+    for ExactCopy { row, keeper, rule } in copies {
+        let Ok(frees) = private_allocated_bytes(&row.path) else {
+            continue;
+        };
+        let Some(stem) = row.path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let keeper_name = keeper
+            .path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let facts = is_video(&row.path)
+            .then(|| read_video_facts(&row.path))
+            .flatten();
+        let name = stem.to_string();
+        settled.extend([row.path.clone(), keeper.path.clone()]);
+        scan.files.retain(|f| {
+            !matches!(f.group, Group::OnlyCopy | Group::OtherLarge)
+                || (f.path != row.path && f.path != keeper.path)
+        });
+        scan.files.push(LargeFile {
+            name,
+            group: Group::Copies,
+            reason: format!("Same content as {keeper_name}"),
+            frees,
+            matched_app: None,
+            elsewhere: None,
+            extracted: None,
+            lens: Lens::of_path(&row.path),
+            downloaded_from: None,
+            changed: row.modified,
+            package: None,
+            copy: Some(CopyOf {
+                keeper: keeper.path,
+                keeper_bytes: keeper.length,
+                keeper_fingerprint: keeper.fingerprint,
+                keep_rule: rule,
+                facts,
+                keeper_duration_ms: facts.map(|f| f.duration_ms),
+            }),
+            fingerprint: row.fingerprint,
+            path: row.path,
+        });
+    }
+    archives.retain(|archive| {
+        !settled.contains(archive)
+            && !unpacked_beside(archive).is_some_and(|(extracted, _)| {
+                scan.files
+                    .iter()
+                    .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside))
+            })
+    });
 }
 
 /// Group 1 (LV-L6): an archive whose contents sit unpacked beside it leaves

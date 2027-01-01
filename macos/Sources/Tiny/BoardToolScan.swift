@@ -49,14 +49,16 @@ struct BoardToolScan: Equatable {
     }
 
     @MainActor static func largeFiles(_ files: LargeFilesState) -> BoardToolScan {
-        largeFiles(checked: files.checked, folder: files.root.map { StorageState.displayName($0) })
+        largeFiles(checked: files.checked, folder: files.root.map { StorageState.displayName($0) }, reading: files.reading)
     }
 
-    /// Core's first reports are markers (0 and 1), not a count.
-    static func largeFiles(checked: UInt64, folder: String?) -> BoardToolScan {
+    /// Core's first reports are markers (0 and 1), not a count. `reading`: the walk is over and files that share a size are read.
+    static func largeFiles(checked: UInt64, folder: String?, reading: LargeFilesState.Reading? = nil) -> BoardToolScan {
         let counted = checked > 1
-        return BoardToolScan(symbol: AppState.Screen.largeFiles.icon, title: "Scanning \(folder ?? "your home folder")",
-                             figure: counted ? LargeFilesCopy.count(checked) : nil, words: counted ? checkedWords : starting)
+        return BoardToolScan(symbol: AppState.Screen.largeFiles.icon, title: reading == nil ? "Scanning \(folder ?? "your home folder")" : DuplicatesCopy.stageTitle(.reading),
+                             figure: counted ? LargeFilesCopy.count(checked) : nil, words: counted ? checkedWords : starting,
+                             detail: reading.map { "\(DuplicatesCopy.read($0.done, of: $0.of)) read" },
+                             share: reading.map { min(1, Double($0.done) / Double(max($0.of, 1))) })
     }
 
     @MainActor static func duplicates(_ page: DuplicatesState, folder: String?) -> BoardToolScan {

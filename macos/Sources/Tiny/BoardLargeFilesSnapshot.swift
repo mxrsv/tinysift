@@ -13,22 +13,28 @@ import TinyEngine
 /// count. `board-large-files-rescanning` (D291): Scan Again over the list of `board-large-files`. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
+/// `board-large-files-compared`: a scan that compared contents (`LargeFilesContentsSwitch`), the first copy open. `board-large-files-reading`:
+/// that scan while it reads files that share a size. Every other scene is the list a release shows, with the switch off.
 /// `board-large-files-left-out`: `See what and why`, the places the scan leaves out.
 extension Main {
     static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning, .boardLargeFilesRescanning,
                                                             .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
-                                                            .boardLargeFilesFromDisk, .boardLargeFilesEmptied, .boardLargeFilesLeftOut]
+                                                            .boardLargeFilesFromDisk, .boardLargeFilesEmptied, .boardLargeFilesLeftOut,
+                                                            .boardLargeFilesCompared, .boardLargeFilesReading]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
+        let compares = scene == .boardLargeFilesCompared || scene == .boardLargeFilesReading
+        LargeFilesContentsSwitch.override = compares
         let hold = DisplayScanHold()
-        let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning, rescans: hold,
-                                             worst: scene == .boardLargeFilesMore, fails: scene == .boardLargeFilesFailed)
+        let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning || scene == .boardLargeFilesReading, rescans: hold,
+                                             worst: scene == .boardLargeFilesMore, fails: scene == .boardLargeFilesFailed,
+                                             compared: compares, reads: scene == .boardLargeFilesReading)
         let state = AppState(largeFilesEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
         let files = state.largeFiles
         var stalled: Task<Void, Never>?
         switch scene {
         case .boardLargeFilesNever: break
-        case .boardLargeFilesScanning:
+        case .boardLargeFilesScanning, .boardLargeFilesReading:
             stalled = files.scan()
             try await Task.sleep(for: .milliseconds(300))
         default: await files.scan()?.value
@@ -41,7 +47,7 @@ extension Main {
         if [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesFromDisk, .boardLargeFilesRescanning].contains(scene) {
             for file in files.found.filter({ !$0.isElsewhere }).prefix(3) { files.toggle(file.id) }
         }
-        if scene == .boardLargeFiles, let first = files.sections.first?.files.first { files.openDetails(first.id) }
+        if scene == .boardLargeFiles || scene == .boardLargeFilesCompared, let first = files.sections.first?.files.first { files.openDetails(first.id) }
         if scene == .boardLargeFilesMore, let raised = files.sizes.choicesBytes.first(where: { $0 > files.sizes.defaultBytes }) { files.setSizeFilter(raised) }
         if scene == .boardLargeFilesMoved {
             var previewId: String?

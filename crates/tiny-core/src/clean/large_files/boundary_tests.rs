@@ -83,6 +83,7 @@ impl Home {
                 last_used,
                 repos: None,
                 media_libraries: false,
+                compare: None,
                 now: self.now,
                 claimed: &claimed,
             },
@@ -321,7 +322,7 @@ fn every_row_carries_the_lens_its_kind_names() {
 
 /// A stored (uncompressed) zip of `entries`; names ending in `/` are
 /// folders. The CRC is left 0: the reader under test never checks it.
-fn zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
+pub(super) fn zip(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for (name, data) in entries {

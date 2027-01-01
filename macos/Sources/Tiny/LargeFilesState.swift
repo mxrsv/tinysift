@@ -6,7 +6,8 @@ import TinyEngine
 protocol LargeFilesEngine: Sendable {
     /// `root` nil scans the whole home; a folder inside the home lists only what lies inside it (Storage's `Find Large Files Here`).
     /// `groups34MinBytes` is where groups 3 and 4 start (LV-L5); the page asks for core's floor and filters its own list.
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    /// `compareContents` reads files of one length to say which have a copy.
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview
     func largeFilesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiLargeFilesMoveReport
@@ -73,6 +74,13 @@ final class LargeFilesState {
     private(set) var keepsList = false
     /// Entries the running scan has looked at, from core's progress (status-display SR7); 0 before the first report.
     private(set) var checked: UInt64 = 0
+    /// How much of the files that share a size the running scan has read, once it reads any (`LargeFilesContentsSwitch`).
+    private(set) var reading: Reading?
+    struct Reading: Equatable {
+        let done: UInt64
+        let of: UInt64
+    }
+
     /// The latest move, until the next scan: what it did, with Undo while core still holds it.
     private(set) var lastMove: LargeFilesMoveSummary?
     /// When the last scan of this session finished with a list; nil before one. The board sheet's `scanned <age>`.
@@ -165,16 +173,18 @@ final class LargeFilesState {
         let token = CancellationToken()
         self.token = token
         phase = .scanning
-        let mediaLibraries = readsMediaLibraries()
+        let mediaLibraries = readsMediaLibraries(), compareContents = LargeFilesContentsSwitch.isOn
         if keepsList { problem = ownProblem } else { clearList() }
         checked = 0
+        reading = nil
         let engine = engine
         let asked = root
         let floor = sizes.floorBytes
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
         let task = Task {
             do {
-                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, mediaLibraries: mediaLibraries, token: token, progress: relay)
+                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, mediaLibraries: mediaLibraries,
+                                                           compareContents: compareContents, token: token, progress: relay)
                 if endingScan == id {
                     // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
                     // the list Stop gave back would no longer move anything.
@@ -236,12 +246,24 @@ final class LargeFilesState {
 
     /// Core counts entries visited in `completed`; its first and last events are markers (0 and 1), so only a larger count is kept.
     private func receive(_ update: FfiProgress, for id: Int) {
-        guard generation == id, isScanning, update.completed > checked else { return }
+        guard generation == id, isScanning else { return }
+        // The comparison after the walk counts files, then bytes: neither is a count of entries.
+        if update.operation == "compare" { return }
+        if update.operation == "read" { return receiveRead(update) }
+        guard update.completed > checked else { return }
         // Core reports every 2,000 entries, dozens a second on a big home: the count redraws at most every `checkedPace`.
         let at = now()
         guard checked == 0 || at.timeIntervalSince(checkedAt) >= Self.checkedPace else { return }
         checkedAt = at
         checked = update.completed
+    }
+
+    private func receiveRead(_ update: FfiProgress) {
+        guard let total = update.total, total > 0, update.completed >= reading?.done ?? 0 else { return }
+        let at = now()
+        guard reading == nil || update.completed >= total || at.timeIntervalSince(checkedAt) >= Self.checkedPace else { return }
+        checkedAt = at
+        reading = Reading(done: min(update.completed, total), of: total)
     }
 
     static let checkedPace: TimeInterval = 0.25

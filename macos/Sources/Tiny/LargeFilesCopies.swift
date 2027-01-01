@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-// "Copies — the original stays" (GR1 group 1, CP1, RW1, LR1): one recording saved twice. Core
+// "Copies — the original stays" (GR1 group 1, CP1, RW1, LR1): one recording saved twice, or with `LargeFilesContentsSwitch` any file. Core
 // compared every byte of both files; this words it. Every sentence is built here from
 // core's structured fields (extensions, folders, milliseconds), so no number is formatted in core text and a missing fact leaves
 // its sentence out.
@@ -66,6 +66,7 @@ enum LargeFilesCopiesCopy {
     /// LR1: the row's line, from the checked facts: what this file is and which one stays, in one short clause (UI review
     /// 2026-12-07: "is the same length and stays" read as a riddle). Without the file that stays it says only what core's own reason says.
     static func reason(_ file: FfiLargeFile) -> String {
+        if let compared = ComparedCopy(file) { return compared.reason }
         guard let phrase = keeperPhrase(file) else { return file.reason }
         return "Copy of \(phrase), which stays"
     }
@@ -73,13 +74,15 @@ enum LargeFilesCopiesCopy {
     /// The facts both files share, then which one stays and why when it is not the `.mp4`.
     static func whatItIs(_ file: FfiLargeFile) -> String {
         guard let phrase = keeperPhrase(file) else { return file.reason }
-        var facts = ["Saved twice: this file and \(phrase) hold the same recording"]
+        let compared = ComparedCopy(file)
+        var facts = [compared?.same ?? "Saved twice: this file and \(phrase) hold the same recording"]
         var picture = [file.durationMs.map { "\(length($0)) long" }]
         if let width = file.width, let height = file.height { picture.append("\(width) × \(height)") }
         if let tracks = file.audioTracks { picture.append("\(tracks) audio \(tracks == 1 ? "track" : "tracks")") }
         let detail = picture.compactMap { $0 }
         if !detail.isEmpty { facts[0] += ": \(detail.joined(separator: ", "))" }
         facts[0] += "."
+        if let compared { return "\(facts[0]) \(compared.why)" }
         let own = kind(file.path)
         switch file.keepRule {
         case "mov": facts.append("There is no .mp4 in the pair, so the .mov stays.")
@@ -92,6 +95,7 @@ enum LargeFilesCopiesCopy {
     /// "If you remove it": what stays, so the recording is not lost.
     static func ifRemoved(_ file: FfiLargeFile) -> String {
         guard let keeper = file.keeperPath else { return LargeFilesDetails.trashSentence }
+        if let compared = ComparedCopy(file) { return compared.ifRemoved }
         let other = file.keepRule == "either" ? "other " : ""
         return "The \(other)\(kind(keeper)) stays, so the recording is not lost."
     }
@@ -122,7 +126,47 @@ enum LargeFilesCopiesCopy {
 
     static func stays(_ file: FfiLargeFile) -> String? {
         guard let keeper = file.keeperPath else { return nil }
+        // Two identical files often have one name: the folder tells them apart.
+        if ComparedCopy(file) != nil { return (keeper as NSString).abbreviatingWithTildeInPath }
         return [URL(fileURLWithPath: keeper).lastPathComponent, file.keeperDurationMs.map(length)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// A copy core found by reading both files (`keep_rule` is then a place, not a video kind), of any kind and under any name.
+struct ComparedCopy: Equatable {
+    /// "Same as Demo.mov in Movies, which stays".
+    let reason: String
+    /// "This file and Demo.mov in Movies hold the same contents", to which a video adds its length and picture.
+    let same: String
+    /// Why that one stays.
+    let why: String
+    let ifRemoved: String
+
+    /// Nil for a row that is no copy, and for a pair core found by its name.
+    init?(_ file: FfiLargeFile) {
+        guard file.isCopy, let keeper = file.keeperPath, let rule = file.keepRule, !["mp4", "mov", "either"].contains(rule) else { return nil }
+        let url = URL(fileURLWithPath: keeper)
+        let folder = url.deletingLastPathComponent()
+        let beside = folder == URL(fileURLWithPath: file.path).deletingLastPathComponent()
+        let place = beside ? "in this folder" : folder.path == NSHomeDirectory() ? "in your home folder" : "in \(folder.lastPathComponent)"
+        let named = "\(url.lastPathComponent) \(place)"
+        reason = "Same as \(named), which stays"
+        same = "This file and \(named) hold the same contents"
+        why = Self.why(rule)
+        ifRemoved = "\(named) stays, so nothing in this file is lost. \(LargeFilesDetails.trashSentence)"
+    }
+
+    /// Duplicates' rule in a sentence; a rule this build does not know is left unsaid.
+    private static func why(_ rule: String) -> String {
+        switch rule {
+        case "kept_by_tool": "That one stays because it is in a hidden folder, where a tool may use it."
+        case "not_offered": "That one stays because this list does not offer it."
+        case "not_in_downloads_or_backup": "That one stays because it is not in Downloads, Desktop or a backup folder."
+        case "original_name": "That one stays because it has the original name."
+        case "oldest_copy": "That one stays because it is the oldest."
+        case "shortest_path": "That one stays because its path is the shortest."
+        default: "That one stays."
+        }
     }
 }
 
