@@ -248,10 +248,14 @@ import TinyEngine
         try check(clean.selection == ["uc-1", "npm-1"], "nor does its group's box take an unavailable simulator: \(clean.selection)")
         let closed = review(clean).rows.first { $0.id == "xc" }
         try check(closed?.boxDiscloses(open: false) == true && closed?.boxTicksListed(open: true) == true && closed?.boxTicksListed(open: false) == false, "that box opens the group, then ticks it")
+        try check(closed?.boxPress(open: false, repeated: false) == .disclose && closed?.boxPress(open: true, repeated: true) == .ignore,
+                  "a double click opens the group and ticks nothing")
+        try check(closed?.boxPress(open: true, repeated: false) == .tickListingAll, "a press of its own ticks them and lists them all")
         SmartCleanRefreshResults.perform(.tick(cardID: "xc", listed: true), in: clean, openReview: { _ in })
         try check(clean.selection == ["uc-1", "npm-1", "sd-1"], "open over its simulators, its box takes them: \(clean.selection)")
         let ticked = review(clean).rows.first { $0.id == "xc" }
         try check(ticked?.check == .on && ticked?.boxDiscloses(open: false) == false && ticked?.boxTicksListed(open: true) == false, "and reads ticked")
+        try check(ticked?.boxPress(open: true, repeated: false) == .tick, "ticked, a press clears them")
         clean.toggle(card: "xc", listed: true)
         try check(clean.selection == ["uc-1", "npm-1"], "a second press clears them: \(clean.selection)")
         clean.toggle(card: FoundMore.simulatorsID)
