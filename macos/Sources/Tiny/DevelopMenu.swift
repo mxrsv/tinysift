@@ -10,7 +10,7 @@ struct DevelopMenu: View {
 
     var body: some View {
         Section("Unreleased Features") {
-            ForEach(DevFlag.allCases) { flag in
+            ForEach(DevFlag.allCases.filter { !DevFlags.trialOff.contains($0) }) { flag in
                 Toggle(flag.menuTitle, isOn: Binding(get: { flags.chosen(flag) }, set: { flags.set(flag, $0); state.devFlagsChanged() }))
             }
         }

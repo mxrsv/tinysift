@@ -78,7 +78,10 @@ final class DevFlags {
     }
 
     /// What the feature reads: off in a distribution build; otherwise the menu's choice, at once.
-    func isOn(_ flag: DevFlag) -> Bool { built && chosen(flag) }
+    func isOn(_ flag: DevFlag) -> Bool { built && !Self.trialOff.contains(flag) && chosen(flag) }
+
+    /// Trial build only: off whatever the Develop menu says, as 0.17.8 will ship them.
+    static let trialOff: Set<DevFlag> = [.dockerPage, .agentWorktrees, .scheduledClean, .lowSpaceClean, .namedLeftovers]
 
     /// What the menu ticks: the stored choice.
     func chosen(_ flag: DevFlag) -> Bool { chosen[flag, default: true] }
