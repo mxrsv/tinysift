@@ -1180,7 +1180,7 @@ pairs of step 2b.
   comparison.
 - **No other copy found** (`no_copy_found`). A group 3 or 4 file that no compared file is identical to. It says nothing about the places
   the walk leaves out (`~/Library`, hidden folders, libraries, folders only in iCloud, other drives), so the page writes where it looked beside the title. A file stays
-  in its old group, with its old words, when another of its length could not be read or is only in iCloud, or when it is a document package.
+  in its old group, with its old words, when another of its length could not be read, was written to during the scan or is only in iCloud, or when it is a document package.
 
 **Scan, step 3: Remove these elsewhere**
 ([`elsewhere.rs`](../../crates/tiny-core/src/clean/large_files/elsewhere.rs)). `Group::Elsewhere` ("elsewhere") is

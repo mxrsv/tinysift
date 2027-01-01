@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64};
 use crate::clean::duplicates::keeper::suggest;
 use crate::clean::duplicates::matcher::{members_of, read_pool, same_bytes};
 use crate::clean::duplicates::Member;
+use crate::clean::fs_safe::PathFingerprint;
 use crate::progress::ProgressCallback;
 
 use super::copies::KeepRule;
@@ -87,19 +88,31 @@ pub(super) fn compare(
         return Some(found);
     }
     buckets.sort_by_key(|members| std::cmp::Reverse(members[0].length));
-    let mut read: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+    let mut read: HashMap<u64, Vec<(PathBuf, PathFingerprint)>> = HashMap::new();
     for member in buckets.iter().flatten() {
-        let paths = read.entry(member.length).or_default();
-        paths.push(member.path.clone());
+        let files = read.entry(member.length).or_default();
+        files.push((member.path.clone(), member.fingerprint.clone()));
     }
     let same = same_bytes(&read_pool()?, buckets, &AtomicU64::new(0), cancel, progress)?;
     // Any of them may be the same as the one that could not be read.
     for member in &same.unread {
         read.remove(&member.length);
     }
-    read.retain(|length, _| !unsure.contains(length));
-    found.alone.extend(read.into_values().flatten());
+    // Nor was a file written to since the walk compared as it is now: a move
+    // would refuse its copy. The reader itself looks at inode and length only.
+    let as_walked = |path: &Path, walked: &PathFingerprint| {
+        std::fs::symlink_metadata(path).is_ok_and(|meta| PathFingerprint::of(&meta) == *walked)
+    };
+    read.retain(|length, files| {
+        !unsure.contains(length) && files.iter().all(|(path, walked)| as_walked(path, walked))
+    });
+    let settled = read.into_values().flatten().map(|(path, _)| path);
+    found.alone.extend(settled);
     for mut members in same.groups {
+        members.retain(|member| as_walked(&member.path, &member.fingerprint));
+        if members.len() < 2 {
+            continue;
+        }
         for member in &members {
             found.alone.remove(&member.path);
         }

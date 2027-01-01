@@ -63,7 +63,11 @@ extension BoardTileContent {
     /// The line over the kept list; nil while no scan keeps one.
     var rescan: BoardRescan? {
         guard keepsList else { return nil }
-        if let reading { return .again("\(DuplicatesCopy.read(reading.done, of: reading.of)) read") }
+        if let reading {
+            var line = BoardRescan.again("\(DuplicatesCopy.read(reading.done, of: reading.of)) read")
+            line.share = reading.share
+            return line
+        }
         return .again(checked > 1 ? LargeFilesCopy.checked(checked) : nil)
     }
 

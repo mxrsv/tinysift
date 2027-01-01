@@ -58,7 +58,7 @@ struct BoardToolScan: Equatable {
         return BoardToolScan(symbol: AppState.Screen.largeFiles.icon, title: reading == nil ? "Scanning \(folder ?? "your home folder")" : DuplicatesCopy.stageTitle(.reading),
                              figure: counted ? LargeFilesCopy.count(checked) : nil, words: counted ? checkedWords : starting,
                              detail: reading.map { "\(DuplicatesCopy.read($0.done, of: $0.of)) read" },
-                             share: reading.map { min(1, Double($0.done) / Double(max($0.of, 1))) })
+                             share: reading?.share)
     }
 
     @MainActor static func duplicates(_ page: DuplicatesState, folder: String?) -> BoardToolScan {

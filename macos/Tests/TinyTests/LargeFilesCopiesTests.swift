@@ -13,7 +13,7 @@ import TinyEngine
         return FfiLargeFile(id: "l1-\(index)", path: "\(goes)/\(stem).\(row)", name: stem, group: "copies",
                             reason: "Same content as \(stem).\(stays)", freesBytes: megabytes * megabyte, freesIsExact: true, matchedAppPath: nil,
                             keeperPath: "\(set)/Raw/\(stem).\(stays)", keeperBytes: 1_000 * megabyte, keepRule: rule, durationMs: 1_195_333,
-                            keeperDurationMs: 1_195_300, width: 1920, height: 1080, audioTracks: 1)
+                            keeperDurationMs: 1_195_300, width: 1920, height: 1080, audioTracks: 1, lens: "video")
     }
 
     private static func installer() -> FfiLargeFile {

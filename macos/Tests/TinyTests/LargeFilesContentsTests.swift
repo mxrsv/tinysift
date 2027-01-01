@@ -61,11 +61,11 @@ import TinyEngine
     }
 
     private static func aCopyNamesTheFileThatStaysAndWhy() throws {
-        let video = copy("/Users/alice/Desktop/Demo final.mov", stays: "/Users/alice/Movies/Demo.mov", rule: "not_in_downloads_or_backup", lens: "video",
+        let video = copy("/Users/alice/Desktop/Demo final.mov", stays: "\(NSHomeDirectory())/Movies/Demo.mov", rule: "not_in_downloads_or_backup", lens: "video",
                          milliseconds: 754_000)
         try check(video.displayReason == "Same as Demo.mov in Movies, which stays", video.displayReason)
         let details = LargeFilesDetails(file: video, modified: nil)
-        try check(details.kind == "Video · .mov" && details.stays == "/Users/alice/Movies/Demo.mov", "\(details.kind), \(String(describing: details.stays))")
+        try check(details.kind == "Video · .mov" && details.stays == "~/Movies/Demo.mov", "\(details.kind), \(String(describing: details.stays))")
         try check(details.whatItIs == "This file and Demo.mov in Movies hold the same contents: 12:34 long. That one stays because it is not in Downloads, Desktop or a backup folder.",
                   details.whatItIs)
         try check(details.ifRemoved == "Demo.mov in Movies stays, so nothing in this file is lost. \(LargeFilesDetails.trashSentence)", details.ifRemoved)
@@ -94,7 +94,7 @@ import TinyEngine
     }
 
     private static func theReadingHasABar() async throws {
-        let (state, engine) = await make([])
+        let (state, engine) = await make([alone("film")])
         await engine.reads([(0, 4 * gigabyte), (gigabyte, 4 * gigabyte)])
         let scan = state.scan()
         for _ in 0..<200 where state.reading == nil { try await Task.sleep(for: .milliseconds(1)) }
@@ -103,7 +103,11 @@ import TinyEngine
         let body = BoardToolScan.largeFiles(checked: 4_210, folder: nil, reading: .init(done: gigabyte, of: 4 * gigabyte))
         try check(body.title == DuplicatesCopy.stageTitle(.reading) && body.share == 0.25 && body.figure == LargeFilesCopy.count(4_210)
                   && body.detail?.hasSuffix("read") == true, "\(body)")
-        await state.scan()?.value
+        let again = state.scan()
+        for _ in 0..<200 where state.reading == nil { try await Task.sleep(for: .milliseconds(1)) }
+        let reading = state.reading
+        try check(reading != nil && state.rescan?.share == reading?.share, "a scan over the kept list has the bar too: \(String(describing: state.rescan))")
+        await again?.value
         try check(state.phase == .found, "a second scan starts its count again")
     }
 }

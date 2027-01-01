@@ -79,6 +79,8 @@ final class LargeFilesState {
     struct Reading: Equatable {
         let done: UInt64
         let of: UInt64
+        /// 0...1, for the bar of a first scan and of one over the kept list.
+        var share: Double { min(1, Double(done) / Double(max(of, 1))) }
     }
 
     /// The latest move, until the next scan: what it did, with Undo while core still holds it.

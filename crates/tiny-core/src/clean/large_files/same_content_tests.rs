@@ -427,6 +427,26 @@ fn a_length_no_other_file_has_is_never_read() {
 }
 
 #[test]
+fn a_file_written_to_while_others_are_read_is_no_copy_and_has_none() {
+    let home = Home::new();
+    let keeper = home.write("Movies/a.mp4", &bytes(1));
+    home.write("Downloads/b.mp4", &bytes(1));
+    let note = |p: Progress| {
+        if p.operation == "compare" {
+            // The same bytes and length, so only its dates tell.
+            let file = fs::File::options().write(true).open(&keeper).unwrap();
+            let earlier = SystemTime::now() - std::time::Duration::from_secs(60);
+            file.set_modified(earlier).unwrap();
+        }
+    };
+    let scan = home.scan_until(None, Some(&note));
+    assert_eq!(scan.files.len(), 2);
+    assert!(rows(&scan)
+        .iter()
+        .all(|(_, group, _)| *group == "only_copy"));
+}
+
+#[test]
 fn a_stop_while_reading_claims_nothing() {
     let home = Home::new();
     home.write("Movies/a.mp4", &bytes(1));
