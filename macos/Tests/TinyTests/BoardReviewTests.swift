@@ -107,24 +107,24 @@ import TinyEngine
         BoardReview.make(clean: clean, busy: false, now: Date(), xcode: .absent)
     }
 
-    /// D254: the found figure over a part per row in the rows' order, the ticked amount as Clean shows it, the footer's count; a kept scan
+    /// D254, D367: the found figure over the ticked share, the ticked amount as Clean shows it, the footer's count; a kept scan
     /// shows its figure with nothing ticked.
     private static func theFigureFollowsTheTicks() async throws {
         let (clean, _, cleanup) = await scanned()
         defer { cleanup() }
         tick(["logs"], in: clean)
         let one = review(clean)
-        try check(one.summary?.parts.map(\.id) == one.rows.map(\.id), "a part per row, in the rows' order")
-        try check(one.summary?.parts.filter { $0.ticked > 0 }.map(\.id) == ["logs"], "only the ticked group is green")
+        let found = SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis).cards.reduce(UInt64(0)) { $0 + $1.foundBytes }
+        try check(one.summary?.ticked == 300 / Double(found), "the bar is green for the ticked group alone: \(one.summary?.ticked ?? -1)")
         try check(one.summary?.selected == "\(CleanCopy.bytes(300)) selected" && one.cleanTitle.contains(CleanCopy.bytes(300)), "the amount Clean shows")
-        try check(one.countWords == "1 of \(one.rows.count) groups selected", one.countWords)
+        try check(one.countWords == "1 of \(one.rows.count) groups", one.countWords)
         try check(one.caption == one.age && one.caption?.hasPrefix("scanned ") == true, "the header says only the scan's age: \(one.caption ?? "nil")")
         tick([], in: clean)
         let none = review(clean)
-        try check(none.summary?.selected == "Nothing selected" && none.countWords == "0 of \(none.rows.count) groups selected" && !none.canClean,
+        try check(none.summary?.selected == "Nothing selected" && none.countWords == "0 of \(none.rows.count) groups" && !none.canClean,
                   "nothing ticked says so twice, by amount and by count")
         let kept = BoardReview.kept([CleanLastScan.Card(id: "xc", found: 12_100_000_000, ticked: 5)], age: "scanned 2 days ago")
-        try check(kept.summary?.selected == nil && kept.summary?.parts.map(\.ticked) == [0] && kept.countWords == BoardReview.keptNote,
+        try check(kept.summary?.selected == nil && kept.summary?.ticked == 0 && kept.countWords == BoardReview.keptNote,
                   "a kept scan ticks nothing and asks for a scan")
     }
 

@@ -41,8 +41,10 @@ struct BoardGridStrip<Popover: View>: View {
 
     /// The tile opens a popover under itself.
     private func hangs(_ tile: BoardTileContent) -> Bool {
-        if case .popover? = tile.target { return true }
-        return tile.opensPopover
+        switch tile.target {
+        case .popover, .detail: return true
+        default: return tile.opensPopover
+        }
     }
 
     private func press(_ tile: BoardTileContent) -> (() -> Void)? {

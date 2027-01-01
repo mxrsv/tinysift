@@ -5,7 +5,7 @@ import TinyEngine
 
 /// The Smart Clean Review sheet's scenes (spec 2026-12-13-widget-board, D28 to D30, D55) over the board, on the busy Mac of
 /// `SmartCleanFixture` through a real `CleanState` and the fixture engine; nothing is cleaned. Each is a render, not the running app.
-/// `board-review`: this session's scan with the ticks it starts with, Select all over the groups, the
+/// `board-review`: this session's scan with the ticks it starts with, the every-group tick box in the
 /// footer's split and Clean. `board-review-kept`: after a relaunch, the last scan's figures from 2 days ago with no ticks and Scan Again. `board-review-worst`:
 /// the owner's Mac with an open app holding a group back, what TinySift cannot remove, and every group ticked, at the window's minimum
 /// width. `board-empty-trash`: the Trash alone ticked and Clean pressed: "Empty the Trash?" over the sheet (D28); the dialog is its own

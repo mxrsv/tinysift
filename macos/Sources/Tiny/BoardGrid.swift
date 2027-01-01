@@ -47,7 +47,7 @@ extension BoardTileContent {
         case .rows(let rows): return rows.isEmpty ? nil : rows.map { "\($0.name) \($0.spoken)" }.joined(separator: ", ")
         case .limits(let limits):
             let others = limits.dropFirst().compactMap { limit in
-                limit.window.map { "\(limit.isLow ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left\(limit.runsOut.map { " · out ~\($0)" } ?? "")" }
+                limit.window.map { "\(limit.isLow && !(grain != nil && limit.isOld) ? "warning, " : "")\(limit.percentLeft)% of \($0.lowercased()) limit left\(limit.runsOut.map { " · out ~\($0)" } ?? "")" }
             }
             let said = [limits.first?.time].compactMap { $0 } + others
             return said.isEmpty ? nil : said.joined(separator: ", ")
@@ -78,7 +78,7 @@ enum BoardGrid {
         let tile: BoardTileContent
         let cell: Cell
         /// In the tiles' own points, before the board enlarges them (`BoardTileSize`), from the grid's leading top corner.
-        var frame: CGRect { BoardGrid.frame(cell) }
+        var frame: CGRect { BoardGrid.frame(cell, unit: tile.unit) }
         /// Its line can show a bar, so every value on it keeps the bar's lane (D231).
         let lane: Bool
 
@@ -128,29 +128,30 @@ enum BoardGrid {
         return cpu + Array(limits.prefix(1)) + rest + Array(limits.dropFirst()) + network + heat + activity.filter { $0.id != BoardMonitor.networkID }
     }
 
-    private static let diskID = "disk"
+    static let diskID = "disk"
     private static let cpuID = "cpu"
 
     // MARK: Sizes
 
     /// How many columns and rows a tile takes when it has its own size (D350): what a tab leads with is large, a figure with a longer line
-    /// under it is medium, the rest small. `limit`: whether it is the first limit on the page.
+    /// under it is medium, the rest small. `firstLimit`: it is the page's first limit, and in grains the only one.
     static func size(_ tile: BoardTileContent, firstLimit: Bool) -> (width: Int, height: Int) {
         switch tile.id {
         case BoardClean.smartCleanID, diskID, cpuID, BoardApps.applicationsID: return (2, 2)
-        case AppState.Screen.projects.rawValue, AppState.Screen.largeFiles.rawValue, updatesID: return (2, 1)
-        default: return tile.limit == nil ? (1, 1) : (2, firstLimit ? 2 : 1)
+        case AppState.Screen.projects.rawValue, AppState.Screen.largeFiles.rawValue, BoardApps.updatesID: return (2, 1)
+        // In grains a chart over time is wide (D362).
+        case "memory", BoardMonitor.networkID: return (tile.grain == nil ? 1 : 2, 1)
+        default: return tile.limit == nil ? (1, 1) : (2, firstLimit && tile.grain != .bare ? 2 : 1)
         }
     }
-
-    private static let updatesID = "updates"
 
     /// The tiles on the grid, in their order: each at the first place it fits, then the short lines widened, so the grid has no hole. Large
     /// tiles give up a row, the last one first, while something would stand empty, a small tile would be wider than two columns, or the page
     /// would pass its rows.
     static func place(_ tiles: [BoardTileContent]) -> [Placed] {
         let first = tiles.firstIndex { $0.limit != nil }
-        var sizes = tiles.indices.map { size(tiles[$0], firstLimit: $0 == first) }
+        let several = tiles.filter { $0.limit != nil && $0.grain != nil }.count > 1
+        var sizes = tiles.indices.map { size(tiles[$0], firstLimit: $0 == first && !several) }
         while true {
             let packed = pack(sizes)
             let large = sizes.lastIndex { $0.height > 1 }
@@ -210,7 +211,10 @@ enum BoardGrid {
     }
 
     private static func placed(_ tiles: [BoardTileContent], _ cells: [Cell]) -> [Placed] {
-        zip(tiles, cells).map { tile, cell in
+        let figures = Set(tiles.filter { $0.figure != nil }.map(\.id))
+        return zip(tiles, cells).map { tile, cell in
+            var tile = tile
+            if let other = tile.captionSaidBy, figures.contains(other) { tile.caption = nil }
             let line = zip(tiles, cells).filter { $1.height == 1 && $1.row == cell.row }.map(\.0)
             return Placed(tile: fitted(tile, cell), cell: cell, lane: cell.height == 1 && line.contains(where: \.barLane))
         }
@@ -254,9 +258,9 @@ enum BoardGrid {
 
     // MARK: Points
 
-    static func frame(_ cell: Cell) -> CGRect {
-        let step = BoardLayout.unit + BoardLayout.gap
-        return CGRect(x: CGFloat(cell.column) * step, y: CGFloat(cell.row) * step, width: CGFloat(cell.width) * step - BoardLayout.gap,
+    static func frame(_ cell: Cell, unit: CGFloat = BoardLayout.unit) -> CGRect {
+        let step = unit + BoardLayout.gap
+        return CGRect(x: CGFloat(cell.column) * step, y: CGFloat(cell.row) * (BoardLayout.tileHeight + BoardLayout.gap), width: CGFloat(cell.width) * step - BoardLayout.gap,
                       height: height(tall: cell.height > 1))
     }
 

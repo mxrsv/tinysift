@@ -106,6 +106,7 @@ import TinyEngine
             try BoardStripsTests.run()
             try BoardPagesTests.run()
             try BoardGridTests.run()
+            try MonitorGrainsTests.run()
             try LoadingShapesTests.run()
             try await AgentsSheetTests.run()
             try BoardEditTests.run()

@@ -233,21 +233,21 @@ final class LoginItemsState {
             // System Settings can act on every locked item but one TinySift cannot read.
             var opens = true
             if case .unreadable = lock { opens = false }
-            notice = LoginItemsNotice(tone: .info, text: LoginItemsCopy.lockedPress(row.name, lock: lock, on: row.on), opensSettings: opens)
+            notice = LoginItemsNotice(tone: .info, text: LoginItemsCopy.lockedPress(row.said, lock: lock, on: row.on), opensSettings: opens)
             return nil
         }
         let direction: Direction = row.on ? .off : .on
-        let summary = LoginItemsCopy.turning(direction, row.name)
+        let summary = LoginItemsCopy.turning(direction, row.said)
         let marker = UUID()
         guard actions.beginTracked(marker, summary: summary) else {
             notice = LoginItemsNotice(tone: .warning, text: actions.notice?.text ?? ActionCopy.busy.text)
             return nil
         }
         changing[id] = direction
-        notice = LoginItemsNotice(tone: nil, text: LoginItemsCopy.pending(direction, row.name))
+        notice = LoginItemsNotice(tone: nil, text: LoginItemsCopy.pending(direction, row.said))
         // Only the synthetic SMAppService row is switched through LaunchAtLogin; any core-discovered item goes through core.
         if row.id == Self.ownID {
-            switchOwn(direction, name: row.name)
+            switchOwn(direction, name: row.said)
             finish(id, marker: marker)
             return nil
         }
@@ -257,13 +257,13 @@ final class LoginItemsState {
             do {
                 let change = direction == .off ? try await engine.loginItemTurnOff(id) : try await engine.loginItemTurnOn(id)
                 apply(change)
-                let said = LoginItemsCopy.outcome(change, name: row.name, direction: direction, openAtLogin: row.section == .openAtLogin)
+                let said = LoginItemsCopy.outcome(change, name: row.said, direction: direction, openAtLogin: row.section == .openAtLogin)
                 // Undo is the way back whenever the item ended up off, a half state included (still running): the switch stays the
                 // lasting Undo (D4). A refusal changed nothing.
                 let undo = direction == .off && change.outcome != .refused && !change.enabled ? id : nil
                 notice = LoginItemsNotice(tone: said.tone, text: said.text, undoID: undo)
             } catch {
-                notice = LoginItemsNotice(tone: .failure, text: LoginItemsCopy.failed(direction, row.name, error))
+                notice = LoginItemsNotice(tone: .failure, text: LoginItemsCopy.failed(direction, row.said, error))
             }
         }
     }

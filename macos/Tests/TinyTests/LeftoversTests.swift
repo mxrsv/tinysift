@@ -275,21 +275,29 @@ import TinyEngine
         var two = app
         two.paths.append("/Users/a/Library/Preferences/com.acme.Paint.plist")
         try check(LeftoversCopy.reason(two).hasPrefix("2 items · "), "a preference file is an item, not a folder")
-        try check(LeftoversCopy.title(app) == "com.acme.Paint", "an app nothing names goes by its identifier, said once")
+        try check(LeftoversCopy.title(app) == "Paint" && LeftoversCopy.spoken(app).hasPrefix("Paint, com.acme.Paint, "),
+                  "an app nothing names goes by its identifier without the maker's prefix, and VoiceOver says it whole")
+        var other = app
+        other.appId = "other"
+        other.bundleId = "com.other.paint"
+        try check(LeftoversCopy.title(app, among: [app, other]) == "com.acme.Paint" && LeftoversCopy.title(other, among: [app, other]) == "com.other.paint",
+                  "two that would read the same go by their whole identifier")
         two.name = "Paint"
-        try check(LeftoversCopy.title(two) == "Paint" && LeftoversCopy.reason(two).hasPrefix("com.acme.Paint · 2 items · "), "a named one says both")
+        try check(LeftoversCopy.title(two) == "Paint" && LeftoversCopy.reason(two).hasPrefix("2 items · "), "a named one says its name")
+        other.name = "Paint"
+        try check(LeftoversCopy.reason(two, among: [two, other]).hasPrefix("com.acme.Paint · 2 items · "), "and its identifier beside another of that name")
         try check(LeftoversCopy.confirmation([two]).title.contains("“Paint”") && LeftoversCopy.summary([two]).contains("Paint left"),
                   "and is asked about by its name")
-        var other = shown
-        try check(LeftoversCopy.reason(other) == "com.acme.Draw · other Acme apps are installed", "what is only shown says why")
-        other.name = "com.acme.Draw"
-        try check(LeftoversCopy.reason(other) == "Other Acme apps are installed", "its identifier is said once")
-        other.why = .nameOnly
-        try check(LeftoversCopy.reason(other).hasPrefix("Matches by name only · last changed "), "a folder with no app says so")
-        other.why = .holdsDocuments
-        try check(LeftoversCopy.reason(other) == "May hold documents you made", "a gone app with documents is only shown for them")
-        other.name = "Draw"
-        try check(LeftoversCopy.reason(other) == "com.acme.Draw · may hold documents you made", "with its identifier under its name")
+        try check(LeftoversCopy.confirmation([app]).title.contains("“com.acme.Paint”") && LeftoversCopy.summary([app]).contains("com.acme.Paint left"),
+                  "one nothing names is asked about by its whole identifier")
+        var unsure = shown
+        try check(LeftoversCopy.reason(unsure) == "Other Acme apps are installed", "what is only shown says why")
+        unsure.name = "com.acme.Draw"
+        try check(LeftoversCopy.title(unsure) == "Draw" && LeftoversCopy.spoken(unsure).hasPrefix("Draw, com.acme.Draw, "), "its identifier reads as a name")
+        unsure.why = .nameOnly
+        try check(LeftoversCopy.reason(unsure).hasPrefix("Matches by name only · last changed "), "a folder with no app says so")
+        unsure.why = .holdsDocuments
+        try check(LeftoversCopy.reason(unsure) == "May hold documents you made", "a gone app with documents is only shown for them")
         try check(LeftoversCopy.unidentified(["Odd"]).hasPrefix("“Odd” could not") && LeftoversCopy.unidentified(["Odd", "Old"]).hasPrefix("2 installed apps"),
                   "an app with no identifier is named")
         try check(LeftoversCopy.place(two.paths[1]) == "Preferences/com.acme.Paint.plist", "a path is named by its place")

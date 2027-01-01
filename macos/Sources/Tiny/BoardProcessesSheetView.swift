@@ -44,8 +44,7 @@ enum BoardProcessesLayout {
 
 // MARK: Segmented control
 
-/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step action blue with a white label (the
-/// render); a step that cannot be picked is dimmed and says why on hover.
+/// A compact segmented control on the board's sheet frame: a 10% white capsule, the selected step the app's neutral pick (D365); a step that cannot be picked is dimmed and says why on hover.
 struct BoardProcessesSegmented<ID: Hashable>: View {
     struct Item: Identifiable {
         let id: ID
@@ -79,13 +78,14 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.lookMaterial) private var material
 
     var body: some View {
         let face = Text(item.title).font(.scaled(.body, .value)).lineLimit(1).fixedSize()
-            .foregroundStyle(selected ? Theme.Look.onFill : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
+            .foregroundStyle(selected ? Theme.Look.ink : item.enabled ? Theme.Look.Board.value : Theme.Look.Board.caption)
             .padding(.horizontal, Theme.Space.s3)
             .frame(minWidth: BoardProcessesLayout.segmentMinWidth, maxHeight: .infinity)
-            .background(selected ? Theme.Look.Board.action : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
+            .background(selected ? Theme.Look.pickStep(material) : (hovering && item.enabled ? Theme.Look.Board.buttonHover : .clear), in: Capsule())
             .contentShape(Capsule())
         // Keyboard focus is the app's tint (`statsActivatable`, DESIGN.md: no focus ring), so a focused step shows; a held step takes none.
         Group {

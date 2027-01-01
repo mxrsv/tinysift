@@ -5,8 +5,8 @@ import SwiftUI
 // dimmed board. `BoardReview` (logic) says what it shows; this file draws it and wires its one Clean.
 //
 // Public API
-//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, Select all, the groups (one open
-//                                                 with its items, D80), what TinySift cannot remove, and the footer's split and Clean
+//   BoardReviewSheetView(review:focus:actions:)   the header, the held line, the groups (one open with its items, D80), what TinySift
+//                                                 cannot remove, and the footer's tick box for every group, its count and Clean
 //   BoardReviewSummaryView, BoardReviewGapRow …   its figure, warning row, grid and locked rows (D254 to D257; their own file)
 //   BoardReviewSheetHost(state:focus:)            the sheet on the window's live state: ticks are the selection, Clean confirms first
 
@@ -183,7 +183,7 @@ struct BoardReviewSheetView: View {
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
         if let led {
-            BoardReviewCleanedView(cleaned: led, left: review.leftUnlisted, showResult: actions.showResult)
+            BoardReviewCleanedView(cleaned: led, left: review.leftToClean, showResult: actions.showResult)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
         } else if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
@@ -363,23 +363,25 @@ struct BoardReviewSheetView: View {
 
     private var groupRows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let check = review.allCheck { selectAll(check) }
             if let sections = review.sections {
-                if let ready = sections.ready { foundSection(ready, openApps: nil) }
-                if let rest = sections.rest { foundSection(rest, openApps: sections.openApps) }
+                // The line over the list says what is ready.
+                if let ready = sections.ready { foundSection(ready, total: nil, openApps: nil) }
+                if let rest = sections.rest { foundSection(rest, total: rest.total, openApps: sections.openApps) }
             } else {
                 BoardRows(review.rows) { groupRow($0) }
             }
         }
     }
 
-    /// `Ready to clean` or `Also found, not selected` with its total, over its groups.
-    @ViewBuilder private func foundSection(_ section: FoundMoreSections.Section, openApps: FoundMoreSections.OpenApps?) -> some View {
+    /// `Ready to clean`, or `Also found, not selected` with its total, over its groups.
+    @ViewBuilder private func foundSection(_ section: FoundMoreSections.Section, total: String?, openApps: FoundMoreSections.OpenApps?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
             sectionLabel(section.title)
             Spacer(minLength: Theme.Space.s3)
-            Text(section.total).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
-                .padding(.trailing, BoardLayout.sheetRowInset + BoardLayout.rowButton + Theme.Space.s3)
+            if let total {
+                Text(total).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                    .padding(.trailing, BoardLayout.sheetRowInset + BoardLayout.rowButton + BoardLayout.sheetRowSpace)
+            }
         }
         .accessibilityElement(children: .combine)
         BoardRows(section.lines) { line in
@@ -401,13 +403,18 @@ struct BoardReviewSheetView: View {
                 Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
                 Image(systemName: FoundMoreSections.OpenApps.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                     .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-                Text(FoundMoreSections.OpenApps.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                // The apps' names may be any length.
-                Text(apps.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(apps.about)
-                Spacer(minLength: Theme.Space.s3)
-                Text(apps.figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
+                    Text(FoundMoreSections.OpenApps.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                        .frame(width: BoardReviewColumns.name(ticks: true), alignment: .leading)
+                    // The apps' names may be any length.
+                    Text(apps.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(apps.about)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                // Before the figure, which keeps its column: the button is wider than a group's chevron.
                 BoardRowButton(title: shown ? "Hide" : "Show") { showsOpenApps.toggle() }.disabled(review.adding != nil)
                     .accessibilityLabel(shown ? "Hide the open apps" : "Show the open apps")
+                Text(apps.figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+                Color.clear.frame(width: BoardLayout.rowButton, height: 1).accessibilityHidden(true)
             }
             .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetRow)
             if shown {
@@ -437,36 +444,6 @@ struct BoardReviewSheetView: View {
             }
         }
         .id(row.id)
-    }
-
-    /// Select all (B12, 0.16.4's tick-all) heading the groups, drawn as the Duplicates sheet's: its box in the rows' tick column, a click
-    /// or Space ticks every group as its own box does, or clears them all when that is done (`BoardReview.tickAll`). Locked as the rows' ticks are
-    /// (`SmartCleanRefreshTick`), not disabled as the Duplicates line is: it keeps its focus and says why in its tooltip and hint.
-    private func selectAll(_ check: ListCheck) -> some View {
-        let locked = review.locked
-        let left: String? = led == nil ? nil : review.summary?.found
-        return HStack(spacing: BoardLayout.sheetRowSpace) {
-            LookTickBox(mark: check.tickMark, size: BoardLayout.sheetTick).opacity(locked != nil ? SmartCleanRefreshTableLayout.lockedOpacity : 1)
-            Text(BoardReview.selectAll).font(.scaled(.body, .value))
-                .foregroundStyle(locked == nil ? Theme.Look.Board.value : Theme.Look.Board.caption).lineLimit(1)
-            // The head says what the clean freed, so what is left is said here.
-            if let left {
-                Text(BoardReview.stillHere).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
-                Spacer(minLength: Theme.Space.s3)
-                Text(left).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
-                Color.clear.frame(width: BoardLayout.rowButton, height: 1)
-            }
-        }
-        .padding(.horizontal, BoardLayout.sheetRowInset)
-        .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
-        .contentShape(Rectangle())
-        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { if locked == nil { actions.tickAll() } }
-        .help(locked ?? "")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BoardReview.selectAllSpoken)
-        .accessibilityValue(left.map { "\(check.spoken), \($0) \(BoardReview.stillHere)" } ?? check.spoken)
-        .accessibilityHint(locked ?? "")
-        .accessibilityAddTraits(.isButton)
     }
 
     /// One group open at a time (D80): opening another closes the one open, and a group opens at its ten largest again (D81).
@@ -611,19 +588,32 @@ struct BoardReviewSheetView: View {
     /// The sheet has no list and its scan waits: `BoardSheetCentred` draws the waiting body.
     private var waitsInBody: Bool { centred && review.nextStep == nil && hold?.waits == true }
 
-    /// The selection's parts in the confirmation's words (D55), then Clean, which opens the confirmation and never cleans by itself.
+    /// Select all (B12; D367) before the footer's count, which says what it is over: a click or Space ticks every group as its own box does, or
+    /// clears them all when that is done (`BoardReview.tickAll`). Locked as the rows' ticks are (`SmartCleanRefreshTick`), not disabled: it
+    /// keeps its focus and says why in its tooltip and hint.
+    private func tickAll(_ check: ListCheck) -> some View {
+        SmartCleanRefreshTick(check: check, label: BoardReview.selectAll, locked: review.locked != nil,
+                              lockedReason: review.locked ?? CleanReviewPanelModel.lockedReason, hint: BoardReview.selectAllHint, action: actions.tickAll)
+    }
+
+    /// Every group's tick box, how many are ticked, then Clean, which opens the confirmation and never cleans by itself.
     private var footer: some View {
         let held = review.footerHold(hold)
         return HStack(spacing: Theme.Space.s4) {
             if review.adding != nil, held?.job == nil { ProgressView().controlSize(.small).accessibilityHidden(true) }
             // A held control's reason in words, in the split's place (D152); its tooltip stays.
             // Plain digits: the words are a sentence (`Wait for Large Files to finish.`) as often as a split (build line (9)).
-            // A job elsewhere takes the words' place, with its count and the way to it.
-            if let job = held?.job {
-                BoardHeldLine(job: job)
-            } else if !waitsInBody {
-                Text(review.nextStep?.words ?? review.countWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label)
-                    .fixedSize(horizontal: false, vertical: true)
+            // A job elsewhere takes the words' place, with its count and the way to it; the tick box stays, as the groups' own do.
+            if held?.job != nil || !waitsInBody {
+                HStack(spacing: BoardLayout.sheetRowSpace) {
+                    if let check = review.allCheck { tickAll(check) }
+                    if let job = held?.job {
+                        BoardHeldLine(job: job)
+                    } else {
+                        Text(review.nextStep?.words ?? review.countWords).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).numerals()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             Spacer(minLength: Theme.Space.s4)
             if review.adding != nil {
@@ -720,13 +710,9 @@ private struct BoardReviewRowView<Items: View>: View {
                     .padding(.leading, BoardLayout.sheetRowInset + BoardLayout.sheetTick + BoardLayout.sheetRowSpace).padding(.trailing, BoardLayout.sheetRowInset)
                 SandboxedAppsLineView(line: sandboxed, locked: locked ?? adding) { self.sandboxed(sandboxed) }
             }
+            // No line between a group and its items: they stand a step in, under the same columns (D367).
             if open {
-                VStack(alignment: .leading, spacing: 0) {
-                    Rectangle().fill(Theme.Look.Board.sheetRim).frame(height: 1).accessibilityHidden(true)
-                    items()
-                }
-                .opacity(faded ? 0 : 1)
-                .transition(.opacity)
+                items().opacity(faded ? 0 : 1).transition(.opacity)
             }
         }
         .clipped()
@@ -744,20 +730,12 @@ private struct BoardReviewRowView<Items: View>: View {
             }
             Image(systemName: row.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
                 .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                Text(row.pill).font(.scaled(.caption)).foregroundStyle(row.pillWarns ? Theme.Look.Board.danger : Theme.Look.Board.caption)
-                    .lineLimit(1).fixedSize()
-                if row.inUse != nil || row.about != nil {
-                    Text(verbatim: "·").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                }
-                if let inUse = row.inUse {
-                    Text(inUse).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).lineLimit(1).mayCutOff().help(inUse)
-                } else if let about = row.about {
-                    Text(about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff().help(about)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
+                Text(row.name).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                    .frame(width: BoardReviewColumns.name(ticks: row.check != nil), alignment: .leading)
+                note.font(.scaled(.caption)).lineLimit(1).mayCutOff().frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: Theme.Space.s3)
+            .help([row.note, row.inUse, row.saysAbout ? nil : row.about].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1) {
                 Text(row.figure).font(.scaled(.body, .value))
                     .foregroundStyle(row.quiet ? Theme.Look.Board.caption : Theme.Look.Board.value)
@@ -779,6 +757,15 @@ private struct BoardReviewRowView<Items: View>: View {
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
         .frame(minHeight: BoardLayout.sheetRow)
+    }
+
+    /// The pill, where its items go and what the group is, or what an app holds of it in the warning orange. A pill that warns is red.
+    private var note: Text {
+        let pill = Text(row.pill).foregroundStyle(row.pillWarns ? Theme.Look.Board.danger : Theme.Look.Board.caption)
+        let rest = Text(verbatim: String(row.note.dropFirst(row.pill.count))).foregroundStyle(Theme.Look.Board.caption)
+        guard let inUse = row.inUse else { return Text("\(pill)\(rest)") }
+        let held = Text(verbatim: row.note.isEmpty ? inUse : " · \(inUse)").foregroundStyle(Theme.Look.Board.warning)
+        return Text("\(pill)\(rest)\(held)")
     }
 
     /// `Show items in App Caches` closed, `Hide items in App Caches` open.

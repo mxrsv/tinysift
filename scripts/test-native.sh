@@ -633,10 +633,13 @@ SOURCES=(
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
+  "$ROOT/macos/Sources/Tiny/BoardTileMarks.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardStrips.swift"
   "$ROOT/macos/Sources/Tiny/BoardPages.swift"
   "$ROOT/macos/Sources/Tiny/BoardMonitor.swift"
+  "$ROOT/macos/Sources/Tiny/GrainLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardMonitorDetails.swift"
   "$ROOT/macos/Sources/Tiny/BoardGrid.swift"
   "$ROOT/macos/Sources/Tiny/LoadingShapes.swift"
   "$ROOT/macos/Sources/Tiny/BoardRunning.swift"
@@ -649,6 +652,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/BoardReviewSummary.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardReviewItems.swift"
+  "$ROOT/macos/Sources/Tiny/BoardReviewColumns.swift"
   "$ROOT/macos/Sources/Tiny/BoardResultModel.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBoard.swift"
   "$ROOT/macos/Sources/Tiny/AppStateEmptyTrash.swift"
@@ -675,6 +679,7 @@ SOURCES=(
   # End of look v2 region browsers
   # Login Items: the switch, the rows and groups, the page's words and state
   "$ROOT/macos/Sources/Tiny/LoginItemsCopy.swift"
+  "$ROOT/macos/Sources/Tiny/ReadableName.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsModel.swift"
   "$ROOT/macos/Sources/Tiny/LoginItemsState.swift"
   # End of Login Items
@@ -779,6 +784,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardStripsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGridTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/MonitorGrainsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \

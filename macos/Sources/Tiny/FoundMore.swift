@@ -124,6 +124,8 @@ struct FoundMoreSections: Equatable {
     struct OpenApps: Equatable {
         static let title = "Caches of open apps"
         static let leftAlone = "left alone while they run"
+        /// The whole line of a kept list, which names no app.
+        static let keptAbout = "Left alone while they run"
         static let symbol = "macwindow"
 
         let names: String

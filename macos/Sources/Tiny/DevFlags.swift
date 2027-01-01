@@ -20,6 +20,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case foundFill = "TinyDevFoundFill"
     /// A sheet a clean ends under steps aside while its dots fly (`SheetStepsAsideSwitch`).
     case sheetStepsAside = "TinyDevSheetStepsAside"
+    /// The Monitor tab in grains, with a popover under every tile (`MonitorGrainsSwitch`).
+    case monitorGrains = "TinyDevMonitorGrains"
 
     var id: String { rawValue }
 
@@ -33,6 +35,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"
         case .sheetStepsAside: "Sheet Steps Aside for a Clean's Dots"
+        case .monitorGrains: "Monitor in Grains"
         }
     }
 }

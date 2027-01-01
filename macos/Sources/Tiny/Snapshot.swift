@@ -94,6 +94,8 @@ extension Main {
              boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
         case boardApps = "board-apps", boardAppsWorst = "board-apps-worst", boardMonitor = "board-monitor", boardMonitorWorst = "board-monitor-worst"
+        case boardPorts = "board-ports", boardPortsWorst = "board-ports-worst", boardBattery = "board-battery", boardBatteryWaiting = "board-battery-waiting",
+             boardNetwork = "board-network", boardHeat = "board-heat", boardClaudeWait = "board-claude-wait"
         case boardResult = "board-result", boardResultClean = "board-result-clean", boardResultTrash = "board-result-trash", boardResultOlder = "board-result-older",
              boardResultWorst = "board-result-worst", boardReviewAfterClean = "board-review-after-clean"
         case boardScanFailed = "board-scan-failed", boardReasonWorst = "board-reason-worst", boardReviewHeld = "board-review-held",

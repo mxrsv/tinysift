@@ -40,7 +40,7 @@ import TinyEngine
         try check(BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], scan: line, now: now).smart.clicksOnButton,
                   "only the round Stop takes a click")
         let area = BoardLayout.buttonFrame(in: CGSize(width: first.width.points, height: BoardLayout.tileHeight))
-        try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileSideInset
+        try check(area.width == BoardLayout.goButton && area.maxX == first.width.points - BoardLayout.tileInset
                   && area.maxY == BoardLayout.tileHeight - BoardLayout.tileInset, "and that is where it is drawn: \(area)")
         let waiting = BoardClean(phase: .scanning, cards: [], lastScan: nil, pills: [:], now: now).smart
         try check(waiting.captionText == BoardTileContent.scanning && waiting.progress == 0 && waiting.graphic == .stop,

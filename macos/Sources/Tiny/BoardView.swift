@@ -22,6 +22,7 @@ struct BoardContent: Equatable {
     /// What the large tiles show beyond the strips' own values (D350): CPU's last hour, every limit window, the largest apps' bundles.
     var cpuLine = LookLine.empty
     var windows: [BoardAgents.Limit] = []
+    var monitor = BoardMonitor.Facts()
     var appIcons: [String] = []
     /// The tabs a scene marks with a dot.
     var attention: Set<BoardPage> = []
@@ -31,7 +32,9 @@ struct BoardContent: Equatable {
         switch strip {
         case .cleanPage: BoardGrid.clean(storage: system.storage, smart: clean.smart, tools: tools.tiles)
         case .appsPage: BoardGrid.apps(apps, icons: appIcons)
-        case .monitorPage: BoardGrid.monitor(system: system.tiles, limits: agents.tiles, activity: activity, cpuLine: cpuLine, windows: windows)
+        case .monitorPage:
+            BoardMonitor.grained(BoardGrid.monitor(system: system.tiles, limits: agents.tiles, activity: activity, cpuLine: cpuLine, windows: windows),
+                                 facts: monitor)
         }
     }
     /// The top bar's warning chip (D45); nil when no alert stands.
@@ -49,6 +52,11 @@ struct BoardShownPopover: Equatable {
         case memory(BoardMemoryPopover)
         /// A failed or unavailable tile's reason (D150, D151).
         case reason(BoardReason)
+        case ports(BoardPortsDetail)
+        case battery(BoardBatteryDetail)
+        case network(BoardNetworkDetail)
+        case heat(BoardHeatDetail)
+        case claude(BoardClaudeWaitDetail)
     }
 
     let tile: String
@@ -192,7 +200,7 @@ struct BoardWindow: View {
         case .emptyTrash: state.boardEmptyTrashTile()
         case .trashAccess: state.permissions.showGuide(.fullDiskAccess)
         // SYSTEM's strip opens its popovers itself, under their tiles, as every strip opens a tile's reason popover (D150).
-        case .popover, .reason: break
+        case .popover, .detail, .reason: break
         }
     }
 }
@@ -314,8 +322,14 @@ private struct BoardGridHost: View {
         BoardGridStrip(strip: strip, tiles: state.boardTiles(strip, now: now), open: open, asked: Bindable(state).boardPopoverAsked) { tile, close in
             if case .popover(let kind)? = tile.target {
                 BoardReadingPopover(state: state, kind: kind, close: close)
+            } else if case .detail(let detail)? = tile.target {
+                BoardMonitorDetailHost(state: state, detail: detail, close: close)
             } else if let limit = tile.limit {
-                limitPopover(state, limit, close)
+                if MonitorGrainsSwitch.isOn, limit.awaitsReply {
+                    BoardClaudeWaitHost(state: state, limit: limit, close: close)
+                } else {
+                    limitPopover(state, limit, close)
+                }
             } else {
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
@@ -413,9 +427,18 @@ extension AppState {
             BoardGrid.clean(storage: boardStorage, smart: marked(boardClean(now: now).smart, for: .clean), tools: marked(boardTools(now: now).tiles))
         case .appsPage: BoardGrid.apps(boardApps, icons: boardAppIcons, sizing: uninstall.sizing?.isEmpty == false)
         case .monitorPage:
-            BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
-                              cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows)
+            BoardMonitor.grained(BoardGrid.monitor(system: boardSystem.tiles, limits: boardAgentTiles, activity: boardActivityTiles,
+                                                   cpuLine: machine?.cpuLane(range: .hour).line ?? .empty, windows: boardLimitWindows),
+                                 facts: boardMonitorFacts)
         }
+    }
+
+    private var boardMonitorFacts: BoardMonitor.Facts {
+        guard MonitorGrainsSwitch.isOn else { return BoardMonitor.Facts() }
+        return BoardMonitor.Facts(memoryLine: memoryTotalBytes > 0 ? machine?.memoryLane(range: .hour, totalBytes: memoryTotalBytes).line ?? .empty : .empty,
+                                  batteryLine: machine?.batteryLane().line ?? .empty, networkLine: machine?.networkLane() ?? .empty,
+                                  thermal: statsFacts.thermal.level, ports: ports, sessions: readsAgents && sessionsRead ? boardSessions : [],
+                                  plugged: machine?.battery.map(BoardMonitor.plugged) ?? false)
     }
 
     fileprivate var boardActivityTiles: [BoardTileContent] {
@@ -428,7 +451,15 @@ extension AppState {
     fileprivate func boardTools(now: Date) -> BoardTools {
         BoardTools(listed: NavigationSections.listed, found: boardToolsFound, docker: boardDocker,
                    dockerApp: BoardDockerSheet.iconBundleID(BoardDockerSheet.runtime(of: docker.phase)),
-                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, now: now)
+                   largeFilesFloor: largeFiles.floorShort, runs: boardRuns, marks: boardMarks(now: now), now: now)
+    }
+
+    /// What Large Files and Browsers found last, as icons (D366): their kept lists, which every finished scan replaces.
+    private func boardMarks(now: Date) -> [Screen: BoardTileMarks] {
+        var marks: [Screen: BoardTileMarks] = [:]
+        marks[.largeFiles] = BoardTileMarks.largeFiles(keptList(.largeFiles, now: now), drawn: { BoardFileKind.hasIcon($0) })
+        marks[.browsers] = BoardTileMarks.browsers(keptList(.browsers, now: now))
+        return marks
     }
 
     fileprivate var boardDocker: BoardTools.Docker? {
@@ -460,7 +491,16 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly)
+        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly,
+                         updateMarks: boardUpdateMarks(updates ?? 0))
+    }
+
+    /// The apps with an update, as the Updates tile's icons (D366).
+    private func boardUpdateMarks(_ count: Int) -> BoardTileMarks? {
+        guard count > 0 else { return nil }
+        let apps = uninstall.sizing ?? uninstall.apps
+        let paths = cask.updates.compactMap(\.appPath) + (releases?.offered(in: apps, besides: cask.updates).map(\.path) ?? [])
+        return BoardTileMarks.updates(paths: paths, apps: apps, count: count)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {
@@ -510,7 +550,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                 // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
                 // HIDDEN tray (D42, D52). The top bar stays.
                 // The tiles start at one height on every tab, whatever it holds.
-                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, top: field ? BoardLayout.Search.gap : nil) { _, _ in
+                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: wide ? BoardLayout.Grain.margin : nil, top: field ? BoardLayout.Search.gap : nil) { _, _ in
                     VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
                         strip(shows.strip)
                         if editor?.editing == true { tray(shows.strip) }
@@ -550,7 +590,11 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             openSearch()
         })
         .environment(\.boardEditor, editor)
+        .environment(\.boardStripWidth, wide ? BoardLayout.Grain.strip : BoardLayout.Search.width)
     }
+
+    /// The Monitor tab in grains has wider tiles (D362), and the search field is as wide as they stand.
+    private var wide: Bool { shows == .monitor && MonitorGrainsSwitch.isOn }
 }
 
 /// A vertical scroll with the scenes' popover layer (`BoardPopoverAnchor`): the board's strips, and the Agents sheet's limits and sessions.
@@ -558,6 +602,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
 struct BoardScroll<Content: View>: View {
     var inlinePopover: AnyView? = nil
     var padding = BoardLayout.stripGap
+    /// The clear room at both sides where it is not `padding`.
+    var sides: CGFloat?
     /// The clear room above the content where it is not `padding`.
     var top: CGFloat?
     @ViewBuilder let content: (CGFloat, ScrollViewProxy) -> Content
@@ -566,7 +612,7 @@ struct BoardScroll<Content: View>: View {
         GeometryReader { window in
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    content(window.size.width - 2 * padding, proxy)
+                    content(window.size.width - 2 * (sides ?? padding), proxy)
                         .overlayPreferenceValue(BoardPopoverAnchor.self, alignment: .topLeading) { anchor in
                             if let anchor, let inlinePopover {
                                 GeometryReader { geometry in
@@ -577,7 +623,8 @@ struct BoardScroll<Content: View>: View {
                                 }
                             }
                         }
-                        .padding([.horizontal, .bottom], padding)
+                        .padding(.horizontal, sides ?? padding)
+                        .padding(.bottom, padding)
                         .padding(.top, top ?? padding)
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -607,6 +654,11 @@ extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
             case .cpu(let model): AnyView(BoardCPUPopoverView(model: model, pointedRow: shown.pointedRow))
             case .memory(let model): AnyView(BoardMemoryPopoverView(model: model, pointedRow: shown.pointedRow))
             case .reason(let reason): AnyView(BoardReasonPopoverView(reason: reason))
+            case .ports(let detail): AnyView(BoardPortsPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .battery(let detail): AnyView(BoardBatteryPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .network(let detail): AnyView(BoardNetworkPopoverView(detail: detail))
+            case .heat(let detail): AnyView(BoardHeatPopoverView(detail: detail, pointedRow: shown.pointedRow))
+            case .claude(let detail): AnyView(BoardClaudeWaitPopoverView(detail: detail))
             }
         }
         let inline = content.shown?.tile

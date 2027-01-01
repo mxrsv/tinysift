@@ -4,14 +4,14 @@ import SwiftUI
 // hold; `BoardReviewSheet` places them.
 //
 // Public API
-//   BoardReviewSummaryView   the found figure in green, the ticked amount, the bar and the confirmation's split
+//   BoardReviewSummaryView   the found figure in green, the bar, and one line for the ticked amount
 //   BoardReviewCleanedView   what the last clean freed, in the summary's place, with Show Result (D302)
 //   BoardReviewGapRow        the groups the scan could not read in full: one row over the list
 //   BoardReviewGapGroups     its groups and why, at the head of the list while the row is open
 //   BoardReviewEmptyGrid     the groups with nothing to clean, three names across under one heading
 //   BoardReviewLockedRow     what TinySift cannot remove: a lock where a tick would be, and its size where the figures end
 
-/// D254: the sheet's figure, with no card, on the sheet's own inset.
+/// D254, D367: the sheet's figure, with no card, on the sheet's own inset; the bar over the one line that says what is ticked.
 struct BoardReviewSummaryView: View {
     let summary: BoardReviewSummary
 
@@ -21,17 +21,10 @@ struct BoardReviewSummaryView: View {
                 if !summary.lead.isEmpty { quiet(summary.lead) }
                 Text(summary.figure).font(Theme.number(.figure)).foregroundStyle(Theme.Look.Board.cleanable).lineLimit(1)
                 quiet(BoardReviewSummary.foundWord)
-                Spacer(minLength: Theme.Space.s3)
-                if let selected = summary.selected {
-                    Text(selected).font(.scaled(.body, .value)).numerals().lineLimit(1)
-                        .foregroundStyle(summary.hasTicks ? Theme.Look.Board.value : Theme.Look.Board.caption)
-                }
             }
             bar
-            // A live list keeps the split's line while nothing is ticked, so a tick never moves the list.
-            if summary.selected != nil {
-                split
-            }
+            // A live list keeps this line while nothing is ticked, so a tick never moves the list.
+            if let selected = summary.selected { ticked(selected) }
         }
         .padding(.vertical, Theme.Space.s1)
         .accessibilityElement(children: .ignore)
@@ -42,17 +35,15 @@ struct BoardReviewSummaryView: View {
         Text(text).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
     }
 
-    /// Smart Clean's tile bar (D56), taller and by group: a part's green is its ticked share.
+    /// Smart Clean's tile bar (D56), taller: green for what is ticked of all that was found.
     private var bar: some View {
         GeometryReader { geometry in
-            let widths = BoardLayout.segmentWidths(summary.parts.map(\.share), width: geometry.size.width)
+            let all: [(share: Double, fill: Color)] = [(summary.ticked, Theme.Look.Board.cleanable), (1 - summary.ticked, Theme.Look.Board.free)]
+            let parts = all.filter { $0.share > 0 }
+            let widths = BoardLayout.segmentWidths(parts.map(\.share), width: geometry.size.width)
             HStack(spacing: BoardLayout.segmentGap) {
-                ForEach(Array(zip(summary.parts, widths)), id: \.0.id) { part, width in
-                    Rectangle().fill(Theme.Look.Board.free)
-                        .overlay(alignment: .leading) {
-                            Rectangle().fill(Theme.Look.Board.cleanable).frame(width: width * part.ticked)
-                        }
-                        .frame(width: width)
+                ForEach(Array(zip(parts, widths).enumerated()), id: \.offset) { _, part in
+                    Rectangle().fill(part.0.fill).frame(width: part.1)
                 }
             }
         }
@@ -60,21 +51,26 @@ struct BoardReviewSummaryView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.barRadius))
     }
 
-    private var split: some View {
-        let line = summary.split.enumerated().reduce(Text(verbatim: " ")) { line, part in
-            let words = Text(part.element.words).foregroundStyle(Theme.Look.Board.caption)
-            let figure = Text(part.element.figure).fontWeight(.value).numerals().foregroundStyle(Theme.Look.Board.value)
-            let amount = part.element.figure.isEmpty ? words : Text("\(words) \(figure)")
-            return part.offset == 0 ? amount : Text("\(line)\(Text(verbatim: "  ·  ").foregroundStyle(Theme.Look.Board.caption))\(amount)")
+    /// `● 4.3 GB selected · tools free up to 83 MB more`: the dot says which part of the bar the figure is.
+    private func ticked(_ selected: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: BoardLayout.glyphGap) {
+            if summary.hasTicks {
+                Circle().fill(Theme.Look.Board.cleanable).frame(width: BoardLayout.captionDot, height: BoardLayout.captionDot)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + BoardLayout.sheetRowLine }
+            }
+            let words = Text(selected).fontWeight(summary.hasTicks ? TypeScale.Weight.value.font : nil)
+                .foregroundStyle(summary.hasTicks ? Theme.Look.Board.value : Theme.Look.Board.caption)
+            let rest = summary.rest.map { " · \($0)" }.joined()
+            Text("\(words)\(Text(verbatim: rest).foregroundStyle(Theme.Look.Board.caption))")
+                .font(.scaled(.body)).numerals().fixedSize(horizontal: false, vertical: true)
         }
-        return line.font(.scaled(.body)).fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// D302: after a clean the sheet leads with what it freed; what is left is counted over the list.
+/// D302: after a clean the sheet leads with what it freed, then what is left.
 struct BoardReviewCleanedView: View {
     let cleaned: BoardReviewCleaned
-    /// What is left, where no Select all line says it.
+    /// What is left to clean, with no figure of its own over the list; nil when nothing is.
     let left: String?
     let showResult: () -> Void
 

@@ -30,6 +30,8 @@ import TinyEngine
         var inTrash = false
         /// Every candidate its tick moves: its own, or each part of one app's caches (`SandboxAndWebCaches.app`).
         var ids: [String]
+        /// Its words by column (D367).
+        var face = Face(title: "", note: "", spoken: "", tip: "")
 
         var id: String { row.id }
         /// No tick: a held or report-only item, one a Kept path holds, or the Trash's.
@@ -62,8 +64,8 @@ import TinyEngine
     let panel: CleanReviewPanelModel
     /// Every item of the group, in the order drawn.
     let items: [Item]
-    /// More than one category in the group: each line names its tool first, as the panel's modal does (RM7).
-    let showsTool: Bool
+    /// The items are apps' caches: each has its app's name and icon.
+    let listsApps: Bool
     /// What follows from cleaning the group, for one that needs a decision (`CleanCopy.afterCleaning`); nil otherwise.
     let after: String?
     /// Empty for every group but Project Output.
@@ -92,8 +94,22 @@ import TinyEngine
         let rest = ordered.filter { $0.kind != .tickable }.flatMap(listed)
         self.cardID = cardID
         self.panel = panel
-        items = tickable + rest
-        showsTool = panel.sections.count > 1
+        let entry = clean.smartCards.first { $0.card.id == cardID }
+        let several = panel.sections.count > 1
+        let listsApps = entry.map { CleanRoute.listsApps($0.card) } ?? false
+        var faces: [String: Face] = [:]
+        if let entry, listsApps {
+            let owners = Self.cacheRows(tickable + rest, sections: ordered, candidates: candidates, in: clean)
+            faces = Self.faces(owners, route: CleanRoute.shared(by: entry, in: clean), known: cardID != FoundMore.unknownID, home: home)
+        }
+        items = (tickable + rest).map { item in
+            var item = item
+            let line = [item.row.line(head: several), item.row.folder ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            item.face = faces[item.id] ?? Face(title: item.row.name, note: line, spoken: line,
+                                               tip: item.row.path.map { CleanReviewPresentation.abbreviate($0, home: home) } ?? item.row.name)
+            return item
+        }
+        self.listsApps = listsApps
         after = clean.smartCards.first { $0.card.id == cardID }.flatMap { entry in
             let ids = Set(entry.card.categoryIDs)
             // Recent Projects and Project Output share their categories: each line follows its own items.
@@ -105,6 +121,29 @@ import TinyEngine
             return CleanCopy.afterCleaning(entry.card, categories: own, noBuild: clean.cachedHeadroomBasis.noBuildRestores(in: ids, part: entry.part))
         }
         parts = Self.parts(of: panel, candidates: candidates, in: clean)
+    }
+
+    /// What each row of a group that lists apps knows of its cache.
+    private static func cacheRows(_ items: [Item], sections: [CleanReviewPanelModel.Section], candidates: [String: FfiCleanCandidate],
+                                  in clean: CleanState) -> [(id: String, row: CleanReviewPanelModel.Row, cache: CacheRow)] {
+        let section = Dictionary(sections.flatMap { section in section.rows.map { ($0.id, section.id) } }, uniquingKeysWith: { first, _ in first })
+        let categories = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.compactMap { item in
+            guard let candidate = candidates[item.id], let category = section[item.id].flatMap({ categories[$0] }) else { return nil }
+            let app = SandboxAndWebCaches.app(of: candidate, in: category.id)
+            let unclaimed = CleanState.isUnclaimed(candidate)
+            // Core names no owner for a folder that is an app's own (`Application Support/Slack`): the folder is the app.
+            let owner = CleanReviewPanesModel.ownerName(of: candidate) ?? (unclaimed ? nil : app?.name)
+            let leftover = ToolLeftovers.name(categoryID: category.id, path: candidate.path)
+            let plain = clean.protection.guards(for: item.id).isEmpty && candidate.inUseBy == nil && !CleanState.isSensitive(candidate)
+            let forGood = item.ids.compactMap { candidates[$0] }.contains { CleanRoute.of($0, in: category, mode: clean.deleteMode) == .forGood }
+            let count = item.ids.count > 1 ? "\(item.ids.count) items" : nil
+            return (item.id, item.row, CacheRow(
+                owner: owner, named: leftover, unclaimed: unclaimed, folder: app?.folder ?? (candidate.path as NSString).lastPathComponent,
+                fact: !plain ? item.row.fact : leftover == nil ? nil : ToolLeftovers.headlessChromeOrigin,
+                route: !item.tickable ? nil : forGood ? .forGood : .trash, count: count,
+                age: count == nil ? CleanReviewPanesModel.age(of: candidate, now: clean.currentDate) : nil))
+        }
     }
 
     /// One row per app for the categories that list parts of an app's data, under the app's name. An item the group's click leaves out

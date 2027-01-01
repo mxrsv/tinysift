@@ -126,7 +126,7 @@ import TinyEngine
         try check(sheet.openApps.map(\.id) == ["sccache", "Google Chrome"] && sheet.openApps.map(\.line.held.bytes) == [5_000, 3_000],
                   "each app once, over its groups, largest first: \(sheet.openApps)")
         try check(sheet.openApps.last.map { Set($0.groups) } == ["App Caches", "Browser Caches"], "with its groups")
-        try check(sheet.summary?.parts.map(\.id) == ["logs", "user-caches", "open-apps"], "what they hold is one part of the total")
+        try check(sheet.summary.map { $0.ticked > 0 && $0.ticked < 1 } == true, "what they hold is gray in the bar, as nothing ticks it")
         try check(Held.skipped(sheet.openApps) == "2 open apps skipped · \(CleanCopy.bytes(8_000))", Held.skipped(sheet.openApps) ?? "nil")
         try check(sheet.countWords.contains("2 of 2") && sheet.listedApps.isEmpty && sheet.sections?.openApps?.bytes == 8_000,
                   "one line for them all, no group of the count: \(sheet.countWords)")

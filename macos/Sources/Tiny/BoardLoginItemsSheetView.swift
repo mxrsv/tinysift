@@ -9,7 +9,7 @@ import TinyEngine
 // new: the board read the list when it showed (D94).
 //
 // Public API
-//   BoardLoginItemsSheetView(items:...)   the header, then the result line, the card and the two groups, or the page's words with no list
+//   BoardLoginItemsSheetView(items:...)   the header, then the result line, the figures and the two groups, or the page's words with no list
 //   BoardLoginItemsSheetHost(state:)      the sheet on the window's live state
 
 struct BoardLoginItemsSheetView: View {
@@ -85,7 +85,7 @@ struct BoardLoginItemsSheetView: View {
                                dismiss: result.dismissable ? { items.dismissNotice() } : nil)
     }
 
-    // MARK: Card
+    // MARK: Head
 
     private func summary(_ summary: BoardLoginItemsSheet.Summary) -> some View {
         let whole = Double(summary.parts.reduce(0) { $0 + $1.count })
@@ -93,6 +93,8 @@ struct BoardLoginItemsSheetView: View {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(summary.figure).font(Theme.number(.title)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
                 Text(summary.counts).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1)
+                Spacer(minLength: Theme.Space.s3)
+                if let running = summary.running { BoardRunningMark(words: running, font: .scaled(.body)) }
             }
             LookStackedBar(segments: summary.parts.map { part in
                 LookStackedBar.Segment(name: part.name, value: "\(part.count)", share: whole > 0 ? Double(part.count) / whole : 0,
@@ -101,22 +103,16 @@ struct BoardLoginItemsSheetView: View {
             .frame(height: BoardLayout.sheetBar)
             .clipShape(RoundedRectangle(cornerRadius: Theme.Look.Board.barRadius))
             .accessibilityHidden(true)
-            LookLegend(items: summary.parts.map { LookLegend.Item(name: $0.name, value: "\($0.count)", color: Self.color($0.fill)) },
-                       packed: true, summary: true)
         }
-        // The rows' inset at the sides, so the figure, the bar and the legend start and end where the rows do.
-        .padding(.horizontal, BoardLayout.sheetRowInset)
-        .padding(.vertical, BoardLayout.sheetCard)
-        .background(Theme.Look.Board.row, in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary.spoken)
     }
 
-    /// Running white, waiting the disk sheet's middle shade, off the bar's free fill: three parts that each reach 3:1 on the sheet and
-    /// are also told apart by their gaps and the legend's words (DESIGN.md "Board › Colour roles").
+    /// Running is the green of its dot, waiting the disk sheet's middle shade, off the bar's free fill: each reaches 3:1 on the sheet, and
+    /// their gaps and tooltips tell them apart too (DESIGN.md "Board › Colour roles").
     static func color(_ fill: BoardLoginItemsSheet.Part.Fill) -> Color {
         switch fill {
-        case .value: Theme.Look.Board.value
+        case .running: Theme.Look.Board.running
         case .waiting: Theme.Look.Board.diskShades[BoardLoginItemsSheet.waitingShade]
         case .off: Theme.Look.Board.free
         }
@@ -139,21 +135,41 @@ struct BoardLoginItemsSheetView: View {
         let rows = shown(group)
         let hidden = group.rows.count - rows.count
         return VStack(alignment: .leading, spacing: 0) {
-            BoardToolGroupHeader(name: group.title, note: group.note, figure: group.figure)
+            BoardLoginItemsHeading(title: group.title, figure: group.figure)
             BoardRows(rows) { row in
                 BoardLoginItemRow(row: row, busy: items.changing[row.id] != nil, focus: $focus) { items.toggle(row.id) }
             }
             if hidden > 0 {
-                BoardToolMoreLine(title: BoardLoginItemsSheet.more(hidden)) { expanded.insert(group.section) }
+                BoardToolMoreLine(title: BoardLoginItemsSheet.more(hidden), ticks: false) { expanded.insert(group.section) }
                     .accessibilityHint("Shows the rest of \(group.title)")
             }
         }
     }
 }
 
-/// One item (D244, D245): the tick's room (a lock where only System Settings can switch it), the owner's logo, the name with its second
-/// line after it, and the switch. The row opens nothing. A locked switch is dimmed in place, says why on hover and answers a press with the
-/// result line (`LoginItemsState.toggle`).
+/// A group's name and its count, over the rows' own edges: no tick stands before a row here, and its count ends where the switches do.
+private struct BoardLoginItemsHeading: View {
+    let title: String
+    let figure: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+            Text(title)
+            Spacer(minLength: 0)
+            Text(figure).numerals()
+        }
+        .font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        .padding(.horizontal, BoardLayout.sheetRowInset)
+        .frame(minHeight: BoardLayout.sheetItemMore)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One item (D244, D245, D364): the owner's logo, its name with its piece and any warning after it, when it starts and `Running` in columns
+/// of their own, then the switch, with a lock beside one only System Settings can change. What it is called on this Mac and what it runs are
+/// the name's tooltip. The row opens nothing. A locked switch is dimmed in place, says why on hover and answers a press with the result line
+/// (`LoginItemsState.toggle`).
 private struct BoardLoginItemRow: View {
     let row: BoardLoginItemsSheet.Row
     let busy: Bool
@@ -163,18 +179,26 @@ private struct BoardLoginItemRow: View {
 
     var body: some View {
         HStack(spacing: BoardLayout.sheetRowSpace) {
-            if let help = row.lockedHelp {
-                Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
-                    .frame(width: BoardLayout.sheetTick, height: BoardLayout.sheetTick).help(help).accessibilityHidden(true)
-            } else {
-                Color.clear.frame(width: BoardLayout.sheetTick, height: 1)
-            }
-            ItemIcon(source: logo, size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
-                .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
-                Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value)
-                    .lineLimit(1).truncationMode(.tail).mayCutOff().help(row.name)
-                second
+            HStack(spacing: BoardLayout.sheetRowSpace) {
+                ItemIcon(source: logo, size: CGSize(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture))
+                    .frame(width: BoardLayout.sheetPicture, height: BoardLayout.sheetPicture)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(verbatim: row.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.value).layoutPriority(1).mayCutOff()
+                    if let part = row.part {
+                        Text(verbatim: part).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).truncationMode(.middle).mayCutOff()
+                    }
+                    said
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(row.whole)
+                Text(row.starts).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    .frame(width: BoardLayout.loginStarts, alignment: .leading)
+                ZStack(alignment: .leading) {
+                    Color.clear.frame(height: 1)
+                    if row.running { BoardRunningMark(words: LoginItemsCopy.runningWord) }
+                }
+                .frame(width: BoardLayout.loginRunning)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -184,6 +208,13 @@ private struct BoardLoginItemRow: View {
                               onSpace: busy ? nil : toggle) { focus.wrappedValue = row.id }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken)
+            ZStack {
+                Color.clear.frame(height: 1)
+                if let help = row.lockedHelp {
+                    Image(systemName: "lock").font(.icon(.small)).foregroundStyle(Theme.Look.Board.caption).help(help).accessibilityHidden(true)
+                }
+            }
+            .frame(width: BoardLayout.sheetTick)
             switchControl
         }
         .padding(.horizontal, BoardLayout.sheetRowInset)
@@ -193,22 +224,16 @@ private struct BoardLoginItemRow: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The owner's warning in orange, a quiet note, then the owner, when it starts, `Running` and what it runs, cut from the middle.
-    private var second: some View {
-        HStack(spacing: Theme.Space.s1) {
-            if let warning = row.warning {
+    /// The owner's warning in orange, or a quiet note: never cut, so a long name gives way first.
+    @ViewBuilder private var said: some View {
+        if let warning = row.warning {
+            HStack(spacing: Theme.Space.s1) {
                 Image(systemName: Severity.warning.symbol).font(.icon(.micro)).accessibilityHidden(true)
-                    .foregroundStyle(Theme.Look.Board.warning)
-                Text(verbatim: warning).foregroundStyle(Theme.Look.Board.warning).fixedSize()
-                Text(verbatim: "·")
+                Text(verbatim: warning)
             }
-            if let note = row.note {
-                Text(verbatim: note).fixedSize()
-                Text(verbatim: "·")
-            }
-            Text(verbatim: row.line).truncationMode(.middle).mayCutOff().help(row.line)
+            .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.warning).fixedSize()
         }
-        .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+        if let note = row.note { Text(verbatim: note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize() }
     }
 
     /// An item's logo: its owner's app icon; a dashed app where the app is gone; a question mark where no app owns it.

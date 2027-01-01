@@ -8,8 +8,8 @@ import TinyEngine
 // (D243).
 //
 // Public API
-//   BoardLoginItemsSheet.make(items:now:)   the header's caption, then the list (result line, card, two groups) or a message
-//   BoardLoginItemsSheet.Row.of(_:)         one item's row: its second line, its warning and its switch
+//   BoardLoginItemsSheet.make(items:now:)   the header's caption, then the list (result line, figures, two groups) or a message
+//   BoardLoginItemsSheet.Row.of(_:alike:)   one item's row: its name, its warning, its two columns and its switch
 
 @MainActor struct BoardLoginItemsSheet: Equatable {
     static let title = AppState.Screen.loginItems.title
@@ -17,7 +17,7 @@ import TinyEngine
     /// A group lists ten items before `Show N more` (D108).
     static let rowLimit = 10
 
-    /// The card's waiting part: the disk sheet's middle shade (`Board.diskShades`, `#A3A3A3`), between running's white and off's free fill.
+    /// The card's waiting part: the disk sheet's middle shade (`Board.diskShades`, `#A3A3A3`), between running's green and off's free fill.
     static let waitingShade = 3
 
     enum Body: Equatable {
@@ -44,17 +44,19 @@ import TinyEngine
         var retries = false
     }
 
-    /// The card (D242): how many items are on, of how many, and one bar of three parts, running, waiting and off, in the board's
-    /// shades, told apart by gaps and the legend's words (DESIGN.md "Board › Colour roles": green is Smart Clean's alone).
+    /// The head (D242, D364): how many items are on, of how many, how many run now, and one bar of three parts, running in the green its
+    /// words' dot has, then waiting and off in the board's shades. Hovering a part names it.
     struct Summary: Equatable {
         let figure: String
         let counts: String
+        /// `11 running now`; nil while nothing runs.
+        let running: String?
         let parts: [Part]
         let spoken: String
     }
 
     struct Part: Equatable, Identifiable {
-        enum Fill: Equatable { case value, waiting, off }
+        enum Fill: Equatable { case running, waiting, off }
         let name: String
         let count: Int
         let fill: Fill
@@ -65,21 +67,25 @@ import TinyEngine
     struct Group: Equatable, Identifiable {
         let section: LoginItemRow.Section
         let title: String
-        /// How many only System Settings can turn off, in the background.
-        let note: String?
+        /// How many it holds.
         let figure: String
         let rows: [Row]
         var id: Int { section.rawValue }
     }
 
-    /// One item (D244, D245): its logo, its name, and one second line of its owner, when it starts, `Running` and what it runs. A warning
-    /// (`App is gone`, `Not signed by Apple`) leads that line in orange; a quiet note (`No app owns it`) leads it in gray.
+    /// One item (D244, D245, D364): its logo, its app's name, which piece of the app it is, then when it starts and `Running` in columns of
+    /// their own. A warning (`App is gone`, `Not signed by Apple`) follows the name in orange; a quiet note (`No app owns it`) in gray.
     struct Row: Equatable, Identifiable {
         let id: String
         let name: String
+        let part: String?
         let warning: String?
         let note: String?
-        let line: String
+        /// `At login`, or `Off`.
+        let starts: String
+        let running: Bool
+        /// What it is called on this Mac and what it runs, whole: the name's tooltip.
+        let whole: String
         let on: Bool
         let lock: LoginItemRow.Lock?
         /// Where the logo is read: the owner app or the item's own app.
@@ -91,13 +97,16 @@ import TinyEngine
         /// Why the switch cannot change, for its tooltip; nil when it can.
         var lockedHelp: String? { lock.map(LoginItemsCopy.lockedHelp) }
 
-        /// The row for VoiceOver: the name, its warning and its second line.
-        var spoken: String { [name, warning, note, line].compactMap { $0 }.joined(separator: ", ") }
+        /// The row for VoiceOver, which has no tooltip: everything it shows, then what it is called on this Mac.
+        var spoken: String {
+            [name, part, warning, note, starts, running ? LoginItemsCopy.runningWord : nil, whole.replacingOccurrences(of: "\n", with: ", ")]
+                .compactMap { $0 }.joined(separator: ", ")
+        }
 
-        static func of(_ row: LoginItemRow) -> Row {
+        /// `alike`: another row of the group reads the same, so this one gives its whole name as its piece.
+        static func of(_ row: LoginItemRow, alike: Bool = false) -> Row {
             var warning: String?
             var note: String?
-            var parts: [String] = []
             if case .unreadable = row.lock {
                 note = LoginItemsCopy.cantRead
             } else {
@@ -111,12 +120,11 @@ import TinyEngine
             if row.unchecked, note != LoginItemsCopy.cantRead { note = LoginItemsCopy.notChecked }
             if row.turnedBackOn { note = LoginItemsCopy.turnedBackOn }
             if row.notAppleSigned { warning = LoginItemsCopy.notSignedByApple }
-            if let owner = row.ownerName, owner != row.name, row.ownerInstalled { parts.append(owner) }
-            parts.append(LoginItemsCopy.starts(row.start, on: row.on))
-            if row.running { parts.append(LoginItemsCopy.runningWord) }
-            if !row.detail.isEmpty { parts.append(row.detail) }
-            return Row(id: row.id, name: row.name, warning: warning, note: note, line: parts.joined(separator: " · "), on: row.on,
-                       lock: row.lock, iconPath: row.iconPath, ownerState: row.ownerState, named: row.ownerName != nil)
+            let whole = [row.name, row.detail].filter { !$0.isEmpty && $0 != row.title }
+            return Row(id: row.id, name: row.title, part: alike ? row.name : row.part, warning: warning, note: note,
+                       starts: LoginItemsCopy.starts(row.start, on: row.on), running: row.running,
+                       whole: whole.isEmpty ? row.title : whole.joined(separator: "\n"), on: row.on, lock: row.lock, iconPath: row.iconPath,
+                       ownerState: row.ownerState, named: row.ownerName != nil)
         }
     }
 
@@ -171,32 +179,25 @@ import TinyEngine
     }
 
     static func summary(_ page: LoginItemsPage) -> Summary {
-        let parts = [Part(name: LoginItemsCopy.running, count: page.running, fill: .value),
+        let parts = [Part(name: LoginItemsCopy.running, count: page.running, fill: .running),
                      Part(name: LoginItemsCopy.waiting, count: page.waiting, fill: .waiting),
                      Part(name: LoginItemsCopy.off, count: page.off, fill: .off)]
-        let counts = "\(LoginItemsCopy.itemsOn(page.on)), \(LoginItemsCopy.ofTotal(page.total))"
+        let counts = LoginItemsCopy.onOf(page.total)
         let spoken = "\(page.on) \(counts). " + parts.map { "\($0.name) \($0.count)" }.joined(separator: ", ")
-        return Summary(figure: "\(page.on)", counts: counts, parts: parts, spoken: spoken)
+        return Summary(figure: "\(page.on)", counts: counts, running: page.running > 0 ? LoginItemsCopy.runningNow(page.running) : nil, parts: parts, spoken: spoken)
     }
 
     /// The two groups in the page's order: `Open at login` by name, `In the background` by owner (named owners first, gone and unknown
     /// last), each owner's items by name. A group with no item is not drawn.
     static func groups(_ page: LoginItemsPage) -> [Group] {
-        var rows: [LoginItemRow.Section: [Row]] = [:]
-        var locked: [LoginItemRow.Section: Int] = [:]
-        for line in page.lines {
-            switch line {
-            case .group(let section, _, let count): locked[section] = count
-            case .item(let row, _): rows[row.section, default: []].append(.of(row))
-            case .owner: break
-            }
-        }
+        var items: [LoginItemRow.Section: [LoginItemRow]] = [:]
+        for case .item(let row, _) in page.lines { items[row.section, default: []].append(row) }
         return LoginItemRow.Section.allCases.compactMap { section in
-            guard let list = rows[section], !list.isEmpty else { return nil }
-            let held = locked[section] ?? 0
+            guard let list = items[section], !list.isEmpty else { return nil }
+            let called = Dictionary(list.map { ([$0.title, $0.part ?? ""], 1) }, uniquingKeysWith: +)
             return Group(section: section, title: section == .openAtLogin ? LoginItemsCopy.openAtLogin : LoginItemsCopy.background,
-                         note: section == .background && held > 0 ? LoginItemsCopy.onlyInSettings(held) : nil,
-                         figure: LoginItemsCopy.count(list.count), rows: list)
+                         figure: "\(list.count)",
+                         rows: list.map { .of($0, alike: section == .background && called[[$0.title, $0.part ?? ""], default: 1] > 1) })
         }
     }
 

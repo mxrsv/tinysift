@@ -10,8 +10,23 @@ import TinyEngine
         try orderHoldsWhileSizesArrive()
         try uninstallFollowsThePick()
         try updateButtonsFollowTheUpdates()
+        try lastUsedReadsAtOnce()
         try await namesFirstListingFillsSizes()
-        print("PASS: 5 Applications table checks (rows from details, order while sizing, Uninstall… by pick, Update buttons, names-first listing)")
+        print("PASS: 6 Applications table checks (rows from details, order while sizing, Uninstall… by pick, Update buttons, how long ago an app was used, names-first listing)")
+    }
+
+    private static func lastUsedReadsAtOnce() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 0, minute: 30))!
+        func said(_ hours: Double) -> String { AppsTableModel.lastUsedTitle(now.addingTimeInterval(-hours * 3_600), now: now, calendar: calendar) }
+        try check(said(0.25) == "Today" && said(-2) == "Today", "this day, or a clock that ran ahead")
+        try check(said(1) == "Yesterday", "an hour ago, before midnight, was yesterday")
+        try check(said(6 * 24) == "6 days ago" && said(30 * 24) == "30 days ago", "days within a month")
+        try check(said(31 * 24) == "1 month ago" && said(95 * 24) == "3 months ago", "then months")
+        try check(AppsTableCopy.lastUsed(now, loading: false)?.contains("2026") == true && AppsTableCopy.lastUsed(nil, loading: true) == nil
+                  && AppsTableCopy.lastUsed(nil, loading: false) == "macOS has no last-used date for this app", "the date itself, or why there is none")
+        try check(said(364 * 24) == "12 months ago" && said(365 * 24) == "1 year ago" && said(800 * 24) == "2 years ago", "then years")
     }
 
     private static func app(_ id: String, _ name: String, size: UInt64 = 0, blocked: String? = nil) -> FfiInstalledApp {

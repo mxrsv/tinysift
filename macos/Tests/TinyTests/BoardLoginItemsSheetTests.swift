@@ -2,21 +2,22 @@ import Foundation
 import TinyEngine
 
 /// The board's Login Items sheet (spec 2026-12-13-widget-board, D94, D104, D108, D150, D201, D242 to D248; `BoardLoginItemsSheet`): the
-/// card counts what is on of what starts on its own, in three parts; the two groups are flat lists in the page's order; a row's second
-/// line names its owner, when it starts, `Running` and what it runs; the result line keeps Undo with no × until the next Refresh or switch;
+/// head counts what is on of what starts on its own, in three parts; the two groups are flat lists in the page's order; a row leads with
+/// its app's name (D364), its identifier in the tooltip, with when it starts and `Running` in columns; the result line keeps Undo with no × until the next Refresh or switch;
 /// the states with no list say the page's words; and every way in opens the sheet, never D68's toast. `FakeLoginItemsEngine` stands in
 /// for core: nothing on this Mac is read or switched.
 @MainActor enum BoardLoginItemsSheetTests {
     static func run() async throws {
         try await theCardCountsWhatStartsOnItsOwn()
         try await theGroupsAreFlatInThePagesOrder()
-        try theSecondLineSaysOwnerStartAndWhatItRuns()
+        try aRowSaysItsAppItsPieceAndWhenItStarts()
+        try identifiersReadAsNames()
         try await theResultLineKeepsUndoWithNoDismiss()
         try await aRefreshEndsTheLineButNotAChangesOwn()
         try await theStatesWithNoListSayThePagesWords()
         try await everyWayInOpensTheSheetAndSwitchesNothing()
-        print("PASS: 7 board Login Items sheet checks (the card's on of total and its three parts, two flat groups in the page's order "
-              + "with ten rows before Show N more, the second line's owner, start, Running and warnings, the result line's Undo with no ×, "
+        print("PASS: 8 board Login Items sheet checks (the head's on of total and its three parts, two flat groups in the page's order "
+              + "with ten rows before Show N more, a row's app, piece, start, Running and warnings, identifiers read as names, the result line's Undo with no ×, "
               + "a Refresh ending the line but not a change's own, the words with no list, every way in opening the sheet with no toast)")
     }
 
@@ -51,14 +52,14 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         let readAt = try unwrap(state.readAt, "a read")
         let sheet = BoardLoginItemsSheet.make(items: state, now: readAt.addingTimeInterval(125))
-        try check(sheet.caption == "Read 2 minutes ago", "the header says when the list was read and holds no figure: \(sheet.caption)")
+        try check(sheet.caption == "Checked 2 minutes ago", "the header says when the list was read and holds no figure: \(sheet.caption)")
         let card = try list(state).summary
         try check(card.figure == "9" && card.figure == "\(state.rows.filter(\.on).count)",
                   "the card's figure is the items on, the figure the tile writes: \(card.figure)")
-        try check(card.counts == "items on, of 10 that start on their own", "what the figure counts: \(card.counts)")
+        try check(card.counts == "on, of 10" && card.running == "3 running now", "what the figure counts: \(card.counts)")
         try check(card.parts.map(\.name) == ["Running now", "Waiting", "Off"] && card.parts.map(\.count) == [3, 6, 1],
                   "one bar of three parts, the page's three counts: \(card.parts.map(\.count))")
-        try check(card.parts.map(\.fill) == [.value, .waiting, .off], "each part its own board shade, never green (DESIGN.md: green is Smart Clean's)")
+        try check(card.parts.map(\.fill) == [.running, .waiting, .off], "each part its own fill, running the green of its dot")
         try check(card.spoken.contains("Running now 3") && card.spoken.contains("Off 1"), "VoiceOver reads the parts: \(card.spoken)")
     }
 
@@ -67,11 +68,11 @@ import TinyEngine
         defer { try? FileManager.default.removeItem(at: folder) }
         let groups = try list(state).groups
         try check(groups.map(\.title) == ["Open at login", "In the background"], "two groups: \(groups.map(\.title))")
-        try check(groups[0].rows.map(\.id) == ["login:better", "login:zen"] && groups[0].note == nil && groups[0].figure == "2 items",
+        try check(groups[0].rows.map(\.id) == ["login:better", "login:zen"] && groups[0].figure == "2",
                   "Open at login by name")
         try check(groups[1].rows.map(\.id) == ["gui:alt", "gui:g1", "system:g2", "system:sock", "system:dock", "system:px", "gui:cc", "gui:scout"],
                   "In the background flat, by owner with gone and unknown last, no owner's sub-header: \(groups[1].rows.map(\.id))")
-        try check(groups[1].note == "4 only in System Settings" && groups[1].figure == "8 items", "its note counts the locked items")
+        try check(groups[1].figure == "8", "the group counts its items")
         // Twelve agents of one owner: the view lists ten, then `Show 2 more` (D108); the logic keeps every row for it.
         let many = (0..<12).map { LoginItemsTests.item("gui:m\($0)", "helper-\($0 < 10 ? "0" : "")\($0)", owner: LoginItemsTests.owner("Many")) }
         let (crowded, _, other) = await loaded(many)
@@ -82,22 +83,25 @@ import TinyEngine
                   "ten rows, then `Show 2 more` with no size")
     }
 
-    private static func theSecondLineSaysOwnerStartAndWhatItRuns() throws {
+    private static func aRowSaysItsAppItsPieceAndWhenItStarts() throws {
         func row(_ item: FfiLoginItem) -> BoardLoginItemsSheet.Row { .of(LoginItemRow(item)) }
         let updater = row(LoginItemsTests.item("gui:g1", "Google Updater", owner: LoginItemsTests.owner("Google Chrome")))
-        try check(updater.line == "Google Chrome · At login · test.Google Updater" && updater.warning == nil && updater.note == nil,
-                  "an owner other than the item is named first: \(updater.line)")
+        try check(updater.name == "Google Chrome" && updater.part == "Google Updater" && updater.starts == "At login" && !updater.running
+                  && updater.warning == nil && updater.note == nil, "the app leads and its piece follows: \(updater)")
+        try check(updater.whole == "Google Updater\ntest.Google Updater", "the tooltip has the item's own name and label: \(updater.whole)")
         let alt = row(LoginItemsTests.item("gui:alt", "AltTab", pid: 11))
-        try check(alt.line == "At login · Running · test.AltTab", "an item that is its own owner skips the name, and says Running: \(alt.line)")
+        try check(alt.name == "AltTab" && alt.part == nil && alt.running, "an item that is its own app says its name once, and Running: \(alt)")
         let gone = row(LoginItemsTests.item("gui:lt", "LogiTuneAgent", owner: LoginItemsTests.owner("LogiTune", .gone)))
-        try check(gone.warning == "App is gone" && gone.note == nil, "a gone app's switchable item warns")
+        try check(gone.name == "LogiTune" && gone.warning == "App is gone" && gone.note == nil, "a gone app's switchable item warns")
         let goneDaemon = row(LoginItemsTests.item("system:dock", "com.docker.vmnetd", owner: LoginItemsTests.owner("Docker", .gone), control: .admin))
-        try check(goneDaemon.warning == nil && goneDaemon.note == "App is gone" && goneDaemon.lock == .admin && goneDaemon.lockedHelp != nil,
+        try check(goneDaemon.name == "Docker" && goneDaemon.part == "vmnetd" && goneDaemon.warning == nil && goneDaemon.note == "App is gone"
+                  && goneDaemon.lock == .admin && goneDaemon.lockedHelp != nil,
                   "a gone app's locked daemon is a quiet note, and its switch says why it is locked")
-        let unknown = row(LoginItemsTests.item("gui:cc", "ccblocks", owner: LoginItemsTests.owner(nil, .unknown)))
-        try check(unknown.note == "No app owns it" && !unknown.named, "no owner: a quiet note and the question-mark logo")
+        let unknown = row(LoginItemsTests.item("gui:cc", "dev.fixture.ccblocks", owner: LoginItemsTests.owner(nil, .unknown)))
+        try check(unknown.name == "ccblocks" && unknown.part == nil && unknown.note == "No app owns it" && !unknown.named
+                  && unknown.whole.hasPrefix("dev.fixture.ccblocks"), "no owner: its own name, a quiet note and the question-mark logo: \(unknown)")
         let off = row(LoginItemsTests.item("gui:scout", "tool-scout", owner: LoginItemsTests.owner(nil, .unknown), on: false))
-        try check(off.line == "Off · test.tool-scout" && !off.on, "an item off says Off where it would say when it starts")
+        try check(off.starts == "Off" && !off.on, "an item off says Off where it would say when it starts")
         let unreadable = row(LoginItemsTests.item("gui:bad", "Broken", control: .unreadable))
         try check(unreadable.note == "Can’t read this item", "an unreadable item says so")
         var signed = LoginItemRow(LoginItemsTests.item("gui:x", "Unsigned"))
@@ -107,19 +111,41 @@ import TinyEngine
         unchecked.unchecked = true
         try check(BoardLoginItemsSheet.Row.of(unchecked).note == "Not checked" && BoardLoginItemsSheet.Row.of(unchecked).warning == nil,
                   "an item whose signature was not judged says so, with no warning")
-        try check(alt.spoken == "AltTab, At login · Running · test.AltTab", "VoiceOver reads the name and its line: \(alt.spoken)")
-        // Core names a launch item by its label: the line says the program, else the plist, and the label only when there is neither.
+        try check(alt.spoken == "AltTab, At login, Running, test.AltTab", "VoiceOver reads the columns, then its label: \(alt.spoken)")
+        // Core names a launch item by its label: the tooltip says the program, else the plist, after it.
         var ghub = LoginItemsTests.item("gui:ghub", "com.logi.ghub", owner: LoginItemsTests.owner("Logitech G HUB"))
         ghub.label = "com.logi.ghub"
         ghub.program = "/Applications/lghub.app/Contents/MacOS/lghub_agent"
         ghub.plistPath = "/Library/LaunchAgents/com.logi.ghub.plist"
-        try check(row(ghub).line == "Logitech G HUB · At login · /Applications/lghub.app/Contents/MacOS/lghub_agent",
-                  "a label equal to the name gives way to the program: \(row(ghub).line)")
+        try check(row(ghub).whole == "com.logi.ghub\n/Applications/lghub.app/Contents/MacOS/lghub_agent", "the label, then the program: \(row(ghub).whole)")
         ghub.program = nil
-        try check(row(ghub).line == "Logitech G HUB · At login · /Library/LaunchAgents/com.logi.ghub.plist",
-                  "with no program, to the plist path: \(row(ghub).line)")
+        try check(row(ghub).whole == "com.logi.ghub\n/Library/LaunchAgents/com.logi.ghub.plist", "with no program, the plist path: \(row(ghub).whole)")
         ghub.plistPath = nil
-        try check(row(ghub).line == "Logitech G HUB · At login · com.logi.ghub", "with neither, the label stays: \(row(ghub).line)")
+        try check(row(ghub).name == "Logitech G HUB" && row(ghub).part == nil && LoginItemRow(ghub).said == "Logitech G HUB", "a label that only repeats the app")
+    }
+
+    /// Labels as apps write them, and names no word can be taken from.
+    private static func identifiersReadAsNames() throws {
+        for (label, owner, part) in [("com.apphousekitchen.aldente-pro-setapp.helper", "AlDente Pro", "helper"), ("com.lwouis.alt-tab-macos", "AltTab", nil),
+                                     ("com.google.GoogleUpdater.wake.system", "GoogleUpdater", "wake.system"), ("com.logi.dev-mgr", "Logi Options+", "dev-mgr"),
+                                     ("com.logi.optionsplus.updater", "Logi Options+", "updater"), ("com.logi.ghub.updater", "Logitech G HUB", "updater"),
+                                     ("com.paintbox.PaintBox.Daemon", "PaintBox", "Daemon"), ("Google Updater", "Google Chrome", "Google Updater"),
+                                     ("alttab", "AltTab", nil), ("com.spotify.client", "Spotify", nil), ("com.spotify.client.startuphelper", "Spotify", "startuphelper"),
+                                     ("com.docker", "Docker", nil), ("/usr/local/bin/tool", "Tool", "/usr/local/bin/tool")] as [(String, String, String?)] {
+            try check(ReadableName.part(of: label, owner: owner) == part, "\(label) of \(owner): \(ReadableName.part(of: label, owner: owner) ?? "nil")")
+        }
+        for (name, short) in [("com.acme.paint-tools-app", "paint-tools-app"), ("com.raycast", "raycast"), ("homebrew.mxcl.redis", "redis"),
+                              ("com.acme.paint.helper", "paint.helper"), ("Paint", "Paint"), ("Notes.app", "Notes.app"), ("My App 2.0", "My App 2.0"),
+                              ("com.spotify.client", "spotify.client"), ("us.zoom.xos", "zoom.xos"), ("com.acme.helper", "acme.helper"),
+                              ("Acme.Paint.2024", "Acme.Paint.2024"), ("com..odd", "com..odd"), ("", "")] {
+            try check(ReadableName.short(name) == short, "\(name): \(ReadableName.short(name))")
+        }
+        // Two of one app that read alike say which is which.
+        let twins = ["com.acme.paint", "com.acme.Paint"].enumerated().map { index, label in
+            LoginItemRow(LoginItemsTests.item("gui:t\(index)", label, owner: LoginItemsTests.owner("Paint")))
+        }
+        let rows = BoardLoginItemsSheet.groups(LoginItemsPage(rows: twins))[0].rows
+        try check(Set(rows.compactMap(\.part)) == ["com.acme.paint", "com.acme.Paint"], "rows alike give their whole name: \(rows.map(\.part))")
     }
 
     private static func theResultLineKeepsUndoWithNoDismiss() async throws {
