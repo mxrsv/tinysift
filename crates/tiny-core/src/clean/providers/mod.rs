@@ -480,6 +480,18 @@ pub fn desktop_report_only(provider: &dyn CleanProvider) -> Option<ReportOnly> {
     }
 }
 
+/// Whether `sift clean` removes this category's items for good whichever
+/// action is chosen: it runs the category's own tool, and no tool here moves
+/// anything to the Trash. False for a category it only reports.
+pub fn removed_for_good(provider: &dyn CleanProvider) -> bool {
+    let by_path = provider.desktop_trash_paths() || provider.desktop_empties_trash();
+    !by_path
+        && !provider.needs_admin()
+        && provider.desktop_report_only_reason() == ReportOnly::NotPerPathTrash
+        // `sift` only lists these models; `ollama rm` removes one.
+        && provider.id() != ollama_models::ID
+}
+
 /// Returns every provider in canonical id order. Filtering by risk level,
 /// `--category`, and runtime availability happens in `discover.rs`.
 ///

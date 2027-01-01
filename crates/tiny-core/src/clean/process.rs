@@ -1,14 +1,12 @@
 //! Running-app detection.
 //!
-//! Wraps `pgrep -a -x <name>` (exit 0 = at least one matching process) behind a
-//! `ProcessChecker` trait so tests can inject deterministic answers. `-a`: by
+//! Wraps `pgrep -a -x <name>` (exit 0 = at least one matching process) behind
+//! the `AppProbe` trait so tests can inject deterministic answers. `-a`: by
 //! default `pgrep` leaves out its own ancestors, so the terminal, editor or
 //! agent a command runs inside, and this app itself, would read as not running.
-//! `ProcessChecker` keeps the CLI's lenient semantics (a failed `pgrep` reads
-//! as "not running"); checked code uses the fallible `AppProbe`.
+//! A failed `pgrep` is an error, never "not running".
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use crate::runner::CommandRunner;
@@ -88,45 +86,9 @@ fn escape_regex(name: &str) -> String {
     })
 }
 
-impl AppProbe for PgrepChecker {
-    fn probe(&self, name: &str) -> Result<bool, String> {
-        Ok(self.is_running(name))
-    }
-}
-
-pub trait ProcessChecker {
-    /// Returns true if any process is currently running with the given name.
-    fn is_running(&self, name: &str) -> bool;
-}
-
-pub struct PgrepChecker;
-
-impl ProcessChecker for PgrepChecker {
-    fn is_running(&self, name: &str) -> bool {
-        Command::new("pgrep")
-            .args(["-a", "-x", name])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    }
-}
-
-/// Runtime helper used by providers when they only need a one-shot check.
-/// Tests should construct their own `ProcessChecker` instead of calling this.
-pub fn is_running(name: &str) -> bool {
-    PgrepChecker.is_running(name)
-}
-
-/// Returns true if any of the given names is running. Used by providers
-/// that gate on multiple process names (e.g. cargo + rustc).
-#[cfg(test)]
-pub fn any_running(checker: &dyn ProcessChecker, names: &[&str]) -> bool {
-    names.iter().any(|n| checker.is_running(n))
-}
-
 #[cfg(test)]
 pub mod test_support {
-    use super::{AppProbe, ProcessChecker};
+    use super::AppProbe;
     use std::collections::HashSet;
     use std::path::Path;
     use std::process::{Child, Command};
@@ -181,30 +143,17 @@ pub mod test_support {
         }
     }
 
-    impl ProcessChecker for MockChecker {
-        fn is_running(&self, name: &str) -> bool {
-            self.running.contains(name)
-        }
-    }
-
     impl AppProbe for MockChecker {
         fn probe(&self, name: &str) -> Result<bool, String> {
-            Ok(self.is_running(name))
+            Ok(self.running.contains(name))
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::MockChecker;
     use super::*;
-
-    #[test]
-    fn mock_reports_only_listed_names() {
-        let m = MockChecker::with_running(["Xcode"]);
-        assert!(m.is_running("Xcode"));
-        assert!(!m.is_running("cargo"));
-    }
+    use std::process::Command;
 
     #[test]
     fn runner_probe_distinguishes_running_absent_and_unknown() {
@@ -296,12 +245,5 @@ mod tests {
         let _ = child.wait();
         // `[` alone is an invalid regex and `sl..p` would match `sleep`.
         assert_eq!(results, vec![Ok(false); 5]);
-    }
-
-    #[test]
-    fn any_running_combines_names() {
-        let m = MockChecker::with_running(["rustc"]);
-        assert!(any_running(&m, &["cargo", "rustc"]));
-        assert!(!any_running(&m, &["npm", "yarn"]));
     }
 }

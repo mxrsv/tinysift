@@ -137,6 +137,37 @@ fn every_category_has_a_deliberate_desktop_decision() {
     }
 }
 
+/// `sift clean` must not offer these as recoverable, `conda-cache` and
+/// `rustup-toolchains` included. Report-only categories are absent: nothing
+/// of theirs is removed.
+#[test]
+fn categories_whose_tool_removes_for_good_are_named() {
+    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let providers = all_providers_with(&crate::options::CleanOptions::default(), runner);
+    let for_good: Vec<&str> = providers
+        .iter()
+        .filter(|p| removed_for_good(p.as_ref()))
+        .map(|p| p.id())
+        .collect();
+    assert_eq!(
+        for_good,
+        [
+            "pnpm",
+            "uv",
+            "bun-cache",
+            "pip-cache",
+            "simulator-devices",
+            "simulator-runtimes",
+            "conda-cache",
+            "rustup-toolchains",
+            "homebrew",
+            "docker",
+            "docker-volumes",
+            "time-machine-local",
+        ]
+    );
+}
+
 #[test]
 fn only_the_trash_can_be_emptied_from_the_desktop() {
     let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
