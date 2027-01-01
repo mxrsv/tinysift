@@ -383,7 +383,7 @@ instead of the home's project folders with every rule it applies there.
 because the disk runs low (spec [low space](../specs/2026-12-27-low-space-clean.md)).
 The app asks for it once a scheduled scan has finished ([`ScheduledCleanFlow`](../../macos/Sources/Tiny/ScheduledClean.swift)), only while
 the person's own choice is on and nobody is using the app, and only in development builds (`ScheduledCleanSwitch`). [`LowSpaceFlow`](../../macos/Sources/Tiny/LowSpace.swift) asks the same way after a scan
-for low space, under `LowSpaceSwitch`.
+for low space, only for `Clean for me`, which a release does not offer (`LowSpaceCleanSwitch`).
 
 - **Core picks the items.** The call takes no candidate ID, so a wrong list from the app cannot widen it. It reads the home's scan only,
   and fails as `PreviewInvalid` when there is none.

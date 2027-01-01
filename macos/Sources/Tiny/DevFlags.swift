@@ -10,7 +10,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case agentWorktrees = "TinyDevAgentWorktrees"
     /// The Auto schedule's own Clean (`ScheduledCleanSwitch`).
     case scheduledClean = "TinyDevScheduledClean"
-    /// `When space runs low` in Settings › Clean (`LowSpaceSwitch`).
+    /// `Clean for me` under `When space runs low` in Settings › Clean (`LowSpaceCleanSwitch`).
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
@@ -28,7 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .dockerPage: "Docker Page"
         case .agentWorktrees: "Agent Worktrees"
         case .scheduledClean: "Scheduled Clean"
-        case .lowSpaceClean: "Clean When Space Runs Low"
+        case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanScanList: "Smart Clean Scan List"
         case .foundFill: "Tile Blue by Size Found"

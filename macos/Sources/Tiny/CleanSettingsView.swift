@@ -16,7 +16,7 @@ struct CleanSettingsView: View {
     var body: some View {
         SettingsPage(title: "Clean") {
             ScanAutomaticallySettings(clean: clean, permissions: permissions, store: scanStore)
-            if LowSpaceSwitch.isOn { LowSpaceSettings(clean: clean, permissions: permissions, free: freeSpace) }
+            LowSpaceSettings(clean: clean, permissions: permissions, free: freeSpace)
             SettingsGroup("Scanning") {
                 choices
                 projectFolders

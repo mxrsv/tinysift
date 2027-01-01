@@ -562,7 +562,7 @@ final class AppSettings {
     var lowSpaceAction: LowSpaceAction {
         get {
             access(keyPath: \.lowSpaceAction)
-            return stored(Key.lowSpaceAction, LowSpaceAction.init(rawValue:)) ?? Default.lowSpaceAction
+            return (stored(Key.lowSpaceAction, LowSpaceAction.init(rawValue:)) ?? Default.lowSpaceAction).asOffered
         }
         set { withMutation(keyPath: \.lowSpaceAction) { defaults.set(newValue.rawValue, forKey: Key.lowSpaceAction) } }
     }
@@ -622,7 +622,7 @@ final class AppSettings {
             message: "Open in the menu bar only at login, the global shortcut, what the menu bar shows and in what order, the popover and sidebar "
                 + "pages, every alert and its level, quiet hours, alert timing and warning levels, the process list’s order, GB or GiB, "
                 + "the update rate, the network unit, agents, Clean’s idle days, which groups Smart Clean leaves out, "
-                + "deleting your files for good\(LowSpaceSwitch.isOn ? ", what happens when space runs low" : "") and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
+                + "deleting your files for good, what happens when space runs low and automatic scans return to their defaults. The lists kept from your last scans are deleted. Kept paths, "
                 + "folders to leave alone, folders to search for projects, permissions, Open at login, "
                 + (namesLook ? "the look, " : "") + "the Trash switch, what you share, Claude Code limits"
                 + ", asking Anthropic for them and update checks stay as they are.",

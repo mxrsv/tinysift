@@ -31,7 +31,7 @@ import TinyEngine
         try await foldersCoreDoesNotHaveYetAreAsked()
         try await aGroupTurnedOffWhileCoreAnswersIsAsked()
         try await scanEverythingComesFirst()
-        try searchKnowsItOnlyWhileItIsOffered()
+        try await aReleaseOnlyAsks()
         try await aPausedAlertIsSaidInTheApp()
         print("PASS: 28 low space checks")
     }
@@ -75,6 +75,8 @@ import TinyEngine
     private static func theSettingsStartOffAndReset() throws {
         let (defaults, cleanup) = suite()
         defer { cleanup() }
+        LowSpaceCleanSwitch.override = true
+        defer { LowSpaceCleanSwitch.override = nil }
         let settings = AppSettings(defaults: defaults)
         try check(settings.lowSpaceAction == .off && settings.lowSpaceLevelGB == 20, "off at 20 GB")
         settings.lowSpaceAction = .clean
@@ -205,8 +207,9 @@ import TinyEngine
     }
 
     private static func with(_ action: LowSpaceAction, taking ids: [String]? = ["a", "b"], _ body: (Launch) async throws -> Void) async throws {
-        LowSpaceSwitch.override = true
-        defer { LowSpaceSwitch.override = nil }
+        // `Ask me` is checked as a release has it.
+        LowSpaceCleanSwitch.override = action == .clean
+        defer { LowSpaceCleanSwitch.override = nil }
         let (defaults, cleanup) = suite()
         defer { cleanup() }
         let launch = await Launch(defaults, clock: Clock(), action: action, taking: ids)
@@ -507,12 +510,19 @@ import TinyEngine
         try check(!paused && !quiet && notifier.posted.count == 1, "neither goes out, and neither counts as shown")
     }
 
-    private static func searchKnowsItOnlyWhileItIsOffered() throws {
-        defer { LowSpaceSwitch.override = nil }
-        for offered in [true, false] {
-            LowSpaceSwitch.override = offered
-            try check(SearchWords.settings.contains { $0.title == LowSpaceCopy.title } == offered, "search lists it when Settings does")
+    /// A release offers Off and Ask me. A `Clean for me` kept from a development build asks there: it scans, says so and cleans nothing.
+    private static func aReleaseOnlyAsks() async throws {
+        try await with(.clean) { launch in
+            LowSpaceCleanSwitch.override = false
+            try check(LowSpaceAction.offered == [.off, .ask] && launch.settings.lowSpaceAction == .ask, "what is kept reads as Ask me")
+            let ran = await launch.look()
+            let asked = await launch.engine.unattendedModes, executed = await launch.engine.executed
+            try check(ran && asked.isEmpty && executed.isEmpty && launch.said.first?.place == .review, "it asks, got \(launch.said)")
+            LowSpaceCleanSwitch.override = true
+            try check(LowSpaceAction.offered == LowSpaceAction.allCases && launch.settings.lowSpaceAction == .clean, "the choice itself is kept")
         }
+        try check(SearchWords.settings.contains { $0.title == LowSpaceCopy.title }, "search lists the group")
+        try check(AppSettings.resetCopy(namesLook: false).message.contains("what happens when space runs low"), "Reset names it")
     }
 
     private static func timeAsleepIsNotTimeLow() async throws {

@@ -84,17 +84,15 @@ struct LowSpaceStore {
         levelGB = settings.lowSpaceLevelGB
     }
 
-    private var chosen: LowSpaceAction { LowSpaceSwitch.isOn ? settings.lowSpaceAction : .off }
-
     func verdict() -> LowSpaceRule.Verdict {
-        LowSpaceRule.verdict(action: chosen, free: free(), levelGB: settings.lowSpaceLevelGB, lowSince: lowSince, memory: store.memory, now: now(),
-                             waitsForFirstScan: state.lowSpaceWaitsForFirstScan, quiet: state.isQuietForScheduledScan)
+        LowSpaceRule.verdict(action: settings.lowSpaceAction, free: free(), levelGB: settings.lowSpaceLevelGB, lowSince: lowSince,
+                             memory: store.memory, now: now(), waitsForFirstScan: state.lowSpaceWaitsForFirstScan, quiet: state.isQuietForScheduledScan)
     }
 
     /// One look. The returned task ends when the scan it started, and what followed, have.
     @discardableResult
     func check() -> Task<Void, Never>? {
-        guard chosen != .off, let free = free() else { return nil }
+        guard settings.lowSpaceAction != .off, let free = free() else { return nil }
         guard LowSpaceRule.isLow(free: free, levelGB: settings.lowSpaceLevelGB) else {
             lowSince = nil
             // Clearly over the level the dip is over; the next one is answered anew.
@@ -148,7 +146,7 @@ struct LowSpaceStore {
     }
 
     private func syncTimer() {
-        guard chosen != .off else { return stop() }
+        guard settings.lowSpaceAction != .off else { return stop() }
         guard timer == nil else { return }
         timer = Task { [weak self] in
             while !Task.isCancelled {
@@ -163,7 +161,6 @@ struct LowSpaceStore {
         withObservationTracking {
             _ = settings.lowSpaceAction
             _ = settings.lowSpaceLevelGB
-            _ = LowSpaceSwitch.isOn
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -176,7 +173,7 @@ struct LowSpaceStore {
     /// A new choice or level starts afresh: the disk has to stay low for the whole hold again, and what an earlier one answered does not
     /// silence it. A new level alone still waits the day after the last scan, so moving it never cleans twice in a day. Leaving `Clean for me` ends its run before the next item; Off also stops the scan.
     func changed() {
-        let action = chosen, levelGB = settings.lowSpaceLevelGB
+        let action = settings.lowSpaceAction, levelGB = settings.lowSpaceLevelGB
         guard action != self.action || levelGB != self.levelGB else { return syncTimer() }
         // A new level alone lets a running scan answer: what follows it reads the level then.
         if action != self.action { changedSinceStart = true }
@@ -212,7 +209,7 @@ extension AppState {
     /// shown in the app until dismissed, since files went and macOS may not be allowed to say so.
     /// `say` answers whether macOS shows it; where it does not, the app does.
     func lowSpaceScanFinished(_ found: LowSpaceFound, say: @escaping (LowSpaceNotice) async -> Bool) async -> Bool {
-        let action = { LowSpaceSwitch.isOn ? self.settings.lowSpaceAction : .off }
+        let action = { self.settings.lowSpaceAction }
         let isQuiet = { self.isQuietForScheduledScan }
         // A level moved while core builds the preview, or folders to leave alone that core does not have yet: asked instead.
         let level = settings.lowSpaceLevelGB

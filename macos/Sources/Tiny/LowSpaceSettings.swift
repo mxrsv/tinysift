@@ -15,7 +15,7 @@ struct LowSpaceSettings: View {
         SettingsGroup(LowSpaceCopy.title) {
             SettingsChoiceRow(icon: .symbol("internaldrive"), title: LowSpaceCopy.row,
                               note: LowSpaceCopy.note(settings.lowSpaceAction, waitsForFirstScan: waitsForFirstScan),
-                              values: LowSpaceAction.allCases, label: \.title,
+                              values: LowSpaceAction.offered, label: \.title,
                               selection: Binding(get: { settings.lowSpaceAction }, set: { pick($0) }))
                 .settingsFoundMark(LowSpaceCopy.title)
             if settings.lowSpaceAction != .off {

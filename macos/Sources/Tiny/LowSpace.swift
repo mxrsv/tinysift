@@ -4,6 +4,12 @@ import Foundation
 enum LowSpaceAction: String, CaseIterable, Sendable {
     case off, ask, clean
 
+    /// What the person can pick in this build.
+    static var offered: [LowSpaceAction] { LowSpaceCleanSwitch.isOn ? allCases : [.off, .ask] }
+
+    /// A `Clean for me` kept from a build that offers it asks in one that does not: nothing is ever cleaned there.
+    var asOffered: LowSpaceAction { Self.offered.contains(self) ? self : .ask }
+
     var title: String {
         switch self {
         case .off: "Off"

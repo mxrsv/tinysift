@@ -150,6 +150,12 @@ smaller window sizes.
   a scan missed while it was closed runs after the next start. A scan waits while something else runs, while a sheet is open on
   screen, and for a day after you change a tick or clean. It only reads: nothing is removed until you clean, and your ticks come back,
   except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
+  **When space runs low** ([group](../../macos/Sources/Tiny/LowSpaceSettings.swift)) is **Off** until you pick **Ask me**: when the startup
+  disk's free space stays below the level you set (20 GB, from 5 to 500) for 5 minutes, TinySift runs the same read-only scan and sends one
+  notification with what you can clean; a click opens Smart Clean's review, or Large Files when nothing was found. It cleans nothing. One
+  drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are never less than a day
+  apart. Like the schedule, it needs TinySift open, waits while you use the app, and starts only after your first scan. Where no
+  notification can be shown, the app shows the message itself ([rule](../../macos/Sources/Tiny/LowSpace.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
   **30 days**, 7 by default), **Use Trash for rebuilt items** and **Kept paths** (see **Manage Rules…** below). The number is how many days
   without edits, commits or uncommitted changes make a project's build output idle: a project is in use up to and including that

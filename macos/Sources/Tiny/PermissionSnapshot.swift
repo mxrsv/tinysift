@@ -93,12 +93,12 @@ extension Main {
             agents.settings.scanHour = 12
             scanStore.lastRunAt = Date(timeIntervalSinceNow: -24 * 60 * 60)
         }
-        // `When space runs low` with its level row; every other scene keeps the switch's own answer.
+        // `When space runs low` with its level row, as a release draws it; every other scene keeps the switch's own answer.
         if scene == .settingsCleanLowSpace {
-            LowSpaceSwitch.override = true
+            LowSpaceCleanSwitch.override = false
             agents.settings.lowSpaceAction = .ask
         }
-        defer { if scene == .settingsCleanLowSpace { LowSpaceSwitch.override = nil } }
+        defer { if scene == .settingsCleanLowSpace { LowSpaceCleanSwitch.override = nil } }
         let view = SettingsView(permissions: permissions, clean: clean, updater: updater, initialSection: section,
                                 initialProtectionPanel: showsRules ? .rules : .none, launchAtLogin: loginItem,
                                 scanStore: scanStore, query: scene == .settingsSearch ? "disk" : "", freeSpace: { 62_400_000_000 })
