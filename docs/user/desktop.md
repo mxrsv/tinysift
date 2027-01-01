@@ -155,7 +155,7 @@ smaller window sizes.
   notification with what you can clean; a click opens Smart Clean's review, or Large Files when nothing was found. It cleans nothing. One
   drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are at least a day apart;
   picking a step again starts afresh. It needs TinySift open, in the menu bar at least, and waits while you use the app, while something
-  else runs and for a day after you change a tick or clean. Until TinySift has asked about Full Disk Access, it waits for your first scan
+  else runs and for a day after you change a tick or clean. If TinySift still has to ask about Full Disk Access, it waits for your first scan
   ([watch](../../macos/Sources/Tiny/LowSpaceWatch.swift)). Where no
   notification can be shown, the app shows the message itself ([rule](../../macos/Sources/Tiny/LowSpace.swift)).
   The page also has **Build output is idle after** (**7 days**, **14 days** or
