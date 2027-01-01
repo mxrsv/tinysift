@@ -56,7 +56,7 @@ struct GrainTileFace: View {
         } else if let figure = content.figure {
             // The number stays white in warning too: the mark beside it says so.
             ViewThatFits(in: .horizontal) {
-                // A time that runs out is worth a smaller figure, before it goes.
+                // A limit's time is worth a figure one step smaller, before it goes.
                 ForEach(steps.prefix(2), id: \.self) { row(figure, step: $0, whole: true) }
                 ForEach(steps, id: \.self) { row(figure, step: $0, whole: false) }
             }
@@ -65,7 +65,8 @@ struct GrainTileFace: View {
         }
     }
 
-    /// The figure and what stands beside it; without `whole` it leaves out when a limit resets, which its popover says too.
+    /// The figure and what stands beside it, each at its full width: a stack shares its room before it knows what each needs, and cut the
+    /// reset where all fit. Without `whole` it leaves out when a limit resets, which its popover says too.
     private func row(_ figure: String, step: TypeScale.Step, whole: Bool) -> some View {
         let aside = content.aside
         return HStack(alignment: .firstTextBaseline, spacing: BoardLayout.gap * scale) {
@@ -76,14 +77,16 @@ struct GrainTileFace: View {
                     Image(systemName: "bolt.fill").font(.icon(.small, by: scale)).foregroundStyle(Theme.Look.Board.value)
                 }
             }
+            .fixedSize()
             if let up = aside?.up {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s1 * scale) {
                     arrow("arrow.up")
                     number(up, step: step)
                 }
+                .fixedSize()
             }
-            if content.low { warning }
-            if content.limit != nil, !content.tall, let words = aside?.words { line(words, step: .caption) }
+            if content.low { warning.fixedSize() }
+            if content.limit != nil, !content.tall, let words = aside?.words { line(words, step: .caption).fixedSize() }
             if whole, !content.tall, aside?.resets != nil || aside?.runsOut != nil {
                 Spacer(minLength: 0)
                 HStack(spacing: Theme.Space.s1 * scale) {
@@ -91,6 +94,7 @@ struct GrainTileFace: View {
                     Text(aside?.resets ?? aside?.runsOut ?? "").font(.scaled(.micro, by: scale)).monospacedDigit()
                 }
                 .foregroundStyle(Theme.Look.Board.caption)
+                .fixedSize()
             }
         }
         .lineLimit(1)

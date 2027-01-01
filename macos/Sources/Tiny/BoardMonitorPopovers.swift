@@ -131,22 +131,24 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
         HStack(spacing: Theme.Space.s2) {
             lead()
             Spacer(minLength: Theme.Space.s2)
-            if let quit {
-                Text(quit.title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
-                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
-                    .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
-                    .contentShape(Capsule())
-                    .statsActivatable(cornerRadius: BoardLayout.Popover.row / 2, focusShown: { quitFocused = $0 }, action: quit.action)
-                    .handCursor()
-                    .help(quit.spoken)
-                    .opacity(lit || quitFocused ? 1 : 0)
-                    // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
-                    .fixedSize()
-                    .frame(width: lit || quitFocused ? nil : 0, alignment: .trailing)
-                    .padding(.leading, lit || quitFocused ? 0 : -Theme.Space.s2)
-                    .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                if let quit {
+                    Text(quit.title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
+                        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+                        .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
+                        .contentShape(Capsule())
+                        .statsActivatable(cornerRadius: BoardLayout.Popover.row / 2, focusShown: { quitFocused = $0 }, action: quit.action)
+                        .handCursor()
+                        .help(quit.spoken)
+                        .opacity(lit || quitFocused ? 1 : 0)
+                        // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
+                        .fixedSize()
+                        .padding(.trailing, Theme.Space.s2)
+                        .frame(width: lit || quitFocused ? nil : 0, alignment: .trailing)
+                        .accessibilityHidden(true)
+                }
+                HStack(spacing: Theme.Space.s2) { trail() }
             }
-            trail()
         }
         .padding(.horizontal, Theme.Space.s2)
         .frame(height: BoardLayout.Popover.row)
