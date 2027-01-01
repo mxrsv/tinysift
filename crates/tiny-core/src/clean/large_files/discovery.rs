@@ -51,7 +51,7 @@ use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::archive_beside::{is_checked_archive, unpacked_beside};
+use super::archive_beside::{extracted_beside, is_checked_archive, unpacked_beside};
 use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
@@ -435,6 +435,10 @@ pub(super) fn scan_home_on(
         }
     }
     let mut kept_out = HashSet::new();
+    let met_archives = match walk.compare {
+        Some(_) => archives.clone(),
+        None => Vec::new(),
+    };
     if let Some(repos) = walk.repos {
         let unchecked;
         (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
@@ -444,7 +448,7 @@ pub(super) fn scan_home_on(
         archives.retain(|a| !kept_out.contains(a));
         scan.unchecked_projects = unchecked;
     }
-    let alone = match walk.compare {
+    let mut alone = match walk.compare {
         None => {
             add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
             HashSet::new()
@@ -467,14 +471,22 @@ pub(super) fn scan_home_on(
                 cancel,
                 progress,
             );
-            let mut compared = compared.unwrap_or_default();
-            for path in add_exact_copies(&mut scan, compared.copies, &mut archives) {
-                compared.alone.remove(&path);
-            }
+            let compared = compared.unwrap_or_default();
+            add_exact_copies(&mut scan, compared.copies, &mut archives);
             compared.alone
         }
     };
     add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
+    // An archive and its unpacked files are copies of each other, whether or
+    // not the archive has a row (git tracks it, or it is a copy itself).
+    for archive in met_archives {
+        if let Some((_, unpacked)) = unpacked_beside(&archive) {
+            alone.remove(&archive);
+            unpacked.iter().for_each(|path| {
+                alone.remove(path);
+            });
+        }
+    }
     for file in &mut scan.files {
         if matches!(file.group, Group::OnlyCopy | Group::OtherLarge) && alone.contains(&file.path) {
             file.group = Group::NoCopyFound;
@@ -951,15 +963,9 @@ fn add_copies(
 /// Group 1 by content (`HomeWalk::compare`): a copy leaves groups 3 and 4,
 /// and so does the file that stays, which the copy's row names. An archive of
 /// either kind, and one with a copy's row inside its unpacked folder, is
-/// taken out of `archives`: no row may need another to stay. Returns those
-/// archives and their unpacked files, which are no one's only copy.
-fn add_exact_copies(
-    scan: &mut HomeScan,
-    copies: Vec<ExactCopy>,
-    archives: &mut Vec<PathBuf>,
-) -> Vec<PathBuf> {
+/// taken out of `archives`: no row may need another to stay.
+fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut Vec<PathBuf>) {
     let mut settled: HashSet<PathBuf> = HashSet::new();
-    let mut explained = Vec::new();
     for ExactCopy { row, keeper, rule } in copies {
         let Ok(frees) = private_allocated_bytes(&row.path) else {
             continue;
@@ -1005,21 +1011,13 @@ fn add_exact_copies(
         });
     }
     archives.retain(|archive| {
-        let Some((extracted, unpacked)) = unpacked_beside(archive) else {
-            return !settled.contains(archive);
-        };
-        let needed = scan
-            .files
-            .iter()
-            .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside));
-        if !needed && !settled.contains(archive) {
-            return true;
-        }
-        explained.push(archive.clone());
-        explained.extend(unpacked);
-        false
+        !settled.contains(archive)
+            && !extracted_beside(archive).is_some_and(|extracted| {
+                scan.files
+                    .iter()
+                    .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside))
+            })
     });
-    explained
 }
 
 /// Group 1 (LV-L6): an archive whose contents sit unpacked beside it leaves

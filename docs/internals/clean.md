@@ -1165,14 +1165,17 @@ pairs of step 2b.
   `copy_min_bytes`. Such a file can still be the one that stays.
 - **Which stays.** The model in a hidden folder when there is one (`kept_by_tool`). Else, with two or more to offer, Duplicates' rule
   ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)) among those; with one, the file that cannot be offered
-  (`installer` when Installers lists it, else `not_offered`). `keep_rule` is the reason between the row and the file that stays, and
+  (`installer` when it is an installer row's file, else `not_offered`). `keep_rule` is the reason between the row and the file that stays, and
   `unsaid` when the rule, asked about these two alone, would choose the other.
 - **The rows.** Every other file is a `copies` row, `Same content as <file name>`, with the same `must_remain` and refusal of a request
   that holds both. The file that stays leaves groups 3 and 4: its copy's row names it. Length and picture are set only for a video whose
   header says them. An archive that is a copy, or whose unpacked folder holds a copy's row, gets no row of step 2c, so no row of the group
-  needs another to stay; neither it nor its unpacked files are then called `no_copy_found`.
+  needs another to stay. An archive unpacked beside itself and its unpacked
+  files are never called `no_copy_found`, whether or not the archive has a row.
+- **Two tools' copies.** Identical models in two hidden folders are no copies to remove; each keeps the group and words it has without a
+  comparison.
 - **No other copy found** (`no_copy_found`). A group 3 or 4 file that no compared file is identical to. It says nothing about the places
-  the walk leaves out (`~/Library`, hidden folders, libraries, other drives), so the page writes where it looked beside the title. A file stays
+  the walk leaves out (`~/Library`, hidden folders, libraries, folders only in iCloud, other drives), so the page writes where it looked beside the title. A file stays
   in its old group, with its old words, when another of its length could not be read or is only in iCloud, or when it is a document package.
 
 **Scan, step 3: Remove these elsewhere**

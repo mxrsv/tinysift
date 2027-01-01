@@ -161,7 +161,7 @@ struct ComparedCopy: Equatable {
     private static func why(_ rule: String) -> String {
         switch rule {
         case "kept_by_tool": "That one stays because it is in a hidden folder, where a tool may use it."
-        case "installer": "That one is listed under Installers, so only one of the two can go."
+        case "installer": "That one stays because it is the installer of an app on this Mac."
         case "not_offered": "That one stays because this list does not offer it."
         case "not_in_downloads_or_backup": "That one stays because it is not in Downloads, Desktop or a backup folder."
         case "original_name": "That one stays because it has the original name."

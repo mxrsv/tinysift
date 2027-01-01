@@ -77,8 +77,8 @@ import TinyEngine
         try check(home.displayReason == "Same as a.bin in your home folder, which stays" && unknown.kind == "File · .bin", home.displayReason)
         try check(unknown.whatItIs == "This file and a.bin in your home folder hold the same contents. That one stays.", "a rule this build does not know is not explained: \(unknown.whatItIs)")
         let installer = copy("/Users/alice/Archive/Foo.dmg", stays: "/Users/alice/Downloads/Foo.dmg", rule: "installer", lens: "installer")
-        try check(LargeFilesDetails(file: installer, modified: nil).whatItIs.hasSuffix("That one is listed under Installers, so only one of the two can go."),
-                  "a file with a row of its own is not said to be left out")
+        try check(LargeFilesDetails(file: installer, modified: nil).whatItIs.hasSuffix("That one stays because it is the installer of an app on this Mac."),
+                  "a file with a row of its own says what it is")
         let dump = copy("/Users/alice/Downloads/2026-07-13 11-57-38.sql", stays: "/Users/alice/Documents/2026-07-13 11-57-38.sql", rule: "original_name")
         try check(dump.title == "2026-07-13 11-57-38", "only a video is a recording: \(dump.title)")
         // Paired by name: the released words.

@@ -197,7 +197,8 @@ fn a_model_a_tool_keeps_stays_for_the_one_in_plain_sight() {
     assert_eq!(of.keep_rule, KeepRule::KeptByTool);
 }
 
-/// Each tool looks for it in its own folder, so neither file is offered.
+/// Each tool looks for it in its own folder, so neither is a copy to remove:
+/// both keep the group and the words they have without a comparison.
 #[test]
 fn a_model_a_tool_keeps_is_never_the_one_that_goes() {
     let mut home = Home::new();
@@ -310,6 +311,13 @@ fn an_archive_row_and_a_copy_row_never_need_each_other() {
             ("set.zip".into(), "only_copy", None)
         ]
     );
+    // Git has the archive, which gets no row for that.
+    let mut home = Home::new();
+    fs::create_dir_all(home.root.join("code/.git")).unwrap();
+    let tracked = home.write("code/set.zip", &packed);
+    home.write("code/set/film.mp4", &film);
+    home.tracked = Tracked(vec![tracked]);
+    assert_eq!(rows(&home.scan()), [("film.mp4".into(), "only_copy", None)]);
     // Neither: the archive's row, as without a comparison.
     let home = Home::new();
     home.write("Downloads/set.zip", &packed);
