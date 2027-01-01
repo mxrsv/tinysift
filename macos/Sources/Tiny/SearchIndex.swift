@@ -5,12 +5,13 @@ import TinyEngine
 /// Pure: the panel hands it what the app already holds and draws what comes back. Nothing here reads the Mac.
 enum SearchGroup: Int, CaseIterable, Sendable {
     /// Declaration order is the tie order of two groups with an equally good match.
-    case suggested, actions, sessions, apps, onThisMac, processes, installed, ports, pages, settings, busy
+    case suggested, actions, sessions, apps, cleanup, onThisMac, processes, installed, ports, pages, settings, busy
 
     var title: String {
         switch self {
         case .suggested: "Suggested"
         case .actions: "Actions"
+        case .cleanup: "Clean"
         case .onThisMac: "Also on this Mac"
         case .processes: "Processes"
         case .busy: "Using the most now"

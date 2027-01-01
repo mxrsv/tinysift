@@ -111,7 +111,8 @@ smaller window sizes.
   sidebar: pages hidden there before the board start as hidden tiles once, and **Edit Board** hides tiles now; **Search** (⌘K) lists
   every page the board opens ([search](../../macos/Sources/Tiny/AppStateSearch.swift)), by its name or in
   everyday words ([words](../../macos/Sources/Tiny/SearchWords.swift)): `uninstall` finds Applications, `cache` finds Smart
-  Clean, and an app that is not running or a setting is found by name. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
+  Clean, and an app that is not running or a setting is found by name. `simulator`, `xcode` and `derived data` find what Xcode leaves, in Smart Clean
+  or Projects. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
   or updates still opens its own review or question first.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
