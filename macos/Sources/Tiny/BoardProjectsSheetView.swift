@@ -54,25 +54,28 @@ struct BoardProjectsSheetView: View {
 
     private var listed: Bool { (projects.phase == .ready || projects.keepsList) && projects.totals.allProjects > 0 }
     private var shownKept: KeptList? { projects.phase == .ready ? nil : kept }
+    private var banner: Bool { !listed && shownKept != nil && BoardKeptListView.hasBanner(scanning: projects.isScanning) }
     private var problem: String? { if case .failed(let message) = projects.phase { message } else { nil } }
 
     var body: some View {
         let sheet = BoardProjectsSheet.make(projects: projects, now: now, saved: saved)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardProjectsSheet.title, caption: sheet.caption, scanning: projects.isScanning,
-                            offersScan: projects.phase != .idle || shownKept != nil, scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardProjectsSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: projects.isScanning,
+                            offersScan: !banner && (projects.phase != .idle || shownKept != nil), scanLeads: shownKept != nil, scanHeld: held, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 if let history = actions.history {
                     BoardSheetButton(title: CleanHistory.title, action: history).help("What Projects cleaned and moved")
                 }
             }
             let result = BoardProjectsSheet.Result.of(projects, finder: finder)
-            if let freed { freed }
-            if let result { resultLine(result) }
+            // At the foot of the summary card (D361), or under the header where the sheet shows no card, or a dimmed one.
+            let inCard = listed && !projects.keepsList
+            if !inCard { resultLines(result) }
             if let rescan = projects.rescan { BoardToolRescan(rescan: rescan) }
             if listed {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
-                    BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken)
+                    BoardToolSummary(figure: sheet.figure, counts: sheet.counts, legend: sheet.legend, share: sheet.share, spoken: sheet.spoken,
+                                     results: inCard ? cardResults(result) : nil)
                     BoardToolChips(chips: sheet.chips, select: { projects.setFilter(BoardProjectsSheet.filter(chip: $0)) },
                                    note: ProjectsModel.Hub.filterNote)
                 }
@@ -83,7 +86,7 @@ struct BoardProjectsSheetView: View {
                 footer(sheet)
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: projects.isScanning, held: held, problem: problem, checksFiles: checksFiles,
-                                  picture: .folder)
+                                  picture: .folder, now: now, scan: scan)
             } else {
                 BoardSheetCentred { message }
             }
@@ -114,6 +117,15 @@ struct BoardProjectsSheetView: View {
     }
 
     // MARK: Result line
+
+    @ViewBuilder private func resultLines(_ result: BoardProjectsSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
+
+    private func cardResults(_ result: BoardProjectsSheet.Result?) -> AnyView? {
+        freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+    }
 
     private func resultLine(_ result: BoardProjectsSheet.Result) -> some View {
         BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
@@ -305,7 +317,8 @@ struct BoardProjectsSheetView: View {
         }
         let lock = worktree.locked ? worktree.lockReason : nil
         return BoardToolRow(id: BoardProjectsSheet.focusID(worktree), name: worktree.title, reason: BoardProjectsSheet.caption(worktree),
-                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked, tick: tick, lockReason: lock, open: open,
+                            size: BoardProjectsSheet.size(worktree), sizeQuiet: !worktree.ticked,
+                            sizing: worktree.bytes == nil && !worktree.unmeasurable, tick: tick, lockReason: lock, open: open,
                             // The facts' symbols hang before the name's edge, so their words start under the name as Large Files' do.
                             columns: columns(state: worktree.status, detailsLeading: Self.factsLeading),
                             focus: $focus,

@@ -11,8 +11,8 @@ import TinyEngine
 extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
-        case searchResults = "search-results", searchActions = "search-actions", searchConfirm = "search-confirm",
-             searchNone = "search-none", searchWords = "search-words", searchInstalled = "search-installed", searchSetting = "search-setting"
+        case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
+             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -64,6 +64,7 @@ extension Main {
         case board, boardFirstScan = "board-first-scan",
              boardScanning = "board-scanning"
         case boardCleaning = "board-cleaning"
+        case boardLastScan = "board-last-scan"
         case boardRunning = "board-running"
         case boardReady = "board-ready", boardFreed = "board-freed"
         case boardTrashEmpty = "board-trash-empty", boardTrashAccess = "board-trash-access",
@@ -74,6 +75,7 @@ extension Main {
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"
         case boardDiskApplications = "board-disk-applications", boardDiskMacOS = "board-disk-macos"
+        case boardDiskChanged = "board-disk-changed", boardDiskChangedFirst = "board-disk-changed-first"
         case boardReview = "board-review", boardReviewKept = "board-review-kept", boardReviewWorst = "board-review-worst",
              boardEmptyTrash = "board-empty-trash", boardCleanTick = "board-clean-tick", boardCleanTicked = "board-clean-ticked",
              boardCleanTickedApps = "board-clean-ticked-apps"
@@ -268,8 +270,8 @@ extension Main {
             try await renderStatsPages(scene, to: url)
             return
         }
-        if searchScenes.contains(scene) {
-            try await renderSearch(scene, to: url)
+        if searchPanelScenes.contains(scene) {
+            try await renderSearchPanel(scene, to: url)
             return
         }
         if agentsSheetScenes.contains(scene) {

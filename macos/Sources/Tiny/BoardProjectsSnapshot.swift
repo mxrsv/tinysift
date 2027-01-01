@@ -107,9 +107,8 @@ extension Main {
         default: break
         }
         let worst = scene == .boardProjectsMore || scene == .boardProjectsKeptScanning
-        let listed = NavigationSections.listed
         let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
-            : NSSize(width: BoardLayout.defaultWindow(listed: listed).width, height: BoardLayout.defaultWindow(listed: listed).height)
+            : NSSize(width: BoardLayout.defaultWindow.width, height: BoardLayout.defaultWindow.height)
         // The history sheet is opened from the Projects sheet, which its crumb names.
         let history = scene == .boardCleanHistory
             ? CleanHistory.sections(ProjectsFixture.history(now: Date()), now: Date()) { _ in true } : []

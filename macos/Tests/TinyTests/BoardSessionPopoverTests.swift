@@ -51,7 +51,7 @@ import TinyEngine
     /// D261: the board's one Sessions tile opens the Agents sheet, whose lines open each session's popover; a limit opens its own.
     private static func theSessionsTileOpensTheSheet() throws {
         let sessions = (1...5).map { BoardAgents.Session(id: "s\($0)", tool: .claudeCode, label: "repo\($0)", cpu: Double(100 - $0)) }
-        let tiles = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 40, share: 0.4)], sessions: sessions).tiles
+        let tiles = BoardAgents(limits: [BoardAgents.Limit(tool: .codex, window: "5-hour", percentLeft: 40, share: 0.4)]).tiles + [BoardAgents.sessionsTile(sessions)]
         try check(tiles.map(\.id) == ["limit-codex", "sessions"], "a limit, then every session as one tile: \(tiles.map(\.id))")
         try check(tiles[0].opensPopover && !tiles[1].opensPopover && tiles[1].target == .screen(.agents), "the tile opens the sheet, not a popover")
     }

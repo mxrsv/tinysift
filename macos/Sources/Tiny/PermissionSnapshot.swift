@@ -107,7 +107,7 @@ extension Main {
             .environment(\.alertMonitor, alerts).environment(\.menuBarLive, live).environment(\.globalShortcut, shortcut)
         // The main window on its Settings tab (D282), at the board's own size or the window's least. A long page scrolls.
         let least = NSSize(width: WindowLayout.minimumWidth, height: WindowLayout.minimumHeight)
-        let own = BoardLayout.defaultWindow(listed: NavigationSections.listed)
+        let own = BoardLayout.defaultWindow
         try await renderInTitledWindow(BoardView(content: BoardFixture.busy(), openSearch: {}, page: AnyView(view))
                                             .ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark),
                                        size: minimum ? least : NSSize(width: own.width, height: own.height), to: url, pageScrolls: true)

@@ -12,6 +12,7 @@ import SwiftUI
 private struct BoardFlightKey: EnvironmentKey { static let defaultValue: BoardFlight? = nil }
 private struct BoardGlowKey: EnvironmentKey { static let defaultValue: BoardGlow? = nil }
 private struct CountedLinesKey: EnvironmentKey { static let defaultValue: CountedLines? = nil }
+private struct SheetIsAsideKey: EnvironmentKey { static let defaultValue = false }
 private struct BoardFlightStillKey: EnvironmentKey { static let defaultValue: TimeInterval? = nil }
 
 extension EnvironmentValues {
@@ -29,6 +30,12 @@ extension EnvironmentValues {
     var countedLines: CountedLines? {
         get { self[CountedLinesKey.self] }
         set { self[CountedLinesKey.self] = newValue }
+    }
+
+    /// The sheet is out of sight while a clean's dots fly: a line that comes in then counts once the sheet is back.
+    var sheetIsAside: Bool {
+        get { self[SheetIsAsideKey.self] }
+        set { self[SheetIsAsideKey.self] = newValue }
     }
 
     /// A scene's moment of the flight, in seconds; nil plays it.
@@ -120,9 +127,11 @@ struct CountUpText: View {
     let text: String
     let counts: Bool
     @State private var startedAt: Date?
+    @State private var waits = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.playsEntryMotion) private var playsEntryMotion
     @Environment(\.countedLines) private var lines
+    @Environment(\.sheetIsAside) private var isAside
 
     private static let lasts = 0.6
 
@@ -143,6 +152,7 @@ struct CountUpText: View {
             }
             .onAppear { count() }
             .onChange(of: text) { count() }
+            .onChange(of: isAside) { if !isAside, waits { start() } }
             .task(id: startedAt) {
                 guard startedAt != nil else { return }
                 try? await Task.sleep(for: .seconds(Self.lasts))
@@ -151,7 +161,16 @@ struct CountUpText: View {
     }
 
     private func count() {
-        let isNew = lines?.isNew(text) == true
-        startedAt = isNew && counts && playsEntryMotion && !reduceMotion ? .now : nil
+        guard lines?.isNew(text) == true else {
+            startedAt = nil
+            waits = false
+            return
+        }
+        if isAside { waits = true } else { start() }
+    }
+
+    private func start() {
+        waits = false
+        startedAt = counts && playsEntryMotion && !reduceMotion ? .now : nil
     }
 }

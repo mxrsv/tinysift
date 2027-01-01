@@ -27,8 +27,8 @@ import TinyEngine
         let emptied = EmptiedTrash(place: .largeFiles, freed: 7 * gb, upperBound: false, startedAt: start)
         try check(TrashFreed.make(emptied, record: nil) == TrashFreed(title: "\(CleanCopy.bytes(7 * gb)) freed", detail: nil), "no readings: none is said")
         record.freeSpace = [.init(at: start, freeBytes: 46_000_000_000), .init(at: start, freeBytes: 53_000_000_000)]
-        let line = LookSmartCleanFreeSpace(before: 46_000_000_000, now: 53_000_000_000, capacity: nil)?.line
-        try check(TrashFreed.make(emptied, record: record).detail == line, "both readings: \(String(describing: line))")
+        let line = LookSmartCleanFreeSpace(before: 46_000_000_000, now: 53_000_000_000, capacity: nil)?.aside
+        try check(TrashFreed.make(emptied, record: record).detail == line && line?.contains(" free now, was ") == true, "both readings: \(String(describing: line))")
         record.freeSpace[1] = .init(at: start, freeBytes: 47_000_000_000)
         try check(TrashFreed.make(emptied, record: record).detail?.contains("macOS still holds part of this space") == true, "a rise under half says why")
         let later = CleanRunReport(preview: preview, startedAt: start.addingTimeInterval(60))

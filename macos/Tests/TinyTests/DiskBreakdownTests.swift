@@ -352,7 +352,7 @@ import TinyEngine
         try check(rows.last?.warning == false && LookDiskRows.defaultPick(rows) == rows.first?.id, "the row is neutral and the largest group is picked")
     }
 
-    private static func waitUntil(_ condition: () async -> Bool) async throws {
+    static func waitUntil(_ condition: () async -> Bool) async throws {
         for _ in 0..<200 {
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(5))

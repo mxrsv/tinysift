@@ -196,6 +196,8 @@ import TinyEngine
     /// CA2: the scheduled scan; it reads only and starts the same scan the user's own button starts.
     private var scheduledScan: ScheduledScan?
     private var lowSpace: LowSpaceWatch?
+    /// The daily disk measurement (D314).
+    private var diskMeasure: DiskMeasureSchedule?
 #endif
 
     override init() {
@@ -218,6 +220,7 @@ import TinyEngine
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
         state.actions.keepReserve()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
+        if let store = DiskGrowthStore.standard() { state.breakdown.keepHistory(in: store) }
 #if !TINY_LOGIC_CHECKS
         // Never from the checks' binary: it would read and write the person's own lists.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
@@ -376,6 +379,9 @@ import TinyEngine
         startGlobalShortcut()
         startScheduledScan()
         startLowSpaceWatch()
+        let measure = DiskMeasureSchedule(state: state, power: SystemPowerSource())
+        measure.start()
+        diskMeasure = measure
         controller.setMainWindow(mainWindow)
         controller.openWindowAction = openWindowAction
         menuBar = controller

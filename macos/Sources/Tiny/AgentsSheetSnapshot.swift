@@ -20,8 +20,7 @@ extension Main {
         default: nil
         }
         let reference = scene == .agentsSheet
-        let listed = NavigationSections.listed
-        let hug = BoardLayout.defaultWindow(listed: listed)
+        let hug = BoardLayout.defaultWindow
         let size = scene == .agentsSheetWorst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.height(rows: 4))
             : NSSize(width: hug.width, height: hug.height + (scene == .agentsSheetSessionPopover ? SessionPopoverFixture.room : 0))
         let session = sessionPopover(scene, inputs: inputs)

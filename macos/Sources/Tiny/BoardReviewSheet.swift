@@ -132,6 +132,15 @@ struct BoardReviewSheetView: View {
             // A run's outcome with its Empty Trash and a failure stay in view: Clean must never seem to do nothing.
             if let folderResult = review.folderResult { folderResultLine(folderResult) }
             if let notice = review.notice { noticeLine(notice) }
+            if !alone, let age = review.lastScanAge {
+                BoardLastScanBanner(age: age, held: review.locked) {
+                    // A job in the way is said in the footer, with the button that waits for it.
+                    if review.footerHold(hold) == nil {
+                        BoardScanAgainButton(title: BoardReview.scanAgain, held: review.locked, leads: true, scan: actions.scanAgain)
+                    }
+                }
+                .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s3)
+            }
             if let rescan = review.rescan { SmartCleanRescanLine(line: rescan, share: review.scanShare) }
             // The figure and the warnings scroll away with the list, as the Startup disk sheet's summary does, so no number of them squeezes
             // it (D267). A body with no rows has nothing to scroll.
@@ -152,7 +161,7 @@ struct BoardReviewSheetView: View {
                 .id(review.scanList != nil)
                 .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in follows = false }
             }
-            if !alone { footer }
+            if !alone, review.lastScanAge == nil || review.footerHold(hold) != nil { footer }
         }
         // The list lays out first, then scrolls to where the sheet was opened (More: the groups after the board's four, D29).
         .task(id: focus) {
@@ -168,6 +177,9 @@ struct BoardReviewSheetView: View {
         }
     }
 
+    /// The list is of an earlier scan: one runs over it, or none ran since this launch (D353).
+    private var past: Bool { review.rescan != nil || review.lastScanAge != nil }
+
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
         if let led {
@@ -176,7 +188,7 @@ struct BoardReviewSheetView: View {
         } else if let summary = review.summary {
             BoardReviewSummaryView(summary: summary)
                 .padding(.horizontal, BoardLayout.sheetInset).padding(.bottom, Theme.Space.s2)
-                .opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+                .opacity(past ? Theme.Look.Board.dimmedFigure : 1)
         }
         if let gap = review.gap {
             BoardReviewGapRow(gap: gap, access: access, open: gapOpens, disclose: discloseGap, allow: actions.allowAccess)
@@ -317,9 +329,9 @@ struct BoardReviewSheetView: View {
     @ViewBuilder private var listBody: some View {
         switch review.body {
         case .groups, .kept:
-            groups.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
-            openApps.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
-            leftovers.opacity(review.rescan == nil ? 1 : Theme.Look.Board.dimmedFigure)
+            groups.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
+            openApps.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
+            leftovers.opacity(!past ? 1 : Theme.Look.Board.dimmedFigure)
             groupsOff
         case .scanning:
             if let list = review.scanList {

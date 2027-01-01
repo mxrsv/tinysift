@@ -170,6 +170,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   a measured group, Not measured and a folder. [Level stack](../../macos/Sources/Tiny/StorageLevels.swift)
 - **Saved disk measurement** — The last finished startup disk report. Storage loads it across launches and uses its capacity
   and measured figures together. Opening Storage does not start a walk. [Store](../../macos/Sources/Tiny/DiskBreakdownStore.swift)
+  A week of them is kept to compare
+  ([history](../../macos/Sources/Tiny/DiskGrowthHistory.swift)) and one starts by itself about once a day
+  ([schedule](../../macos/Sources/Tiny/DiskMeasureSchedule.swift)).
 
 ## Duplicates
 

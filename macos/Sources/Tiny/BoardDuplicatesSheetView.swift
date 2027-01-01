@@ -57,8 +57,8 @@ struct BoardDuplicatesSheetView: View {
     var body: some View {
         let sheet = BoardDuplicatesSheet.make(page: page, folder: folder, now: now, saved: saved, held: heldBy)
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: sheet.caption, scanning: page.isScanning,
-                            offersScan: page.phase != .notScanned || shownKept != nil, scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
+            BoardToolHeader(title: BoardDuplicatesSheet.title, caption: banner ? LastScanLook.scope(of: sheet.caption) : sheet.caption, scanning: page.isScanning,
+                            offersScan: !banner && (page.phase != .notScanned || shownKept != nil), scanLeads: shownKept != nil, scanHeld: scanHeld, scanAgain: scan, stop: stopClicked,
                             close: actions.close, trail: trail, trailBack: actions.trailBack) {
                 BoardSheetButton(title: FolderScopeCopy.scanFolder, action: actions.scanFolder)
                     .disabled(folderHeld != nil).help(folderHeld ?? FolderScopeCopy.duplicatesPickHelp)
@@ -68,8 +68,9 @@ struct BoardDuplicatesSheetView: View {
                 }
             }
             let result = BoardDuplicatesSheet.Result.of(page, finder: finder)
-            if let freed { freed }
-            if let result { resultLine(result) }
+            // At the foot of the summary card (D361), or under the header where the sheet shows no card, or a dimmed one.
+            let inCard = BoardDuplicatesSheet.lists(page) && !page.keepsList
+            if !inCard { resultLines(result) }
             if let rescan = page.rescan { BoardToolRescan(rescan: rescan) }
             if let unread = BoardDuplicatesSheet.unread(page) {
                 BoardToolNotice(text: unread) {
@@ -79,7 +80,8 @@ struct BoardDuplicatesSheetView: View {
             if BoardDuplicatesSheet.lists(page) {
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     BoardToolSummary(lead: sheet.figureLead, figure: sheet.figure, counts: BoardDuplicatesSheet.counts, legend: sheet.legend,
-                                     share: sheet.share, spoken: sheet.spoken)
+                                     share: sheet.share, spoken: sheet.spoken,
+                                     results: inCard ? cardResults(result) : nil)
                     BoardToolChips(chips: sheet.chips) { id in page.show(DuplicatesKind(rawValue: id)) }
                 }
                 .padding(.horizontal, BoardLayout.sheetInset)
@@ -90,7 +92,7 @@ struct BoardDuplicatesSheetView: View {
                                 action: actions.move) { EmptyView() }
             } else if let shownKept {
                 BoardKeptListView(list: shownKept, scanning: page.isScanning, held: scanHeld, problem: problem, checksFiles: checksFiles,
-                                  picture: .file)
+                                  picture: .file, now: now, scan: scan)
             } else {
                 BoardSheetCentred { message }
             }
@@ -98,6 +100,7 @@ struct BoardDuplicatesSheetView: View {
         .animation(reduceMotion ? nil : Theme.Motion.base, value: page.detailsGroup)
     }
 
+    private var banner: Bool { !BoardDuplicatesSheet.lists(page) && shownKept != nil && BoardKeptListView.hasBanner(scanning: page.isScanning) }
     /// The whole home's only: a folder's sheet has no kept list.
     private var shownKept: KeptList? {
         guard folder == nil else { return nil }
@@ -126,8 +129,17 @@ struct BoardDuplicatesSheetView: View {
         page.cancel()
     }
 
+    @ViewBuilder private func resultLines(_ result: BoardDuplicatesSheet.Result?) -> some View {
+        if let freed { freed }
+        if let result { resultLine(result) }
+    }
+
+    private func cardResults(_ result: BoardDuplicatesSheet.Result?) -> AnyView? {
+        freed == nil && result == nil ? nil : AnyView(VStack(spacing: 0) { resultLines(result) })
+    }
+
     private func resultLine(_ result: BoardDuplicatesSheet.Result) -> some View {
-        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, markFollowsTitle: true, actions: result.actions.map { action in
+        BoardToolResult(mark: result.mark, title: result.title, detail: result.detail, actions: result.actions.map { action in
             switch action {
             case .stop(let enabled):
                 BoardToolResult.Action(title: DuplicatesCopy.stop, enabled: enabled, help: "Stop before the next file", run: page.stopMove)

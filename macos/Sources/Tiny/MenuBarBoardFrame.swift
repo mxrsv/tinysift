@@ -20,6 +20,8 @@ struct MenuBarBoardFrame<Results: View>: View {
     var visit = 0
     let actions: PopoverActions
     var height = MenuBarBoardSize.height(visible: nil, rows: nil)
+    /// The Top apps row a scene draws as pointed at.
+    var pointedApp: String?
     @ViewBuilder let results: () -> Results
 
     var body: some View {
@@ -34,7 +36,8 @@ struct MenuBarBoardFrame<Results: View>: View {
                 } else {
                     VStack(spacing: MenuBarBoardSize.gap) {
                         strip
-                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp)
+                        MenuBarBoardApps(apps: board.apps, rows: rows, open: actions.openApp, quit: actions.quitRow,
+                                 quitHeld: actions.quitHeld, visit: visit, pointed: pointedApp)
                             .padding(.horizontal, MenuBarBoardSize.edge)
                     }
                 }
@@ -68,7 +71,8 @@ struct MenuBarBoardFrame<Results: View>: View {
                 ForEach(Array(board.rows.enumerated()), id: \.offset) { _, row in
                     HStack(spacing: BoardLayout.gap) {
                         ForEach(row) { tile in
-                            BoardTile(content: tile, open: tile.target.map { target in { actions.openTarget(target) } })
+                            BoardTile(content: tile, open: tile.target.map { target in { actions.openTarget(target) } },
+                                      openFace: tile.faceTarget.map { target in { actions.openTarget(target) } })
                         }
                     }
                     // A row with a tile that can draw a bar keeps its lane under every value, as a board strip does (D231).
@@ -85,6 +89,23 @@ private struct MenuBarBoardApps: View {
     let apps: [PopoverProcessRow]?
     let rows: Int
     let open: (String) -> Void
+    /// A row's Quit (M34).
+    let quit: (PopoverProcessRow) -> Void
+    let quitHeld: String?
+    let visit: Int
+    let pointed: String?
+    @State private var held: [PopoverProcessRow]?
+    @State private var hovering = false
+    @State private var focused: String?
+
+    /// Holds the rows as they stand while the pointer or the keyboard is on the list, and lets them move once both have left.
+    private func hold() {
+        guard hovering || focused != nil else {
+            held = nil
+            return
+        }
+        if held == nil { held = apps.map { Array($0.prefix(rows)) } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MenuBarBoardSize.rowGap) {
@@ -99,7 +120,15 @@ private struct MenuBarBoardApps: View {
             .foregroundStyle(Theme.Look.Board.caption)
             .frame(height: MenuBarBoardSize.listTitle)
             if let apps {
-                ForEach(apps.prefix(rows)) { row in MenuBarBoardAppRow(row: row) { open(row.id) } }
+                ForEach(MenuBarBoardHold.rows(held, now: Array(apps.prefix(rows)))) { row in
+                    MenuBarBoardAppRow(row: row, quit: row.quitKey == nil ? nil : { quit(row) }, quitHeld: quitHeld,
+                                       pointed: row.id == pointed, focus: { on in
+                        if on { focused = row.id } else if focused == row.id { focused = nil }
+                        hold()
+                    }) {
+                        open(row.id)
+                    }
+                }
             } else {
                 SidebarRunningMark()
                     .frame(maxWidth: .infinity)
@@ -108,6 +137,20 @@ private struct MenuBarBoardApps: View {
             }
         }
         .frame(height: MenuBarBoardSize.list(rows: rows), alignment: .top)
+        // The gaps between rows belong to the list too.
+        .contentShape(Rectangle())
+        .onHover { on in
+            hovering = on
+            hold()
+        }
+        // The pointer can be waiting here before the first sample, with no later event to hold on.
+        .onChange(of: apps == nil) { hold() }
+        // The popover can close under the pointer, with no exit: every open starts with the list as it is.
+        .onChange(of: visit) {
+            hovering = false
+            focused = nil
+            held = nil
+        }
         .accessibilityElement(children: .contain).accessibilityLabel("Top apps")
     }
 }
@@ -123,10 +166,23 @@ private func columns<Name: View, CPU: View, Memory: View>(@ViewBuilder name: () 
     }
 }
 
+/// One app. With `quit`, the pointer or keyboard focus shows its Quit at the end of the name's column, as the board's CPU popover does; it
+/// asks first, and VoiceOver offers it as an action on the row.
 private struct MenuBarBoardAppRow: View {
     let row: PopoverProcessRow
+    let quit: (() -> Void)?
+    /// Why Quit cannot act now; it dims and says so.
+    let quitHeld: String?
+    let pointed: Bool
+    /// The keyboard focus came to the row or its Quit, or left both.
+    let focus: (Bool) -> Void
     let open: () -> Void
     @State private var hovering = false
+    @State private var rowFocused = false
+    @State private var quitFocused = false
+
+    private var lit: Bool { hovering || pointed }
+    private var showsQuit: Bool { quit != nil && (lit || rowFocused || quitFocused) }
 
     var body: some View {
         columns {
@@ -135,20 +191,45 @@ private struct MenuBarBoardAppRow: View {
                 // An app's name is the Mac's, not the app's to choose (menu bar spec, inferred).
                 Text(row.name).font(.scaled(.label)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).mayCutOff()
             }
+            .padding(.trailing, showsQuit ? MenuBarBoardSize.quit : 0)
         } cpu: {
             Text(row.cpu).font(Theme.number(.label, .value)).foregroundStyle(Theme.Look.Board.value)
         } memory: {
             Text(row.memory).font(Theme.number(.label, .value)).foregroundStyle(Theme.Look.Board.value)
         }
         .frame(height: MenuBarBoardSize.row)
-        .background(hovering ? Theme.Look.Board.popoverRowHover : .clear,
+        .background(lit ? Theme.Look.Board.popoverRowHover : .clear,
                     in: RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius, style: .continuous))
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .help(row.name)
         .accessibilityElement(children: .ignore).accessibilityLabel("\(row.name), CPU \(row.cpu), memory \(row.memory)")
-        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
+        .accessibilityActions {
+            if let quit, quitHeld == nil { Button(AppQuitLabel.spoken(for: row.name), action: quit) }
+        }
+        .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusShown: { rowFocused = $0 }) { open() }
         .handCursor()
+        // Over the row's own click, so Quit never opens the window as well.
+        .overlay(alignment: .trailing) {
+            if let quit { quitButton(quit) }
+        }
+        .onHover { hovering = $0 }
+        .onChange(of: rowFocused || quitFocused) { _, on in focus(on) }
+    }
+
+    private func quitButton(_ quit: @escaping () -> Void) -> some View {
+        Text(AppQuitLabel.bare).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
+            .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+            .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
+            .contentShape(Capsule())
+            .statsActivatable(cornerRadius: MenuBarBoardSize.row / 2, focusShown: { quitFocused = $0 }, action: quit)
+            .handCursor()
+            .disabled(quitHeld != nil)
+            // Held, it still takes the click, so a press on it never opens the row under it.
+            .overlay { if quitHeld != nil { Color.clear.contentShape(Capsule()).onTapGesture {} } }
+            .help(quitHeld ?? AppQuitLabel.spoken(for: row.name))
+            .opacity(showsQuit ? (quitHeld == nil ? 1 : Theme.Look.Board.dimmedFigure) : 0)
+            .accessibilityHidden(true)
+            .padding(.trailing, MenuBarBoardSize.cpuColumn + MenuBarBoardSize.memoryColumn + 2 * Theme.Space.s2)
     }
 }
 

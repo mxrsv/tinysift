@@ -181,19 +181,24 @@ final class AppState {
     let lookStorage: LookStorageSplitState
     /// The main window's page (`MainWindowTab`).
     var mainTab = MainWindowTab.board
-    /// The board's page, while it has them (`BoardTabsSwitch`).
+    /// The board's page (`BoardPage`).
     var boardPage = BoardPage.clean
     /// The Applications sheet comes up on its Leftovers list: the Leftovers tile opened it.
     @ObservationIgnored var boardAppsOnLeftovers = false
-    /// The search modal is open (SB1, SR1): the sidebar's field and ⌘F open it.
+    /// Search is open (SB1, D340): the board's field, ⌘F and ⌘K open it.
     var statsSearchOpen = false
     /// The board's open sheet (spec 2026-12-13-widget-board, D31), drawn over the dimmed board; nil when none is open. Closing it closes
     /// the whole trail behind it (D154: Esc and a click on the dimmed board close every sheet).
     var boardSheet: BoardSheet? {
         didSet {
+            // Whatever opens or closes a sheet meanwhile shows at once.
+            boardSheetReturns()
             if boardSheet == nil { boardTrail = [] }
             if boardSheet?.kind != .review { boardScanAskInSheet = false }
-            if boardSheet?.kind != .applications { boardUninstallAsk = nil }
+            if boardSheet?.kind != .applications {
+                boardUninstallAsk = nil
+                boardUpdateAsk = nil
+            }
             if boardSheet?.kind != .applications { boardAppShown = nil }
             dropCleansOfClosedSheets()
             if emptiedTrash?.place != boardSheet?.kind { emptiedTrash = nil }
@@ -216,10 +221,16 @@ final class AppState {
     /// whose Result sheet waits behind it.
     @ObservationIgnored var boardFlightWaits: BoardFlight?
     @ObservationIgnored var boardResultWaits: UUID?
+    /// The open sheet is out of sight while a clean's dots fly; it stays `boardSheet`, drawn where it was.
+    var boardSheetAside = false
+    /// Smart Clean's Result sheet opens as the flight under way ends, so the sheet that stepped aside for it does not come back first.
+    @ObservationIgnored var boardResultFollows = false
     /// TinySift is the app in front; checks replace it.
     @ObservationIgnored var isFront: @MainActor () -> Bool = { NSApp?.isActive ?? false }
     /// macOS's Reduce Motion; checks replace it.
     @ObservationIgnored var reducesMotion: @MainActor () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The person is doing something in the open sheet that hiding it would break off; checks replace it.
+    @ObservationIgnored var usesSheet: @MainActor () -> Bool = { SheetStepsAside.inUse }
     /// The Empty Trash that a tool's open sheet still shows the result of; gone with that sheet.
     var emptiedTrash: EmptiedTrash?
     /// What the Trash held before Smart Clean's run `run` began (`readOlderTrash`).
@@ -231,6 +242,8 @@ final class AppState {
     var boardTrail: [BoardSheet] = []
     /// The disk sheet's `Uninstall…`, until the Applications sheet it opened takes it (`BoardApplicationsSheet.ask`).
     var boardUninstallAsk: BoardUninstallAsk?
+    /// Search's `Update…`, taken by the Applications sheet.
+    var boardUpdateAsk: BoardUpdateAsk?
     /// The app Search opened the Applications sheet for, by bundle path, until that sheet takes it (`BoardApplicationsSheet.show`).
     var boardAppShown: String?
     /// The apps macOS says are running now, for Search's `Not running` (D284); a check gives its own.
@@ -357,6 +370,8 @@ final class AppState {
     /// Agent sessions in the last process sample; read only when `readsAgents`, and only trustworthy while a sample is current.
     private var sampledSessions: [AgentSession] = [] { didSet { sessionsVersion &+= 1 } }
     @ObservationIgnored private(set) var sessionsVersion = 0
+    /// True once the sessions were read a first time. The process list arrives before their folders, so an empty list says nothing until then.
+    private(set) var sessionsRead = false
     /// The sessions of the tools that are on (AT1): the one list every screen, the popover and the alerts read, so a tool switched
     /// off leaves them at once, before the next sample.
     var agentSessions: [AgentSession] {
@@ -640,7 +655,8 @@ final class AppState {
         }
         for (page, tile) in [(projects.clean, Screen.projects), (browsers.clean, Screen.browsers)] {
             page.reportArrived = { [weak self] in
-                self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash))
+                self?.boardRemoved(BoardRemoval(tile: tile.rawValue, freed: $0.bytesFreed, moved: $0.bytesMovedToTrash,
+                                                wentWrong: $0.failedCount > 0 || $0.skippedCount > 0 || $0.stopped != nil))
             }
         }
         clean.trashFoundEmpty = { [weak self] in self?.noTrashToEmpty() }
@@ -1465,6 +1481,8 @@ final class AppState {
         guard !Task.isCancelled, interval == visibleInterval else { return }
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         agentGeneration = sample
+        // This runs after a failed list too, over the rows of the last good one: with none yet, nothing was read.
+        if !sessionsRead, sampledAt != nil { sessionsRead = true }
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
         if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.

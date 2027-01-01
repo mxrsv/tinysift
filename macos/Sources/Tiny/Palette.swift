@@ -616,29 +616,6 @@ extension Theme.Look {
     static let forwardFace = ink
     static let forwardFacePressed = ink2
     static let forwardFaceInk = page
-    /// The shade over the lower part of a CLEAN row's tile in its tone, so the white
-    /// glyph keeps its edge on the lighter tones, as System Settings' sidebar tiles darken toward the bottom.
-    /// A page's tile tone as the owner set it on 2026-12-05 (DESIGN.md "Sidebar rows lead with a deep System Settings tile"): the
-    /// sidebar's tile and every other mark of that page (search, the folder options). A page not named takes Overview's blue.
-    static func pageTile(_ screen: AppState.Screen) -> Color {
-        switch screen {
-        case .cpu: Color(hex: 0x6E7687)
-        case .memory: Color(hex: 0x2A9DB3)
-        case .agents: Color(hex: 0x7B61D9)
-        case .smartClean: Color(hex: 0xB8742A)
-        case .largeFiles: Color(hex: 0x1F8F7A)
-        // Duplicates' olive from its spec (2026-12-04-duplicates-page, mock tone switch): clear of the state colours and every other tone.
-        case .duplicates: Color(hex: 0x8C9B3A)
-        case .browsers: Color(hex: 0x2F86D6)
-        case .storage: Color(hex: 0x5B63D3)
-        case .loginItems: Color(hex: 0xC25C8E)
-        // Projects' plum from its spec (2026-12-04-projects-page); the 2026-12-05 list does not name it.
-        case .projects: Color(hex: 0xA659B8)
-        // Docker's gold from its spec (2026-12-04-docker-page).
-        case .docker: Color(hex: 0xB09040)
-        default: Color(hex: 0x3F6FE0)
-        }
-    }
     /// The mid-depth category tones (DESIGN.md "Cards", rule 5, owner 2026-12-08): as deep as the landing's tiles, none of them blue, green,
     /// orange or red, which mean ready to clean or a state. Every category tile in the app takes its tone from this set.
     enum CategoryTone {
@@ -717,7 +694,7 @@ extension Theme.Look {
         static let smartClean = HubTone(mark: Color(hex: 0xD3AB54), track: Color(hex: 0x716957), tick: Color(hex: 0x74623C))
         static let largeFiles = HubTone(mark: Color(hex: 0x4AC9B4), track: Color(hex: 0x4A7272), tick: Color(hex: 0x337169))
         static let projects = HubTone(mark: Color(hex: 0xA659B8), track: Color(hex: 0x5E4A68), tick: Color(hex: 0x6C4579))
-        /// Duplicates' olive (`pageTile(.duplicates)`), its track and tick mixed the same way as the others.
+        /// Duplicates' olive (0x8C9B3A), its track and tick mixed the same way as the others.
         static let duplicates = HubTone(mark: Color(hex: 0x8C9B3A), track: Color(hex: 0x646A49), tick: Color(hex: 0x5B632E))
         static let browsers = HubTone(mark: Color(hex: 0x6FB8F5), track: Color(hex: 0x526C88), tick: Color(hex: 0x43688A))
     }
@@ -1126,10 +1103,22 @@ extension Theme.Look {
         /// The startup disk's groups, largest first: white down to a gray that still reaches 3:1 on the sheet (`#6B6B6B`, 3.4:1), so every
         /// bar part does (DESIGN.md "Board › Colour roles"); Stitch's last `#5B5B5B` (2.7:1) is lifted.
         static let diskShades: [Color] = [0xFFFFFF, 0xE0E0E0, 0xC2C2C2, 0xA3A3A3, 0x8C8C8C, 0x7A7A7A, 0x6B6B6B].map { Color(hex: $0) }
+        /// The groups in their own colours (D323): macOS's Storage colours where it shows the same group, the two system groups in grays.
+        /// Each reaches 3:1 on a tile and on the sheet.
+        static let diskApplications = Color(hex: 0xFF4245)
+        static let diskDocuments = Color(hex: 0xFF9330)
+        static let diskDeveloper = Color(hex: 0xFFD60A)
+        static let diskICloud = Color(hex: 0x40C8E0)
+        static let diskOtherUsers = Color(hex: 0xA78BFA)
+        static let diskMacOS = Color(hex: 0x8E8E93)
+        static let diskSystemData = Color(hex: 0xC7C7CC)
         /// `Not measured`'s stripes on the bar and its swatch.
         static let hatch = Color.white.opacity(0.30)
         /// What is free on a sheet's bar: 14% white on `sheet` (the tile's free dots take `tileTrack`).
         static let free = Color.white.opacity(0.14)
+        /// What stands in for a figure not read yet (D356), and how far it fades as it breathes.
+        static let loading = Color.white.opacity(0.17)
+        static let loadingFaded = 0.45
     }
 }
 // End of the widget board.

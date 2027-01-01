@@ -24,7 +24,7 @@ extension EnvironmentValues {
         set { self[LookActiveKey.self] = newValue }
     }
 
-    /// The search modal is over the window: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under the modal does not act.
+    /// Search is open: a page's keyboard shortcuts (⌘R, ⌃⌘S) wait, as the page under it does not act.
     var lookSearchShowing: Bool {
         get { self[LookSearchShowingKey.self] }
         set { self[LookSearchShowingKey.self] = newValue }

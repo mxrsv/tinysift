@@ -19,8 +19,8 @@ enum WindowLayout {
     static func sizes(policyOn: Bool) -> Sizes { policyOn ? policy : previous }
     static var sizes: Sizes { sizes(policyOn: WindowPolicySwitch.isOn) }
 
-    /// The board's tabs fit a narrower window (`BoardLayout.Tabs`).
-    static var minimumWidth: CGFloat { BoardTabsSwitch.isOn ? BoardLayout.Tabs.width : sizes.minimumWidth }
+    /// The board fits a narrower window than the policy's (`BoardLayout.Tabs`).
+    static var minimumWidth: CGFloat { BoardLayout.Tabs.width }
     static var minimumHeight: CGFloat { sizes.minimumHeight }
     static var defaultWidth: CGFloat { sizes.defaultWidth }
     static var defaultHeight: CGFloat { sizes.defaultHeight }
@@ -90,8 +90,11 @@ enum Theme {
         /// A mark's square in a table's row (`StatsRowIconView`): an app icon whose artwork, like a tool's logo and a symbol's ink
         /// beside it, is 16 pt (`IconArtwork.share`; the owner's call on 2026-11-22, 14.4 pt in an 18 pt square before).
         static let rowMark: CGFloat = 20
-        /// A search result's row and the mark that leads it (the ⌘K list): larger than a table row, so the page tile and the logo read at a glance.
-        static let searchRow: CGFloat = 46, searchMark: CGFloat = 28
+        /// A search result's row: taller than a table row, so its mark reads at a glance.
+        static let searchRow: CGFloat = 46
+        /// Search on the board (D340): a result's mark, and in the detail beside it its larger mark, a fact's row, the filled button and an
+        /// action's row.
+        static let searchPanelMark: CGFloat = 32, searchDetailMark: CGFloat = 44, searchFact: CGFloat = 32, searchPrimary: CGFloat = 38, searchAction: CGFloat = 31
         /// A sidebar row's tile and the row that holds it (DESIGN.md: a 24 pt tile, rows 8 pt apart).
         static let sidebarTile: CGFloat = 24, sidebarRow: CGFloat = 34
         /// A page header's height, and on Applications and Storage (NL-U03).
@@ -130,6 +133,9 @@ extension Theme {
         static let quick = ease(0.2)
         static let base = ease(0.35)
         static let slow = ease(0.6)
+        /// A shape in place of a figure not read yet, fading and coming back (D356). It ends after half a minute, so a reading that never
+        /// comes leaves no animation running; the count is odd, so it ends on the full shape.
+        static let breath = Animation.easeInOut(duration: 0.8).repeatCount(37, autoreverses: true)
         /// A panel entering or leaving: `slow`, or a `base` crossfade when the system asks for reduced motion.
         static func panel(reduceMotion: Bool) -> Animation { reduceMotion ? base : slow }
         /// Largest translate, in points.
