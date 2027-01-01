@@ -5,7 +5,35 @@ use super::types::{CleanItem, Evidence};
 
 const PATH_PREVIEW_LIMIT: usize = 20;
 
-pub fn print_summary(report: &DiscoveryReport) {
+/// `failed` is `CliDiscovery::failed_categories`: a listed category among
+/// them was read in part, so its sizes are lower bounds, as in `sift scan`.
+/// The report does not say which of its paths was the one.
+fn size(bytes: u64, lower_bound: bool) -> String {
+    if lower_bound {
+        format!("≥ {}", format_bytes(bytes))
+    } else {
+        format_bytes(bytes)
+    }
+}
+
+fn in_part(group: &CategoryGroup, failed: &[(String, String)]) -> bool {
+    failed.iter().any(|(id, _)| *id == group.id)
+}
+
+/// Why nothing is cleaned after a scan that could not read everything, and
+/// what can be: a category read in full, named alone.
+pub fn incomplete_error(report: &DiscoveryReport, failed: &[(String, String)]) -> String {
+    let stopped = "cleanup discovery incomplete; no cleanup was started";
+    match report.groups.iter().find(|group| !in_part(group, failed)) {
+        Some(whole) => format!(
+            "{stopped}. To clean a category that was read in full, name it, for example: --category {}",
+            whole.id
+        ),
+        None => stopped.to_string(),
+    }
+}
+
+pub fn print_summary(report: &DiscoveryReport, failed: &[(String, String)]) {
     if report.groups.is_empty() {
         println!("(no cleanup candidates discovered)");
     } else {
@@ -13,14 +41,14 @@ pub fn print_summary(report: &DiscoveryReport) {
             println!(
                 "  {:<28} {:>10}   {}   ({})",
                 truncate(&group.label, 28),
-                format_bytes(group.total_size),
+                size(group.total_size, in_part(group, failed)),
                 pad_badge(group.risk.badge()),
                 plural(group.items.len(), "item"),
             );
         }
         let grand: u64 = report.groups.iter().map(|g| g.total_size).sum();
         println!();
-        println!("  Total: {}", format_bytes(grand));
+        println!("  Total: {}", size(grand, !failed.is_empty()));
     }
     if !report.skipped_running.is_empty() {
         println!();
@@ -33,7 +61,7 @@ pub fn print_summary(report: &DiscoveryReport) {
     }
 }
 
-pub fn print_plan(groups: &[&CategoryGroup]) {
+pub fn print_plan(groups: &[&CategoryGroup], failed: &[(String, String)]) {
     println!();
     println!("== Cleanup plan ==");
     let mut grand = 0u64;
@@ -43,7 +71,7 @@ pub fn print_plan(groups: &[&CategoryGroup]) {
             "[{}] {} — {} ({})",
             group.id,
             group.label,
-            format_bytes(group.total_size),
+            size(group.total_size, in_part(group, failed)),
             plural(group.items.len(), "item"),
         );
         for item in group.items.iter().take(PATH_PREVIEW_LIMIT) {
@@ -52,7 +80,7 @@ pub fn print_plan(groups: &[&CategoryGroup]) {
                 .unwrap_or_default();
             println!(
                 "  {:>10}  {}{note}",
-                format_bytes(item.size),
+                size(item.size, in_part(group, failed)),
                 item.path.display()
             );
         }
@@ -62,7 +90,7 @@ pub fn print_plan(groups: &[&CategoryGroup]) {
         grand = grand.saturating_add(group.total_size);
     }
     println!();
-    println!("Grand total: {}", format_bytes(grand));
+    println!("Grand total: {}", size(grand, !failed.is_empty()));
 }
 
 fn pad_badge(badge: &str) -> String {

@@ -29,12 +29,26 @@ pub fn run(opts: crate::cli::CleanOpts) -> Result<()> {
     }
     let discovery = found.report;
     if found.failed {
-        anyhow::bail!("cleanup discovery incomplete; no cleanup was started");
+        // What was read is still worth seeing; only cleaning is refused.
+        if !discovery.groups.is_empty() {
+            println!("Cleanup candidates (incomplete)");
+            println!();
+            report::print_summary(&discovery, &found.failed_categories);
+            if opts.dry_run {
+                let refs: Vec<&CategoryGroup> = discovery.groups.iter().collect();
+                report::print_plan(&refs, &found.failed_categories);
+            }
+            println!();
+        }
+        anyhow::bail!(report::incomplete_error(
+            &discovery,
+            &found.failed_categories
+        ));
     }
 
     println!("Cleanup candidates");
     println!();
-    report::print_summary(&discovery);
+    report::print_summary(&discovery, &[]);
 
     if discovery.groups.is_empty() {
         return Ok(());
@@ -42,7 +56,7 @@ pub fn run(opts: crate::cli::CleanOpts) -> Result<()> {
 
     if opts.dry_run {
         let refs: Vec<&CategoryGroup> = discovery.groups.iter().collect();
-        report::print_plan(&refs);
+        report::print_plan(&refs, &[]);
         println!();
         println!("(dry-run — no changes made)");
         return Ok(());
@@ -60,7 +74,7 @@ pub fn run(opts: crate::cli::CleanOpts) -> Result<()> {
         indices.into_iter().map(|i| &discovery.groups[i]).collect()
     };
 
-    report::print_plan(&selected);
+    report::print_plan(&selected, &[]);
 
     // Stage 2: optional drill-down. Triggered by --review-paths upfront,
     // or by the `Review paths` action menu entry mid-flow.
