@@ -497,9 +497,16 @@ fn an_app_that_runs_keeps_its_containers_caches_in_the_trash() {
     let paint = || Ok(vec![("com.acme.Paint".into(), "Paint".into())]);
     assert_eq!(asked(&apps, Ok(Vec::new()), &gone), Running::Nobody);
     assert_eq!(asked(&apps, paint(), &gone), Running::By("Paint".into()));
+    // Uninstalled since: nothing runs, so it can go back.
+    assert_eq!(asked(&[], Ok(Vec::new()), &gone), Running::Nobody);
+    assert_eq!(asked(&[], paint(), &gone), Running::By("Paint".into()));
+    let widget = h.join(format!(
+        "{SANDBOX}/com.acme.Paint.Widget/Data/Library/Caches/a"
+    ));
+    assert_eq!(asked(&[], paint(), &widget), Running::By("Paint".into()));
     for (apps, running, path) in [
         (&apps[..], Err("no list".into()), &gone),
-        (&[], Ok(Vec::new()), &gone),
+        (&[], Err("no list".into()), &gone),
         (&apps[..], Ok(Vec::new()), &h.join("elsewhere")),
     ] {
         let answer = asked(apps, running, path);

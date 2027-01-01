@@ -988,7 +988,7 @@ Clean remembers what each run moved to the Trash and puts it back, one item or s
   the provider names (`item_apps`) must be closed, and so must a program only the category knows how to look for
   (`blocks_put_back`: Gradle, pnpm, headless Chrome, the app of a container or of an app data folder, a browser by its lock), asked for
   the item and for all it carried; no answer keeps the item in the Trash. A category whose programs run or write inside the item itself
-  (toolchains, agent releases and transcripts, npx) asks nothing: such a program would have to make the folder again first, and Put Back
+  (toolchains, agent releases and transcripts, npx, build output in projects) asks nothing: such a program would have to make the folder again first, and Put Back
   replaces nothing. A new category whose `check_item` looks for a program that keeps state beside the item implements it too.
 - A Trash or folder macOS refuses to read is `NoPermission`, never `NotInTrash` or `FolderMissing`.
 - The app shows it only with the `smartCleanPutBack` switch on ([`SmartCleanPutBack.swift`](../../macos/Sources/Tiny/SmartCleanPutBack.swift)).

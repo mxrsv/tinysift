@@ -298,3 +298,24 @@ fn a_program_only_a_category_knows_keeps_the_item_in_the_trash() {
     assert_eq!(in_trash(&item), InTrash::Yes);
     assert_eq!(ask(Some(Running::Nobody)), back());
 }
+
+#[test]
+fn what_quitting_cannot_change_is_said_before_an_open_app() {
+    let home = Home::new();
+    let open = |item: &TrashedItem| {
+        let probe = MockChecker::with_running(["Safari"]);
+        put_back(std::slice::from_ref(item), &[], &probe).remove(0)
+    };
+    let mut item = home.trashed("a");
+    item.apps = vec!["Safari".into()];
+    assert_eq!(open(&item), PutBackOutcome::AppRunning("Safari".into()));
+    fs::write(&item.moved.original, "new").unwrap();
+    let said = PutBackOutcome::Moved(UndoOutcome::OriginalExists);
+    assert_eq!(open(&item), said);
+    fs::remove_dir_all(home.root.join("Folder")).unwrap();
+    let said = PutBackOutcome::Moved(UndoOutcome::FolderMissing);
+    assert_eq!(open(&item), said);
+    fs::remove_file(&item.moved.trashed).unwrap();
+    let said = PutBackOutcome::Moved(UndoOutcome::NotInTrash);
+    assert_eq!(open(&item), said);
+}

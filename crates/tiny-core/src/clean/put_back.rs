@@ -9,7 +9,7 @@
 pub mod store;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,10 @@ fn put_back_one(
     providers: &[Box<dyn CleanProvider>],
     probe: &dyn AppProbe,
 ) -> PutBackOutcome {
+    // Said first: quitting a program would not change it.
+    if let Some(outcome) = cannot_go_back(item) {
+        return PutBackOutcome::Moved(outcome);
+    }
     for app in &item.apps {
         match probe.probe(app) {
             Ok(false) => {}
@@ -135,6 +139,22 @@ fn put_back_one(
         _ => undo_moves(std::slice::from_ref(&item.moved)).remove(0),
     };
     PutBackOutcome::Moved(outcome)
+}
+
+/// What is certain before any program is asked about; the move itself looks
+/// again.
+fn cannot_go_back(item: &TrashedItem) -> Option<UndoOutcome> {
+    let original = &item.moved.original;
+    let missing = |path: &Path| fs::symlink_metadata(path).is_err_and(|error| is_missing(&error));
+    if in_trash(item) == InTrash::No {
+        return Some(UndoOutcome::NotInTrash);
+    }
+    if original.parent().is_some_and(missing) || symlinked_folder(item) {
+        return Some(UndoOutcome::FolderMissing);
+    }
+    fs::symlink_metadata(original)
+        .is_ok()
+        .then_some(UndoOutcome::OriginalExists)
 }
 
 /// The item's folder is there, but only through a symlink or as one. A folder

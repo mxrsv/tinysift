@@ -485,6 +485,28 @@ impl Containers {
         }
     }
 
+    /// An identifier that extends the other, either way, counts: an extension's
+    /// container is named after the extension, not after the app.
+    fn unknown_app_runs(&self, container: &Path, name: &str) -> Running {
+        let id = match self.place {
+            Place::Sandbox => Some(name),
+            Place::Group => vendor(without_group_prefix(name)),
+        };
+        let Some(id) = id else {
+            return Running::CannotTell("the app it belongs to is not known".into());
+        };
+        if let Some(process) = self.open_files.holder_inside(container) {
+            return Running::By(process);
+        }
+        match self.installed.running() {
+            Ok(apps) => apps
+                .into_iter()
+                .find(|(app, _)| extends(app, id) || extends(id, app))
+                .map_or(Running::Nobody, |(_, process)| Running::By(process)),
+            Err(why) => Running::CannotTell(why),
+        }
+    }
+
     /// The container `path` lies in, and its name.
     fn container_of<'p>(&self, home: &Path, path: &'p Path) -> Option<(PathBuf, &'p str)> {
         let root = home.join(self.place.root());
@@ -493,14 +515,14 @@ impl Containers {
         Some((root.join(name), name))
     }
 
-    /// Whether the app of the container `path` goes back to runs. An app that
-    /// is no longer known cannot be asked about.
+    /// Whether the app of the container `path` goes back to runs. One that was
+    /// uninstalled since is looked for among what runs, by its identifier.
     fn blocks_put_back(&self, home: Option<PathBuf>, path: &Path) -> Running {
         let Some((container, name)) = home.and_then(|home| self.container_of(&home, path)) else {
             return Running::CannotTell("not an app container's cache".into());
         };
         let Some(owner) = self.owner(name) else {
-            return Running::CannotTell("the app it belongs to is not known".into());
+            return self.unknown_app_runs(&container, name);
         };
         match self.in_use(&container, &owner) {
             Use::Free => Running::Nobody,
