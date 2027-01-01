@@ -135,7 +135,7 @@ A notification when the disk or an agent limit runs low. CPU, memory and heat ar
 <td width="50%" valign="top">
 <img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the word discord, with Uninstall, Quit and Update Discord as results"><br>
 <b>Search</b><br>
-⌘K, then what you want to do in your own words: scan, update, uninstall or quit. What deletes or quits asks first.
+⌘K, then what you want to do in your own words: scan, update, uninstall or quit, or “simulator” to find what Xcode leaves. What deletes or quits asks first.
 </td>
 </tr>
 </table>
@@ -145,7 +145,7 @@ list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Leftovers of removed apps, Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, and Low space scan. You are here, 0.17.8. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, Low space scan, and Xcode in Search. You are here, 0.17.9. Next and later are listed below."></a>
 
 No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
