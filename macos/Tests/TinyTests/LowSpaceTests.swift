@@ -128,10 +128,13 @@ import TinyEngine
 
     private static func theTwoDiskNoticesNameEachOther() throws {
         try check(LowSpaceCopy.inAlerts(.off, levelGB: 20) == "Off" && LowSpaceCopy.inAlerts(.ask, levelGB: 20) == "Ask me below 20 GB", "Alerts names Clean's")
-        try check(LowSpaceCopy.diskAlert(tells: true, paused: false, level: "95% used", free: "24.7 GB") == "Also tells you at 95% used, under 24.7 GB free", "Clean names the alert's")
-        try check(LowSpaceCopy.diskAlert(tells: true, paused: false, level: "95% used", free: nil) == "Also tells you at 95% used", "without the disk's size, the share alone")
-        try check(LowSpaceCopy.diskAlert(tells: false, paused: false, level: "95% used", free: "24.7 GB") == "Off", "an alert that neither notifies nor shows")
-        try check(LowSpaceCopy.diskAlert(tells: true, paused: true, level: "95% used", free: "24.7 GB") == "All alerts are paused in Settings › Alerts.", "a pause is said here too")
+        try check(LowSpaceCopy.diskAlert(tells: true, mute: AlertMute(), level: "95% used", free: "24.7 GB") == "Also tells you at 95% used, under 24.7 GB free", "Clean names the alert's")
+        try check(LowSpaceCopy.diskAlert(tells: true, mute: AlertMute(), level: "95% used", free: nil) == "Also tells you at 95% used", "without the disk's size, the share alone")
+        try check(LowSpaceCopy.diskAlert(tells: false, mute: AlertMute(), level: "95% used", free: "24.7 GB") == "Off", "an alert that neither notifies nor shows")
+        try check(LowSpaceCopy.diskAlert(tells: true, mute: AlertMute(paused: true), level: "95% used", free: "24.7 GB") == "All alerts are paused in Settings › Alerts.", "a pause is said here too")
+        let quiet = AlertMute(quiet: .init(from: 22, to: 7))
+        try check(LowSpaceCopy.diskAlert(tells: true, mute: quiet, level: "95% used", free: nil)
+                  == "Also tells you at 95% used. \(AlertTuningCopy.held(quiet) ?? "")", "quiet hours follow the level")
         try check(DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: 500 * gigabyte) == 25 * gigabyte, "95% of 500 GB leaves 25")
         try check(DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: nil) == nil && DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: 0) == nil, "no size, no figure")
     }

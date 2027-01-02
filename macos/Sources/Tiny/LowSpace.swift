@@ -145,11 +145,13 @@ enum LowSpaceCopy {
     }
 
     /// The disk alert as Settings › Clean tells it, beside this group. `tells`: it notifies or shows under the menu bar item. `free` is its
-    /// level in free space; nil while the disk's size is unknown.
-    static func diskAlert(tells: Bool, paused: Bool, level: String, free: String?) -> String {
+    /// level in free space; nil while the disk's size is unknown. A pause takes the line; quiet hours follow it, since it still tells outside them.
+    static func diskAlert(tells: Bool, mute: AlertMute, level: String, free: String?) -> String {
         guard tells else { return LowSpaceAction.off.title }
-        if paused, let held = AlertTuningCopy.held(AlertMute(paused: true)) { return held }
-        return "Also tells you at " + [level, free.map(DiskAlertCopy.under)].compactMap { $0 }.joined(separator: ", ")
+        let held = AlertTuningCopy.held(mute)
+        if mute.paused, let held { return held }
+        let tells = "Also tells you at " + [level, free.map(DiskAlertCopy.under)].compactMap { $0 }.joined(separator: ", ")
+        return held.map { "\(tells). \($0)" } ?? tells
     }
 
     /// `Clean for me`'s question. It is the one confirmation, so it says that none follows, what is deleted for good and what never is.
