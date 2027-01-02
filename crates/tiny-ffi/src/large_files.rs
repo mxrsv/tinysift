@@ -31,7 +31,6 @@ use tiny_core::clean::large_files::move_run::{
 };
 use tiny_core::clean::large_files::owned::scan_known_locations;
 use tiny_core::clean::large_files::repos::{GitRepoFiles, RepoFiles};
-use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::large_files::{
     drop_tracked, scan_elsewhere, scan_home, scan_installers_above, ElsewhereRoots, HomeWalk,
     InstallerRoots, LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES, INSTALLER_MIN_BYTES,
@@ -41,6 +40,7 @@ use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
+use tiny_core::clean::undo::{undo_moves, UndoItem, UndoOutcome};
 
 use crate::clean::{app_runner, protection_error, FfiItemOutcome, Scope, PREVIEW_TTL};
 use crate::session::{CancellationToken, ScanSlot};

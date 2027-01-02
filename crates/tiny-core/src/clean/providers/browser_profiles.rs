@@ -8,10 +8,13 @@
 
 use std::path::{Path, PathBuf};
 
-use super::browser_caches::{gate_apps, offer, real_folder, ProfileFolder};
-use super::electron_app_caches::{singleton_lock_in_use, CHROMIUM_CACHES, CRASHPAD_COMPLETED};
+use super::browser_caches::{browser_of, gate_apps, offer, real_folder, ProfileFolder};
+use super::electron_app_caches::{
+    singleton_lock, singleton_lock_in_use, Lock, CHROMIUM_CACHES, CRASHPAD_COMPLETED,
+};
 use super::{home, CleanProvider};
 use crate::browsers::{discover, BrowserFamily, BrowserKind};
+use crate::clean::open_files::Running;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
@@ -120,6 +123,24 @@ impl BrowserProfiles {
     }
 }
 
+/// Whether the browser of the data folder `path` goes back to runs, by the lock
+/// in that folder: it runs under its own name, which `item_apps` asks about,
+/// or under another.
+fn blocks_put_back(home: &Path, path: &Path) -> Running {
+    let Some(kind) = browser_of(home, path) else {
+        return Running::CannotTell("not a browser cache folder".into());
+    };
+    let above = path.ancestors().skip(1);
+    match above
+        .take_while(|dir| *dir != home)
+        .find_map(singleton_lock)
+    {
+        None => Running::Nobody,
+        Some(Lock::Pid(_)) => Running::By(kind.app_names()[0].into()),
+        Some(Lock::Other(why)) => Running::CannotTell(why),
+    }
+}
+
 impl CleanProvider for BrowserProfiles {
     fn id(&self) -> &'static str {
         ID
@@ -147,6 +168,12 @@ impl CleanProvider for BrowserProfiles {
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
         self.check_in(&home, path)
+    }
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        home().map_or_else(
+            || Running::CannotTell("HOME is not set".into()),
+            |home| blocks_put_back(&home, path),
+        )
     }
 }
 
@@ -339,5 +366,24 @@ mod tests {
         assert!(BrowserProfiles
             .check_in(h, &h.join(CHROME).join("Default/Cookies"))
             .is_err());
+    }
+
+    /// The cache itself is in the Trash: only the browser's lock is asked.
+    #[test]
+    fn an_open_browser_keeps_its_caches_in_the_trash() {
+        let home = tempfile::tempdir().unwrap();
+        let edge = home.path().join(EDGE);
+        fs::create_dir_all(edge.join("Default")).unwrap();
+        let caches = [edge.join("GrShaderCache"), edge.join("Default/DawnCache")];
+        for cache in &caches {
+            assert_eq!(blocks_put_back(home.path(), cache), Running::Nobody);
+        }
+        symlink("Other.local-1", edge.join("SingletonLock")).unwrap();
+        for cache in &caches {
+            let answer = blocks_put_back(home.path(), cache);
+            assert!(matches!(answer, Running::CannotTell(_)), "{answer:?}");
+        }
+        let chrome = home.path().join(CHROME).join("GrShaderCache");
+        assert_eq!(blocks_put_back(home.path(), &chrome), Running::Nobody);
     }
 }

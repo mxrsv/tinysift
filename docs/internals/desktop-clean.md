@@ -198,7 +198,8 @@ toast says why. A Trash found empty ends Empty Trash on Projects and Application
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
 Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that
-adds an Undo from the Trash adds itself to that method.
+adds an Undo from the Trash adds itself to that method. Smart Clean's Put Back ([contract](clean.md#put-back)) needs no such call: it looks
+in the Trash each time its sheet opens or the app becomes active.
 
 **Run report** ([`CleanRunReport`](../../macos/Sources/Tiny/CleanRunReport.swift), RM4). `CleanState` begins one at execute with
 the preview's figures and a free-space reading, fills it from the report, reads free space again right after and once more after

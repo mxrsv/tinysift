@@ -31,6 +31,9 @@ what it will do, asks, then acts.
 `login-items` only lists; the app's Login Items switches change launchd overrides and the Open at
 Login list in the user's own session, never as administrator, and delete no file
 ([`login_items`](../../crates/tiny-core/src/login_items/actions.rs)).
+`mcp` answers AI clients over stdin and stdout ([server](../../crates/tiny/src/mcp/mod.rs)). Its
+[tools](../../crates/tiny/src/mcp/tools.rs) call only the read-only engine functions, and build each
+answer field by field because it reaches an AI provider: a new tool or field is the maintainer's call.
 
 - **Move to Trash** has two routes, both refusing a symlink. CLI clean and `uninstall` ask
   Finder through `osascript` with the path as an argument, never interpolated, so Put Back works

@@ -255,7 +255,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. CPU's and Memory's also draw the whole Mac over
   **1h**, **24h** or **7d** and say [which app was behind it](../../macos/Sources/Tiny/AppHistoryDetail.swift): press a moment on CPU's chart, or **Show peak**, and the list
   is that moment's until **Back to now**; Memory's lists the apps that grew the most. Memory's also says macOS's memory
-  pressure and the swap in use. The record, a day by the minute and a week by the quarter hour, holds app names and the folder names of agent sessions, and stays in a
+  pressure and the swap in use. The record, a day by the minute and a week by the quarter hour, holds the use of the whole Mac and its battery, and for the apps, background processes and agent sessions using the most their name, location or folder, process number for a session, and CPU, memory and energy use; it stays in a
   [file on this Mac](../../macos/Sources/Tiny/AppHistoryKeeper.swift). Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,

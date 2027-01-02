@@ -271,8 +271,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   and word (`ReportOutcome.fill`). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
-  The Clean screens are one exception: their data takes a tone per screen, not Blue
-  ([Clean screens](#clean-screens)). The stats pages are the other: since
+  The board is one exception: its data follows the board's [colour roles](#colour-roles). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
   colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
   and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
@@ -540,8 +539,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
   - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
-    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
-    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones came from the
+    old sidebar's band and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
     on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
     System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
     `#5B63D3`, the disk `#59708F`. **Superseded 2026-12-08:** every tone in this bullet now comes from card rule 5's twelve
@@ -585,10 +584,6 @@ keeps its own blue.
 
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
-- A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
-  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
-  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample
@@ -1024,7 +1019,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them (a run that freed something leads with it at `hero` over a bar of the
   disk: D297), freed green only when it leads, `moved to the Trash`, and Empty
-  Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; with Put Back on, a gray `Put Back…` before either, scene `board-result-put-back`, and on the Review sheet a row `In the Trash from past cleans` with the same button, scene `board-review-past-cleans`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt
@@ -1170,7 +1165,9 @@ A user should never have to watch an animation to understand what happened.
   (a scan completes, items go to the Trash). Nothing moves only to decorate.
 - **One moving focus at a time.** At most one Lottie animation is on screen, and a Lottie never
   plays on the same element as an SF Symbol effect.
-- **Loops only while work is running.** A loop stops the moment the work it represents ends.
+- **Loops only while work is running.** A loop stops the moment the work it represents ends, and while its window is covered,
+  minimized or closed ([`windowVisible`](macos/Sources/Tiny/Theme.swift)). The loading shapes' breath may run on there: it ends by itself
+  within half a minute.
 - **No bounce, overshoot, rotation or particles.** The one exception is a clean's flight, below. The Storage ring's bounce and the scan
   rings that turned went with their pages; the board says a scan runs with a moving figure or a system spinner.
 - **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the

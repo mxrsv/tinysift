@@ -104,6 +104,9 @@ struct BoardResult: Equatable {
         return "\(older.incomplete ? "at least " : "")\(older.bytes > 0 ? CleanCopy.bytes(older.bytes) : CleanCopy.items(Int(older.items))) from before"
     }
     static let reviewTrash = "Review Trash…"
+    static let putBack = "Put Back…"
+    /// Beside Put Back… when what is left there has no size to name. True of part of the run, and of a Trash not read yet.
+    static let putBackHint = "Some of what this clean moved may still be in the Trash."
     static let freedWord = "freed"
     /// The code's Trash words (`CleanDoneModel.trashLine`, D83): what this run moved, never the whole Trash.
     static let movedWord = "moved to the Trash"
@@ -137,6 +140,11 @@ struct BoardResult: Equatable {
     var trashStep: String?
     /// The Trash held things before this run: `trashStep`'s row says both parts instead, so emptying never reads as only this run's.
     var trashOlder: Older?
+
+    /// `1.3 GB of it put back`; nil when nothing was.
+    var putBackLine: String?
+    /// Put Back… opens the list of what this run moved. Never decided by a size: a clone or a file kept in iCloud measures 0 bytes.
+    var offersPutBack = false
 
     struct Older: Equatable {
         let title: String
@@ -172,9 +180,10 @@ struct BoardResult: Equatable {
     /// `home` abbreviates a Stayed path's folder to `~` (scenes pass the fixture's).
     /// `trashRun`, `trashLeft`: what the run did about the Trash row (`trashRun(_:)`, `trashLeft(_:)`). `trashGone`: Empty Trash was pressed since and found nothing in it.
     /// `trashOlder`: what the Trash held before the run began, nil until it is read.
+    /// `putBack`: what the run moved that TinySift can put back, and what left the Trash since; nil with the switch off.
     static func make(done: SmartCleanRefreshDone, freeSpace: LookSmartCleanFreeSpace?, left: Left?, unread: [String] = [], finishedAt: Date?,
                      now: Date, home: String = NSHomeDirectory(), trashRun: TrashRun? = nil, trashLeft: UInt64 = 0, trashGone: Bool = false,
-                     trashOlder: FfiTrashOlder? = nil) -> BoardResult {
+                     trashOlder: FfiTrashOlder? = nil, putBack: SmartCleanPutBack? = nil) -> BoardResult {
         let summary = done.summary
         let stayed = (summary?.failures ?? []).filter(\.isFailure).map {
             Stayed(id: $0.kind, sentence: $0.sentence, action: $0.action, items: StayedItem.of($0, home: home))
@@ -195,11 +204,12 @@ struct BoardResult: Equatable {
                      summary?.holdsSpaceLine.map { Note(text: $0, warns: false) }].compactMap { $0 }
         let age = finishedAt.map { CleanLastScan.age(of: $0, at: now) }
         // What the run moved there, and what a failed Empty Trash left there.
-        let stillThere = trashGone ? 0 : trashBytes.saturatingAdd(trashLeft)
+        let movedStill = trashBytes - min(trashBytes, putBack?.leftTheTrash ?? 0)
+        let stillThere = trashGone ? 0 : movedStill.saturatingAdd(trashLeft)
         // Only a clean has a before; a run that failed to empty the Trash keeps the one step.
         let older = trashOlder.flatMap { older in
             stillThere > 0 && trashRun == nil && trashLeft == 0 && (older.items > 0 || older.incomplete)
-                ? Older(title: older.items > 0 ? olderTitle : mayHoldOlderTitle, fromClean: fromClean(CleanCopy.bytes(trashBytes)), fromBefore: fromBefore(older)) : nil
+                ? Older(title: older.items > 0 ? olderTitle : mayHoldOlderTitle, fromClean: fromClean(CleanCopy.bytes(movedStill)), fromBefore: fromBefore(older)) : nil
         }
         let title = switch trashRun {
         case .emptied: emptiedTitle
@@ -210,6 +220,7 @@ struct BoardResult: Equatable {
                            subtitle: [BoardReview.title, age].compactMap { $0 }.joined(separator: " · "), age: age,
                            figures: figures, leadIsCleanable: done.freedBytes > 0,
                            trashStep: stillThere > 0 ? stepText(CleanCopy.bytes(stillThere)) : nil, trashOlder: older,
+                           putBackLine: putBack?.line, offersPutBack: !trashGone && putBack?.offers == true,
                            freeLine: freeSpace?.line, disk: done.freedBytes > 0 ? BoardResultDisk(space: freeSpace, freed: done.freedBytes) : nil,
                            notes: notes, stayed: stayed,
                            asksStar: !done.stopped && done.freedBytes > 0 && stayed.isEmpty && done.stopLine == nil,

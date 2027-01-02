@@ -537,6 +537,18 @@ import TinyEngine
         let held = state.scanIfQuit(stillRunning: gone)
         await held?.value
         try check(held != nil, "the hold ended: the quit's scan runs")
+
+        // The quit came while the window was covered. Its helpers get their time once the window is back, before core is asked.
+        await browsers.use(report(chromeRunning: true))
+        await state.scan()?.value
+        // macOS lists it again, so the quit scanned for above no longer counts.
+        let running = await state.windowReturned(stillRunning: { _ in true })
+        try check(running == nil && state.quitScanned.isEmpty, "a window back with every browser running scans nothing and forgets the last quit")
+        state.quitSettle = .milliseconds(100)
+        let back = Date()
+        let missed = await state.windowReturned(stillRunning: gone)
+        try check(missed != nil && Date().timeIntervalSince(back) >= 0.1, "a missed quit scans after the same wait as a seen one")
+        await missed?.value
     }
 
     /// B28, owner 2026-11-23: a profile's own Clean takes its ticked parts alone, and its figure says so; Clean All still adds up every

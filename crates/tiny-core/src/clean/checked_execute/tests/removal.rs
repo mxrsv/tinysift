@@ -786,3 +786,74 @@ fn an_entry_put_in_the_trash_during_its_measuring_walk_is_never_emptied() {
     assert!(root.join(".Trash/just-trashed").exists());
     let _ = remove_recursive_safe(&root);
 }
+
+/// A Trash that moves into `bin` and says where, or keeps quiet about it.
+struct Bin {
+    bin: PathBuf,
+    says: bool,
+}
+
+impl Trash for Bin {
+    fn move_to_trash(&self, path: &Path) -> std::result::Result<(), TrashError> {
+        self.move_to_trash_reporting(path).map(|_| ())
+    }
+
+    fn move_to_trash_reporting(
+        &self,
+        path: &Path,
+    ) -> std::result::Result<Option<PathBuf>, TrashError> {
+        // Another name, as macOS gives when the Trash already has this one.
+        let name = format!("{} 2", path.file_name().unwrap().to_string_lossy());
+        let target = self.bin.join(name);
+        fs::rename(path, &target).unwrap();
+        Ok(self.says.then_some(target))
+    }
+}
+
+#[test]
+fn a_move_reports_what_putting_it_back_needs() {
+    let root = fixture_root("trashed", &["a", "b"]);
+    let bin = root.join(".Trash");
+    fs::create_dir(&bin).unwrap();
+    let mut both = planned("downloads-old", &root, "a", Removal::MoveToTrash);
+    both.covers = vec![planned("chat", &root, "a", Removal::MoveToTrash).item];
+    let gone = planned("downloads-old", &root, "missing", Removal::MoveToTrash);
+    let before = both.fingerprint.clone().unwrap();
+    let providers = || -> Vec<Box<dyn CleanProvider>> {
+        let chat = Fixture {
+            app: Some("Slack"),
+            ..fixture("chat")
+        };
+        vec![Box::new(fixture("downloads-old")), Box::new(chat)]
+    };
+    let says = Bin {
+        bin: bin.clone(),
+        says: true,
+    };
+    let report = run(
+        &[both, gone],
+        providers(),
+        &MockChecker::none(),
+        &says,
+        None,
+    );
+    let trashed = report.results[0].trashed.as_ref().unwrap();
+    assert_eq!(trashed.moved.original, root.join("a"));
+    assert_eq!(trashed.moved.trashed, bin.join("a 2"));
+    assert_eq!(trashed.moved.fingerprint, before);
+    assert_eq!(trashed.apps, ["Slack"], "the apps of what it carried too");
+    let parts = trashed.parts.iter();
+    assert_eq!(
+        parts.map(|p| p.category_id.as_str()).collect::<Vec<_>>(),
+        ["downloads-old", "chat"]
+    );
+    assert_eq!(trashed.parts[0].path, root.join("a"));
+    assert!(report.results[1].trashed.is_none(), "it never moved");
+
+    let quiet = Bin { bin, says: false };
+    let plan = [planned("downloads-old", &root, "b", Removal::MoveToTrash)];
+    let report = run(&plan, providers(), &MockChecker::none(), &quiet, None);
+    assert_eq!(outcomes(&report), [ItemOutcome::MovedToTrash]);
+    assert!(report.results[0].trashed.is_none());
+    let _ = remove_recursive_safe(&root);
+}

@@ -1108,3 +1108,16 @@ fn a_scan_of_a_folder_outside_the_home_is_refused_before_it_starts() {
 
 mod boundary;
 mod device_backups;
+
+/// The app prints the detail as it is, so it is never the system's own words.
+#[test]
+fn an_undo_macos_refuses_says_so_in_plain_words() {
+    use tiny_core::clean::undo::UndoOutcome;
+    let refused = UndoOutcome::NoPermission("Operation not permitted (os error 1)".into());
+    assert_eq!(
+        FfiUndoOutcome::from(refused),
+        FfiUndoOutcome::Failed {
+            detail: "macOS didn’t allow it".into()
+        }
+    );
+}

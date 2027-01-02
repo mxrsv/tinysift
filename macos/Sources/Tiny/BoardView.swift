@@ -177,6 +177,7 @@ struct BoardWindow: View {
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
         case .interrupted: BoardInterruptedSheetHost(state: state)
         case .everything: BoardEverythingSheetHost(state: state)
+        case .putBack(let run): BoardPutBackSheetHost(state: state, run: run)
         }
     }
 
@@ -338,15 +339,15 @@ private struct BoardGridHost: View {
     let state: AppState
     let strip: BoardStripID
     let open: (BoardTarget) -> Void
+    @Environment(\.windowVisible) private var windowVisible
 
     var body: some View {
         if strip == .cleanPage {
             // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the grid reads it four times a second while it runs.
-            TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { grid(now: $0.date) }
+            TimelineView(.periodic(from: .now, by: WindowClock.step(state.clean.phase == .executing ? 0.25 : 60, visible: windowVisible))) { grid(now: $0.date) }
         } else {
             grid(now: Date())
-                // The Updates tile's list, read once as the Apps tab comes up; Homebrew busy elsewhere leaves it for the next time.
-                .task { if strip == .appsPage, state.cask.outdated == .idle { state.cask.loadOutdated(quietBusy: true) } }
+                .task { if strip == .appsPage { state.readAppsTab() } }
         }
     }
 
