@@ -12,6 +12,7 @@ pub mod fs_safe;
 pub mod goal;
 pub mod large_files;
 pub mod left_out;
+pub(crate) mod list_folder;
 pub mod native_trash;
 pub(crate) mod no_download;
 pub mod open_files;
