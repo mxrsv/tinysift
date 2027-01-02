@@ -64,6 +64,8 @@ final class LargeFilesState {
     /// How many files the running move is taking to the Trash; nil outside a move (a preview or an Undo is not one). UR-L1's notice
     /// shows while it is set and the move's own result replaces it.
     private(set) var moving: Int?
+    /// The files of that move, for the word its line uses.
+    private(set) var movingItems: [FfiLargeFile] = []
     /// How many of them the move is through, from core's progress.
     private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
@@ -474,7 +476,7 @@ final class LargeFilesState {
                 }
                 // Held before the dialog opens, so an answer that comes back at once still finds it.
                 previewed = preview
-                present(LargeFilesCopy.confirmation(preview.items, hidden: hidden), preview.previewId)
+                present(LargeFilesCopy.confirmation(preview.items, hidden: hidden, newestBackup: newestBackupID), preview.previewId)
             } catch {
                 problem = Self.refusal(error)
                 if case .PreviewInvalid = error as? FfiError { phase = .idle; found = []; picked = [] }
@@ -496,7 +498,7 @@ final class LargeFilesState {
         guard confirmed else { return nil }
         // A scan that started elsewhere while the confirmation was open: core would refuse the move, so nothing is sent.
         if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
-        let summary = "Move \(LargeFilesCopy.files(preview.items.count)) to the Trash"
+        let summary = "Move \(LargeFilesBackupCopy.count(preview.items.count, of: preview.items)) to the Trash"
         let marker = UUID()
         guard actions.beginTracked(marker, summary: summary, items: preview.items.map { PlannedRemoval(path: $0.path, bytes: $0.freesBytes) }) else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
@@ -510,6 +512,7 @@ final class LargeFilesState {
         isWorking = true
         holdsActionGuard = true
         moving = preview.items.count
+        movingItems = preview.items
         movedSoFar = 0
         notice = nil
         problem = nil
@@ -551,7 +554,7 @@ final class LargeFilesState {
         if summary.moved > 0 { lastMove = summary }
         notice = summary.moved > 0 ? LargeFilesCopy.moved(summary) : LargeFilesCopy.moveFailed
         problem = LargeFilesCopy.stayedReasons(summary.reasons)
-        if let stopped = report.stopped { problem = LargeFilesCopy.stopped(stopped, notAttempted: summary.notAttempted) }
+        if let stopped = report.stopped { problem = LargeFilesCopy.stopped(stopped, notAttempted: summary.notAttempted, of: shown) }
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.
@@ -565,7 +568,7 @@ final class LargeFilesState {
         guard canUndo, let move = lastMove, let moveID = move.moveID else { return nil }
         // A mutation like any other: the shared guard and an in-flight marker cover it while it runs.
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: "Put \(LargeFilesCopy.files(move.files.count)) back from the Trash") else {
+        guard actions.beginTracked(marker, summary: "Put \(LargeFilesBackupCopy.count(move.files.count, of: move.files)) back from the Trash") else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
             return nil
         }
@@ -582,7 +585,7 @@ final class LargeFilesState {
                 if phase != .idle { found = (found + move.files.filter { back.contains($0.id) }).sorted { $0.freesBytes > $1.freesBytes } }
                 let stayed = move.files.filter { !back.contains($0.id) }
                 lastMove = stayed.isEmpty ? nil : move.keeping(stayed)
-                notice = LargeFilesCopy.undone(report)
+                notice = LargeFilesCopy.undone(report, of: move.files)
                 problem = nil
             } catch {
                 problem = Self.refusal(error)

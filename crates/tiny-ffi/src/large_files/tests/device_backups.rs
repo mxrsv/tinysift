@@ -2,8 +2,9 @@
 //! temporary home: off by default, moved whole, skipped once changed or held.
 
 use super::*;
-use tiny_core::clean::large_files::device_backups::BACKUP_FOLDER;
+use tiny_core::clean::large_files::device_backups::{BACKUP_FOLDER, BACKUP_TOOL};
 use tiny_core::clean::large_files::last_used::NoLastUsed;
+use tiny_core::clean::open_files::{OpenFiles, Running};
 
 /// A finished backup of 2 MB with its largest file two folders down.
 fn backup(world: &World, id: &str) -> PathBuf {
@@ -125,23 +126,33 @@ fn a_backup_written_to_after_the_scan_stays() {
     assert!(dir.join("ab/abcdef").exists());
 }
 
-#[test]
-fn a_backup_a_process_opens_during_the_checks_stays() {
-    /// Opens the backup only after the first look at it, while it is measured.
-    #[derive(Default)]
-    struct Restoring(std::sync::atomic::AtomicBool);
-    impl tiny_core::clean::open_files::OpenFiles for Restoring {
-        fn holder_inside(&self, _: &Path) -> Option<String> {
-            let asked = self.0.swap(true, std::sync::atomic::Ordering::AcqRel);
-            asked.then(|| "AppleMobileBackup".into())
-        }
-        fn running_from(&self, _: &Path) -> tiny_core::clean::open_files::Running {
-            unreachable!("a move asks only who holds the folder")
-        }
-        fn held_by(&self, _: &Path, _: &[&str]) -> tiny_core::clean::open_files::Running {
-            unreachable!("a move asks only who holds the folder")
+/// Who uses a backup when asked: one that opens it only after the first look,
+/// while it is measured, or one that runs and holds nothing.
+#[derive(Default)]
+struct InUse {
+    opens_it: bool,
+    runs: bool,
+    asked: std::sync::atomic::AtomicBool,
+}
+
+impl OpenFiles for InUse {
+    fn holder_inside(&self, _: &Path) -> Option<String> {
+        let asked = self.asked.swap(true, std::sync::atomic::Ordering::AcqRel);
+        (asked && self.opens_it).then(|| "Finder".into())
+    }
+    fn running_from(&self, _: &Path) -> Running {
+        unreachable!("a move asks who holds the folder")
+    }
+    fn held_by(&self, path: &Path, names: &[&str]) -> Running {
+        assert_eq!((path, names), (Path::new("/"), &[BACKUP_TOOL][..]));
+        match self.runs {
+            true => Running::By(BACKUP_TOOL.into()),
+            false => Running::Nobody,
         }
     }
+}
+
+fn moved_while(open_files: &InUse) -> (bool, Option<FfiFailureCause>) {
     let world = World::new();
     let dir = backup(&world, "00008110-AB");
     let preview = previewed(&world);
@@ -150,13 +161,34 @@ fn a_backup_a_process_opens_during_the_checks_stays() {
         .move_large_files_holding(
             &preview,
             &world.trash(),
-            &Restoring::default(),
+            open_files,
             &CancellationToken::default(),
             &Listener::default(),
         )
         .unwrap();
-    assert_eq!(report.results[0].cause, Some(FfiFailureCause::InUse));
-    assert!(dir.exists());
+    (!dir.exists(), report.results[0].cause)
+}
+
+#[test]
+fn a_backup_a_process_opens_during_the_checks_stays() {
+    let opened = InUse {
+        opens_it: true,
+        ..InUse::default()
+    };
+    assert_eq!(moved_while(&opened), (false, Some(FfiFailureCause::InUse)));
+    assert_eq!(moved_while(&InUse::default()), (true, None));
+}
+
+#[test]
+fn no_backup_moves_while_macos_backs_up_or_restores() {
+    let restoring = InUse {
+        runs: true,
+        ..InUse::default()
+    };
+    assert_eq!(
+        moved_while(&restoring),
+        (false, Some(FfiFailureCause::InUse))
+    );
 }
 
 #[test]

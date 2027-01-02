@@ -56,6 +56,11 @@ pub trait OpenFiles {
     /// not list its open files, or a live process would not name itself, so
     /// a caller that must keep what it cannot judge can.
     fn held_by(&self, path: &Path, names: &[&str]) -> Running;
+
+    /// The next question reads the processes again, however recent the last
+    /// pass is: for a second look that must not repeat the first one's
+    /// answer. Nothing to do where every question reads anew.
+    fn forget(&self) {}
 }
 
 /// Whether a running process executes a file at or inside a path.
@@ -298,6 +303,13 @@ impl OpenFiles for ProcessOpenFiles {
 
     fn held_by(&self, path: &Path, names: &[&str]) -> Running {
         self.ask(|held| held.held_by(path, names))
+    }
+
+    fn forget(&self) {
+        *self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 }
 
@@ -544,6 +556,17 @@ mod libproc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_forgotten_pass_answers_nothing_more() {
+        let path = Path::new("/made/up/backup");
+        let files = ProcessOpenFiles::new();
+        let pass = HeldPaths::new([(path.to_path_buf(), "Finder".to_string())]);
+        *files.snapshot.lock().unwrap() = Some((Instant::now(), pass));
+        assert!(files.ask(|held| held.holder_inside(path).is_some()));
+        files.forget();
+        assert!(!files.ask(|held| held.holder_inside(path).is_some()));
+    }
 
     fn held(paths: &[(&str, &str)]) -> HeldPaths {
         HeldPaths::new(

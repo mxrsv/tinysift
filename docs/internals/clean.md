@@ -990,8 +990,8 @@ original or an archive's unpacked copy; else `KeeperChanged`), not a symlink, on
 scan listed through real folders, and not a protected path; then the rules again and cancellation. A refusal is a skip
 with its RM2 cause (`failure_cause.rs`) and the run goes on; cancellation, a denied Automation or a changed rule set
 stops it and the rest are `NotAttempted`. A file a process holds is skipped as `InUse`
-([`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs)), and a package or a device backup is asked about again
-after it was measured, since a process may open a large one meanwhile; a running-app check is not done (an installer has no
+([`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs)), and a device backup is asked about again, of a
+fresh reading, after it was measured; a running-app check is not done (an installer has no
 owning app).
 
 **What a move reports.** A move frees nothing by itself (FG3). `bytes_moved` is the file's private allocated bytes
@@ -1208,12 +1208,14 @@ the only copy of what a device held, so the rules are deny by default:
   backup goes. `backup_device` (from `Product Type`) and `backup_encrypted` (`Manifest.plist`'s `IsEncrypted`) are left out
   when the backup does not say.
 - **It moves as a document package does:** its `PackageStamp` is taken before anything in it is read, and read again before
-  and after the move measures it, so a backup Finder wrote to since the scan is skipped as `ChangedSinceScan`; one a process
-  holds open is skipped as `InUse`. The one route is the Trash, and Undo puts it back.
+  and after the move measures it, so a backup Finder wrote to since the scan is skipped as `ChangedSinceScan`. One a process
+  holds open is skipped as `InUse`, and so is every backup while `AppleMobileBackup` runs (`BACKUP_TOOL`), since a restore
+  writes nothing and may hold no file at the moment of the check. That name was not checked on a real Mac. The one route is the Trash, and Undo puts it back.
 
 The app asks for them while `DeviceBackupsSwitch` is on ([`LargeFilesBackups.swift`](../../macos/Sources/Tiny/LargeFilesBackups.swift)),
 which no release does yet. It lists them first, never ticks one, offers no Select all, and leaves them out of every figure of
-space to win (`countsInTotal`: the card, the board's tile, Scan this Mac). The confirmation lists each by device and date
+space to win (`countsInTotal`: the card, the board's tile, Scan this Mac). The confirmation lists each by device, date and
+time, says which is encrypted or the newest,
 and asks to check iCloud or the device first. The file names and keys follow published descriptions of the format and were
 not read on a real Mac; tests use invented backups.
 

@@ -60,6 +60,9 @@ import TinyEngine
         try check(state.picked.isEmpty, "nothing is picked by a scan")
         try check(state.sections.map(\.group) == [.deviceBackups, .onlyCopy], "the backups come first: \(state.sections.map(\.group))")
         try check(state.foundTotal.bytes == 2 * gigabyte && state.summary.files == 1, "the board's and the sheet's figures leave backups out")
+        let other = BoardLargeFilesSheet.chips(state).first { $0.id == LargeFilesLens.other.rawValue }
+        try check(other?.count == 2 && other?.note == "· 2 \(LargeFilesLens.notInTotal)", "the chip says what the card leaves out: \(other?.note ?? "nil")")
+        try check(LargeFilesBackupCopy.search(phone)?.symbol == "iphone" && LargeFilesBackupCopy.search(video) == nil, "search knows a backup")
         state.togglePickAll(.deviceBackups)
         try check(state.picked.isEmpty && !LargeFilesGroup.deviceBackups.canPickAll, "no Select all")
         state.toggle("b1")
@@ -89,11 +92,15 @@ import TinyEngine
         let copy = LargeFilesCopy.confirmation([phone])
         try check(copy.title == "Move this iPhone backup to the Trash?", copy.title)
         try check(copy.message == "It may be the only copy of this iPhone’s photos and messages. Check iCloud or the iPhone itself first.", copy.message)
-        try check(copy.rows == [.init(id: "b1", title: "Old iPhone", caption: LargeFilesBackupCopy.date(phone), trailing: LargeFilesFigure(files: [phone]).text, symbol: "iphone")],
+        try check(copy.rows == [.init(id: "b1", title: "Old iPhone", caption: LargeFilesBackupCopy.moment(phone).map { "\($0) · encrypted" }, trailing: LargeFilesFigure(files: [phone]).text, symbol: "iphone")],
                   "\(copy.rows)")
         try check(copy.note == LargeFilesBackupCopy.spaceNote && copy.confirmLabel == "Move to Trash" && !copy.isDestructive, "the note and the button")
         let two = LargeFilesCopy.confirmation([pad, phone], hidden: ["b2"])
         try check(two.title == "Move 2 iPhone and iPad backups to the Trash?" && two.rows.map(\.id) == ["b1", "b2"], "every backup has its row: \(two.title)")
+        let twin = FfiLargeFile(id: "b9", path: phone.path + "-2", name: phone.name, group: phone.group, reason: "", freesBytes: phone.freesBytes, freesIsExact: true,
+                                matchedAppPath: nil, lastChanged: nil, backupDevice: "iphone", lastBackup: (phone.lastBackup ?? 0) + 3_600, backupEncrypted: true)
+        let twins = LargeFilesCopy.confirmation([phone, twin], newestBackup: "b9").rows.compactMap(\.caption)
+        try check(Set(twins).count == 2 && twins.contains { $0.hasSuffix(" · newest") }, "two backups of one name on one day differ: \(twins)")
         try check(two.rows[1].caption?.hasSuffix(LargeFilesCopy.hiddenMark) == true, "a backup a filter hides says so")
     }
 
@@ -101,6 +108,7 @@ import TinyEngine
         let copy = LargeFilesCopy.confirmation([video, pad])
         try check(copy.title == "Move 2 items to the Trash?" && copy.rows.map(\.id) == ["b2"], "\(copy.title) \(copy.rows)")
         try check(copy.message.hasPrefix("One of them is an iPad backup. It may be the only copy of this iPad’s") && copy.message.contains("trip · "), copy.message)
+        try check(!copy.message.contains("frees") && copy.message.hasSuffix("1 file may be your only copy too."), "no figure for the files alone: \(copy.message)")
         try check(LargeFilesCopy.confirmation([video]).rows.isEmpty, "files alone keep their dialog")
     }
 
@@ -113,5 +121,9 @@ import TinyEngine
         await state.finishConfirmation(true, previewId: previewId)?.value
         try check(state.notice?.hasPrefix("1 backup in the Trash · frees ") == true, state.notice ?? "no notice")
         try check(state.canUndo && !state.found.contains { $0.id == "b1" }, "it can be put back")
+        await state.undo()?.value
+        try check(state.notice == "1 backup put back.", state.notice ?? "no notice")
+        try check(LargeFilesCopy.moving(1, of: [phone]).contains("1 backup") && LargeFilesCopy.stopped(.cancelled, notAttempted: 2, of: [phone, video]).contains("2 items were"),
+                  "the running and the stopped line")
     }
 }

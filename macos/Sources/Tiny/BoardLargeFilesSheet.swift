@@ -102,7 +102,8 @@ import TinyEngine
     }
 
     /// D93, D105: `All` with no count, then only the kinds that have files at this size (a selected kind stays so the way back shows);
-    /// Virtual machines says its rows are listed only, so the chips never contradict the card's file count.
+    /// Virtual machines says its rows are listed only, and a kind with device backups how many of its rows the card leaves out, so the chips
+    /// never contradict the card's file count.
     static func chips(_ files: LargeFilesState) -> [BoardToolChip] {
         let all = files.found, filter = files.filter
         var chips = [BoardToolChip(id: "all", title: "All", selected: filter.kind == nil, spoken: "All kinds")]
@@ -110,7 +111,7 @@ import TinyEngine
             let count = filter.count(of: kind, in: all)
             guard count > 0 || filter.kind == kind else { continue }
             let listedOnly = kind == .virtualMachine && LargeFilesFilter.machinesListedOnly(all, minBytes: filter.minBytes)
-            let note = listedOnly ? filter.machinesNote(all) : nil
+            let note = listedOnly ? filter.machinesNote(all) : filter.backupsNote(kind, all)
             chips.append(BoardToolChip(id: kind.rawValue, title: kind.name, count: count, note: note, selected: filter.kind == kind,
                                        spoken: [kind.fullName, "\(count)", note].compactMap { $0 }.joined(separator: ", ")))
         }

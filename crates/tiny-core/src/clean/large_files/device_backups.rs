@@ -26,6 +26,11 @@ use super::{Group, LargeFile};
 /// Home-relative folder whose direct children are the backups.
 pub const BACKUP_FOLDER: &str = "Library/Application Support/MobileSync/Backup";
 
+/// The process macOS runs while it backs a device up or restores one. Not
+/// seen on a real Mac yet; under another name, only the files it holds open
+/// tell of it.
+pub const BACKUP_TOOL: &str = "AppleMobileBackup";
+
 /// The index of a backup's files: `Manifest.db` since iOS 10, `Manifest.mbdb` before.
 const INDEXES: &[&str] = &["Manifest.db", "Manifest.mbdb"];
 

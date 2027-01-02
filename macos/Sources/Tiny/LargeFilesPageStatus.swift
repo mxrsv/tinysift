@@ -18,7 +18,7 @@ struct LargeFilesToast: Equatable {
     /// again (back from System Settings), the notice offers Empty Trash again, even after a refused run.
     @MainActor static func of(_ state: LargeFilesState, finder: PermissionObservation = .checking) -> LargeFilesToast? {
         // UR-L1: from the moment the move starts until its own result notice replaces this one.
-        if let moving = state.moving { return LargeFilesToast(mark: .running, title: LargeFilesCopy.moving(moving), detail: nil) }
+        if let moving = state.moving { return LargeFilesToast(mark: .running, title: LargeFilesCopy.moving(moving, of: state.movingItems), detail: nil) }
         let blocked = if case .blocked = finder { true } else { false }
         let granted = if case .observed = finder { true } else { false }
         // The refusal while the move's own notice stands; an Undo's outcome (a put-back line, a failure) replaces it, as it would the move's.

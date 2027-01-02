@@ -25,13 +25,14 @@ use crate::clean::finder_trash::{Trash, TrashError};
 use crate::clean::folder_listing::FolderListing;
 use crate::clean::fs_safe::PathFingerprint;
 use crate::clean::no_download::NoDownloads;
-use crate::clean::open_files::OpenFiles;
+use crate::clean::open_files::{OpenFiles, Running};
 use crate::clean::private_size::private_allocated_bytes;
 use crate::clean::protection_store::StoreLease;
 use crate::clean::trash_plan::{inside_system, protected_reason};
 use crate::progress::ProgressCallback;
 
 use super::archive_beside::extracted_beside;
+use super::device_backups::{BACKUP_FOLDER, BACKUP_TOOL};
 use super::discovery::{is_dataless, projects_asked};
 use super::packages::{stamp, PackageStamp};
 use super::repos::RepoFiles;
@@ -216,11 +217,11 @@ fn move_one(
     }
     let measured = private_allocated_bytes(path);
     // After measuring, which reads the whole folder: a file saved into it
-    // meanwhile must not go along, nor a folder a process opened meanwhile (a
-    // device backup being restored, which writes nothing).
+    // meanwhile must not go along, nor a device backup being restored, which
+    // writes nothing.
     if let Err(reason) = check_package(planned, ctx)
         .and_then(|()| check_folder(planned, ctx))
-        .and_then(|()| check_package_free(planned, ctx))
+        .and_then(|()| check_backup_free(planned, ctx))
     {
         if is_cancelled(ctx) {
             return stop(StopReason::Cancelled, stopped);
@@ -280,12 +281,22 @@ fn check_package(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), Ski
     }
 }
 
-/// No running process holds a planned package. Asked again because reading a
-/// large one takes long enough for a process to open it.
-fn check_package_free(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
-    let holder =
-        (planned.package.as_ref()).and_then(|_| ctx.open_files.holder_inside(&planned.path));
-    holder.map_or(Ok(()), |holder| Err(SkipReason::InUse { holder }))
+/// Nothing uses a planned device backup, asked of the processes that run now:
+/// reading a large one takes long enough for a restore to begin. A restore
+/// may hold no file between two reads, so the tool that makes and restores
+/// backups must not run at all, for whichever backup.
+fn check_backup_free(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    if !planned.path.starts_with(ctx.home.join(BACKUP_FOLDER)) {
+        return Ok(());
+    }
+    ctx.open_files.forget();
+    if let Some(holder) = ctx.open_files.holder_inside(&planned.path) {
+        return Err(SkipReason::InUse { holder });
+    }
+    match ctx.open_files.held_by(Path::new("/"), &[BACKUP_TOOL]) {
+        Running::By(holder) => Err(SkipReason::InUse { holder }),
+        Running::Nobody | Running::CannotTell(_) => Ok(()),
+    }
 }
 
 /// A planned folder still holds exactly what the scan compared, and so does

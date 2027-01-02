@@ -26,7 +26,7 @@ extension FfiLargeFile {
 
 enum LargeFilesBackupCopy {
     static let dateLabel = "Backed up"
-    static let spaceNote = "The space comes back when you empty the Trash."
+    static let spaceNote = "The space comes back when you empty the Trash. Undo works until then."
 
     /// `iPhone`, `iPad`, `iPod touch`; `device` for a kind core did not recognise.
     static func device(_ file: FfiLargeFile) -> String {
@@ -50,6 +50,11 @@ enum LargeFilesBackupCopy {
     /// `14 Mar 2025`, in the Mac's own order.
     static func date(_ file: FfiLargeFile) -> String? {
         file.lastBackup.map { Date(timeIntervalSince1970: TimeInterval($0)).formatted(.dateTime.day().month(.abbreviated).year()) }
+    }
+
+    /// `14 Mar 2025 at 14:03`, for the confirmation: one phone can be backed up twice a day, and two phones can share a name.
+    static func moment(_ file: FfiLargeFile) -> String? {
+        file.lastBackup.map { Date(timeIntervalSince1970: TimeInterval($0)).formatted(date: .abbreviated, time: .shortened) }
     }
 
     /// A backup this recent says how long ago it was made; an older one its date.
@@ -83,21 +88,25 @@ enum LargeFilesBackupCopy {
 
     /// `1 backup`, or `3 items` for backups and files together; `2 files` where no backup moved.
     static func count(_ summary: LargeFilesMoveSummary) -> String {
-        summary.files.contains(where: \.isDeviceBackup) ? count(summary.files) : LargeFilesCopy.files(summary.moved)
+        count(summary.moved, of: summary.files)
     }
 
-    private static func count(_ files: [FfiLargeFile]) -> String {
+    /// `count` of `files`, in the word that fits what they are: backups, files, or items for both.
+    static func count(_ count: Int, of files: [FfiLargeFile]) -> String {
+        guard files.contains(where: \.isDeviceBackup) else { return LargeFilesCopy.files(count) }
         let word = files.allSatisfy(\.isDeviceBackup) ? "backup" : "item"
-        return "\(files.count) \(word)\(files.count == 1 ? "" : "s")"
+        return "\(count) \(word)\(count == 1 ? "" : "s")"
     }
 
     /// The confirmation when a backup is among `items`; nil without one. Every backup is listed by its device and date. Files picked
-    /// with it keep their own dialog's words under the backup's.
-    static func confirmation(_ items: [FfiLargeFile], hidden: Set<String>) -> ConfirmationCopy? {
+    /// with it are named under the backups' warning. `newest` is the ID of the newest backup in the list.
+    static func confirmation(_ items: [FfiLargeFile], hidden: Set<String>, newest: String?) -> ConfirmationCopy? {
         let backups = items.filter(\.isDeviceBackup).sorted { $0.freesBytes > $1.freesBytes }
         guard let first = backups.first else { return nil }
         let rows = backups.map { file in
-            let caption = [date(file), hidden.contains(file.id) ? LargeFilesCopy.hiddenMark : nil].compactMap { $0 }.joined(separator: " · ")
+            let marks = [moment(file), file.backupEncrypted == true ? "encrypted" : nil, file.id == newest ? "newest" : nil,
+                         hidden.contains(file.id) ? LargeFilesCopy.hiddenMark : nil]
+            let caption = marks.compactMap { $0 }.joined(separator: " · ")
             return ConfirmationCopy.Row(id: file.id, title: file.title, caption: caption, trailing: LargeFilesFigure(files: [file]).text, symbol: symbol(file))
         }
         let others = items.filter { !$0.isDeviceBackup }
@@ -105,13 +114,20 @@ enum LargeFilesBackupCopy {
             : "Each may be the only copy of its device’s photos and messages. Check iCloud or the devices themselves first."
         guard others.isEmpty else {
             let lead = backups.count == 1 ? "One of them is \(article(first)) backup. " : "\(backups.count) of them are device backups. "
-            return ConfirmationCopy(title: "Move \(count(items)) to the Trash?",
-                                    message: lead + warning + "\n\n" + LargeFilesCopy.filesConfirmation(others, hidden: hidden).message,
+            let only = others.filter { $0.groupKind == .onlyCopy }.count
+            let also = only == 0 ? "" : "\n\n\(LargeFilesCopy.files(only)) may be your only copy too."
+            return ConfirmationCopy(title: "Move \(count(items.count, of: items)) to the Trash?",
+                                    message: lead + warning + "\n\n" + LargeFilesCopy.named(others, hidden: hidden) + also,
                                     confirmLabel: "Move to Trash", isDestructive: false, note: spaceNote, rows: rows)
         }
         let what = backups.count == 1 ? "this \(device(first)) backup" : "\(backups.count) iPhone and iPad backups"
         return ConfirmationCopy(title: "Move \(what) to the Trash?", message: warning, confirmLabel: "Move to Trash", isDestructive: false,
                                 note: spaceNote, rows: rows)
+    }
+
+    /// How search shows a backup; nil for any other file.
+    static func search(_ file: FfiLargeFile) -> SearchCommandSources.File.Backup? {
+        file.isDeviceBackup ? .init(symbol: symbol(file), caption: caption(file), caution: onlyCopy(file)) : nil
     }
 
     private static func article(_ file: FfiLargeFile) -> String {

@@ -161,6 +161,12 @@ struct LargeFilesFilter: Equatable, Sendable {
         let machines = files.filter(with(kind: .virtualMachine).shows)
         return "· \(LargeFilesFigure(files: machines).text), \(LargeFilesLens.notInTotal)"
     }
+
+    /// `· 3 not in the total`: the device backups a kind's rows hold; nil without one.
+    func backupsNote(_ kind: LargeFilesLens, _ files: [FfiLargeFile]) -> String? {
+        let backups = files.filter { $0.isDeviceBackup && with(kind: kind).shows($0) }.count
+        return backups == 0 ? nil : "· \(backups) \(LargeFilesLens.notInTotal)"
+    }
 }
 
 /// The summary strip (section 5): what Move to Trash could take at this size (groups 1 to 4; group 5 frees nothing from here, and a device
