@@ -176,11 +176,12 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account, and nothing about how you use the app unless you share it ([privacy](https://tinysift.app/privacy)).
+- **Privacy & network.** No account, and no usage signals unless you turn them on ([privacy](https://tinysift.app/privacy)).
   The app makes these requests:
   - **TinySift's own updates.** Optional Sparkle checks, with `SUSendProfileInfo=false`, so no system profile is sent.
-  - **The total cleaned.** An optional anonymous counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
-    sends one number to `tinysift.app` after a Clean: the bytes freed for good, with no identifiers, paths or device info. Turn it off in
+  - **The total cleaned.** An anonymous counter, on until you turn it off ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
+    sends one number to `tinysift.app` after a Clean: the bytes freed for good, with no identifiers or paths. Like any web
+    request it shows your IP address, and it names your Mac's languages. Turn it off in
     **Settings → General → Add to the total cleaned on tinysift.app**. Development builds never send it.
   - **Anonymous usage.** **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten
     named signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
@@ -190,7 +191,8 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
     only to `api.anthropic.com` and never stores it. Turn it off in **Settings → Agents → Ask Anthropic for Claude Code limits**.
   - **`brew update`.** With Homebrew installed, the app runs it about once a day while it is open
     ([`AppUpdatesJob.swift`](macos/Sources/Tiny/AppUpdatesJob.swift)). It refreshes Homebrew and its lists and upgrades none of your
-    apps. No setting turns it off.
+    apps. No setting turns it off. Updating a Homebrew app in **Applications** runs `brew`
+    too, which downloads the app from its source.
   - **Updates for your other apps.** Opening **Applications**, or **Check for Updates** there, looks for newer versions
     ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed from its developer or its public
     GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your
