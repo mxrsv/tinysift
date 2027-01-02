@@ -18,7 +18,7 @@ extension Main {
                             comesBack: true, findsMore: false)
         }
         let gigabyte: Int64 = 1_000_000_000
-        let space = LookSmartCleanFreeSpace(before: 46 * gigabyte, now: 56 * gigabyte, capacity: 494 * gigabyte)
+        let space = LookSmartCleanFreeSpace(before: 46 * gigabyte, now: 55_800_000_000, capacity: 494 * gigabyte)
         let body: FirstCleanModel.Body = switch scene {
         case .firstCleanScanning: .scanning(.init(figure: "6.4 GB", words: FirstCleanCopy.foundSoFar, share: 0.6, line: FirstCleanCopy.looking("Xcode caches")))
         case .firstCleanFound: .found(found(groups, figure: "9.8 GB"), asksAccess: true, held: nil)
