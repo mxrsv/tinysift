@@ -724,7 +724,7 @@ canonicalizes it into a different path to move.
 
 ### Find space
 
-[`AppStateFindSpace.swift`](../../macos/Sources/Tiny/AppStateFindSpace.swift) (switch `findSpace`, off for release) gathers a typed size from Smart Clean, Large Files and Duplicates on one sheet. It adds no way to delete: each tool builds its own preview of exactly the picked IDs, one dialog names all of them, and each tool spends its own preview.
+[`AppStateFindSpace.swift`](../../macos/Sources/Tiny/AppStateFindSpace.swift) (switch `findSpace`, off for release) gathers a typed size from Smart Clean, Large Files and Duplicates on one sheet. It adds no way to delete: each tool builds its own preview of exactly the picked IDs, one dialog names all of them (Smart Clean's groups as its preview lists them, not as the cards do), and each tool spends its own preview.
 
 - Smart Clean's groups carry Smart Clean's ticks. A file or a duplicate is picked on this sheet alone, by path, so a tick left in Large Files or Duplicates never goes with it and a new scan never hands a pick to another file.
 - A file is offered only when neither it, its original nor its unpacked folder overlaps a path Smart Clean or Duplicates lists, so no copy goes together with the one that stays.

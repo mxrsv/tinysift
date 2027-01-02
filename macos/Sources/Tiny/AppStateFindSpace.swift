@@ -20,9 +20,11 @@ extension AppState {
         scanForFindSpace()
     }
 
-    /// The board's way back to picks that were left.
+    /// The board's way back to picks that were left, or to the result of a run that ended with the sheet closed.
     func continueFindSpace() {
-        guard FindSpaceSwitch.isOn, findSpace.isOpen else { return }
+        guard FindSpaceSwitch.isOn, findSpace.hasLine else { return }
+        // A folder's list has no cards here.
+        if !findSpace.isBusy, !smartCleanFolderScanning { leaveSmartCleanFolder() }
         boardTrail = []
         boardSheet = .findSpace
     }
@@ -45,6 +47,8 @@ extension AppState {
         switch tool {
         case .smartClean:
             return clean.phase == .ready && clean.discovery != nil && clean.error?.needsRescan != true && recent(clean.lastScan?.finishedAt)
+                // The date outlives a relaunch, and the Trash tile scans the Trash alone: the list must hold every group.
+                && clean.scopeLedger.covered.isSuperset(of: clean.smartScanSet)
         case .largeFiles: return largeFiles.phase == .found && (recent(largeFiles.listDate) || largeFiles.lastMove?.moveID != nil)
         case .duplicates:
             return [.results, .empty, .done].contains(duplicates.phase) && (recent(duplicates.scannedAt) || duplicates.lastRun?.moveID != nil)
@@ -77,7 +81,8 @@ extension AppState {
         let ahead = CleanState.preselected(discovery, held: clean.protection.heldIDs, mode: clean.deleteMode)
         let sizes = Dictionary(clean.categories.flatMap(\.candidates).map { ($0.id, $0.sizeBytes) }, uniquingKeysWith: { first, _ in first })
         let entries = clean.smartCards
-        return SmartCleanCards.make(clean: clean, basis: basis).cards.compactMap { card in
+        let layout = SmartCleanCards.make(clean: clean, basis: basis)
+        let cards = layout.cards.compactMap { card -> FindSpaceItem? in
             guard let entry = entries.first(where: { $0.card.id == card.id }) else { return nil }
             let ids = Set(card.categoryIDs)
             let click = basis.cardClick(in: ids, part: entry.part)
@@ -90,8 +95,40 @@ extension AppState {
             let safe = takes.isSubset(of: ahead) && SmartCleanSelectedToClean.ticksRebuild(clean, among: takes)
             return FindSpaceItem(id: "card:\(card.id)", source: .group(card.id), name: card.name, caption: safe ? "" : entry.card.pill, bytes: bytes,
                                  mark: card.isSelected ? card.selected.mark : card.available.mark, isSafe: safe, isPicked: card.isSelected,
-                                 symbol: SmartCleanGroupSymbol.of(card.id))
+                                 isPartly: card.mark == .mixed, symbol: SmartCleanGroupSymbol.of(card.id))
         }
+        // A group with no card of its own can still hold a tick (a private-looking file ticked in Review, the rest of its group gone). Clean
+        // takes it, so it is shown and counted.
+        let shown = Set(layout.cards.map(\.id))
+        return cards + entries.filter { !shown.contains($0.card.id) }.compactMap { entry in
+            let ticked = basis.members(of: Set(entry.card.categoryIDs), part: entry.part).intersection(layout.selection.candidateIDs)
+            guard !ticked.isEmpty else { return nil }
+            return FindSpaceItem(id: "card:\(entry.card.id)", source: .group(entry.card.id), name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title,
+                                 caption: entry.card.pill, bytes: ticked.reduce(UInt64(0)) { $0.saturatingAdd(sizes[$1] ?? 0) }, isPicked: true,
+                                 symbol: SmartCleanGroupSymbol.of(entry.card.id))
+        }
+    }
+
+    /// The groups of the preview that will run, by name and with what goes of each: read from the preview itself, never from the cards.
+    private func findSpaceGroupRows() -> [ConfirmationCopy.Row] {
+        guard let preview = clean.preview else { return [] }
+        let basis = clean.cachedHeadroomBasis
+        let candidates = Dictionary(clean.categories.flatMap(\.candidates).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func row(_ id: String, _ name: String, _ items: [FfiPreviewItem]) -> ConfirmationCopy.Row {
+            let bytes = items.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+            let limits = CleanSizeUncertainty(items.compactMap { candidates[$0.candidateId] })
+            return ConfirmationCopy.Row(id: "group:\(id)", title: name, trailing: CleanHeroCopy.amount(bytes, uncertainty: limits))
+        }
+        var left = preview.items
+        var rows = clean.smartCards.compactMap { entry -> ConfirmationCopy.Row? in
+            let members = basis.members(of: Set(entry.card.categoryIDs), part: entry.part)
+            let goes = left.filter { members.contains($0.candidateId) }
+            guard !goes.isEmpty else { return nil }
+            left.removeAll { members.contains($0.candidateId) }
+            return row(entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
+        }
+        rows += left.map { row($0.candidateId, ($0.path as NSString).lastPathComponent, [$0]) }
+        return rows
     }
 
     /// A card was clicked. A group's tick is Smart Clean's own.
@@ -140,6 +177,7 @@ extension AppState {
 
     private var findSpaceUnread: Bool {
         !largeFiles.unreadableFolders.isEmpty || !largeFiles.uncheckedProjects.isEmpty || !duplicates.unreadableFolders.isEmpty || !duplicates.unreadFiles.isEmpty
+            || largeFiles.librariesLeftOut || everythingSmartCleanUnread(SmartCleanCards.make(clean: clean, basis: clean.cachedHeadroomBasis))
     }
 
     /// Why Clean is off; nil when it can ask.
@@ -174,11 +212,11 @@ extension AppState {
         let picked = sheet.pickedItems
         let files = picked.compactMap { if case .file(let id) = $0.source { id } else { nil } }
         let copies = Set(picked.compactMap { if case .copies(let id) = $0.source { id } else { nil } })
-        let groups = picked.filter { if case .group = $0.source { true } else { false } }
+        let hasGroups = picked.contains { if case .group = $0.source { true } else { false } }
         findSpace.ask()
         return Task {
             let plan = FindSpacePlan()
-            if let problem = await findSpacePreviews(plan, files: files, copies: copies, hasGroups: !groups.isEmpty) {
+            if let problem = await findSpacePreviews(plan, files: files, copies: copies, hasGroups: hasGroups) {
                 dropFindSpace(plan)
                 findSpace.backToPicking(problem)
                 return
@@ -189,7 +227,7 @@ extension AppState {
                 findSpace.backToPicking()
                 return
             }
-            let copy = FindSpaceSheet.confirmation(smart: plan.smart?.copy, groups: groups, files: plan.files == nil ? [] : largeFiles.previewed?.items ?? [],
+            let copy = FindSpaceSheet.confirmation(smart: plan.smart?.copy, groups: plan.smart == nil ? [] : findSpaceGroupRows(), files: plan.files == nil ? [] : largeFiles.previewed?.items ?? [],
                                                    copies: plan.copies == nil ? nil : duplicates.previewed)
             let confirmed = await withCheckedContinuation { (answer: CheckedContinuation<Bool?, Never>) in
                 let ticked: @MainActor () -> Void = { [clean] in
@@ -274,8 +312,6 @@ extension AppState {
             if let move = duplicates.lastRun, run != nil, move != before {
                 result.trashed = result.trashed.saturatingAdd(move.freed.bytes)
                 result.trashedMark = CleanSizeMark.combined([result.trashedMark, move.freed.mark])
-                let stayed = move.skipped.reduce(0) { $0 + $1.copies }
-                if stayed > 0 { result.problems.append("\(DuplicatesCopy.copies(stayed)) stayed where \(stayed == 1 ? "it was" : "they were").") }
             }
             if goesOn, !findSpace.stopping, run == nil || duplicates.problem != nil {
                 result.problems.append(duplicates.problem ?? LargeFilesCopy.moveFailed)
@@ -298,6 +334,13 @@ extension AppState {
         result.requested = report.bytesRequested
         let stayed = report.failedCount + report.skippedCount
         if stayed > 0 { result.problems.append("\(stayed) \(stayed == 1 ? "item" : "items") could not be cleaned. Smart Clean says why.") }
+        // Finder's part was refused: the reason and where to change it, never "stopped", which is the person's own word.
+        if LargeFilesTrash.finderRefused(report) {
+            permissions.noteAutomationDenied()
+            result.problems.append(emptiesTrash ? PermissionCopy.trashNotEmptied : CleanCopy.stopped(.automationDenied) ?? FindSpaceSheet.stoppedLine)
+            if movesFiles { result.problems.append(FindSpaceSheet.filesStay) }
+            return false
+        }
         guard report.stopped == nil else {
             if !findSpace.stopping { result.problems.append(FindSpaceSheet.stoppedLine) }
             return false

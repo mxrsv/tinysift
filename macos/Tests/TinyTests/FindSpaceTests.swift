@@ -21,9 +21,17 @@ import TinyEngine
         try await stopLeavesTheFiles()
         try await aTrashNotEmptiedKeepsTheFiles()
         try await aNewScanDropsAPickWhoseFileChanged()
-        print("PASS: 14 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
+        try await aResultWaitsForTheClosedSheet()
+        try await aTrashOnlyListIsNotFresh()
+        try await aTickWithNoGroupIsShown()
+        try theDialogNamesEveryGroup()
+        try await stopHoldsWhileAFolderScanEnds()
+        try await aRefusedFinderIsNamed()
+        print("PASS: 20 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
               + "lists kept on a second open, picks kept on close, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
-              + "other ticks left out, Stop, a Trash not emptied, a changed file)")
+              + "other ticks left out, Stop, a Trash not emptied, a changed file, "
+              + "a result after the sheet closed, a list of the Trash alone, a hidden tick, groups named with the box ticked, Stop while a folder's scan ends, "
+              + "Finder refused)")
     }
 
     private typealias T = CleanTests
@@ -255,6 +263,110 @@ import TinyEngine
         try check(rig.state.findSpace.problem?.contains(FindSpaceSheet.trashUnsure) == true, "and it says so: \(String(describing: rig.state.findSpace.problem))")
     }
 
+    private static func aResultWaitsForTheClosedSheet() async throws {
+        let rig = await make()
+        defer { rig.end() }
+        await rig.clean.streamRemoval(pausingAfter: 1)
+        try await open(rig)
+        try pick("film.mov", rig)
+        let run = rig.state.cleanFindSpace { _, _, decide in decide(true); return true }
+        for _ in 0..<400 where await !rig.clean.streamPaused { try await Task.sleep(for: .milliseconds(5)) }
+        rig.state.closeFindSpace()
+        await rig.clean.resumeStream()
+        await run?.value
+        try check(rig.state.boardSheet == nil && rig.state.findSpace.hasLine && rig.state.findSpaceSheet()?.isDone == true, "the board still says how it ended")
+        rig.state.continueFindSpace()
+        try check(rig.state.boardSheet == .findSpace && rig.state.findSpaceSheet()?.line.contains("Trash") == true, "and opens it")
+        rig.state.closeFindSpace()
+        try check(!rig.state.findSpace.hasLine, "a result that was read goes with its sheet")
+    }
+
+    private static func aTrashOnlyListIsNotFresh() async throws {
+        let rig = await make()
+        defer { rig.end() }
+        try await open(rig)
+        let scans = await rig.clean.discoveryCount
+        rig.state.closeFindSpace()
+        // The app opened again within the hour: the last scan's date is kept, its list is not, and the Trash tile scans the Trash alone.
+        let again = AppState(cleanEngine: rig.clean, largeFilesEngine: rig.largeFiles, duplicatesEngine: rig.duplicates,
+                             worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
+                             browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()), markerDirectory: rig.directory,
+                             permissions: rig.state.permissions, cleanDefaults: rig.defaults)
+        await again.clean.scan(categoryIDs: ["trash"])?.value
+        try check(again.clean.lastScan != nil && again.clean.discovery != nil, "a kept date over a part's list")
+        again.openFindSpace(50 * gb)
+        for _ in 0..<600 where again.findSpace.isFinding { try await Task.sleep(for: .milliseconds(5)) }
+        try check(await rig.clean.discoveryCount == scans + 2 && again.findSpaceItems().contains { $0.name == "App Caches" }, "every group is scanned")
+    }
+
+    private static func aTickWithNoGroupIsShown() async throws {
+        let secret = T.candidate("uc-secret", size: 2 * gb, path: "/c/secret", evidence: [.sensitive(reason: "key")])
+        let rig = await make(categories: [T.category("user-caches", candidates: [secret]),
+                                          T.category("browser-caches", candidates: [T.candidate("bc-1", size: 3 * gb, path: "/b/one")])])
+        defer { rig.end() }
+        try await open(rig)
+        try check(picked(rig) == ["Browser Caches"], "a private-looking item is no card by itself: \(picked(rig))")
+        rig.state.clean.toggle(candidate: "uc-secret")
+        try check(rig.state.clean.selection.contains("uc-secret"), "ticked by hand in Review")
+        try check(rig.state.findSpaceSheet()?.picked == 5 * gb && picked(rig) == ["App Caches", "Browser Caches"], "what Clean would take is shown: \(picked(rig))")
+        var titles: [String] = []
+        await rig.state.cleanFindSpace { copy, _, decide in titles = copy.rows.map(\.title); decide(false); return true }?.value
+        try check(Set(titles).isSuperset(of: ["App Caches", "Browser Caches"]), "and named: \(titles)")
+        guard let card = rig.state.findSpaceItems().first(where: { $0.name == "App Caches" }) else { throw CheckFailure("the card") }
+        rig.state.toggleFindSpace(card)
+        try check(!rig.state.clean.selection.contains("uc-secret"), "a click lets it go")
+    }
+
+    private static func theDialogNamesEveryGroup() throws {
+        var smart = ConfirmationCopy(title: "Clean 20 GB?", message: "Smart Clean’s own words.", confirmLabel: "Clean", isDestructive: false)
+        smart.tick = ConfirmationCopy.Tick(label: "Also delete 1 GB for good", note: "", startsOn: true, ids: ["d-1"], title: "Delete?", message: "For good.",
+                                           confirmLabel: "Delete", rows: [.init(id: "d-1", title: "old.dmg")])
+        let groups = [ConfirmationCopy.Row(id: "group:user-caches", title: "App Caches"), .init(id: "group:downloads-old", title: "Old downloads")]
+        let film = file("/u/film.mov", 30)
+        let copy = FindSpaceSheet.confirmation(smart: smart, groups: groups, files: [film], copies: nil)
+        try check(copy.rows.map(\.title) == ["App Caches", "Old downloads", "film.mov"], "unticked: \(copy.rows.map(\.title))")
+        try check(copy.tick?.rows.map(\.title) == ["App Caches", "Old downloads", "old.dmg", "film.mov"], "ticked too: \(copy.tick?.rows.map(\.title) ?? [])")
+        let alone = FindSpaceSheet.confirmation(smart: smart, groups: groups, files: [], copies: nil)
+        try check(alone.rows.count == 2 && alone.message == smart.message && alone.confirmLabel == smart.confirmLabel, "groups alone are named, in Smart Clean's words")
+    }
+
+    private static func stopHoldsWhileAFolderScanEnds() async throws {
+        let engine = FakeFolderCleanEngine()
+        let rig = await make(engine: engine.home, base: engine), state = rig.state
+        defer { rig.end() }
+        await engine.folder.holdDiscovery()
+        await engine.folder.stopHeldDiscoveryWhenCancelled()
+        _ = state.openSmartClean(folder: FolderScopeTests.folderPath, fromStorage: false)
+        for _ in 0..<500 where await engine.roots.isEmpty { try await Task.sleep(for: .milliseconds(2)) }
+        state.openFindSpace(50 * gb)
+        for _ in 0..<500 where state.smartCleanFolder != nil { try await Task.sleep(for: .milliseconds(2)) }
+        try check(state.smartCleanFolder == nil && state.findSpace.isFinding, "it waits for the folder's scan to end")
+        state.stopFindSpace()
+        for _ in 0..<500 where state.smartCleanFolderScanning || state.findSpace.isFinding {
+            await engine.folder.releaseDiscovery()
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        let scans = await engine.home.discoveryCount
+        try check(!state.findSpace.isFinding && scans == 0, "Stop starts no scan of the whole home: \(scans)")
+        try check(state.findSpaceSheet()?.notes.isEmpty == false, "and the sheet says there may be more")
+    }
+
+    private static func aRefusedFinderIsNamed() async throws {
+        let rig = await make(categories: [T.category("trash", desktop: .emptyTrash, candidates: [T.candidate("tr-1", size: 6 * gb, path: "/u/.Trash")], comesBack: nil)])
+        defer { rig.end() }
+        await rig.clean.answerRemoval(with: FfiRemovalReport(
+            results: [], bytesSelected: 6 * gb, bytesFreed: 0, bytesFreedIsUpperBound: false, bytesMovedToTrash: 0, deletedCount: 0, movedCount: 0, failedCount: 0,
+            skippedCount: 0, notAttemptedCount: 1, stopped: .automationDenied, bytesRequested: 0, authenticationCancelled: false))
+        try await open(rig)
+        guard let trash = rig.state.findSpaceItems().first(where: { $0.source == .group("trash") }) else { throw CheckFailure("the Trash is a card") }
+        if !trash.isPicked { rig.state.toggleFindSpace(trash) }
+        try pick("film.mov", rig)
+        await rig.state.cleanFindSpace { _, _, decide in decide(true); return true }?.value
+        let problem = rig.state.findSpace.problem ?? ""
+        try check(problem.contains(PermissionCopy.trashNotEmptied) && problem.contains(FindSpaceSheet.filesStay) && !problem.contains("Stopped"), "the reason: \(problem)")
+        try check(await rig.largeFiles.moveRequests.isEmpty, "and no file moved")
+    }
+
     // MARK: Fixtures
 
     private struct Rig {
@@ -262,10 +374,13 @@ import TinyEngine
         let clean: FakeCleanEngine
         let largeFiles: FakeLargeFilesEngine
         let duplicates: FakeDuplicatesEngine
+        let directory: URL
+        let defaults: UserDefaults
         let end: () -> Void
     }
 
-    private static func make(categories: [FfiCleanCategory]? = nil, files: [FfiLargeFile]? = nil, copies: [DuplicatesTests.Spec]? = nil) async -> Rig {
+    private static func make(categories: [FfiCleanCategory]? = nil, files: [FfiLargeFile]? = nil, copies: [DuplicatesTests.Spec]? = nil,
+                             engine: FakeCleanEngine = FakeCleanEngine(), base: (any CleanEngine)? = nil) async -> Rig {
         let name = "tinysift-find-space-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -274,15 +389,15 @@ import TinyEngine
                                            open: { _ in true })
         permissions.beginLaunch()
         permissions.scanWithoutAccess()
-        let clean = FakeCleanEngine(), largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
+        let clean = engine, largeFiles = FakeLargeFilesEngine(), duplicates = FakeDuplicatesEngine()
         await clean.useCategories(categories ?? [T.category("user-caches", candidates: [T.candidate("uc-1", size: 20 * gb, path: "/c/uc-1")])])
         await largeFiles.use(files ?? [file(NSHomeDirectory() + "/Movies/film.mov", 30), file(NSHomeDirectory() + "/Documents/notes.zip", 5)])
         await duplicates.use(copies ?? [spec("album", ["/Music/album.zip", "/Downloads/album.zip"])])
-        let state = AppState(cleanEngine: clean, largeFilesEngine: largeFiles, duplicatesEngine: duplicates,
+        let state = AppState(cleanEngine: base ?? clean, largeFilesEngine: largeFiles, duplicatesEngine: duplicates,
                              worktreeEngine: FakeWorktreeEngine(list: FfiWorktreeList(gitMissing: nil, repos: []), sizes: []),
                              browsersEngine: FakeBrowsersEngine(report: BrowsersPageTests.report()), markerDirectory: directory,
                              permissions: permissions, cleanDefaults: defaults)
-        return Rig(state: state, clean: clean, largeFiles: largeFiles, duplicates: duplicates, end: {
+        return Rig(state: state, clean: clean, largeFiles: largeFiles, duplicates: duplicates, directory: directory, defaults: defaults, end: {
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: name)
         })

@@ -38,6 +38,8 @@ struct FindSpaceItem: Equatable, Identifiable {
     /// Apps and tools make all of it again.
     var isSafe = false
     var isPicked = false
+    /// Only part of a group is ticked, in Smart Clean's own sheet.
+    var isPartly = false
     /// The file Quick Look opens; nil for a group.
     var path: String?
     /// A group's symbol.
@@ -144,6 +146,8 @@ final class FindSpaceState {
     var keptGoal: UInt64? { (defaults.object(forKey: Self.goalKey) as? Int).flatMap { $0 > 0 ? UInt64($0) : nil } }
     var isFinding: Bool { scan.phase == .running }
     var isBusy: Bool { phase == .asking || phase == .cleaning }
+    /// The board says so while the sheet is closed: picks to go on with, a run, or a result nobody has read.
+    var hasLine: Bool { goal != nil }
     /// A goal to go on with.
     var isOpen: Bool {
         if case .done = phase { return false }
@@ -229,6 +233,7 @@ struct FindSpaceSheet: Equatable {
     var problem: String?
     var freeNow: UInt64?
 
+    var isDone: Bool { if case .done = content { true } else { false } }
     var safe: [FindSpaceItem] { items.filter(\.isSafe) }
     var yours: [FindSpaceItem] { items.filter { !$0.isSafe } }
     var pickedItems: [FindSpaceItem] { items.filter(\.isPicked) }
@@ -265,6 +270,7 @@ struct FindSpaceSheet: Equatable {
     static let nothingFound = "Nothing to clean"
     static let nothingCleaned = "Nothing was cleaned."
     static let trashUnsure = "TinySift could not confirm the Trash was emptied, so your files were not moved."
+    static let filesStay = "Your files were not moved."
     static let stoppedLine = "Stopped. The rest was left where it is."
     static let pickFirst = "Pick something first"
 
@@ -327,15 +333,16 @@ struct FindSpaceSheet: Equatable {
 
     // MARK: The confirmation
 
-    /// One question for everything picked. `smart` is Smart Clean's own, whose sentences and box to delete for good stand; the files, as the
-    /// tools' previews list them, are named one by one.
-    static func confirmation(smart: ConfirmationCopy?, groups: [FindSpaceItem], files: [FfiLargeFile], copies: FfiDuplicatesPreview?) -> ConfirmationCopy {
+    /// One question for everything picked. `smart` is Smart Clean's own, whose sentences and box to delete for good stand. `groups` names every
+    /// group of its preview, before the rows it has itself and with the box ticked too; the files, as the tools' previews list them, are
+    /// named one by one.
+    static func confirmation(smart: ConfirmationCopy?, groups: [ConfirmationCopy.Row], files: [FfiLargeFile], copies: FfiDuplicatesPreview?) -> ConfirmationCopy {
         let moving = files.reduce(UInt64(0)) { $0.saturatingAdd($1.freesBytes) }.saturatingAdd(copies?.freesBytes ?? 0)
         let count = files.count + Set((copies?.items ?? []).map { "\($0.groupId)/\($0.memberId)" }).count
-        guard count > 0 else { return smart ?? ConfirmationCopy(title: "", message: "", confirmLabel: clean, isDestructive: false) }
+        guard smart != nil || count > 0 else { return ConfirmationCopy(title: "", message: "", confirmLabel: clean, isDestructive: false) }
         let exact = files.allSatisfy(\.freesIsExact) && copies?.freesIsExact != false
         let size = CleanFigure.amount(moving, mark: exact ? .exact : .upTo), items = count == 1 ? "1 file" : "\(count) files"
-        let trash = "\(items), \(size), \(count == 1 ? "goes" : "go") to the Trash. The space is free once you empty it."
+        let trash = count == 0 ? "" : "\(items), \(size), \(count == 1 ? "goes" : "go") to the Trash. The space is free once you empty it."
         let rows = files.sorted { $0.freesBytes > $1.freesBytes }.map { file in
             ConfirmationCopy.Row(id: file.path, title: file.title, caption: FolderScopePath.display((file.path as NSString).deletingLastPathComponent),
                                  warning: file.groupKind == .onlyCopy ? LargeFilesGroup.onlyCopy.title : nil, trailing: LargeFilesFigure(files: [file]).text)
@@ -345,12 +352,10 @@ struct FindSpaceSheet: Equatable {
             copy.rows = rows
             return copy
         }
-        let own = groups.map { ConfirmationCopy.Row(id: $0.id, title: $0.name, trailing: CleanFigure.amount($0.bytes, mark: $0.mark)) }
-        // Smart Clean's own rows, where it has some, say more than its groups' names.
         func joined(_ title: String, _ message: String, _ label: String, _ red: Bool, _ named: [ConfirmationCopy.Row]) -> ConfirmationCopy {
             var copy = ConfirmationCopy(title: title, message: [message, trash].filter { !$0.isEmpty }.joined(separator: " "), confirmLabel: label,
                                         isDestructive: red, cancelLabel: smart.cancelLabel, detail: smart.detail)
-            copy.rows = (named.isEmpty ? own : named) + rows
+            copy.rows = groups + named + rows
             copy.paths = smart.paths
             copy.pathsMore = smart.pathsMore
             copy.note = smart.note
@@ -359,7 +364,7 @@ struct FindSpaceSheet: Equatable {
             copy.trashFolder = smart.trashFolder
             return copy
         }
-        var copy = joined(smart.title, smart.message, clean, smart.isDestructive, smart.rows)
+        var copy = joined(smart.title, smart.message, count == 0 ? smart.confirmLabel : clean, smart.isDestructive, smart.rows)
         if let tick = smart.tick {
             let ticked = joined(tick.title, tick.message, tick.confirmLabel, true, tick.rows)
             copy.tick = ConfirmationCopy.Tick(label: tick.label, note: tick.note, startsOn: tick.startsOn, ids: tick.ids, title: ticked.title,

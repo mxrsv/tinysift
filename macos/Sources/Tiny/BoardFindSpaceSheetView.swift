@@ -183,7 +183,7 @@ private struct FindSpaceCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.row, in: shape)
             .overlay { if item.isPicked { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
-            .overlay(alignment: .topLeading) { LookTickBox(mark: item.isPicked ? .on : .off, round: true).padding(Theme.Space.s2) }
+            .overlay(alignment: .topLeading) { LookTickBox(mark: item.isPartly ? .mixed : item.isPicked ? .on : .off, round: true).padding(Theme.Space.s2) }
             .contentShape(shape)
         }
         .buttonStyle(.handPlain)
@@ -250,7 +250,7 @@ struct BoardFindSpaceContinueHost: View {
     var body: some View {
         if let sheet = state.findSpaceSheet() {
             let putAway = { state.findSpace.putAway() }
-            BoardFindSpaceContinue(sheet: sheet, putAway: sheet.content == .picking && !state.findSpace.isBusy ? putAway : nil) { state.continueFindSpace() }
+            BoardFindSpaceContinue(sheet: sheet, putAway: !state.findSpace.isFinding && !state.findSpace.isBusy ? putAway : nil) { state.continueFindSpace() }
         }
     }
 }
@@ -275,7 +275,7 @@ struct BoardFindSpaceContinue: View {
             Text(sheet.content == .picking ? "\(sheet.pickedText) of \(sheet.goalText)" : sheet.headline)
                 .font(.scaled(.label)).numerals().foregroundStyle(Theme.Look.Board.label).lineLimit(1)
             Spacer(minLength: Theme.Space.s3)
-            BoardActionButton(title: "Continue") { resume() }
+            BoardActionButton(title: sheet.isDone ? "See Result" : "Continue") { resume() }
             if let putAway {
                 BoardSheetButton(symbol: "xmark", label: "Put away", action: putAway).help("Put away")
             }

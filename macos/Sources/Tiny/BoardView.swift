@@ -89,7 +89,7 @@ struct BoardWindow: View {
             shows: state.boardPage,
             field: state.shows(.search),
             search: state.searchIsShowing ? AnyView(SearchPanel(state: state)) : nil,
-            lead: FindSpaceSwitch.isOn && state.findSpace.isOpen && state.boardPage == .clean ? AnyView(BoardFindSpaceContinueHost(state: state)) : nil,
+            lead: FindSpaceSwitch.isOn && state.findSpace.hasLine && state.boardPage == .clean ? AnyView(BoardFindSpaceContinueHost(state: state)) : nil,
             page: onSettings ? (settingsPage?() ?? AnyView(EmptyView())) : nil
         )
         // Search stands on the board alone: a sheet, a card or Settings opened from outside closes it.
