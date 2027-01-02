@@ -15,6 +15,9 @@ struct BoardPopoverActions {
     /// The page `⋯`'s Open in Activity Monitor, kept in the popovers' footer (D67, Kept).
     var activityMonitor: () -> Void = {}
     var quit: (BoardPopoverRow) -> Void = { _ in }
+    /// The chart's range, and the moment picked on it; nil goes back to now (D372).
+    var pickRange: (AppHistoryRange) -> Void = { _ in }
+    var pickMoment: (Date?) -> Void = { _ in }
 }
 
 struct BoardCPUPopoverView: View {
@@ -24,11 +27,17 @@ struct BoardCPUPopoverView: View {
     var pointedRow: String?
 
     var body: some View {
-        BoardPopoverPanel(kind: .cpu, trailing: model.chip, tile: model.tile, caption: model.caption, rows: model.rows,
-                          waiting: model.waiting, actions: actions, pointedRow: pointedRow) {
+        BoardPopoverPanel(kind: .cpu, trailing: model.chip, tile: model.tile, caption: model.moment.map(\.caption) ?? model.caption,
+                          rows: model.moment?.rows ?? model.rows, waiting: model.moment.map(\.note) ?? model.waiting, actions: actions,
+                          pointedRow: pointedRow, moment: model.moment, listTitle: model.moment?.title) {
             VStack(alignment: .leading, spacing: Theme.Space.s1) {
                 ZStack {
-                    GrainChart(line: model.line, tone: .cpu, pitch: BoardLayout.Grain.popoverPitch).equatable()
+                    if model.ranges == nil {
+                        GrainChart(line: model.line, tone: .cpu, pitch: BoardLayout.Grain.popoverPitch).equatable()
+                    } else {
+                        PickedGrainChart(line: model.line, tone: .cpu, pitch: BoardLayout.Grain.popoverPitch, picked: model.moment?.x,
+                                         pick: actions.pickMoment)
+                    }
                     if LoadingShapes.replaces(model.chartNote) {
                         LoadingShape(height: BoardLayout.Loading.chartLine)
                     } else if let note = model.chartNote {
@@ -46,17 +55,36 @@ struct BoardCPUPopoverView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.chartNote.map { "CPU usage over the last hour, \($0)" } ?? "CPU usage over the last hour")
-            if let load = model.load {
+            .accessibilityLabel(model.chartNote.map { "\(chartName), \($0)" } ?? chartName)
+            if let ranges = model.ranges {
+                HStack(spacing: Theme.Space.s3) {
+                    BoardHistoryRangeControl(ranges: ranges, pick: actions.pickRange)
+                    Spacer(minLength: 0)
+                    // The keyboard's and VoiceOver's way to the moment a press on the chart picks.
+                    if model.moment != nil {
+                        BoardPopoverLink(title: "Back to now") { actions.pickMoment(nil) }
+                    } else if let peak = model.line.highest {
+                        BoardPopoverLink(title: ranges.picked == .week ? "Show busiest" : "Show peak") { actions.pickMoment(peak.at) }
+                    }
+                }
+            }
+            // Load and heat are now's, not the picked moment's.
+            if let load = model.load, model.moment == nil {
                 Text(load).font(.scaled(.body)).monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
                     .accessibilityLabel("Load average over 1, 5 and 15 minutes: \(load.dropFirst(5))")
             }
-            if let heat = model.heat {
+            if let heat = model.heat, model.moment == nil {
                 (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
                     + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
                     .font(.scaled(.body))
             }
         }
+    }
+}
+
+extension BoardCPUPopoverView {
+    private var chartName: String {
+        model.ranges.map { "CPU usage over the last \($0.picked.spoken)" } ?? "CPU usage over the last hour"
     }
 }
 
@@ -66,8 +94,25 @@ struct BoardMemoryPopoverView: View {
     var pointedRow: String?
 
     var body: some View {
-        BoardPopoverPanel(kind: .memory, trailing: model.pressure, tile: model.tile, caption: model.caption, rows: model.rows,
-                          waiting: model.waiting, actions: actions, pointedRow: pointedRow) {
+        BoardPopoverPanel(kind: .memory, trailing: model.pressure, tile: model.tile,
+                          caption: model.fullCaption, rows: model.growth?.rows ?? model.rows,
+                          waiting: model.waiting, actions: actions, pointedRow: pointedRow, listTitle: model.growth?.title) {
+            if let chart = model.chart {
+                VStack(alignment: .leading, spacing: Theme.Space.s1) {
+                    GrainChart(line: chart.line, tone: .memory, pitch: BoardLayout.Grain.popoverPitch).equatable().frame(height: BoardLayout.Popover.chart)
+                    if chart.axis.count == 2 {
+                        HStack {
+                            Text(chart.axis[0])
+                            Spacer(minLength: 0)
+                            Text(chart.axis[1])
+                        }
+                        .font(.scaled(.micro)).foregroundStyle(Theme.Look.Board.caption)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Memory used over the last \(chart.ranges.picked.spoken)")
+                BoardHistoryRangeControl(ranges: chart.ranges, pick: actions.pickRange)
+            }
             if !model.parts.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.Space.s2) {
                     Text(BoardPopoverPanel<EmptyView>.whereItWent).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption)
@@ -92,6 +137,10 @@ private struct BoardPopoverPanel<Graphic: View>: View {
     let waiting: String?
     let actions: BoardPopoverActions
     let pointedRow: String?
+    /// The picked moment's figure in place of now's.
+    var moment: AppHistoryMoment?
+    /// What the list ranks when it is not now's top apps.
+    var listTitle: String?
     @ViewBuilder let graphic: () -> Graphic
 
     static var whereItWent: String { "Where it went" }
@@ -107,9 +156,9 @@ private struct BoardPopoverPanel<Graphic: View>: View {
             topApps
             // Controls take focus through `statsActivatable`: keyboard focus is a tint, never a ring (DESIGN.md).
             HStack(spacing: Theme.Space.s3) {
-                footerLink(Self.showAll, action: actions.showAll)
+                BoardPopoverLink(title: Self.showAll, action: actions.showAll)
                 Spacer(minLength: 0)
-                footerLink(Self.activityMonitor, action: actions.activityMonitor)
+                BoardPopoverLink(title: Self.activityMonitor, action: actions.activityMonitor)
             }
         }
         .padding(BoardLayout.Popover.inset)
@@ -119,13 +168,6 @@ private struct BoardPopoverPanel<Graphic: View>: View {
     }
 
     private var title: String { kind == .cpu ? "CPU" : "Memory" }
-
-    private func footerLink(_ title: String, action: @escaping () -> Void) -> some View {
-        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1)
-            .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
-            .handCursor()
-            .accessibilityAddTraits(.isButton)
-    }
 
     private var header: some View {
         HStack(spacing: Theme.Space.s2) {
@@ -153,7 +195,12 @@ private struct BoardPopoverPanel<Graphic: View>: View {
 
     private var figure: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            if let figure = tile.figure {
+            if let moment {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                    Text(moment.figure).font(.scaled(.figure, .title)).numerals().foregroundStyle(Theme.Look.Board.value)
+                    Text(moment.time).font(.scaled(.lead, .value)).monospacedDigit().foregroundStyle(Theme.Look.Board.caption)
+                }
+            } else if let figure = tile.figure {
                 Text(figure).font(.scaled(.figure, .title)).numerals().foregroundStyle(Theme.Look.Board.value)
             } else if tile.loads {
                 LoadingFigure(step: .figure, width: BoardLayout.Loading.tallFigure)
@@ -173,7 +220,7 @@ private struct BoardPopoverPanel<Graphic: View>: View {
 
     private var topApps: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            Text(Self.topApps).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).accessibilityAddTraits(.isHeader)
+            Text(listTitle ?? Self.topApps).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.caption).accessibilityAddTraits(.isHeader)
             if rows.isEmpty, LoadingShapes.replaces(waiting) {
                 VStack(spacing: Theme.Space.s1) {
                     ForEach(0..<LoadingShapes.rows, id: \.self) { LoadingRow(index: $0, picture: BoardLayout.Popover.rowIcon, height: BoardLayout.Popover.row) }
@@ -190,6 +237,32 @@ private struct BoardPopoverPanel<Graphic: View>: View {
                 }
             }
         }
+    }
+}
+
+/// A popover's quiet action in words.
+private struct BoardPopoverLink: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Text(title).font(.scaled(.label, .value)).foregroundStyle(Theme.Look.Board.actionInk).lineLimit(1)
+            .statsActivatable(cornerRadius: Theme.Radius.control, action: action)
+            .handCursor()
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// `1h`, `24h`, `7d` under a popover's chart (D372).
+private struct BoardHistoryRangeControl: View {
+    let ranges: AppHistoryRanges
+    let pick: (AppHistoryRange) -> Void
+
+    var body: some View {
+        BoardProcessesSegmented(items: AppHistoryRange.allCases.map { range in
+            BoardProcessesSegmented<AppHistoryRange>.Item(id: range, title: range.title, enabled: ranges.open.contains(range),
+                                                          help: ranges.open.contains(range) ? nil : range.opensAfter)
+        }, picked: ranges.picked, label: "Range", pick: pick)
     }
 }
 
