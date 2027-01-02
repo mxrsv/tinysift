@@ -437,6 +437,12 @@ repeats a move. TinySift does not poll: it looks again when Settings or a guide 
 you return to the app, and after a Finder denial. A development build and the released app
 are separate entries in System Settings.
 
+## While a scan or a clean runs
+
+Your Mac stays awake until it ends, also with TinySift's window closed: a scan you started, and every clean, move, Undo, uninstall or
+update ([rule](../../macos/Sources/Tiny/KeepAwake.swift)). The display still turns off, and closing the lid or choosing Sleep still puts
+the Mac to sleep. A scheduled scan, a low-space scan and the daily disk measurement keep nothing awake.
+
 ## If TinySift stops mid-action
 
 If TinySift quits or crashes while a Quit, Force Quit, Clean, uninstall or Leftovers move is running, the next

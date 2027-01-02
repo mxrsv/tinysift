@@ -171,6 +171,7 @@ import TinyEngine
             try await ScheduledScanTests.run()
             try await ScheduledCleanTests.run()
             try await LowSpaceTests.run()
+            try await KeepAwakeTests.run()
             try await RunOutAlertTests.run()
             try await LaunchPresentationTests.run()
             try BoardGlassTests.run()

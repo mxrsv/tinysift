@@ -278,6 +278,8 @@ final class CleanState {
     /// CA2: what a hand scan would have ticked, held by a scheduled scan that ticked nothing, with the discovery it belongs to. The first
     /// time the user opens a Clean surface it is applied once (`applyDeferredStart`), so the figure shown equals what the control takes.
     @ObservationIgnored private var deferredStart: (discovery: Int, ids: Set<String>)?
+    /// The running scan, or the last one, is the person's own; false for one the schedule or a low disk started (CA2).
+    private(set) var scanIsAsked = true
     /// `deferredStart`'s ticks while nobody has seen them: nothing is ticked and its discovery is still the one shown
     /// (`applyDeferredStart`'s rule). A scan keeps them as ticks, so the categories that scan ticked ahead do not read as cleared.
     private var unshownHeldStart: Set<String> {
@@ -610,6 +612,7 @@ final class CleanState {
         if selecting { deferredStart = nil }
         let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: overlapPartners)
         let scoped = !request.isEmpty
+        scanIsAsked = selecting
         let id = start(.scanning, keepingFeedback: keepingFeedback)
         scanFailure = nil
         scanStartedAt = now()
