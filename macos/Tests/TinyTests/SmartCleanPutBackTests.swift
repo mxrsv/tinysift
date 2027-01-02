@@ -18,11 +18,13 @@ import TinyEngine
         try await aRefusalBehindAnotherAppIsSeenOnce()
         try await aReturnDuringAPressLooksOnceItEnds()
         try await aPressDuringALookLooksAgain()
+        try await aPressEndsALookAtPastCleans()
+        try await aListOpenedDuringAPressLooksOnceItEnds()
         try await aRefusedPressMovesNothingAndSaysSo()
         try await aListReadBeforeAPressIsNotKept()
         try await anOlderReadNeverWins()
         try await withTheSwitchOffNothingIsOffered()
-        print("PASS: 16 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS and when it goes, a look a press dropped, a refused "
+        print("PASS: 18 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS and when it goes, a look a press dropped, a refused "
               + "press, a late reading, two readings out of order, and the switch off)")
     }
 
@@ -229,6 +231,37 @@ import TinyEngine
         try check(state.boardPutBack("b1")?.rows.map(\.standing) == [.putBack, .inTrash], "the press's answer stands")
         await state.putBack.putBack(["b"], of: "b1")?.value
         try check(state.putBack.looks == looks + 1, "a press alone asks for no look")
+    }
+
+    /// The look was at the first run when macOS refused an item of the second: it never reaches the second run to clear that.
+    private static func aPressEndsALookAtPastCleans() async throws {
+        let (state, engine, cleanup) = await EmptyTrashStepTests.make()
+        defer { cleanup() }
+        let now = Date()
+        await engine.leaveInTrash(nil, outcomes: ["b": .noPermission(detail: "x")])
+        await engine.keepPast([past("p1", at: now, [item("a", gb)]), past("p2", at: now.addingTimeInterval(-86_400), [item("b", gb)])])
+        await state.putBack.readPast()
+        state.putBack.openedPast()
+        await engine.holdPast()
+        let look = Task { await state.putBack.look(at: nil) }
+        try await EmptyTrashStepTests.until { await engine.pastHeld }
+        await state.putBack.putBack(["b"], of: "p2")?.value
+        await engine.releasePast()
+        _ = await look.value
+        try check(state.putBack.kept["p2"]?["b"] == .noPermission(detail: "x"), "what macOS said stays: \(state.putBack.kept)")
+        _ = await state.putBack.look(at: nil)
+        try check(state.putBack.kept["p2"]?["b"] == .noPermission(detail: "x"), "and through the look that follows the press")
+    }
+
+    private static func aListOpenedDuringAPressLooksOnceItEnds() async throws {
+        let (state, _, cleanup) = try await cleaned([item("a", gb)])
+        defer { cleanup() }
+        _ = await state.putBack.look(at: "b1")
+        let looks = state.putBack.looks
+        let press = state.putBack.putBack(["a"], of: "b1")
+        _ = await state.putBack.look(at: "b1")
+        await press?.value
+        try check(state.putBack.looks == looks + 1, "a look the press dropped comes after it")
     }
 
     private static func past(_ id: String, at: Date, _ items: [FfiPutBackItem]) -> FfiPutBackRun {

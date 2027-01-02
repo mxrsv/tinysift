@@ -83,10 +83,13 @@ final class PutBackState {
     /// The open list's look: its run's items, or with nil every past clean it shows. False when core does not know the run.
     func look(at runID: String?) async -> Bool {
         let retries = !keepsRefusals
+        let before = presses
+        if isWorking { isLookDue = true }
         looking += 1
         defer { looking -= 1 }
         guard let runID else {
-            for run in shown { await read(run, retries: retries) }
+            // A press ends this look: the runs after it would lose what macOS just refused. The one due after the press reads them all.
+            for run in shown where presses == before && !isWorking { await read(run, retries: retries) }
             return true
         }
         return await read(runID, retries: retries)
