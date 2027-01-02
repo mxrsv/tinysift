@@ -34,7 +34,7 @@ import TinyEngine
             return MenuBarReadingValue(reading: .cpu, label: "CPU", value: dash ? nil : pick("23%", "97%", "100%"),
                                        severity: pick(.normal, .critical, .critical))
         case .ram:
-            return MenuBarReadingValue(reading: .ram, label: "RAM", value: dash ? nil : pick("13.1 GB", "15.6 GB", memory),
+            return MenuBarReadingValue(reading: .ram, label: "MEMORY", value: dash ? nil : pick("13.1 GB", "15.6 GB", memory),
                                        severity: pick(.normal, .warning, .warning))
         case .network:
             return MenuBarReadingValue(reading: .network, label: nil, value: dash ? nil : pick("2.4 MB/s", "18.7 MB/s", "812.4 MB/s"),
@@ -49,7 +49,7 @@ import TinyEngine
             return MenuBarReadingValue(reading: .battery, label: "BAT", value: dash ? nil : pick("86%", "8%", "100%"),
                                        charging: data != .warning)
         case .thermal:
-            return MenuBarReadingValue(reading: .thermal, label: "THERMAL", value: pick("Normal", "Serious", "Critical"),
+            return MenuBarReadingValue(reading: .thermal, label: "HEAT", value: pick("Normal", "Serious", "Critical"),
                                        severity: pick(.normal, .warning, .critical))
         }
     }
@@ -66,7 +66,7 @@ import TinyEngine
     private static func sameDigitsKeepTheWidth() throws {
         func pair(_ cpu: String, _ ram: String) -> MenuBarItemState {
             MenuBarItemState(style: .numbers, values: [MenuBarReadingValue(reading: .cpu, label: "CPU", value: cpu),
-                                                       MenuBarReadingValue(reading: .ram, label: "RAM", value: ram)], warning: false)
+                                                       MenuBarReadingValue(reading: .ram, label: "MEMORY", value: ram)], warning: false)
         }
         try check(abs(width(pair("11%", "11.1 GB")) - width(pair("48%", "20.8 GB"))) <= 1, "figures are tabular: a changing digit does not move the item")
         try check(width(pair("7%", "15.9 GB")) < width(pair("15%", "15.9 GB")), "M31: a shorter value leaves no empty digit behind")
@@ -223,11 +223,11 @@ import TinyEngine
     }
 
     private static func theLabelNamesEachReading() throws {
-        try check(state([.cpu, .ram], .normal).accessibilityLabel == "TinySift, CPU 23 percent, RAM 13.1 gigabytes", "BR4: each reading with its name and value")
+        try check(state([.cpu, .ram], .normal).accessibilityLabel == "TinySift, CPU 23 percent, Memory 13.1 gigabytes", "BR4: each reading with its name and value")
         try check(state([.network, .battery], .normal).accessibilityLabel
                   == "TinySift, Network, download 2.4 megabytes per second, upload 120 kilobytes per second, Battery 86 percent, charging",
                   "Network says both ways, Battery its bolt")
-        try check(state([.agentLimit, .thermal], .normal).accessibilityLabel == "TinySift, Claude Code 5-hour limit, 42 percent left, Thermal Normal",
+        try check(state([.agentLimit, .thermal], .normal).accessibilityLabel == "TinySift, Claude Code 5-hour limit, 42 percent left, Heat Normal",
                   "the limit names its tool and window")
         try check(state([.cpu, .freeDisk], .dash).accessibilityLabel == "TinySift, CPU not measured, Free disk not measured", "a dash is said as not measured")
         try check(state([.cpu], .normal, warning: true).accessibilityLabel == "TinySift, CPU 23 percent, startup disk almost full",
@@ -269,7 +269,7 @@ import TinyEngine
     private static func theTooltipNamesEachReading() throws {
         try check(state([.cpu, .ram], .normal).toolTip == "CPU 23%\nRAM 13.1 GB", "M20: one line per reading, its name then its figure")
         try check(state([.network, .battery], .normal).toolTip == "Network ↓ 2.4 MB/s ↑ 120 KB/s\nBattery 86%, charging", "Network both ways, Battery its bolt")
-        try check(state([.agentLimit, .thermal], .normal).toolTip == "Claude Code 5-hour limit: 42% left\nThermal Normal", "the limit names its tool and window")
+        try check(state([.agentLimit, .thermal], .normal).toolTip == "Claude Code 5-hour limit: 42% left\nHeat Normal", "the limit names its tool and window")
         try check(state([.cpu], .dash, warning: true).toolTip == "CPU —\nStartup disk almost full", "a dash stays a dash and the disk warning gets its line")
         try check(MenuBarItemState(style: .logo, values: [], warning: true).toolTip == MenuBarGlyph.label(warning: true), "the logo keeps its label")
     }

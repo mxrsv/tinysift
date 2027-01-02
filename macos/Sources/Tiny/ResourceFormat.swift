@@ -114,7 +114,7 @@ enum ResourceFormat {
     }
 
     /// What a share of RAM counts, for the help of every figure that shows one.
-    static let shareMeaning = "Memory ÷ total RAM. Compressed and swapped pages count at full size."
+    static let shareMeaning = "Memory ÷ total memory. Compressed and swapped pages count at full size."
 
     /// One CPU number for a list row; `nil` when the app has no reading.
     static func cpu(_ group: AppGroup) -> String? { group.cpuPercent.map(percent) }

@@ -374,7 +374,7 @@ import TinyEngine
         state.recordListError(CocoaError(.fileReadNoPermission))
         try check(state.listError != nil && state.sampledAt == nil, "first failure unavailable")
         try check(!state.snapshotIsCurrent && state.overviewRefreshStatus == state.listError
-                  && state.overviewSampleContext == "CPU, RAM and app readings are unavailable.",
+                  && state.overviewSampleContext == "CPU, memory and app readings are unavailable.",
                   "Overview exposes the first failure without fabricated readings")
         try check(state.cpuReading == .text("Unavailable") && state.memoryReading == .text("Unavailable"),
                   "the first failed CPU and RAM sample says unavailable")
@@ -384,7 +384,7 @@ import TinyEngine
         state.recordListError(CocoaError(.fileReadNoPermission))
         try check(state.listError != nil && state.processes.map(\.pid) == [5], "failure retains last-good data")
         try check(!state.snapshotIsCurrent && state.sampledAt == sampledAt && !state.overviewGroups.isEmpty
-                  && state.overviewRefreshStatus == state.listError && state.overviewSampleContext?.contains("Last-known CPU, RAM and app readings from") == true
+                  && state.overviewRefreshStatus == state.listError && state.overviewSampleContext?.contains("Last-known CPU, memory and app readings from") == true
                   && state.overviewSampleCaption?.contains("Last known") == true,
                   "retained nonempty rows keep the error, last successful time and stale context visible")
         state.apply(snapshot([process(6)]))

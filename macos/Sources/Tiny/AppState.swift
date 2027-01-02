@@ -105,7 +105,7 @@ final class AppState {
             case .overview: "Your apps, and the work behind them."
             case .agents: ""
             case .cpu: "Whole-machine usage and the apps using your CPU."
-            case .memory: "System memory and the apps using your RAM."
+            case .memory: "System memory and the apps using it."
             case .network: "Download and upload across this Mac’s ports."
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
@@ -1020,7 +1020,7 @@ final class AppState {
         let resources: [String]
         if screen == .memory {
             let share = memoryShare(of: group).map { "\(group.memoryIsPartial ? "at least " : "")\(ResourceFormat.share($0))" } ?? "Unavailable"
-            resources = ["Share of RAM \(share)", memory]
+            resources = ["Share of memory \(share)", memory]
         } else if screen == .cpu {
             if let series = cpuSeries(of: group), let peak = series.peak, let average = series.average, let window = windowText(of: series) {
                 resources = [cpu, "CPU trend: peak \(ResourceFormat.percent(peak)), average \(ResourceFormat.percent(average)), \(window)"]

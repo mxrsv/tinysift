@@ -145,7 +145,7 @@ struct BoardProcessesLane: Equatable {
     let isState: Bool
     /// `4.3 of 12 cores · Normal`, `70% of 16 GB · Pressure normal`.
     let caption: String?
-    /// `Thermal state Serious` while the Mac is hot (menubar-toasts T11), CPU only.
+    /// `Heat Serious` while the Mac is hot (menubar-toasts T11), CPU only.
     let heat: BoardCPUPopover.Heat?
     let line: LookLine
     let axis: [String]

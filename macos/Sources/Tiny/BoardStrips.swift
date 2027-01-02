@@ -792,12 +792,13 @@ struct BoardAgents: Equatable {
     /// The sessions have a tile of their own (`BoardMonitor.sessions`).
     init(limits: [Limit]) { tiles = Self.limitTiles(limits, tab: false) }
 
-    /// Every live session as one 1x tile (D261): how many, then how many of them work now or `all idle`; it opens the Agents sheet. Its mark
+    /// Every live session as one 1x tile (D261), named `Agents` like the sheet it opens: `5 sessions`, then how many of them work now or `all idle`; it opens the Agents sheet. Its mark
     /// is the tool's while one tool runs them all.
     static func sessionsTile(_ sessions: [Session]) -> BoardTileContent {
         let tools = Set(sessions.map(\.tool))
         let glyph: BoardTileContent.Glyph = tools.count == 1 ? .tool(sessions[0].tool) : .symbol(AppState.Screen.agents.icon)
-        var tile = BoardTileContent(id: "sessions", label: "Sessions", glyph: glyph, width: .one, state: .value("\(sessions.count)"),
+        var tile = BoardTileContent(id: "sessions", label: AppState.Screen.agents.title, glyph: glyph, width: .one,
+                                    state: .value("\(sessions.count) \(sessions.count == 1 ? BoardFigure.session : BoardFigure.sessions)"),
                                     target: .screen(.agents))
         let working = sessions.filter(\.working).count
         tile.caption = working > 0 ? "\(working) working" : allIdle

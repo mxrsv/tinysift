@@ -297,7 +297,7 @@ import TinyEngine
                   "a 5-hour caption fits a 2x tile")
         try check(width("of weekly limit left") < room, "the short form always fits")
         // D261: every session is one tile: the count, then how many work, its mark the one tool's that runs them all.
-        try check(all.id == "sessions" && all.width == .one && all.figure == "6" && all.caption == BoardAgents.allIdle && all.glyph == .tool(.claudeCode)
+        try check(all.id == "sessions" && all.width == .one && all.label == "Agents" && all.figure == "6 sessions" && all.caption == BoardAgents.allIdle && all.glyph == .tool(.claudeCode)
                   && all.target == .screen(.agents), "six idle Claude Code sessions: \(all)")
         let mixed = BoardAgents.sessionsTile([BoardAgents.Session(id: "a", tool: .claudeCode, label: "a", cpu: 90, working: true),
                                               BoardAgents.Session(id: "b", tool: .codex, label: "b", cpu: nil)])

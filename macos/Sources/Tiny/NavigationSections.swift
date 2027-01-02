@@ -63,6 +63,8 @@ extension AppState.Screen {
         switch self {
         case .apps: "Applications"
         case .storage: "Storage"
+        // The raw value is a key in saved settings, so the older word stays there only.
+        case .memory: "Memory"
         default: rawValue
         }
     }

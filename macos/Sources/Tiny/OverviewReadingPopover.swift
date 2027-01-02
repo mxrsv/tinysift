@@ -8,7 +8,7 @@ enum OverviewPopoverAction: Equatable {
     var title: String {
         switch self {
         case .openCPU: "Open CPU"
-        case .openRAM: "Open RAM"
+        case .openRAM: "Open Memory"
         case .openNetwork: "Open Network"
         case .openBattery: "Open Battery"
         case .findSpace: "Find space"
@@ -56,7 +56,7 @@ struct OverviewReadingPopover: Equatable {
         }
         let peak = record.samples(last: hour).compactMap(\.memoryUsed).max().map(OverviewRAM.text)
         return OverviewReadingPopover(
-            title: "RAM", trailing: nil,
+            title: "Memory", trailing: nil,
             facts: [Fact(label: "In use", value: used ?? unavailable), Fact(label: "Swap", value: swap ?? unavailable),
                     Fact(label: "Peak in the last hour", value: peak ?? unavailable)],
             action: .openRAM)

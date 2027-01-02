@@ -175,7 +175,7 @@ import TinyEngine
                   "on CPU, CPU leads")
         let ram = make(group, live: rows, page: .memory)
         try check(ram.measureHeader == "Memory" && ["MB", "GB"].contains(ram.content.unit), "on RAM, memory leads")
-        try check(ram.content.stats.map(\.label) == ["5 min", "Of RAM"] && ram.content.stats.first?.value == "—", "RAM's change is not invented")
+        try check(ram.content.stats.map(\.label) == ["5 min", "Of total"] && ram.content.stats.first?.value == "—", "RAM's change is not invented")
         try check(ram.lines.first?.figure.hasSuffix("MB") == true, "a line's figure is the page's measure")
     }
 }

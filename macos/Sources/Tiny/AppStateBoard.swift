@@ -258,7 +258,7 @@ extension AppState {
         case .popover(let kind):
             openBoardPopover(kind)
         case .screen(.largeFiles): openLargeFiles()
-        // A limit and the Sessions tile open Agents at its limits, as the old popover's Agents column did.
+        // A limit and the Agents tile open Agents at its limits, as the old popover's Agents column did.
         case .screen(.agents): openAgents(.limits)
         case .screen(let page): screen = page
         // No popover tile opens these; the board's own do.
@@ -521,7 +521,7 @@ extension AppState {
         case .apps:
             openApplicationsSheet()
             return true
-        // The AGENTS strip's Sessions tile, Search and the menu bar open the Agents sheet as a new trail (D154); a
+        // The AGENTS strip's Agents tile, Search and the menu bar open the Agents sheet as a new trail (D154); a
         // session's landing opens its repo there (`statsOpenRequest`).
         case .agents:
             boardAfterDisk = nil

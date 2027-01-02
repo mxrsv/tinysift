@@ -97,8 +97,8 @@ smaller window sizes.
 - [**Menu Bar**](../../macos/Sources/Tiny/MenuBarSettingsView.swift) is one column, with a **Preview** pinned under the title that
   draws the menu bar item as the menu bar will show it, live, and follows every change below at once.
   **Show** picks the item's style from two picture cards: **Logo** (the default) and **Numbers** (the readings, no logo; a Mac
-  that had chosen the earlier **Numbers & Graphs** shows **Numbers**). **Readings** has seven rows, all off by default: **CPU**, **RAM**,
-  **Network**, **Free disk**, **Agent limit**, **Battery** (on a Mac that has one) and **Thermal**, each showing its value now. At
+  that had chosen the earlier **Numbers & Graphs** shows **Numbers**). **Readings** has seven rows, all off by default: **CPU**, **Memory**,
+  **Network**, **Free disk**, **Agent limit**, **Battery** (on a Mac that has one) and **Heat**, each showing its value now. At
   most two are on (**n of 2** beside the title): with two on, the other switches dim until you switch one off. While the style is
   **Logo** the rows are dimmed and keep their choices; with **Numbers** the last reading left on cannot be switched off, and
   choosing it with none on turns on the first two rows. The item draws the readings in the rows' order. Drag a row anywhere on
@@ -213,8 +213,8 @@ not the files.
 ## Menu bar
 
 The item shows the TinySift logo, with an orange dot on its corner when the startup disk is almost full. In Settings › Menu Bar you
-can instead show up to two readings in the bar (CPU, RAM, Network, Free disk, Agent limit, Battery or Thermal), each on one line: the
-reading's icon (a chip for CPU, a memory stick for RAM, a drive for Free disk, a battery filled to its charge, a
+can instead show up to two readings in the bar (CPU, Memory, Network, Free disk, Agent limit, Battery or Heat), each on one line: the
+reading's icon (a chip for CPU, a memory stick for Memory, a drive for Free disk, a battery filled to its charge, a
 thermometer), or the agent tool's logo, then the value; Network shows its download over its upload. A value turns orange or red,
 with a dot on its icon's corner, only at its warning or critical level. When the startup disk is almost full, the readings
 stay as you chose them: an alert drops under the item once, and the tooltip says it. A
@@ -233,7 +233,7 @@ the window's. Top to bottom:
     scans again.
   - **CPU** (share of the whole Mac and the busy cores), **Memory** (GB in use and their share) and **Disk** (free space,
     with a dot for every 2% used). CPU and Memory open their board popovers; Disk opens its sheet.
-  - The agents: two limits, each with the share left, when it resets and how many of its sessions run; with one limit, the **Sessions** tile
+  - The agents: two limits, each with the share left, when it resets and how many of its sessions run; with one limit, the **Agents** tile
     beside it. With none of either, "No agents running".
 
   A reading at warning or critical shows its figure in orange or red with a small triangle after its name.
@@ -315,7 +315,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   figure says where it stands: *Not scanned yet*, *Scanned 9 days ago* once its last scan is older than
   7 days, *Scan stopped*, or *Needs access* (Browsers without Full Disk Access); click it to open the tool and scan there. A scan that found nothing still says *Nothing to clean* after
   TinySift restarts. The **Agents** sheet lists the limits and the running sessions by
-  repo. The **Sessions** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
+  repo. The **Agents** tile counts the running sessions, says how many are working, and opens that sheet. A session line there opens the session's
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.

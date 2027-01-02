@@ -90,7 +90,7 @@ import TinyEngine
         try check(abs((card.cpu.share ?? 0) - 182.0 / 1200) < 1e-9 && card.cpu.line == "\(ResourceFormat.decimal(1.8, digits: 1)) of 12 cores",
                   "182% of one core is 1.8 of 12 cores")
         try check(card.memory.share == 4.0 / 24 && card.memory.line == "\(ResourceFormat.share(4.0 / 24)) of 24 GB",
-                  "4 of 24 GB, as the window's Of RAM prints a share")
+                  "4 of 24 GB, as the window's Of total prints a share")
         let heavy = PopoverSearchCard(PopoverSearchApp(id: "a", name: "a", cpuPercent: 2600, memoryBytes: 200 * gibibyte), cores: 24,
                                       memoryTotal: 128 * gibibyte)
         try check(heavy.cpu.share == 1 && heavy.memory.share == 1, "a bar never runs past full")

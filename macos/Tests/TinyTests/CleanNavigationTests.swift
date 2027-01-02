@@ -38,9 +38,9 @@ import TinyEngine
         try check(NavigationSections.listed == sections.flatMap(\.screens), "the list is the sections in order")
         try check(!NavigationSections.listed.contains(.clean), "the Clean screen is never listed")
         try check(cardScreens.map(\.rawValue) == ["Caches & Logs", "Developer", "Files & Trash"], "the card screens' labels")
-        try check(AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.storage.navigationTitle == "Storage",
+        try check(AppState.Screen.apps.navigationTitle == "Applications" && AppState.Screen.memory.navigationTitle == "Memory" && AppState.Screen.storage.navigationTitle == "Storage",
                   "the Applications level and Storage use their visible names")
-        try check(AppState.Screen.allCases.filter { ![.apps, .storage].contains($0) }.allSatisfy { $0.navigationTitle == $0.rawValue },
+        try check(AppState.Screen.allCases.filter { ![.apps, .storage, .memory].contains($0) }.allSatisfy { $0.navigationTitle == $0.rawValue },
                   "every other screen keeps its name")
         let (state, _, cleanup) = make("titles")
         defer { cleanup() }

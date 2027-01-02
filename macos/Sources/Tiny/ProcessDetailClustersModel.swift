@@ -136,7 +136,7 @@ struct ProcessDetailClustersModel: Equatable, Sendable {
             refusal: panel.ended || !panel.strong.isEmpty ? nil : main?.refusal, ended: panel.ended, bound: panel.bound)
     }
 
-    /// An agent session (PO3): CPU leads, `Ran`, `Cost`, `Memory`, `Of RAM` and the `Spends` line; the tree keeps its order and depth.
+    /// An agent session (PO3): CPU leads, `Ran`, `Cost`, `Memory`, `Of total` and the `Spends` line; the tree keeps its order and depth.
     @MainActor static func session(_ panel: AgentsDetailPanelModel, session: AgentSession, live: [FfiProcessInfo], totalMemory: UInt64?)
         -> ProcessDetailClustersModel {
         let alive = Dictionary(live.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
@@ -148,7 +148,7 @@ struct ProcessDetailClustersModel: Equatable, Sendable {
         let memoryBytes = session.usage.memoryBytes
         let stats = panel.stats.map { ProcessDetailStat(label: $0.label, value: $0.value) } + [
             ProcessDetailStat(label: "Memory", value: memoryBytes.map { memoryText(Double($0)) } ?? PopoverReadings.unavailable),
-            ProcessDetailStat(label: "Of RAM", value: share(memoryBytes, of: totalMemory)),
+            ProcessDetailStat(label: "Of total", value: share(memoryBytes, of: totalMemory)),
         ]
         let root = panel.bound.flatMap { bound in panel.lines.first { $0.identity == bound } }
         return ProcessDetailClustersModel(
@@ -160,24 +160,24 @@ struct ProcessDetailClustersModel: Equatable, Sendable {
 
     // MARK: Rules
 
-    /// PD-U05: Memory page `Of RAM`, `5 min`, `CPU`, `CPU peak`; CPU page `5 min peak`, `Memory`, `5 min`, `Of RAM`. `5 min` is the
+    /// PD-U05: Memory page `Of total`, `5 min`, `CPU`, `CPU peak`; CPU page `5 min peak`, `Memory`, `5 min`, `Of total`. `5 min` is the
     /// signed change, critical at SP95's `RAMRules.redChange` or more.
     static func stats(_ group: AppGroup, page: PopoverLead, cpu: ResourceSeries?, memory: ResourceSeries?, totalMemory: UInt64?)
         -> [ProcessDetailStat] {
         let change: Double? = if case .value(let value)? = memory?.change { value.delta } else { nil }
         let growth = ProcessDetailStat(label: "5 min", value: change.map(ResourceFormat.signedBytes) ?? PopoverReadings.unavailable,
                                        critical: (change ?? 0) >= RAMRules.redChange)
-        let ofRAM = ProcessDetailStat(label: "Of RAM", value: share(group.memoryBytes, of: totalMemory))
+        let ofTotal = ProcessDetailStat(label: "Of total", value: share(group.memoryBytes, of: totalMemory))
         let peak = cpu?.peak.map { "\(ProcessPopoverModel.cpuFigure($0))%" } ?? PopoverReadings.unavailable
         switch page {
         case .memory:
-            return [ofRAM, growth,
+            return [ofTotal, growth,
                     ProcessDetailStat(label: "CPU", value: group.cpuPercent.map { "\(ProcessPopoverModel.cpuFigure($0))%" } ?? PopoverReadings.unavailable),
                     ProcessDetailStat(label: "CPU peak", value: peak)]
         case .cpu:
             return [ProcessDetailStat(label: "5 min peak", value: peak),
                     ProcessDetailStat(label: "Memory", value: group.memoryBytes.map { memoryText(Double($0)) } ?? PopoverReadings.unavailable),
-                    growth, ofRAM]
+                    growth, ofTotal]
         }
     }
 
