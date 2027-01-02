@@ -72,8 +72,15 @@ enum BoardMonitor {
     }
 
     /// `5 open` over `2 working` or `all idle` (D261); with none open it says only that. `sessions` is nil until they were first read,
-    /// awaited while `sampling`: an unread list is never `0 open` (D17).
-    static func sessions(_ sessions: [BoardAgents.Session]?, sampling: Bool = false) -> BoardTileContent {
+    /// awaited while `sampling`: an unread list is never `0 open` (D17). `opening`: the tools of the sessions a launch's first list holds, a
+    /// count alone, since who works is not measured yet.
+    static func sessions(_ sessions: [BoardAgents.Session]?, opening: [AgentTool]? = nil, sampling: Bool = false) -> BoardTileContent {
+        if sessions == nil, sampling, let opening {
+            var tile = BoardAgents.sessionsTile(opening.enumerated().map { .init(id: "\($0.offset)", tool: $0.element, label: "", cpu: nil, working: false) })
+            tile.state = .value("\(opening.count) \(BoardFigure.open)")
+            tile.caption = nil
+            return tile
+        }
         var tile = BoardAgents.sessionsTile(sessions ?? [])
         guard let sessions else {
             tile.state = sampling ? .warming : .unavailable

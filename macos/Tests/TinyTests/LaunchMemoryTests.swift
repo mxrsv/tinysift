@@ -19,9 +19,11 @@ import TinyEngine
         try await aSheetScannedBeforeScansAgainOnceAsItOpens()
         try await aSheetScansNothingByItselfWhereItMustNot()
         try await aSmartCleanScanKeepsTheLastGroupsOnScreen()
-        print("PASS: 8 launch memory checks (a last figure stands gray only where a reading is on its way, the Trash's offers nothing to press, each reading ages on its own and drops icons of apps "
+        try await theFirstFiguresDoNotWaitForCPU()
+        print("PASS: 9 launch memory checks (a last figure stands gray only where a reading is on its way, the Trash's offers nothing to press, each reading ages on its own and drops icons of apps "
               + "that are gone, the file is the person's alone, a relaunch says what was read last and Reset forgets it, a sheet scanned before scans again once as it opens, never without Full Disk "
-              + "Access, a last scan, the switch or after a stop, and Smart Clean's last groups stay while it scans)")
+              + "Access, a last scan, the switch or after a stop, Smart Clean's last groups stay while it scans, and "
+              + "the first list's figures do not wait for CPU)")
     }
 
     private static func dated<Value>(_ value: Value, _ at: Date = now) -> LaunchMemory.Dated<Value> { .init(value: value, at: at) }
@@ -64,6 +66,65 @@ import TinyEngine
         // The names are counted before the sizes that order the icons: the last icons stand until then.
         let sizing = BoardGrid.apps(BoardApps(installed: .count(130), updates: nil, loginItemsOn: .reading), icons: ["/Applications/Big.app"], sizing: true)
         try check(sizing.first { $0.id == BoardApps.applicationsID }.map { !$0.awaitsDetail && $0.detail == .apps(["/Applications/Big.app"]) } == true, "the icons: \(sizing)")
+    }
+
+    /// A launch shows what its first list tells while CPU is still being measured, and claims nothing that is not: no sample, no idle session.
+    private static func theFirstFiguresDoNotWaitForCPU() async throws {
+        let usage = FfiSystemUsage(cpuPercent: nil, cpuWarmingUp: true, memoryUsedBytes: 500, memoryTotalBytes: 1_000, memoryAppsBytes: nil,
+                                   memoryWiredBytes: nil, memoryCompressedBytes: nil, cpuCores: [], cpuBrand: nil, logicalCores: nil,
+                                   loadAverage: nil, swapUsedBytes: nil, swapTotalBytes: nil, memoryPressure: nil)
+        let agent = FfiProcessInfo(pid: 7, name: "claude", user: "me", isCurrentUser: true, parentPid: nil, startTime: 1, cpuPercent: nil,
+                                   cpuMeasured: false, memoryBytes: 1, executablePath: nil, refusal: nil)
+        for on in [true, false] {
+            ReadyAtLaunchSwitch.override = on
+            let engine = ScriptedProcessEngine()
+            let state = AppState(processEngine: engine)
+            state.readsAgents = true
+            await engine.next(.success(FfiProcessSnapshot(processes: [agent], sampledAt: 10, cpuMeasured: false, systemUsage: usage)))
+            await engine.hold(call: 2)
+            state.requestRefresh()
+            await engine.waitForCall(2)
+            // The look at the ports runs beside the list, so it may start a moment after it.
+            for _ in 0..<100 where on { if await engine.listenerCalls > 0 { break }; try await Task.sleep(for: .milliseconds(5)) }
+            let probes = await engine.listenerCalls
+            try check((state.systemUsage?.memoryUsedBytes == 500) == on && (state.openingSessions?.count == 1) == on && probes == (on ? 1 : 0),
+                      "switch \(on): the first list shows memory, the open sessions and the ports")
+            try check(state.sampledAt == nil && !state.sessionsRead && state.processes.isEmpty, "switch \(on): and is no sample yet")
+            let tile = BoardMonitor.sessions(nil, opening: state.openingSessions?.map(\.tool), sampling: true)
+            try check(on ? tile.figure == "1 open" && tile.caption == nil : tile.state == .warming, "who works is not said: \(tile)")
+            await engine.release(call: 2)
+            await state.waitForRefresh()
+            let after = await engine.listenerCalls
+            try check(state.sampledAt != nil && state.sessionsRead && state.openingSessions == nil && after == 1, "then the sample, and one look at the ports")
+            state.stop()
+        }
+        ReadyAtLaunchSwitch.override = true
+
+        // A slow look at the ports holds no list back, and a launch that fails or is hidden before its sample leaves no figure behind.
+        for end in ["slow ports", "failed", "hidden"] {
+            let engine = ScriptedProcessEngine()
+            let state = AppState(processEngine: engine)
+            await engine.next(.success(FfiProcessSnapshot(processes: [], sampledAt: 10, cpuMeasured: false, systemUsage: usage)))
+            if end == "slow ports" { await engine.delayProbe(detail: false, fails: false, process: agent) }
+            await engine.hold(call: 1)
+            await engine.hold(call: 2)
+            state.requestRefresh()
+            await engine.waitForCall(1)
+            if end == "failed" { await engine.next(.failure(CocoaError(.fileReadUnknown))) }
+            await engine.release(call: 1)
+            await engine.waitForCall(2)
+            try check(state.systemUsage != nil, "\(end): memory shows first")
+            if end == "hidden" { state.visible = false }
+            await engine.release(call: 2)
+            if end == "slow ports" {
+                for _ in 0..<200 where state.sampledAt == nil { try await Task.sleep(for: .milliseconds(5)) }
+                try check(state.sampledAt != nil, "the sample does not wait for the ports")
+                await engine.releaseProbe()
+            }
+            await state.waitForRefresh()
+            if end != "slow ports" { try check(state.sampledAt == nil && state.systemUsage == nil && state.openingSessions == nil, "\(end): no figure stays") }
+            state.stop()
+        }
     }
 
     private static func theTrashKeepsItsSizeAndOffersNothing() throws {

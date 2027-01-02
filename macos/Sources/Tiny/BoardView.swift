@@ -471,7 +471,7 @@ extension AppState {
     fileprivate var boardActivityTiles: [BoardTileContent] {
         let network = BoardMonitor.network(systemUsage, unit: settings.networkUnit, line: machine?.networkLane() ?? .empty,
                                            sampling: sampledAt == nil && listError == nil)
-        let sessions = BoardMonitor.sessions(sessionsRead ? boardSessions : nil, sampling: listError == nil)
+        let sessions = BoardMonitor.sessions(sessionsRead ? boardSessions : nil, opening: openingSessions?.map(\.tool), sampling: listError == nil)
         return (readsAgents ? [sessions] : []) + [network, BoardMonitor.ports(ports)]
     }
 
