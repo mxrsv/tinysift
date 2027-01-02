@@ -94,8 +94,8 @@ extension Main {
         defer { starDefaults.removePersistentDomain(forName: domain) }
         let star = GitHubStar(tool: nil, run: { _, _ in false }, openPage: {}, defaults: starDefaults)
         let lowSpace: LowSpaceInviteRow? = switch scene {
-        case .boardResultLowSpace: .ask(levelGB: AppSettings.lowSpaceLevel.standard)
-        case .boardResultLowSpaceOn: .on(levelGB: AppSettings.lowSpaceLevel.standard)
+        case .boardResultLowSpace: .ask(levelGB: LowSpaceRule.widest.standard)
+        case .boardResultLowSpaceOn: .on(levelGB: LowSpaceRule.widest.standard)
         case .boardResultLowSpaceOff: .turnedOff
         default: nil
         }
