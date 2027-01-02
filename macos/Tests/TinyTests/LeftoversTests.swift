@@ -193,8 +193,8 @@ import TinyEngine
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
         }
-        func launch() -> AppState {
-            AppState(leftoversEngine: FakeLeftoversEngine(.success([])), markerDirectory: directory, cleanDefaults: defaults)
+        func launch(_ engine: FakeLeftoversEngine = FakeLeftoversEngine(.success([]))) -> AppState {
+            AppState(leftoversEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
         }
         let state = launch(), id = BoardApps.leftoversID, now = Date()
         func list(_ apps: [FfiGoneApp], unread: [String] = [], unidentified: [String] = []) -> FfiGoneApps {
@@ -205,7 +205,17 @@ import TinyEngine
             FfiUninstallReport(results: [], bytesSelected: moved, bytesMovedToTrash: moved, movedCount: 1, failedCount: 0,
                                skippedCount: skipped, notAttemptedCount: 0, stopped: nil)
         }
-        state.leftovers.onListed(list([app, kept]), true, now)
+        for (move, left) in [(Result<Void, any Error>.success(()), app.sizeBytes - 1), (.failure(CheckFailure(message: "bridge")), nil)] {
+            let real = launch(FakeLeftoversEngine(.success([app, kept]), move: move))
+            real.leftovers.readsContainers = { true }
+            await real.leftovers.scan()?.value
+            try check(real.foundTotals[id]?.bytes == app.sizeBytes, "a scan leaves its total on the tile")
+            real.leftovers.toggle(app)
+            _ = real.leftovers.requestMove()
+            await real.leftovers.finishConfirmation(true, listingId: "g1")?.value
+            try check(real.foundTotals[id]?.bytes == left, "a move changes it: \(String(describing: real.foundTotals[id]))")
+        }
+        state.recordLeftovers(list([app, kept]), containers: true, at: now)
         try check(state.foundTotals[id]?.bytes == app.sizeBytes && state.foundTotals[id]?.mark == .exact && state.leftoversListed == .apps,
                   "the total is what a tick can take, without a kept app's")
         try check(launch().foundTotals[id] == state.foundTotals[id] && launch().leftoversListed == nil, "a relaunch keeps it, as an earlier scan's")
@@ -252,6 +262,8 @@ import TinyEngine
         let partly = try tile(0, listed: .nothing, floor: true)
         try check(partly.figure?.hasSuffix(CleanSizeMark.trailMark) == true, "a folder nobody read is not nothing")
         try check(onlyShown.captionText == BoardClean.nothing, "what is only shown is not called nothing")
+        let open = try tile(0, age: 5 * day, listed: .nothing)
+        try check(open.caption == "Scanned 5 days ago", "nor an old one while the app stays open")
         try check(earlier.caption == "Scanned 1 day ago", "an earlier launch's zero may no longer be true (D353)")
         try check(LeftoversCopy.caption(empty: false).hasSuffix("Nothing is selected for you.") && !LeftoversCopy.caption(empty: true).contains("selected"),
                   "an empty list has nothing to select")

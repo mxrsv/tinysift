@@ -671,8 +671,9 @@ struct BoardApps: Equatable {
             return tile
         }
         let age = kept.age(at: now)
-        // D353: a zero from before this launch may no longer be true.
-        if kept.standing(at: now) == .stale || (kept.bytes == 0 && leftovers.listed == nil) {
+        let isCurrent = leftovers.listed != nil && now.timeIntervalSince(kept.finishedAt) < currentFor
+        // D353: a zero from before this launch, or over a day old, may no longer be true: more files reach 14 days each day.
+        if kept.standing(at: now) == .stale || (kept.bytes == 0 && !isCurrent) {
             tile.caption = BoardTools.door("\(BoardTools.scanned) \(age)")
             tile.shortCaption = age
             return tile
@@ -685,7 +686,7 @@ struct BoardApps: Equatable {
         }
         tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
         tile.describeSize(kept.bytes, mark: kept.mark)
-        if leftovers.listed != nil, now.timeIntervalSince(kept.finishedAt) < currentFor {
+        if isCurrent {
             tile.caption = ofRemovedApps
         } else {
             tile.fromLastScan = true
