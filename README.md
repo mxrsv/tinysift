@@ -176,20 +176,27 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account, and nothing about how you use the app unless you share it. Release builds make two optional
-  requests on their own:
-  Sparkle update checks (with `SUSendProfileInfo=false`, no system profile sent) and an optional
-  anonymous cleaned-bytes counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
-  that sends a single number (bytes freed for good in a Clean run, with no identifiers, paths, or
-  device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
-  on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
-  signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
-  Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
-  looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
-  from its developer or its public GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
-  from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
-  **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through your own
-  signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
+- **Privacy & network.** No account, and nothing about how you use the app unless you share it ([privacy](https://tinysift.app/privacy)).
+  The app makes these requests:
+  - **TinySift's own updates.** Optional Sparkle checks, with `SUSendProfileInfo=false`, so no system profile is sent.
+  - **The total cleaned.** An optional anonymous counter ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
+    sends one number to `tinysift.app` after a Clean: the bytes freed for good, with no identifiers, paths or device info. Turn it off in
+    **Settings → General → Add to the total cleaned on tinysift.app**. Development builds never send it.
+  - **Anonymous usage.** **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten
+    named signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
+    Development builds never send it.
+  - **Claude Code limits.** With Claude Code signed in on this Mac, the app asks Anthropic for the figures Claude Code's `/usage` shows, at
+    most every 3 minutes ([`ClaudeUsage.swift`](macos/Sources/Tiny/ClaudeUsage.swift)). It reads Claude Code's own sign-in token, sends it
+    only to `api.anthropic.com` and never stores it. Turn it off in **Settings → Agents → Ask Anthropic for Claude Code limits**.
+  - **`brew update`.** With Homebrew installed, the app runs it about once a day while it is open
+    ([`AppUpdatesJob.swift`](macos/Sources/Tiny/AppUpdatesJob.swift)). It refreshes Homebrew and its lists and upgrades none of your
+    apps. No setting turns it off.
+  - **Updates for your other apps.** Opening **Applications**, or **Check for Updates** there, looks for newer versions
+    ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed from its developer or its public
+    GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your
+    Mac's region, and downloads Homebrew's public list from `formulae.brew.sh`. No cookies and no system profile go with these.
+  - **Star**, in **Settings → About & Support** or under a finished Smart Clean, acts only when clicked: it stars this repository through
+    your own signed-in GitHub CLI (`gh`), or opens the repository page ([`GitHubStar.swift`](macos/Sources/Tiny/GitHubStar.swift)).
 
 Found a way around one of these rules? Report it privately: see the [security policy](SECURITY.md).
 
