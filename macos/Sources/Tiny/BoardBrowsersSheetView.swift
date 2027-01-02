@@ -756,7 +756,7 @@ struct BoardBrowsersSheetHost: View {
         }
         // Showing the window again catches up on a quit it missed; opening the sheet scans nothing (D94, AC11).
         .onChange(of: windowVisible) { _, visible in
-            if visible { browsers.scanIfQuit(stillRunning: BrowsersQuit.listed) }
+            if visible { Task { await browsers.windowReturned(stillRunning: BrowsersQuit.listed) } }
         }
         // A quit seen while a scan, a Clean or Undo held scanning scans once the hold ends.
         .onChange(of: scanFree) { _, free in

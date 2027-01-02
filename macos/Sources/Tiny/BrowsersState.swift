@@ -366,8 +366,16 @@ final class BrowsersState {
         return scanIfQuit(stillRunning: stillRunning)
     }
 
+    /// The window is on screen again: a quit it missed gets the same time for its helpers to end, since it may have been a moment ago.
+    @discardableResult
+    func windowReturned(stillRunning: (String) -> Bool) async -> Task<Void, Never>? {
+        guard watchesQuits, runningBundleIDs.contains(where: { !stillRunning($0) }) else { return nil }
+        try? await Task.sleep(for: quitSettle)
+        return scanIfQuit(stillRunning: stillRunning)
+    }
+
     /// Scans again when a browser shown as running is no longer listed by macOS (`stillRunning` answers for the browser's bundle id
-    /// and its editions): on a quit, on showing the page again, and when a hold on scanning ends. Never while an Undo that failed can
+    /// and its editions): on a quit, on showing the page again (`windowReturned`), and when a hold on scanning ends. Never while an Undo that failed can
     /// still be tried again (a scan ends core's record; Scan Again says so), and once per quit.
     @discardableResult
     func scanIfQuit(stillRunning: (String) -> Bool) -> Task<Void, Never>? {
