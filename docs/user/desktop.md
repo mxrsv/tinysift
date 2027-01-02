@@ -380,6 +380,11 @@ out, and it is never sent anywhere. **Reset all settings** deletes it.
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
+A file can be in more than one list. What Smart Clean, Projects, Large Files or Duplicates removes leaves the other lists, their sizes and
+the **Scan Everything** total at once, with no new scan; the **Undo** of Large Files or Duplicates brings it back there, not ticked. When the
+copy Duplicates was keeping is the one you moved, the first copy left is kept instead and you tick the group again; copies that share their
+space wait for the next scan ([rule](../../macos/Sources/Tiny/FilesMoved.swift)).
+
 A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
 **Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
