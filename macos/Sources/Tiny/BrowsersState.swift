@@ -369,7 +369,10 @@ final class BrowsersState {
     /// The window is on screen again: a quit it missed gets the same time for its helpers to end, since it may have been a moment ago.
     @discardableResult
     func windowReturned(stillRunning: (String) -> Bool) async -> Task<Void, Never>? {
-        guard watchesQuits, runningBundleIDs.contains(where: { !stillRunning($0) }) else { return nil }
+        guard watchesQuits else { return nil }
+        // A browser back since its last quit no longer counts as scanned for, whether or not another one quit.
+        quitScanned = quitScanned.filter { !stillRunning($0) }
+        guard runningBundleIDs.contains(where: { !stillRunning($0) }) else { return nil }
         try? await Task.sleep(for: quitSettle)
         return scanIfQuit(stillRunning: stillRunning)
     }

@@ -542,9 +542,8 @@ import TinyEngine
         await browsers.use(report(chromeRunning: true))
         await state.scan()?.value
         // macOS lists it again, so the quit scanned for above no longer counts.
-        try check(state.scanIfQuit(stillRunning: { _ in true }) == nil, "Chrome runs again")
         let running = await state.windowReturned(stillRunning: { _ in true })
-        try check(running == nil, "a window back with every browser running scans nothing")
+        try check(running == nil && state.quitScanned.isEmpty, "a window back with every browser running scans nothing and forgets the last quit")
         state.quitSettle = .milliseconds(100)
         let back = Date()
         let missed = await state.windowReturned(stillRunning: gone)
