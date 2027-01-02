@@ -1169,7 +1169,9 @@ A user should never have to watch an animation to understand what happened.
   (a scan completes, items go to the Trash). Nothing moves only to decorate.
 - **One moving focus at a time.** At most one Lottie animation is on screen, and a Lottie never
   plays on the same element as an SF Symbol effect.
-- **Loops only while work is running.** A loop stops the moment the work it represents ends.
+- **Loops only while work is running.** A loop stops the moment the work it represents ends, and while its window is covered,
+  minimized or closed ([`windowVisible`](macos/Sources/Tiny/Theme.swift)). The loading shapes' breath may run on there: it ends by itself
+  within half a minute.
 - **No bounce, overshoot, rotation or particles.** The one exception is a clean's flight, below. The Storage ring's bounce and the scan
   rings that turned went with their pages; the board says a scan runs with a moving figure or a system spinner.
 - **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the

@@ -866,6 +866,7 @@ struct BoardReviewSheetHost: View {
     @State private var protectionPanel = ProtectionPanel.none
     @FocusState private var protectionFocus: ProtectionFocus?
     @Environment(\.alertMonitor) private var alerts
+    @Environment(\.windowVisible) private var windowVisible
     /// How often that dialog has closed: the item that opened it takes the keys back each time (`keepDialogClosures`).
     @State private var keepDialogClosures = 0
     /// Stop stands where Scan Again was: a double-click on Scan Again must not stop the scan it started.
@@ -880,7 +881,7 @@ struct BoardReviewSheetHost: View {
         let activeClean = folder?.clean ?? state.clean
         // A running Clean's figure is paced by the clock, so the sheet reads it as often as the tile does.
         let paced = folder == nil && state.boardCleanList(now: Date()) != nil
-        TimelineView(.periodic(from: .now, by: paced ? 0.25 : 60)) { context in
+        TimelineView(.periodic(from: .now, by: WindowClock.step(paced ? 0.25 : 60, visible: windowVisible))) { context in
             let result = folder == nil ? state.boardResult(now: context.date) : nil
             // `Date()`, not the timeline's: each of core's updates draws it again between two of its dates.
             let running = folder == nil ? state.boardCleanList(now: Date()) : nil

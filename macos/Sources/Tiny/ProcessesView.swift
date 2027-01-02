@@ -12,6 +12,8 @@ struct ProcessesView: View {
         .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
         .background { WindowShell(behindBoard: true).ignoresSafeArea() }
         .environment(\.lookActive, true)
+        // Around the board and every sheet it opens: nothing in them moves, scans or redraws on a clock while it is covered, minimized or closed.
+        .environment(\.windowVisible, state.visible)
         .environment(\.lookSearchShowing, state.searchIsShowing)
         .tint(Theme.accentFill)
         .foregroundStyle(Theme.text)
