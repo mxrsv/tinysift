@@ -10,7 +10,7 @@ import TinyEngine
 
 extension AppState {
     /// Search stands on the board alone: over a sheet, a card or Settings it would cover what the person is doing.
-    var searchFits: Bool { shows(.search) && boardSheet == nil && guidedCard == nil && !settingsShowing && !boardEditor.editing }
+    var searchFits: Bool { shows(.search) && boardSheet == nil && !guidedCovers && !settingsShowing && !boardEditor.editing }
 
     func searchCommandSources(now: Date, goals: [SpaceGoal] = []) -> SearchCommandSources {
         var sources = SearchCommandSources()

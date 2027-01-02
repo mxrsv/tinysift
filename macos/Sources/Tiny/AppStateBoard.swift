@@ -269,18 +269,20 @@ extension AppState {
     }
 
     /// Smart Clean's `Scan this Mac` asks the first-scan Full Disk Access question before it scans (D32, R7): the question stands and no
-    /// scan has run this session, as `findSpaceToClean()` decides for the sidebar window.
-    var boardScanAsks: Bool { permissions.asksBeforeScan && clean.discovery == nil }
+    /// scan has run this session, as `findSpaceToClean()` decides for the sidebar window. The welcome's first look left places out, so it
+    /// answers nothing.
+    var boardScanAsks: Bool { permissions.asksBeforeScan && (clean.discovery == nil || clean.firstLook != nil) }
 
     /// Smart Clean's whole-home scan with the board on, from every way in (its tile, the Review sheet, the menu bar, an attention line,
     /// the relaunch after `Allow Full Disk Access`). It never opens a page (D68). It opens the Smart Clean sheet, which shows the
     /// scan or, while the first-scan question stands, asks it (onboarding spec, D1). A folder's Smart Clean goes first, as its ✕ takes it, and one still
     /// stopping is waited for. A press while Clean scans or cleans waits for it as the page's press does (SN6), and the tile says so
     /// (D34). A scan that cannot start (an open Clean confirmation, a write elsewhere) says so in a toast. `opensSheet` is false for a
-    /// queued scan, which starts by itself: it never opens a sheet over what the person does now.
+    /// queued scan, which starts by itself: it never opens a sheet over what the person does now. `firstLook`: the welcome's own scan, which
+    /// asks nothing and reads only what macOS asks nothing about (`CleanState.firstLookScan`).
     @discardableResult
-    func boardScanSmartClean(opensSheet: Bool = true) -> Task<Void, Never>? {
-        if boardScanAsks {
+    func boardScanSmartClean(opensSheet: Bool = true, firstLook: Bool = false) -> Task<Void, Never>? {
+        if boardScanAsks, !firstLook {
             // The sheet shows the whole home's question, so a folder's Smart Clean goes first, as below.
             leaveSmartCleanFolder()
             guard smartCleanFolder == nil else {
@@ -301,7 +303,7 @@ extension AppState {
             return Task { [weak self] in
                 await settling.value
                 guard let self, smartCleanFolder == nil else { return }
-                await clean.scan(categoryIDs: clean.smartScanIDs)?.value
+                await scanSmartClean(firstLook: firstLook)?.value
             }
         }
         let runs = clean.phase == .scanning || clean.phase == .executing
@@ -315,7 +317,11 @@ extension AppState {
             return nil
         }
         if opensSheet { openScanSheet() }
-        return clean.scan(categoryIDs: clean.smartScanIDs)
+        return scanSmartClean(firstLook: firstLook)
+    }
+
+    private func scanSmartClean(firstLook: Bool) -> Task<Void, Never>? {
+        firstLook ? clean.firstLookScan() : clean.scan(categoryIDs: clean.smartScanIDs)
     }
 
     /// Part A of the onboarding spec: a scan a person starts shows in the Smart Clean sheet, already open or opened now. Closing the
@@ -729,6 +735,7 @@ extension AppState {
     func boardCleanStarted(_ confirmed: CleanConfirmed) -> Task<Void, Never>? {
         guard let run = confirmed.run, let mark = clean.smartCleanRun else { return nil }
         boardCleanRun = mark
+        firstCleanStarted(mark)
         // The run shows on Smart Clean's tile, whichever tab the sheet stood over.
         boardPage = .clean
         // A flight nobody came back to is an earlier clean's: this one shows its own.
@@ -754,6 +761,8 @@ extension AppState {
         guard boardCleanRun == mark else { return }
         boardCleanRun = nil
         boardCleanPlan = nil
+        // The welcome's card says it, in place of the Result sheet.
+        if firstCleanShows(mark) { return }
         if clean.reportRun == mark, let report = clean.report, BoardResult.trashRun(report) == .emptied {
             return sayTrashFreed(report, place: nil)
         }

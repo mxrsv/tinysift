@@ -293,13 +293,13 @@ enum ScheduledScanRule {
 extension AppState {
     /// CA2: nothing is running that a scan could disturb, and the user is not in the middle of anything. No scan of any page, no write (a
     /// clean, an uninstall, Homebrew, a worktree move, a Kept-paths edit) and no action; nothing the person holds in Smart Clean, Projects
-    /// or Browsers (`CleanState.holdsUser`, each page's own state, IS1), nor a browser asked to quit for its Clean; no sheet open on a
-    /// visible window (the scan would replace Review's list, or hold up the Clean of another); and the Mac awake (a dark wake is not the
+    /// or Browsers (`CleanState.holdsUser`, each page's own state, IS1), nor a browser asked to quit for its Clean; no sheet or welcome card open on a
+    /// visible window (the scan would replace Review's list or the card's, or hold up the Clean of another); and the Mac awake (a dark wake is not the
     /// user's time). Not quiet now means the next check tries again.
     var isQuietForScheduledScan: Bool {
         runningScans.isEmpty && runningWrite(besides: .storage) == nil && !actions.isRunning
             && !([clean] + pageCleanStates).contains(where: \.holdsUser) && !uninstall.isOpen && !browsers.isWorking
-            && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil))
+            && !(windowReads && (screen.isCleanSurface || screen == .largeFiles || boardSheet != nil || firstCleanStage != nil))
             && !asleep && !importsSettings && everything.phase != .running
     }
 
@@ -307,7 +307,7 @@ extension AppState {
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
         // Scan Everything takes a scan it found running as its own, and the person pressed that one; its sheet counts it also after a Stop.
-        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything
+        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything || firstCleanStage != nil
         if everything.phase == .running || (windowReads && shows) { clean.applyDeferredStart() }
     }
 
@@ -340,7 +340,8 @@ extension AppState {
     /// which finds and lists, and `nil` is returned where it did not start. CA2: it ticks nothing (`selecting: false`); its figure is still what a
     /// hand scan's start selection would free, so the last scan the app shows is the same.
     func startScheduledCleanScan() -> Task<Void, Never>? {
-        clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
+        firstCleanGivesWay()
+        return clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
     }
 }
 

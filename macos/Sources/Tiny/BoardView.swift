@@ -80,7 +80,7 @@ struct BoardWindow: View {
         BoardView(
             editor: state.boardEditor,
             // ⌘K waits while a sheet covers the board: Search would open over it.
-            searchable: state.shows(.search) && state.boardSheet == nil && state.guidedCard == nil && !onSettings,
+            searchable: state.shows(.search) && state.boardSheet == nil && !state.guidedCovers && !onSettings,
             openSearch: { state.statsSearchOpen = true },
             topBar: { BoardTopBarHost(state: state, openChip: { state.showBoard(); open(.diskSheet) },
                                       openSearch: { state.statsSearchOpen = true }) },
@@ -130,8 +130,8 @@ struct BoardWindow: View {
         // ⌘R scans Smart Clean again once it has results (D67, Kept); an open sheet's own ⌘R takes the key while it shows.
         .background(BoardRescanKey(state: state))
         // An onboarding card covers the board: neither Tab nor VoiceOver reaches what is dimmed behind it.
-        .disabled(state.guidedCard != nil && !onSettings)
-        .accessibilityHidden(state.guidedCard != nil && !onSettings)
+        .disabled(state.guidedCovers && !onSettings)
+        .accessibilityHidden(state.guidedCovers && !onSettings)
         .overlay { if !onSettings { GuidedCleanHost(state: state) } }
         // Login Items load on their own, as Applications does (spec, inferred): one read-only read, never repeated here.
         .onAppear { state.loginItems.readIfNeeded() }
@@ -238,7 +238,7 @@ private struct BoardTopBarHost: View {
                     boardWaits: state.settingsShowing && state.clean.protection.isWriting,
                     pickTab: { state.pick($0) },
                     edit: state.boardSheet == nil ? { state.boardEditor.begin() } : nil,
-                    welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.guided.go(to: .welcome) }),
+                    welcome: BoardWelcome(enabled: state.canShowWelcome, start: { state.startWelcome() }),
                     whatsNew: state.whatsNew.labelled, whatsNewActions: state.whatsNewActions,
                     everything: BoardEverythingButton(phase: state.everything.phase, ended: state.everything.endedCount, open: { state.openEverything() }))
     }

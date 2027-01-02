@@ -141,6 +141,8 @@ final class AppState {
     var boardScanAskInSheet = false
     /// The onboarding cards (spec 2026-12-24-onboarding-and-tour).
     @ObservationIgnored lazy var guided = GuidedClean(defaults: defaults)
+    /// The first clean in the welcome, which takes those cards' place while its switch is on.
+    @ObservationIgnored lazy var firstClean = FirstClean(defaults: defaults)
     /// The newest release's label on the top bar (D369).
     @ObservationIgnored lazy var whatsNew = WhatsNew(defaults: defaults)
     /// The Result sheet's one-time offer to tell when the disk runs low.

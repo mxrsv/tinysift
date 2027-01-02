@@ -64,6 +64,8 @@ struct BoardActionFace: View {
     let title: String
     let hovering: Bool
     var height = BoardLayout.sheetButton
+    /// The least it is wide; its words alone when nil.
+    var width: CGFloat?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.boardPressed) private var pressed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -76,6 +78,7 @@ struct BoardActionFace: View {
     var body: some View {
         Text(title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.onFill).lineLimit(1).fixedSize()
             .padding(.horizontal, Theme.Space.s4)
+            .frame(minWidth: width)
             .frame(height: height)
             .background(shade, in: Capsule())
             .background(Theme.Look.Board.action.opacity(enabled ? 1 : Theme.Look.Board.dimmed), in: Capsule())

@@ -119,6 +119,7 @@ import TinyEngine
             try await FilesMovedTests.run()
             try await SmartCleanScanListTests.run()
             try await GuidedCleanTests.run()
+            try await FirstCleanTests.run()
             try WhatsNewTests.run()
             try BoardReviewSummaryTests.run()
             try await BoardReviewTests.run()

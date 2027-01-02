@@ -110,5 +110,6 @@ extension AppState {
     /// state, not by a view, so it also holds while the window is closed.
     func guidedGivesWay() {
         if guided.card != nil { guidedEnd() }
+        if firstClean.step != nil { firstCleanEnd() }
     }
 }

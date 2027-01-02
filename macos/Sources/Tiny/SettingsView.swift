@@ -46,6 +46,7 @@ struct SettingsView: View {
     let scanStore: ScheduledScanStore
     /// The startup disk's free space as the app last read it, for Clean's `When space runs low`.
     let freeSpace: () -> UInt64?
+    let lowSpaceWaits: () -> Bool
     /// The newest release's row on Updates; nil in scenes of something else.
     let whatsNew: WhatsNewRelease?
     let whatsNewActions: WhatsNewActions
@@ -67,7 +68,7 @@ struct SettingsView: View {
     init(permissions: PermissionsState, clean: CleanState, updater: AppUpdater,
          initialSection: SettingsSection = .initial, initialProtectionPanel: ProtectionPanel = .none,
          metadata: AppMetadata = .current(), launchAtLogin: LaunchAtLogin? = nil,
-         scanStore: ScheduledScanStore = ScheduledScanStore(), query: String = "", freeSpace: @escaping () -> UInt64? = { nil },
+         scanStore: ScheduledScanStore = ScheduledScanStore(), query: String = "", freeSpace: @escaping () -> UInt64? = { nil }, lowSpaceWaits: @escaping () -> Bool = { false },
          whatsNew: WhatsNewRelease? = nil, whatsNewActions: WhatsNewActions = WhatsNewActions()) {
         self.permissions = permissions
         self.clean = clean
@@ -76,6 +77,7 @@ struct SettingsView: View {
         self.launchAtLogin = launchAtLogin
         self.scanStore = scanStore
         self.freeSpace = freeSpace
+        self.lowSpaceWaits = lowSpaceWaits
         self.whatsNew = whatsNew
         self.whatsNewActions = whatsNewActions
         _section = State(initialValue: initialSection)
@@ -94,7 +96,7 @@ struct SettingsView: View {
             case .alerts: AlertsSettingsView()
             case .agents: AgentsSettingsView()
             case .clean: CleanSettingsView(clean: clean, permissions: permissions, panel: $protectionPanel, focus: $protectionFocus, scanStore: scanStore,
-                                           freeSpace: freeSpace)
+                                           freeSpace: freeSpace, lowSpaceWaits: lowSpaceWaits)
             case .updates: UpdatesSettingsView(updater: updater, actions: clean.actions, whatsNew: whatsNew, whatsNewActions: whatsNewActions,
                                                // A row goes to the board, where a Kept rule being written could not say a refusal.
                                                waits: clean.protection.isWriting)

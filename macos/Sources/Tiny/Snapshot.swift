@@ -163,6 +163,10 @@ extension Main {
         case onboardingWelcome = "onboarding-welcome", onboardingScan = "onboarding-scan", onboardingClean = "onboarding-clean", onboardingShare = "onboarding-share",
              onboardingAccess = "onboarding-access", onboardingAccessReopen = "onboarding-access-reopen",
              onboardingAccessNote = "onboarding-access-note"
+        // The first clean in the welcome, page by page
+        case firstCleanWelcome = "first-clean-welcome", firstCleanScanning = "first-clean-scanning", firstCleanFound = "first-clean-found",
+             firstCleanFoundMany = "first-clean-found-many", firstCleanNothing = "first-clean-nothing", firstCleanAccess = "first-clean-access",
+             firstCleanCleaning = "first-clean-cleaning", firstCleanDone = "first-clean-done"
         case boardReviewAsk = "board-review-ask"
         case boardEverything = "board-everything", boardEverythingScanning = "board-everything-scanning",
              boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask"
@@ -231,6 +235,10 @@ extension Main {
         }
         if onboardingScenes.contains(scene) {
             try await renderOnboarding(scene, to: url)
+            return
+        }
+        if firstCleanScenes.contains(scene) {
+            try await renderFirstClean(scene, to: url)
             return
         }
         if boardReviewScenes.contains(scene) {

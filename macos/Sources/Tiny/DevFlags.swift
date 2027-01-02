@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
+    /// The welcome that scans and cleans in one card, in place of the five cards (`FirstCleanSwitch`).
+    case firstClean = "TinyDevFirstClean"
 
     var id: String { rawValue }
 
@@ -27,6 +29,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanPutBack: "Smart Clean Put Back"
+        case .firstClean: "First Clean in the Welcome"
         }
     }
 }

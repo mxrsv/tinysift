@@ -38,7 +38,7 @@ struct BoardResultPayoff: View {
                 let counted = BoardResultCount.share(at: clock.date, startedAt: startedAt)
                 VStack(alignment: .leading, spacing: Theme.Space.s3) {
                     figures(share: counted)
-                    if let disk = result.disk { bar(disk, share: counted) }
+                    if let disk = result.disk { BoardResultBar(disk: disk, share: counted) }
                 }
             }
             if let disk = result.disk { freeRow(disk) }
@@ -65,7 +65,26 @@ struct BoardResultPayoff: View {
         .accessibilityLabel(result.spokenFigures)
     }
 
-    private func bar(_ disk: BoardResultDisk, share: Double) -> some View {
+    private func freeRow(_ disk: BoardResultDisk) -> some View {
+        HStack(spacing: Theme.Space.s3) {
+            HStack(spacing: Theme.Space.s1) {
+                Text(disk.nowLine).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
+                if let was = disk.wasLine { Text("· \(was)").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption) }
+            }
+            .numerals().lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.Space.s3)
+            BoardSheetButton(title: BoardResult.showDisk, action: showDisk).help("Open the Disk sheet")
+        }
+    }
+}
+
+/// The startup disk after a run: used, freed and free, the freed part filled as far as `share`.
+struct BoardResultBar: View {
+    let disk: BoardResultDisk
+    var share: Double = 1
+
+    var body: some View {
         GeometryReader { geometry in
             let widths = disk.widths(in: geometry.size.width, gap: BoardLayout.segmentGap)
             HStack(spacing: BoardLayout.segmentGap) {
@@ -80,18 +99,5 @@ struct BoardResultPayoff: View {
         }
         .frame(height: BoardLayout.resultBar)
         .accessibilityHidden(true)
-    }
-
-    private func freeRow(_ disk: BoardResultDisk) -> some View {
-        HStack(spacing: Theme.Space.s3) {
-            HStack(spacing: Theme.Space.s1) {
-                Text(disk.nowLine).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value)
-                if let was = disk.wasLine { Text("· \(was)").font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption) }
-            }
-            .numerals().lineLimit(1)
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: Theme.Space.s3)
-            BoardSheetButton(title: BoardResult.showDisk, action: showDisk).help("Open the Disk sheet")
-        }
     }
 }

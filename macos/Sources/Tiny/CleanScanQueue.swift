@@ -31,11 +31,13 @@ extension CleanState {
         let behindStep = queuedBehindStep
         queuedBehindStep = false
         if !ids.isEmpty { startScan(request: Self.requestOrder(ids), keepingFeedback: !behindStep) }
+        forgetQueuedFirstLook()
     }
 
     /// Stop: cancels what runs and forgets what waited for it (SN6).
     func cancel() {
         scopeLedger.dequeue()
+        forgetQueuedFirstLook()
         queuedBehindStep = false
         noteStop()
         token?.cancel()

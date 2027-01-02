@@ -133,9 +133,49 @@ The question in the sheet: Full Disk Access; Without it, macOS asks about places
 
 The parts are independent: the cards point at no control.
 
+## Part C: the first clean in the welcome
+
+Started: 2027-01-02. The owner asked what would serve a newcomer better at the first launch, tried a clickable prototype that day, and said to
+build it. One card takes the place of the five: it welcomes, scans, shows what it found, cleans and says what was freed, in place. Goal: a
+newcomer cleans for the first time within a minute, with no guide and no fear.
+
+Behind `FirstCleanSwitch` ([`FirstClean.swift`](../../macos/Sources/Tiny/FirstClean.swift), Develop menu "First Clean in the Welcome"), off in a
+release until the owner says it is on. Until then the five cards above are the release's. The yes deletes them, their demos and their scenes.
+
+| ID | Owner's decision (confirmed, in English) | Requirement |
+| --- | --- | --- |
+| C1 | One card is the welcome; no cards before or after it. | `See what you can clean`, `Nothing is deleted until you confirm.`, `Scan This Mac`, `Skip`. It shows by itself once, on a fresh install, and from `Show Welcome`. |
+| C2 | Scan first, ask for access after. | Without Full Disk Access the first scan leaves out what macOS would ask about folder by folder (Downloads, Desktop, Documents) and what it keeps from the app. Nothing asks before it. |
+| C3 | One figure and one button. | The result leads with what is ticked, lists those groups, each opening on its items, and offers `Clean 9.8 GB…`. Ticking stays in the Smart Clean sheet. |
+| C4 | Full Disk Access is an offer, for those who want to find more. | A quiet line on the result, `Find More`, opens the three steps. Access given there scans everything, in the card. |
+| C5 | After the clean, one invitation. | The last page shows what was freed, the disk before and after, and the low space offer. Nothing else is asked. |
+| C6 | Anonymous usage leaves the welcome. | The card does not ask. Settings keeps the switch. Cost, told to the owner: first scans and first cleans are then no longer counted for most newcomers. Where to ask later is open. |
+
+Agent's choices:
+
+- The categories left out are named in `FirstClean.asksAboutFolders` and `needsAccess`. All that looks for projects is among them, because
+  the walk reads `~/Documents`: build output, the versions projects pin (`nvm`, `rustup`) and the packages they share (`pnpm`). Chat and
+  streaming caches are left out too (`readsOtherApps`): they read other apps' containers, which macOS also asks about.
+- Access that comes later than the card's scan starts the whole one in the card (`firstCleanOwesScan`), but never under a Clean confirmation.
+- The low space notice taken up on the last page works without access: `Ask me` then scans only what the first look did
+  (`startLowSpaceScan`). `Clean for me` still waits for a whole scan.
+- A first look is not Smart Clean's whole scan: it writes no Last scan, and the next Smart Clean scan asks about Full Disk Access as a first scan
+  does (`CleanState.firstLook`, `boardScanAsks`). The tile and the sheet show its results meanwhile.
+- Clean goes through the app's one confirmation, unchanged, which names its own facts.
+- "your apps make it again" stands only when all that is ticked does, by the confirmation's own rule (`CleanState.rebuildsItself`).
+- The run ends on the card, with no Result sheet and no flight over the board; `Show Details` opens that sheet when something stayed or waits in
+  the Trash. The tiles light up as the card closes.
+- A scan that failed, a Clean that cannot start and a clean that threw say so in the place of the line under the title.
+- macOS may quit and reopen TinySift for the access: within 30 minutes the card goes on, scanning with access, on the access page without.
+- Esc is Skip, Not Now, Back, or Stop while it scans. It never stops a clean.
+
+Checks: [`FirstCleanTests`](../../macos/Tests/TinyTests/FirstCleanTests.swift); scenes `first-clean-*`. By hand before the switch goes on, on a build
+with a new bundle identifier and no access: no question from macOS during the first scan, and the relaunch after access.
+
 ## Status
 
 - On for release since 2026-12-27, on the owner's yes that day: both parts, with the anonymous usage card. The switches, the popover under
   the tile and its scene are gone.
 - Mock: approved by the owner on 2026-12-24; kept in the project's files, not in the repository.
 - Open: AC9 by hand on a real build.
+- Part C: built on 2027-01-02, off in a release. Open: the owner sees it in the app; the checks by hand above; the yes.

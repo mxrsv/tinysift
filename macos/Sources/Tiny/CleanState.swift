@@ -340,6 +340,12 @@ final class CleanState {
         return CleanCatalog.smartCleanIDs(projectsOn: projectsOwnBuildOutput).filter { !hidden.contains($0) }
     }
     var smartScanSet: Set<String> { Set(smartScanIDs) }
+    /// What the scan before Full Disk Access read (`firstLookScan`), until the whole Smart Clean was scanned.
+    var firstLook: Set<String>?
+    /// What `firstLook` was before one that still waits in the queue, which a Stop or a refusal puts back; nil once it runs.
+    @ObservationIgnored var firstLookReplaced: Set<String>??
+    /// What such a scan found last, as Last scan keeps a whole one: for the low space notice alone.
+    private(set) var firstLookRecord: CleanLastScan?
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
     /// The categories the Projects page owns here: none on a folder's state. Smart Clean's figures leave their ticks out.
     var projectsCategories: Set<String> { projectsOwnBuildOutput ? Set(ProjectsPageSwitch.ownedIDs) : [] }
@@ -437,6 +443,7 @@ final class CleanState {
         discardResult(nil)
         discoveryVersion += 1
         discovery = nil
+        firstLook = nil
         scopeLedger = CleanScopeLedger()
         scannedIdleDays = [:]
         scannedProjectFolders = [:]
@@ -625,9 +632,13 @@ final class CleanState {
         // CA2: a scheduled scan's held start that nobody has seen counts as ticked for the ticks this scan keeps, as a first open would
         // have shown it. Without it the next scan, scheduled or a page's own (Browsers), reads its categories as cleared by the user.
         let held = unshownHeldStart
+        // After a first look no kind is brought along that it left out, in its own scan or a later one of some categories, queued or not: macOS
+        // would ask. None of those lies in `~/Library/Caches`, so App Caches takes no folder of theirs.
+        let partners = firstLook == nil ? overlapPartners : overlapPartners.mapValues(FirstClean.looks(in:))
         // A scan by hand makes its own start selection: a scheduled scan's held one is gone.
         if selecting { deferredStart = nil }
-        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: overlapPartners)
+        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: partners)
+        firstLookReplaced = nil
         let scoped = !request.isEmpty
         scanIsAsked = selecting
         let id = start(.scanning, keepingFeedback: keepingFeedback)
@@ -720,7 +731,10 @@ final class CleanState {
                 // After the rules apply and the start selection is set: what that selection surely frees (FG1); nothing found replaces a
                 // larger total. A scan of some categories is not the machine's total, so only one that refreshed every offered category writes it.
                 if isFullScan(options.categories) {
+                    firstLook = nil
                     remember(lastScanRecord(by: started, finishedAt: now()))
+                } else if firstLook?.isSubset(of: options.categories) == true, !selecting {
+                    firstLookRecord = lastScanRecord(by: started, finishedAt: now())
                 } else if selecting {
                     // A scoped scan set the selection without `selectionChanged()`: the button moved, so Last scan follows (HC27).
                     followSelectionInLastScan()
@@ -1008,13 +1022,21 @@ final class CleanState {
     /// cache no app claims, a virtualenv, one that comes back changed or a kind nothing makes again (`CleanCatalog.notMadeAgain`), nor an item
     /// that carries one along (mxrsv/tinysift#32).
     private var previewRebuildsAll: Bool {
-        let groups = Dictionary(categories.map { ($0.id, Self.group(of: $0)) }, uniquingKeysWith: { first, _ in first })
         guard let items = preview?.items, !items.isEmpty else { return false }
-        let byHand = Set(categories.flatMap(\.candidates).filter { Self.isUnclaimed($0) || Self.isVirtualenv($0) || Self.comesBackChanged($0) }.map(\.id))
+        let rebuilding = Set(categories.filter(Self.rebuildsItself).map(\.id))
+        let byHand = Set(categories.flatMap(\.candidates).filter { !Self.rebuildsItself($0) }.map(\.id))
         return items.allSatisfy { item in
-            [.rebuilt, .buildOutput].contains(groups[item.categoryId]) && !CleanModelNames.categories.contains(item.categoryId)
-                && !CleanCatalog.notMadeAgain.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
+            rebuilding.contains(item.categoryId) && !byHand.contains(item.candidateId) && !item.covers.contains { byHand.contains($0.candidateId) }
         }
+    }
+
+    /// A kind an app or a build makes again by itself; its items each have their own say.
+    static func rebuildsItself(_ category: FfiCleanCategory) -> Bool {
+        [.rebuilt, .buildOutput].contains(group(of: category)) && !CleanModelNames.categories.contains(category.id) && !CleanCatalog.notMadeAgain.contains(category.id)
+    }
+
+    static func rebuildsItself(_ candidate: FfiCleanCandidate) -> Bool {
+        !isUnclaimed(candidate) && !isVirtualenv(candidate) && !comesBackChanged(candidate)
     }
 
     /// The preview takes build output that does not come back as it was (`comesBackChanged`), or a virtualenv, by itself or along with an item.

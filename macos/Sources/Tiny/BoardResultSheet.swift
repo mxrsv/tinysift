@@ -308,7 +308,7 @@ struct BoardResultSheetView: View {
 
 /// The one-time offer to tell when the disk runs low, in the GitHub invite's row; once answered it says what was turned on, or that macOS
 /// shows no notification, with the way to change it.
-private struct BoardLowSpaceInvite: View {
+struct BoardLowSpaceInvite: View {
     let row: LowSpaceInviteRow
     let actions: BoardResultSheetView.Actions
 
@@ -426,6 +426,7 @@ struct BoardResultSheetHost: View {
             state.boardSheet = nil
             state.boardScanSmartClean()
         }
+        let lowSpace = BoardResultSheetView.Actions.lowSpace(state, alerts: alerts)
         return BoardResultSheetView.Actions(
             close: close,
             emptyTrash: { state.boardEmptyTrash() },
@@ -440,18 +441,30 @@ struct BoardResultSheetHost: View {
             showDisk: { state.boardFollow(.disk) },
             trailBack: { state.boardBack(steps: $0) },
             allowAccess: { state.permissions.showGuide(.fullDiskAccess) },
-            lowSpaceTurnOn: {
-                state.lowSpaceInvite.turnOn(run: state.clean.reportRun, settings: state.settings)
-                // macOS shows its own question here, on this press only.
-                Task { await alerts?.setLowSpaceAction(.ask) }
-            },
-            lowSpaceDismiss: { state.lowSpaceInvite.dismiss() },
-            lowSpaceChange: {
-                SettingsRoute.shared.row = LowSpaceCopy.title
-                state.showSettings(.clean)
-            },
-            openNotificationSettings: { alerts?.openSystemSettings() }
+            lowSpaceTurnOn: lowSpace.lowSpaceTurnOn,
+            lowSpaceDismiss: lowSpace.lowSpaceDismiss,
+            lowSpaceChange: lowSpace.lowSpaceChange,
+            openNotificationSettings: lowSpace.openNotificationSettings
         )
+    }
+}
+
+extension BoardResultSheetView.Actions {
+    /// What the low space offer does, here and on the welcome's last card.
+    @MainActor static func lowSpace(_ state: AppState, alerts: AlertMonitor?) -> Self {
+        var actions = Self()
+        actions.lowSpaceTurnOn = {
+            state.lowSpaceInvite.turnOn(run: state.clean.reportRun, settings: state.settings)
+            // macOS shows its own question here, on this press only.
+            Task { await alerts?.setLowSpaceAction(.ask) }
+        }
+        actions.lowSpaceDismiss = { state.lowSpaceInvite.dismiss() }
+        actions.lowSpaceChange = {
+            SettingsRoute.shared.row = LowSpaceCopy.title
+            state.showSettings(.clean)
+        }
+        actions.openNotificationSettings = { alerts?.openSystemSettings() }
+        return actions
     }
 }
 

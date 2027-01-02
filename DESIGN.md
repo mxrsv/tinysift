@@ -1046,6 +1046,11 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   Not Now and Share Anonymous Usage, and Return presses neither. The pictures are the app's own blocks over fixed figures that agree from card to card; a demo plays once and rests, and under
   Reduced Motion or in a scene render shows its last picture alone. Cards change by a fade. The board behind takes no key and no VoiceOver focus.
   It still needs the Motion review.
+- **The first clean in the welcome** (same spec, Part C; behind `FirstCleanSwitch`; scenes `first-clean-*`): one 560 × 520 card (`FirstCleanCardView`)
+  on the same dim, radius and shadow, which changes in place by a fade. A page leads with one centred thing, the title at `figure` or the amount at
+  `display` in `cleanable`, over one line at `lead`; its one blue button is 280 × 40 pt at the foot with the quiet way out under it. The result's
+  groups are 40 pt rows with their symbol, name and size, which open on their items; what Full Disk Access would add is one quiet line under them.
+  The last page sets the Result sheet's disk bar under the freed amount and the low space offer under that.
 - **Smart Clean's sheet before its first results** (same spec, D1; scenes
   `board-review-never`, `board-review-ask`): the body stands alone, with no footer: the broom, a title, a line, then
   Scan this Mac, or the Full Disk Access question's two buttons. A first scan lists its groups (spec D280).
