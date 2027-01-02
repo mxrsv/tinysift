@@ -215,7 +215,7 @@ import TinyEngine
         await state.spaceGoal.ask([.free(40 * gb)], free: 15 * gb, clean: clean)
         let short = strip(state, .free(40 * gb), free: 15 * gb)
         try check(short.mark == .goal && short.add == ["sr-1"] && short.lit == [FoundMore.simulatorsID], "\(short)")
-        try check(short.line.contains(FoundMore.simulatorsStop) && short.button?.hasPrefix("Add ") == true, "it says what that costs: \(short.line)")
+        try check(short.line.contains(SpaceGoalStrip.systemsCost) && short.button?.hasPrefix("Add ") == true, "it says what that costs: \(short.line)")
         try check(clean.selection == ["uc-1"], "the line ticks nothing")
         state.addForSpaceGoal(short.add ?? [])
         try check(clean.selection == ["uc-1", "sr-1"] && clean.phase == .ready, "Add ticks it and starts nothing")

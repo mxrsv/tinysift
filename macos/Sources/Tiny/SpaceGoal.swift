@@ -302,11 +302,13 @@ struct SpaceGoalStrip: Equatable {
         }
         let names = list(reading.suggested.map(\.name))
         var line = reading.isCovered ? "\(names) \(would) cover the rest" : "\(names) \(would) bring it to \(ResourceFormat.diskSize(reading.after))"
-        if reading.stopsSimulators { line += ". \(FoundMore.simulatorsRestore). \(FoundMore.simulatorsStop)" }
+        if reading.stopsSimulators { line += ". \(systemsCost)" }
         return SpaceGoalStrip(mark: .goal, title: title, line: line, add: reading.adds, button: "Add \(ResourceFormat.diskSize(reading.added))",
                               lit: Set(reading.suggested.map(\.id)))
     }
 
+    /// Named, since other groups may stand beside them.
+    static let systemsCost = "Xcode downloads simulator systems again. \(FoundMore.simulatorsStop)"
     static let elsewhere = "Look in Large Files and Projects for the rest"
     static let trashLine = "What moves to the Trash frees space once you empty it"
 

@@ -99,13 +99,14 @@ extension SearchCommands {
         if isMore { item.value = reading.whole > 0 ? "\(found) found" : nil }
         // Clean would only move it to the Trash, which frees nothing yet.
         let trash = reading.toTrash > 0 ? SearchFact(label: "To the Trash", value: ResourceFormat.diskSize(reading.toTrash), symbol: SmartCleanGroupSymbol.of("trash")) : nil
+        let cost = reading.stopsSimulators ? "\(SpaceGoalStrip.systemsCost) " : ""
         if !reading.isCovered {
             about.status = "Smart Clean's suggestion is not enough"
             about.facts.append(SearchFact(label: "Smart Clean frees", value: reading.whole > 0 ? found : "Nothing"))
             about.facts += [trash].compactMap { $0 }
             about.facts.append(SearchFact(label: "Still missing", value: ResourceFormat.diskSize(reading.missing)))
             let rest = "For the rest, look through the places on the left yourself."
-            about.note = reading.trashIsEnough ? "\(SpaceGoalStrip.trashLine)." : reading.trashHelps ? "\(SpaceGoalStrip.trashLine). \(rest)" : rest
+            about.note = cost + (reading.trashIsEnough ? "\(SpaceGoalStrip.trashLine)." : reading.trashHelps ? "\(SpaceGoalStrip.trashLine). \(rest)" : rest)
             return
         }
         about.status = "Easiest to get back first"
@@ -117,7 +118,7 @@ extension SearchCommands {
         if !more.isEmpty {
             about.facts.append(SearchFact(label: "\(more.count) more", value: ResourceFormat.diskSize(more.reduce(0) { $0.saturatingAdd($1.bytes) }), symbol: "ellipsis"))
         }
-        about.note = (reading.stopsSimulators ? "\(FoundMore.simulatorsRestore). \(FoundMore.simulatorsStop) " : "") + "Nothing is cleaned from here. You choose in the next step."
+        about.note = cost + "Nothing is cleaned from here. You choose in the next step."
     }
 
     /// The bar ends a little past the goal or what is reached, whichever is further.
