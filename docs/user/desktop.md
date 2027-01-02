@@ -368,7 +368,7 @@ the best name its identifier gives (hover for the identifier), with
 their size and last change ([rules](../internals/clean.md#the-desktops-checked-uninstall)). Files show here only once nothing in
 them has changed for [14 days](../../crates/tiny-core/src/uninstall/gone.rs), so those of an app you just removed come later. The
 **Leftovers** tile keeps [the size the last scan found](../../macos/Sources/Tiny/SidebarFound.swift) for 7 days, in gray with its age once it is
-a day old or TinySift was opened again. Below them, **Check these yourself** shows what may still
+a day old or TinySift was opened again; a scan that found nothing then leaves only its age. Below them, **Check these yourself** shows what may still
 be in use, or hold your documents, with the reason: other apps of the same maker are installed, the app's container holds something you may have made, or only a folder's name is known. Those can be opened in Finder,
 never moved. Tick an app and **Move to Trash…** moves the files found for it,
 after a confirmation; nothing starts ticked. TinySift scans again first and leaves an app that is back, was used, or is held by a kept path. App containers are checked
