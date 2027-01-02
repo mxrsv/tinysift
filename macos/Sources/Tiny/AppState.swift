@@ -725,7 +725,7 @@ final class AppState {
         leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
         leftovers.readsContainers = { [weak self] in self?.readsEverything == true }
         leftovers.onListed = { [weak self] found, containers, at in self?.recordLeftovers(found, containers: containers, at: at) }
-        leftovers.onMoved = { [weak self] bytes in self?.leftoversMoved(bytes) }
+        leftovers.onMoved = { [weak self] report in self?.leftoversMoved(report) }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }

@@ -677,7 +677,8 @@ struct BoardApps: Equatable {
             tile.shortCaption = age
             return tile
         }
-        if kept.bytes == 0 {
+        // `0 KB+`, as the other tools: a part nobody read may hold some.
+        if kept.bytes == 0, kept.mark != .atLeast {
             tile.state = .nothing
             tile.caption = leftovers.listed == .nothing ? noLeftovers : BoardClean.nothing
             return tile

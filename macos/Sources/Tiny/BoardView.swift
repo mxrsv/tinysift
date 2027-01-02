@@ -522,6 +522,8 @@ extension AppState {
         case .idle: .reading
         case .failed: .failed
         }
+        // Access came since: nothing was read with it yet.
+        let leftoversListed = leftoversListed == .needsAccess && readsEverything ? nil : leftoversListed
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly,
                          updateMarks: boardUpdateMarks(updates ?? 0),
                          leftovers: BoardApps.Leftovers(kept: foundTotals[BoardApps.leftoversID], listed: leftoversListed, now: folderClock()))

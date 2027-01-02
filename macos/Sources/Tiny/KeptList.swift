@@ -230,8 +230,6 @@ extension AppState {
             foundTotals[screen.rawValue] = nil
             foundForgotten[screen.rawValue] = keptScanDate(screen)
         }
-        foundTotals[BoardApps.leftoversID] = nil
-        leftoversListed = nil
         SidebarFoundStore.save(foundTotals, to: defaults)
     }
 

@@ -197,32 +197,44 @@ import TinyEngine
             AppState(leftoversEngine: FakeLeftoversEngine(.success([])), markerDirectory: directory, cleanDefaults: defaults)
         }
         let state = launch(), id = BoardApps.leftoversID, now = Date()
-        func list(_ apps: [FfiGoneApp], unread: [String] = []) -> FfiGoneApps {
-            FfiGoneApps(listingId: "g1", apps: apps, unsure: [], unreadPlaces: unread, unidentifiedApps: [], movable: true, expiresInSeconds: 600)
+        func list(_ apps: [FfiGoneApp], unread: [String] = [], unidentified: [String] = []) -> FfiGoneApps {
+            FfiGoneApps(listingId: "g1", apps: apps, unsure: [], unreadPlaces: unread, unidentifiedApps: unidentified,
+                        movable: unread.isEmpty && unidentified.isEmpty, expiresInSeconds: 600)
         }
-        state.recordLeftovers(list([app, kept]), containers: true, at: now)
+        func report(moved: UInt64, skipped: UInt64 = 0) -> FfiUninstallReport {
+            FfiUninstallReport(results: [], bytesSelected: moved, bytesMovedToTrash: moved, movedCount: 1, failedCount: 0,
+                               skippedCount: skipped, notAttemptedCount: 0, stopped: nil)
+        }
+        state.leftovers.onListed(list([app, kept]), true, now)
         try check(state.foundTotals[id]?.bytes == app.sizeBytes && state.foundTotals[id]?.mark == .exact && state.leftoversListed == .apps,
                   "the total is what a tick can take, without a kept app's")
         try check(launch().foundTotals[id] == state.foundTotals[id] && launch().leftoversListed == nil, "a relaunch keeps it, as an earlier scan's")
-        state.leftoversMoved(app.sizeBytes - 1)
+        state.leftovers.onMoved(report(moved: app.sizeBytes - 1))
         try check(state.foundTotals[id]?.bytes == 1 && state.foundTotals[id]?.finishedAt == now, "a move takes its bytes off and keeps the scan's date")
-        state.leftoversMoved(nil)
+        state.leftoversMoved(report(moved: 0, skipped: 1))
+        try check(state.foundTotals[id]?.mark == .upTo, "an item skipped since its app is back makes the rest a ceiling")
+        state.leftovers.onMoved(nil)
         try check(state.foundTotals[id] == nil, "an unknown result leaves no total")
         state.recordLeftovers(list([app], unread: ["/Users/a/Library/Caches"]), containers: true, at: now)
         try check(state.foundTotals[id]?.mark == .atLeast, "a folder nobody read makes it a floor")
+        state.recordLeftovers(list([app], unidentified: ["Odd"]), containers: true, at: now)
+        try check(state.foundTotals[id]?.mark == .upTo, "an app nobody identified may own some of it")
         state.recordLeftovers(list([]), containers: false, at: now)
         try check(state.foundTotals[id] == nil && state.leftoversListed == .needsAccess, "nothing without Full Disk Access is no zero")
         state.recordLeftovers(list([]), containers: true, at: now)
         try check(state.foundTotals[id]?.bytes == 0 && state.leftoversListed == .nothing, "nothing in a whole scan is")
         state.keepLists(in: KeptListStore(directory: directory.appendingPathComponent("lists")))
         state.forgetKeptLists()
+        try check(state.foundTotals[id] != nil, "left-out folders changed, which this list does not read")
+        state.forgetLeftovers()
         try check(state.foundTotals[id] == nil && state.leftoversListed == nil && launch().foundTotals[id] == nil, "Reset all settings forgets it")
     }
 
     private static func theTileSaysWhereTheListStands() throws {
         let now = Date(timeIntervalSince1970: 1_797_000_000), day: TimeInterval = 86_400
-        func tile(_ bytes: UInt64?, age: TimeInterval = 0, listed: BoardApps.Leftovers.Listed? = nil) throws -> BoardTileContent {
-            let kept = bytes.map { CleanLastScan(bytes: $0, isLowerBound: false, finishedAt: now.addingTimeInterval(-age)) }
+        func tile(_ bytes: UInt64?, age: TimeInterval = 0, listed: BoardApps.Leftovers.Listed? = nil,
+                  floor: Bool = false) throws -> BoardTileContent {
+            let kept = bytes.map { CleanLastScan(bytes: $0, isLowerBound: floor, finishedAt: now.addingTimeInterval(-age)) }
             let apps = BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading, leftovers: .init(kept: kept, listed: listed, now: now))
             return try require(apps.manage.first, "the Leftovers tile")
         }
@@ -237,6 +249,8 @@ import TinyEngine
         let onlyShown = try tile(0, listed: .apps), earlier = try tile(0, age: day)
         try check(stale.caption == "Scanned 8 days ago" && stale.figure == nil, "past 7 days it is a door")
         try check(none.state == .nothing && none.captionText == BoardApps.noLeftovers, "nothing was left")
+        let partly = try tile(0, listed: .nothing, floor: true)
+        try check(partly.figure?.hasSuffix(CleanSizeMark.trailMark) == true, "a folder nobody read is not nothing")
         try check(onlyShown.captionText == BoardClean.nothing, "what is only shown is not called nothing")
         try check(earlier.caption == "Scanned 1 day ago", "an earlier launch's zero may no longer be true (D353)")
         try check(LeftoversCopy.caption(empty: false).hasSuffix("Nothing is selected for you.") && !LeftoversCopy.caption(empty: true).contains("selected"),
