@@ -266,7 +266,7 @@ fn contents(root: &Path, sizes: &HashMap<PathBuf, u64>, listed: usize) -> Vec<Ev
 /// `kMDItemDateAdded` is null inside the Trash, so the attribute is read
 /// directly.
 #[cfg(target_os = "macos")]
-fn added_at(path: &Path) -> Option<i64> {
+pub(crate) fn added_at(path: &Path) -> Option<i64> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
@@ -316,7 +316,7 @@ fn added_at(path: &Path) -> Option<i64> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn added_at(_: &Path) -> Option<i64> {
+pub(crate) fn added_at(_: &Path) -> Option<i64> {
     None
 }
 

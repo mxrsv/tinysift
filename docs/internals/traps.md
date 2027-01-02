@@ -16,7 +16,7 @@ Things that are not obvious from reading one file.
   off the home volume ([`checked_execute.rs`](../../crates/tiny-core/src/clean/checked_execute.rs)).
 - **Some categories ignore Trash.** `docker`, `docker-volumes`, `pnpm`, `uv`, `bun-cache`,
   `pip-cache`, `homebrew`, `time-machine-local`, `simulator-devices` and `simulator-runtimes`
-  run their tool for both CLI actions. `pnpm`
+  run their tool for both CLI actions (`uv` only when uv is found). `pnpm`
   used to move its store to the Trash and now prunes it, so `--category pnpm` is permanent. The
   CLI's warning lists those ids by hand in
   [`render/clean/mod.rs`](../../crates/tiny/src/render/clean/mod.rs); add new tool-backed
@@ -69,6 +69,13 @@ Things that are not obvious from reading one file.
   shell's folder.
 - **uv in Trash mode moves the whole cache folder** to the Trash, since a prune has no Trash
   route; only Permanent mode runs `uv cache prune`.
+- **A tool that is not found is not proof that it is gone.** An app opened from Finder sees no npm of nvm, and no uv of mise
+  or conda. npm's `_cacache` is offered anyway: npm checks what it reads there and downloads the rest. uv's default cache goes only
+  when nothing in it changed for a day and no folder in `environments-v*` holds a `pyvenv.cfg`: a project's `.venv` can be a
+  link to one, and without uv nothing makes it again. A cache that is only read does not change, and nothing in it shows a virtualenv
+  installed with `link-mode = "symlink"`, whose files are links into it. So it carries `Evidence::OwningAppUnknown`: never ticked ahead, and only
+  to the Trash. `sift` searches `PATH` alone, so in a shell without uv's folder it reads an installed uv as missing. A `uvx` tool's environment is a link one folder deeper and does not count
+  ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - **Homebrew's list outlives the provider.** `brew cleanup --prune=30 --dry-run` (about 5 s) runs
   at the scan; a Clean within a preview's lifetime (15 minutes) sizes that same list right before
   and right after the cleanup, so it spawns `brew` once, for the cleanup. The list lives in a
@@ -172,7 +179,8 @@ Things that are not obvious from reading one file.
   ask Finder ([`native_trash.rs`](../../crates/tiny-core/src/clean/native_trash.rs)). Grant access
   in System Settings → Privacy & Security → Automation.
 - **Clean's moves have no Put Back.** `NSFileManager trashItemAtURL` moves without telling Finder
-  where an item came from; drag it back out of the Trash instead. The native-move test that touches
+  where an item came from. In a development or canary build TinySift puts it back itself
+  ([Put Back](clean.md#put-back)); otherwise drag it out of the Trash. The native-move test that touches
   the real Trash is `#[ignore]`d; run it by hand with `--ignored`.
 - **The port smoke test is macOS-only and needs `/usr/sbin/lsof`.** It skips without
   `python3` ([`processes_smoke.rs`](../../crates/tiny/tests/processes_smoke.rs)); the

@@ -38,7 +38,8 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
     // Runs `pnpm store prune`, not a per-path move.
     ("pnpm", Some(ReportOnly::NotPerPathTrash)),
     ("yarn", None),
-    // Runs `uv cache prune`, not a per-path move.
+    // Runs `uv cache prune`, not a per-path move. Without uv its folder is
+    // moved (`uv_leaves_by_path_only_when_it_is_not_found`).
     ("uv", Some(ReportOnly::NotPerPathTrash)),
     // Run `bun pm cache rm` / `pip3 cache purge`, not a per-path move.
     ("bun-cache", Some(ReportOnly::NotPerPathTrash)),
@@ -120,7 +121,8 @@ const DESKTOP_TRASH: &[(&str, Option<ReportOnly>)] = &[
 fn every_category_has_a_deliberate_desktop_decision() {
     let decided: Vec<&str> = DESKTOP_TRASH.iter().map(|(id, _)| *id).collect();
     assert_eq!(decided, known_category_ids());
-    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let runner: Arc<dyn CommandRunner> =
+        Arc::new(crate::runner::test_support::MockRunner::new().with_which("uv"));
     let providers = all_providers_with(&crate::options::CleanOptions::default(), runner);
     assert_eq!(providers.len(), DESKTOP_TRASH.len());
     for provider in providers {
@@ -137,12 +139,28 @@ fn every_category_has_a_deliberate_desktop_decision() {
     }
 }
 
+/// uv is the one category whose route depends on its tool being there.
+#[test]
+fn uv_leaves_by_path_only_when_it_is_not_found() {
+    use crate::runner::test_support::MockRunner;
+    let routes = |runner: MockRunner| {
+        let uv = dev_caches::UvCache::with_runner(Arc::new(runner));
+        (desktop_report_only(&uv), removed_for_good(&uv))
+    };
+    assert_eq!(routes(MockRunner::new()), (None, false));
+    assert_eq!(
+        routes(MockRunner::new().with_which("uv")),
+        (Some(ReportOnly::NotPerPathTrash), true)
+    );
+}
+
 /// `sift clean` must not offer these as recoverable, `conda-cache` and
 /// `rustup-toolchains` included. Report-only categories are absent: nothing
 /// of theirs is removed.
 #[test]
 fn categories_whose_tool_removes_for_good_are_named() {
-    let runner: Arc<dyn CommandRunner> = Arc::new(crate::runner::test_support::MockRunner::new());
+    let runner: Arc<dyn CommandRunner> =
+        Arc::new(crate::runner::test_support::MockRunner::new().with_which("uv"));
     let providers = all_providers_with(&crate::options::CleanOptions::default(), runner);
     let for_good: Vec<&str> = providers
         .iter()

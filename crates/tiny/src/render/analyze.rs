@@ -10,7 +10,7 @@ use tiny_core::progress::Progress;
 use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 
 use crate::cli::AnalyzeOpts;
-use crate::util::{format_bytes, shown_path};
+use crate::util::{format_bytes, printable, shown_path};
 
 pub fn run(opts: AnalyzeOpts) -> Result<()> {
     let home = tiny_core::clean::trash_plan::account_home();
@@ -170,13 +170,6 @@ fn share(bytes: u64, total: u64) -> String {
     } else {
         format!("{percent:.0}%")
     }
-}
-
-/// A file name can hold escape sequences or newlines; neither reaches the terminal.
-fn printable(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
-        .collect()
 }
 
 #[cfg(test)]

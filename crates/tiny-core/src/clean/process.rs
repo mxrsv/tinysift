@@ -6,6 +6,7 @@
 //! agent a command runs inside, and this app itself, would read as not running.
 //! A failed `pgrep` is an error, never "not running".
 
+use super::open_files::Running;
 use std::path::Path;
 use std::time::Duration;
 
@@ -43,6 +44,19 @@ impl AppProbe for RunnerProbe<'_> {
 /// process name is the interpreter's. Unknown is an error, as in `RunnerProbe`.
 pub fn command_line_running(runner: &dyn CommandRunner, pattern: &str) -> Result<bool, String> {
     pgrep(runner, &["-a", "-f", "--", pattern])
+}
+
+/// `command_line_running` for a program the user knows as `name`.
+pub(crate) fn running_by_command_line(
+    runner: &dyn CommandRunner,
+    pattern: &str,
+    name: &str,
+) -> Running {
+    match command_line_running(runner, pattern) {
+        Ok(false) => Running::Nobody,
+        Ok(true) => Running::By(name.into()),
+        Err(why) => Running::CannotTell(format!("running-{name} check failed: {why}")),
+    }
 }
 
 /// How many processes have exactly this name. Unknown is an error, as in
