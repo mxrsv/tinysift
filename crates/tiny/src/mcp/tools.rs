@@ -409,7 +409,14 @@ fn clean_notes(found: &CliDiscovery, asked: &[&str]) -> Vec<String> {
     );
     for id in asked {
         let listed = found.report.groups.iter().any(|group| group.id == *id);
+        // Left out because its app runs: the answer already says so, and nothing was looked for.
+        let skipped = found
+            .report
+            .skipped_running
+            .iter()
+            .any(|(skipped, _)| skipped == id);
         if !listed
+            && !skipped
             && !notes
                 .iter()
                 .any(|note| note.starts_with(&format!("{id}: ")))

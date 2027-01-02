@@ -193,13 +193,13 @@ fn an_installed_tool_with_no_answer_is_not_passed_off_as_no_cache() {
     let found = CliDiscovery {
         report: DiscoveryReport {
             groups: vec![destination_tests::group("npm")],
-            skipped_running: Vec::new(),
+            skipped_running: vec![("pnpm".into(), "pnpm".into())],
         },
         diagnostics: vec!["yarn: 1 paths refused by safety checks".into()],
         failed: false,
         failed_categories: Vec::new(),
     };
-    let notes = clean_notes(&found, &["npm", "yarn", "bun-cache"]);
+    let notes = clean_notes(&found, &["npm", "pnpm", "yarn", "bun-cache"]);
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes[1].starts_with("bun-cache: nothing found"));
 }
