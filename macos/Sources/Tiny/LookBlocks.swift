@@ -277,7 +277,7 @@ struct LookButton: View {
         }
         .modifier(LookActivation<Int>(enabled: enabled, cornerRadius: Theme.Radius.controlFace, filledFace: kind == .filled, focusLit: $focusLit,
                                       action: action))
-        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityAddTraits(.isButton)
+        .accessibilityPress { if enabled { action() } }.accessibilityLabel(title).accessibilityAddTraits(.isButton)
     }
 }
 
