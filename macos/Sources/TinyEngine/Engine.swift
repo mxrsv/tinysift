@@ -459,9 +459,9 @@ public actor Engine {
 
     /// Everything that starts on its own, without the slow signature step: plists, two `launchctl print` and one `print-disabled`.
     /// Read-only; takes the Login Items scan slot. Off this actor so sampling continues.
-    public nonisolated func loginItems() async throws -> FfiLoginItemsReport {
+    public nonisolated func loginItems(startupFiles: Bool) async throws -> FfiLoginItemsReport {
         let session = self.session
-        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItems() }
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItems(startupFiles: startupFiles) }
     }
 
     /// The signature step over the last `loginItems` read (`codesign`, seconds for many items, cached by core). Read-only and
@@ -483,6 +483,20 @@ public actor Engine {
     public nonisolated func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange {
         let session = self.session
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItemTurnOn(id: id) }
+    }
+
+    /// Freezes the startup files of the `removable` rows `ids` names for one move. Read-only; refused with `InvalidInput` when one of
+    /// them may not be moved now.
+    public nonisolated func loginItemsStartupPreview(_ ids: [String]) async throws -> FfiStartupFilesPreview {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItemsStartupPreview(ids: ids) }
+    }
+
+    /// Moves a preview's startup files to the Trash, each only while it is the file the preview named and its app is still gone. The
+    /// preview is spent; nothing is retried.
+    public nonisolated func loginItemsMoveStartupFiles(_ previewId: String) async throws -> FfiStartupFilesReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.loginItemsMoveStartupFiles(previewId: previewId) }
     }
 
     /// Moves confirmed worktrees of the last listing to the Trash and prunes their repos; core checks each again right before it moves,

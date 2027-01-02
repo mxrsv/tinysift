@@ -169,9 +169,22 @@ impl PresentApps {
                 .any(|(at, _)| self.apps.contains(&key[..at]))
     }
 
+    /// These and the names of the apps at `paths`, from their file names alone.
+    pub(crate) fn with_names_of<'a>(mut self, paths: impl Iterator<Item = &'a Path>) -> Self {
+        self.names.extend(paths.filter_map(plain_name));
+        self
+    }
+
     /// Whether something on this Mac goes by the plain name `folder`.
     fn uses_name(&self, folder: &str) -> bool {
         self.names.contains(&normalise(folder))
+    }
+
+    /// Whether an app here may be the one called `name`, also renamed with more
+    /// after it: `Foo Old`, `Foo 2`.
+    pub(crate) fn goes_by(&self, name: &str) -> bool {
+        let name = normalise(name);
+        self.names.iter().any(|here| here.starts_with(&name))
     }
 
     /// Whether a program on this Mac is inside `folder`.
@@ -198,7 +211,7 @@ impl PresentApps {
     }
 
     /// Whether something on this Mac has the vendor of `id`.
-    pub(super) fn claims(&self, id: &str) -> bool {
+    pub(crate) fn claims(&self, id: &str) -> bool {
         vendor(id).is_none_or(|vendor| self.vendors.contains(&vendor))
     }
 }
@@ -386,7 +399,7 @@ pub fn present_apps(
 /// Whether the program of a launch job is known to be gone: the job outlived its
 /// app. One on a disk that is not connected may come back, and so may one that a
 /// link leads to.
-fn is_gone(program: &Path) -> bool {
+pub(crate) fn is_gone(program: &Path) -> bool {
     let is_link = |path: &Path| fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink());
     program.is_absolute()
         && !program.ancestors().any(is_link)

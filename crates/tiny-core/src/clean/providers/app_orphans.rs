@@ -23,12 +23,14 @@ use super::home;
 use super::refuse_every_item;
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
+use crate::engine_error;
 use crate::error::Result;
 
 use super::{run_tool, CleanProvider, ReportOnly};
 use crate::clean::fs_safe::{list_children, size_all_checked};
-use crate::clean::runner::{CommandRunner, RealRunner};
+use crate::clean::runner::{CommandRunner, RealRunner, TOOL_TIMEOUT};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, ExecAction, ExecReport, RiskLevel};
 
@@ -126,7 +128,17 @@ impl Default for AppOrphans {
 /// the person. No identifier at all when Spotlight is off, not ready or
 /// refused: what is installed is then unknown.
 pub(crate) fn spotlight_bundle_ids(runner: &dyn CommandRunner) -> Result<SpotlightApps> {
-    let out = run_tool(runner, "mdfind", &MDFIND_ARGS)?;
+    spotlight_bundle_ids_within(runner, TOOL_TIMEOUT)
+}
+
+/// [`spotlight_bundle_ids`], an error when Spotlight takes longer than `limit`.
+pub(crate) fn spotlight_bundle_ids_within(
+    runner: &dyn CommandRunner,
+    limit: Duration,
+) -> Result<SpotlightApps> {
+    let out = runner
+        .output("mdfind", &MDFIND_ARGS, limit)
+        .map_err(|e| engine_error!("{e}"))?;
     if !out.success() {
         return Ok(SpotlightApps::default());
     }

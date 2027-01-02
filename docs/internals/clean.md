@@ -958,6 +958,22 @@ rules lease, then the short uninstall-state lock, which is never held across a p
 or callback. Tests inject the inventory (`AppCatalog`), probe and Trash, so none reads
 `/Applications`, calls `defaults`/`mdls` or Finder.
 
+## Startup files of removed apps
+
+The Login Items sheet moves a removed app's launch agents to the Trash ([spec](../specs/2027-01-01-startup-files-of-removed-apps.md)), while
+[`StartupFilesSwitch`](../../macos/Sources/Tiny/LoginItemsState.swift) is on. [`startup_files.rs`](../../crates/tiny-core/src/login_items/startup_files.rs)
+holds the one rule for what may be offered (`left_behind`) and the move. `discover_startup_files` alone asks Spotlight for it, and only when a file
+is left behind by all else; `discover`, which `sift` uses, marks nothing.
+
+- `login_items_startup_preview` takes the IDs of `removable` rows, freezes each file's fingerprint, and refuses the whole selection when one is
+  not offered now. It expires like an uninstall preview and is spent by the first move.
+- `login_items_move_startup_files` takes the gate and the rules' lease, lists everything again, and skips a file that is not exactly what was
+  frozen. Right before each move it asks again whether the program is gone, whether a saved rule keeps the file, and uninstall's `check_file`
+  (fingerprint, no link on the way, inside `~/Library/LaunchAgents`, on the home folder's volume).
+- The move goes through `NativeTrash`. Nothing is deleted for good, done as administrator or tried twice.
+- A moved file's job is then booted out of launchd, and only when launchd read it from that file. One that stays loaded, or may, is told: it ends at
+  logout. The record of a job TinySift had turned off stays, since launchd's `disable` outlives the file too.
+
 ## Large Files
 
 [`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files page,

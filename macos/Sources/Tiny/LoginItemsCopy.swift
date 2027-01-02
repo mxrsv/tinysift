@@ -162,6 +162,76 @@ enum LoginItemsCopy {
     /// A read that did not finish.
     static let readFailedTitle = "Couldn’t read what starts on its own"
 
+    // MARK: Startup files of removed apps
+
+    static let leftBehind = "From apps no longer on this Mac"
+    static let startupMoving = "Moving to the Trash…"
+    static let startupHelp = "Moves only the files that start them. macOS asks for nothing."
+    static let startupNothing = "Select what to move first"
+
+    /// `At login · its app is gone`.
+    static func startupReason(_ start: FfiLoginItemStart, on: Bool) -> String { "\(starts(start, on: on)) · its app is gone" }
+
+    static func startupSelected(_ count: Int) -> String { "\(count) selected · startup files only" }
+
+    static func startupMove(_ count: Int) -> String { count == 0 ? "Move to Trash…" : "Move \(count) to Trash…" }
+
+    private static func files(_ count: Int) -> String { count == 1 ? "1 startup file" : "\(count) startup files" }
+
+    /// What the in-flight marker records and the relaunch notice prints.
+    static func startupSummary(_ files: [FfiStartupFile]) -> String { "Move \(Self.files(files.count)) of removed apps to Trash" }
+
+    private static let confirmedPaths = 6
+
+    static func startupConfirmation(_ files: [FfiStartupFile]) -> ConfirmationCopy {
+        let count = files.count
+        var copy = ConfirmationCopy(
+            title: count == 1 ? "Move the startup file of “\(files[0].app)” to the Trash?" : "Move \(count) startup files to the Trash?",
+            message: count == 1 ? "Its app is no longer on this Mac. The file stays in the Trash until you empty it."
+                : "Their apps are no longer on this Mac. The files stay in the Trash until you empty it.",
+            confirmLabel: "Move to Trash", isDestructive: false)
+        copy.paths = files.prefix(confirmedPaths).map(\.path)
+        copy.pathsMore = count > confirmedPaths ? "and \(count - confirmedPaths) more" : nil
+        copy.note = "TinySift checks again first and leaves a file whose app is back."
+        return copy
+    }
+
+    /// Refused before anything moved.
+    static func startupRefused(_ error: any Error) -> String {
+        switch error as? FfiError {
+        case .Busy?: UninstallCopy.busy
+        case .ProtectionChanged?: "The list of kept paths changed, so nothing was moved."
+        case .InvalidInput?, .PreviewInvalid?: "The list changed, so nothing was moved."
+        default: "Nothing was moved. \(ActionCopy.describe(error))"
+        }
+    }
+
+    /// The result line: what moved, then the first file that did not and why, how many more stayed, and what launchd may still hold.
+    static func startupOutcome(_ report: FfiStartupFilesReport) -> (tone: ActionNotice.Tone, text: String) {
+        let total = report.results.count, moved = Int(report.movedCount)
+        let all = moved == total
+        var text = all ? "\(files(total)) moved to the Trash." : moved == 0 ? "Nothing was moved." : "\(moved) of \(files(total)) moved to the Trash."
+        if let stopped = report.stopped {
+            text += stopped == .protectionChanged ? " The list of kept paths changed." : " The list of kept paths could not be read."
+        } else if let left = report.results.first(where: { $0.outcome != .movedToTrash }) {
+            text += " " + startupLeft(left)
+            let more = total - moved - 1
+            if more > 0 { text += " \(more) more did not move." }
+        }
+        if report.results.contains(where: \.stillLoaded) { text += " macOS may keep what it had loaded until you log out." }
+        return (all ? .success : .warning, text)
+    }
+
+    private static func startupLeft(_ result: FfiStartupFileResult) -> String {
+        let name = (result.path as NSString).lastPathComponent
+        switch result.outcome {
+        case .skipped(.changed, _), .skipped(.missing, _): return "\(name) changed or its app is back, so TinySift left it."
+        case .skipped(.kept, _), .skipped(.holdsKept, _), .skipped(.keepUncertain, _): return "\(name) is on your list of kept paths."
+        case .failed(_, let detail, _): return "macOS did not move \(name). \(sentence(detail))"
+        default: return "TinySift could not check \(name), so it left it."
+        }
+    }
+
     // MARK: Empty
 
     static let emptyTitle = "Nothing starts on its own"

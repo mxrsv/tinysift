@@ -54,6 +54,8 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
     let turnedBackOn: Bool
     /// TinySift's own item.
     var isTinySift: Bool
+    /// A startup file its removed app left behind, which TinySift may move to the Trash. Core's rule; an owner found later ends it.
+    var removable = false
 
     private static let tinySiftBundleIDs: Set<String> = ["com.mxrsv.tinysift", "com.mxrsv.tinysift.canary", "com.mxrsv.tiny.dev"]
 
@@ -68,6 +70,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         let name = found.state == .unknown ? nil : found.name
         ownerName = name
         ownerState = found.state
+        if found.state != .gone { removable = false }
         // An Open at Login app is its own owner, and may have been listed by its file name until it was opened.
         if section == .openAtLogin, let name { self.name = name }
         ownerKey = Self.ownerKey(state: found.state, bundleID: found.bundleId, name: name)
@@ -109,6 +112,7 @@ struct LoginItemRow: Identifiable, Equatable, Sendable {
         running = item.pid != nil
         notAppleSigned = item.notAppleSigned
         turnedBackOn = item.turnedBackOn
+        removable = item.removable
         // Core knows it by its bundle id, which it does not read while the app lies in a folder macOS asks about (D268).
         isTinySift = item.isTinysift || (item.appPath != nil && item.appPath == Bundle.main.bundlePath)
         switch item.control {
@@ -187,6 +191,14 @@ struct LoginItemsPage: Equatable, Sendable {
     /// On and not running: it starts at login, on a schedule or when asked.
     var waiting: Int { on - running }
     var off: Int { total - on }
+
+    /// The startup files of removed apps TinySift may move, by the name each row shows.
+    var leftBehind: [LoginItemRow] {
+        rows.filter { $0.removable && $0.ownerState == .gone }.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? Self.byName($0, $1) : order == .orderedAscending
+        }
+    }
 
     /// The table, in order: `Open at login` by name; `In the background` by owner (named owners by name, gone and unknown last), each
     /// owner's rows by name. Running state never reorders rows (Inferred: the layout does not move).

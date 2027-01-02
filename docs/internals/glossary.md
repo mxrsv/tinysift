@@ -295,6 +295,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 - **Turned-off record** (`TurnedOff`) — Core's own note of what TinySift turned off
   ([`records.rs`](../../crates/tiny-core/src/login_items/records.rs)), so an Open at Login app that
   macOS no longer lists is still drawn Off with a working switch after a relaunch.
+- **Startup file left behind** (`removable`) — A launch agent's plist in `~/Library/LaunchAgents` whose app and program are both gone
+  ([`startup_files.rs`](../../crates/tiny-core/src/login_items/startup_files.rs)); the one login item TinySift may move to the Trash. Not: every `App is
+  gone` row, whose program may still be there, and not one of Leftovers' files.
 
 ## Uninstall
 

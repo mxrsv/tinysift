@@ -4,8 +4,9 @@ import TinyEngine
 // What the board's Login Items sheet says (spec 2026-12-13-widget-board, track B; D94, D98, D104, D106, D108, D150, D201 and the
 // owner's answers of 2026-12-21, D242 to D248), from `LoginItemsState` and `LoginItemsPage`. Logic only: every count and sentence is
 // the Login Items page's, and nothing here switches anything (`BoardLoginItemsSheetView` switches through `LoginItemsState.toggle`).
-// The sheet follows the tool sheets' frame with no tick, no footer and no confirmation: each row's switch acts at once and offers Undo
-// (D243).
+// The sheet follows the tool sheets' frame with no footer: each row's switch acts at once and offers Undo, with no tick and no
+// confirmation (D243). One group is different while `StartupFilesSwitch` is on: the startup files of removed apps, first in the list, have
+// a tick each, none of them ticked for the person, and one button under them that asks before it moves them to the Trash.
 //
 // Public API
 //   BoardLoginItemsSheet.make(items:now:)   the header's caption, then the list (result line, figures, two groups) or a message
@@ -70,7 +71,18 @@ import TinyEngine
         /// How many it holds.
         let figure: String
         let rows: [Row]
-        var id: Int { section.rawValue }
+        /// The startup files of removed apps: ticks in place of switches, and the move under them.
+        var move: Move?
+        var id: Int { move == nil ? section.rawValue : -1 }
+    }
+
+    /// The line under the startup files of removed apps.
+    struct Move: Equatable {
+        let words: String
+        let title: String
+        let enabled: Bool
+        /// The button's tooltip: what it waits for, or what it takes.
+        let help: String
     }
 
     /// One item (D244, D245, D364): its logo, its app's name, which piece of the app it is, then when it starts and `Running` in columns of
@@ -93,13 +105,16 @@ import TinyEngine
         /// The owner is gone (a dashed app) or unknown (a question mark).
         let ownerState: FfiLoginItemOwnerState
         let named: Bool
+        /// `At login · its app is gone`, for a startup file its removed app left; it has a tick and no switch.
+        var leftBehind: String?
 
         /// Why the switch cannot change, for its tooltip; nil when it can.
         var lockedHelp: String? { lock.map(LoginItemsCopy.lockedHelp) }
 
         /// The row for VoiceOver, which has no tooltip: everything it shows, then what it is called on this Mac.
         var spoken: String {
-            [name, part, warning, note, starts, running ? LoginItemsCopy.runningWord : nil, whole.replacingOccurrences(of: "\n", with: ", ")]
+            if let leftBehind { return [name, part, leftBehind, whole.replacingOccurrences(of: "\n", with: ", ")].compactMap { $0 }.joined(separator: ", ") }
+            return [name, part, warning, note, starts, running ? LoginItemsCopy.runningWord : nil, whole.replacingOccurrences(of: "\n", with: ", ")]
                 .compactMap { $0 }.joined(separator: ", ")
         }
 
@@ -169,7 +184,7 @@ import TinyEngine
             return BoardLoginItemsSheet(caption: caption, body: .message(Message(title: LoginItemsCopy.emptyTitle, text: LoginItemsCopy.emptyLine)))
         }
         return BoardLoginItemsSheet(caption: caption, body: .list(List(result: items.notice.map { Result.of($0, rows: page.rows) }, summary: summary(page),
-                                                                        groups: groups(page))))
+                                                                        groups: moves(items) + groups(page, without: Set(items.startupRows.map(\.id))))))
     }
 
     static func caption(_ items: LoginItemsState, now: Date) -> String {
@@ -189,9 +204,9 @@ import TinyEngine
 
     /// The two groups in the page's order: `Open at login` by name, `In the background` by owner (named owners first, gone and unknown
     /// last), each owner's items by name. A group with no item is not drawn.
-    static func groups(_ page: LoginItemsPage) -> [Group] {
+    static func groups(_ page: LoginItemsPage, without moved: Set<String> = []) -> [Group] {
         var items: [LoginItemRow.Section: [LoginItemRow]] = [:]
-        for case .item(let row, _) in page.lines { items[row.section, default: []].append(row) }
+        for case .item(let row, _) in page.lines where !moved.contains(row.id) { items[row.section, default: []].append(row) }
         return LoginItemRow.Section.allCases.compactMap { section in
             guard let list = items[section], !list.isEmpty else { return nil }
             let called = Dictionary(list.map { ([$0.title, $0.part ?? ""], 1) }, uniquingKeysWith: +)
@@ -199,6 +214,22 @@ import TinyEngine
                          figure: "\(list.count)",
                          rows: list.map { .of($0, alike: section == .background && called[[$0.title, $0.part ?? ""], default: 1] > 1) })
         }
+    }
+
+    /// The startup files of removed apps, first in the list: what to do with them is the one question the sheet asks.
+    static func moves(_ items: LoginItemsState) -> [Group] {
+        let list = items.startupRows
+        guard !list.isEmpty else { return [] }
+        let called = Dictionary(list.map { ([$0.title, $0.part ?? ""], 1) }, uniquingKeysWith: +)
+        let rows = list.map { item in
+            var row = Row.of(item, alike: called[[item.title, item.part ?? ""], default: 1] > 1)
+            row.leftBehind = LoginItemsCopy.startupReason(item.start, on: item.on)
+            return row
+        }
+        let ticked = items.startupTicks.count
+        return [Group(section: .background, title: LoginItemsCopy.leftBehind, figure: "\(list.count)", rows: rows,
+                      move: Move(words: LoginItemsCopy.startupSelected(ticked), title: LoginItemsCopy.startupMove(ticked), enabled: items.canMoveStartupFiles,
+                                 help: items.startupHeld ?? (ticked == 0 ? LoginItemsCopy.startupNothing : LoginItemsCopy.startupHelp)))]
     }
 
     /// `Show 8 more`: the rows past the tenth, with no size (Login Items has none).

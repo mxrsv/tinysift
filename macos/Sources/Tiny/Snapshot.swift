@@ -138,7 +138,8 @@ extension Main {
         case boardLoginItems = "board-login-items", boardLoginItemsUndo = "board-login-items-undo",
              boardLoginItemsPending = "board-login-items-pending", boardLoginItemsLocked = "board-login-items-locked",
              boardLoginItemsReading = "board-login-items-reading", boardLoginItemsEmpty = "board-login-items-empty",
-             boardLoginItemsFailed = "board-login-items-failed", boardLoginItemsWorst = "board-login-items-worst"
+             boardLoginItemsFailed = "board-login-items-failed", boardLoginItemsWorst = "board-login-items-worst",
+             boardLoginItemsLeft = "board-login-items-left"
         case boardBrowsers = "board-browsers", boardBrowsersHeld = "board-browsers-held", boardBrowsersCleaned = "board-browsers-cleaned",
              boardBrowsersPerm = "board-browsers-perm", boardBrowsersLocked = "board-browsers-locked",
              boardBrowsersFirst = "board-browsers-first", boardBrowsersScanning = "board-browsers-scanning",

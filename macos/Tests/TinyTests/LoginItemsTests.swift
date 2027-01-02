@@ -46,7 +46,7 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
         for continuation in held { continuation.resume() }
     }
 
-    func loginItems() async throws -> FfiLoginItemsReport {
+    func loginItems(startupFiles: Bool) async throws -> FfiLoginItemsReport {
         try lock.withLock {
             reads += 1
             if let readError { throw readError }
@@ -66,6 +66,31 @@ final class FakeLoginItemsEngine: LoginItemsEngine, @unchecked Sendable {
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange { await change(id, .off) }
 
     func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange { await change(id, .on) }
+
+    /// What a move answers; the preview it takes is the last one made.
+    var moveReport: FfiStartupFilesReport?
+    var startupError: (any Error)?
+    private(set) var previewed: [[String]] = []
+    private(set) var moved: [String] = []
+
+    func loginItemsStartupPreview(_ ids: [String]) async throws -> FfiStartupFilesPreview {
+        try lock.withLock {
+            if let startupError { throw startupError }
+            previewed.append(ids)
+            return FfiStartupFilesPreview(previewId: "s\(previewed.count)", files: ids.map { FfiStartupFile(id: $0, app: "Gone", path: "/test/\($0).plist") })
+        }
+    }
+
+    func loginItemsMoveStartupFiles(_ previewId: String) async throws -> FfiStartupFilesReport {
+        try lock.withLock {
+            moved.append(previewId)
+            if let startupError { throw startupError }
+            let results = (previewed.last ?? []).map {
+                FfiStartupFileResult(id: $0, path: "/test/\($0).plist", outcome: .movedToTrash, stillLoaded: false)
+            }
+            return moveReport ?? FfiStartupFilesReport(results: results, movedCount: UInt64(results.count), stopped: nil)
+        }
+    }
 
     private func change(_ id: String, _ direction: LoginItemsState.Direction) async -> FfiLoginItemChange {
         lock.withLock { calls.append("\(direction == .off ? "off" : "on") \(id)") }
@@ -115,13 +140,14 @@ private final class OwnLoginItem: LoginItem {
     }
 
     static func item(_ id: String, _ name: String, kind: FfiLoginItemKind = .launchAgent, owner: FfiLoginItemOwner? = nil,
-                     control: FfiLoginItemControl = .switchable, on: Bool = true, pid: UInt32? = nil, tinysift: Bool = false) -> FfiLoginItem {
+                     control: FfiLoginItemControl = .switchable, on: Bool = true, pid: UInt32? = nil, tinysift: Bool = false,
+                     removable: Bool = false) -> FfiLoginItem {
         FfiLoginItem(id: id, kind: kind, location: kind == .openAtLogin ? .loginItemsList : .userLaunchAgents, domain: kind == .openAtLogin ? .session : .gui,
                      name: name, label: kind == .openAtLogin ? nil : "test.\(name)", plistPath: nil, program: nil,
                      appPath: kind == .openAtLogin ? "/Applications/\(name).app" : nil, owner: owner ?? Self.owner(name), start: .atLogin,
                      keepAlive: false, enabled: on, loaded: on, pid: pid, control: control, unreadable: control == .unreadable ? "mode 600" : nil,
                      notAppleSigned: false, signatureChecked: false, runsAppExecutable: false, turnedOffByTinysift: false, turnedBackOn: false,
-                     isTinysift: tinysift)
+                     isTinysift: tinysift, removable: removable)
     }
 
     static let fixture: [FfiLoginItem] = [

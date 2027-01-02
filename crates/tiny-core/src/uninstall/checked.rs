@@ -587,20 +587,31 @@ fn named_holder(item: &CheckedItem, ctx: &UninstallContext<'_>) -> Option<String
 
 /// The path checks, kept together so they sit right before the move.
 fn check_path(item: &CheckedItem, home: &Path) -> Result<(), SkipReason> {
-    let meta = fs::symlink_metadata(&item.path).map_err(|e| match e.kind() {
+    check_file(&item.path, &item.fingerprint, &item.container, home)
+}
+
+/// `path` is still what `fingerprint` was taken of, strictly inside
+/// `container` with no link on the way, and on the home folder's volume.
+pub(crate) fn check_file(
+    path: &Path,
+    fingerprint: &Result<PathFingerprint, SkipReason>,
+    container: &Path,
+    home: &Path,
+) -> Result<(), SkipReason> {
+    let meta = fs::symlink_metadata(path).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound => SkipReason::Missing,
         _ => SkipReason::SafetyCheckFailed(e.to_string()),
     })?;
     if meta.file_type().is_symlink() {
         return Err(SkipReason::Symlink);
     }
-    if item.fingerprint.as_ref().map_err(Clone::clone)? != &PathFingerprint::of(&meta) {
+    if fingerprint.as_ref().map_err(Clone::clone)? != &PathFingerprint::of(&meta) {
         return Err(SkipReason::Changed);
     }
-    if !ancestors_are_real_dirs(&item.path) || !strictly_inside(&item.path, &item.container) {
+    if !ancestors_are_real_dirs(path) || !strictly_inside(path, container) {
         return Err(SkipReason::OutsideRoots);
     }
-    if let Some(reason) = protected_reason(&item.path, Some(home), false) {
+    if let Some(reason) = protected_reason(path, Some(home), false) {
         return Err(SkipReason::ProtectedPath(reason));
     }
     // Finder may delete permanently on a volume without a Trash, so nothing

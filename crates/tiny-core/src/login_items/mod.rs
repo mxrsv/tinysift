@@ -17,7 +17,9 @@
 //!
 //! Writes ([`turn_off`], [`turn_on`]) act only on `switchable` items, in
 //! the user's own `gui/<uid>` domain or the Open at Login list, and never
-//! need an administrator.
+//! need an administrator. [`startup_files`] is the one write that touches a
+//! file: it moves what a removed app left in `~/Library/LaunchAgents` to the
+//! Trash.
 
 mod actions;
 #[cfg(target_os = "macos")]
@@ -31,6 +33,7 @@ pub mod launchd;
 pub mod open_at_login;
 pub mod owner;
 pub mod records;
+pub mod startup_files;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 
@@ -45,7 +48,7 @@ pub use actions::{
 };
 pub use check::{apply_checks, check_signatures, list, open_deferred, ItemCheck};
 pub use deny::SignatureCache;
-pub use discover::{control_for, discover, start_kind};
+pub use discover::{control_for, discover, discover_startup_files, start_kind};
 pub use guarded::GuardedFolders;
 pub use launch_plist::LaunchPlist;
 pub use launchd::{Launchctl, Override};
@@ -194,6 +197,10 @@ pub struct LoginItem {
     /// [`open_deferred`] has opened it: its check carries what was read.
     #[serde(skip)]
     pub(crate) opened: bool,
+    /// A startup file its removed app left behind, which TinySift may move to
+    /// the Trash ([`startup_files`]); only [`discover_startup_files`] says so.
+    #[serde(skip)]
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -134,7 +134,7 @@ enum SceneSurface: Equatable {
         (.view("BoardInterruptedSheetView"), ["board-interrupted"]),
         (.view("BoardLoginItemsSheetView"), ["board-login-items", "board-login-items-undo", "board-login-items-pending",
             "board-login-items-locked", "board-login-items-reading", "board-login-items-empty", "board-login-items-failed",
-            "board-login-items-worst"]),
+            "board-login-items-worst", "board-login-items-left"]),
         (.view("BoardDockerSheetView"), ["board-docker", "board-docker-removing", "board-docker-done", "board-docker-not-running",
                                          "board-docker-first", "board-docker-empty", "board-docker-failed", "board-docker-more"]),
         (.view("BoardBrowsersSheetView"), ["board-browsers", "board-browsers-held", "board-browsers-cleaned", "board-browsers-perm", "board-browsers-locked",

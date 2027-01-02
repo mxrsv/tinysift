@@ -11,17 +11,29 @@ import TinyEngine
 //
 // Public API
 //   LoginItemsEngine                       core's read, signature step and two switches; `Engine` in the app, a fake in checks
-//   LoginItemsState                        the sheet's rows, phase, notice and switch presses
+//   LoginItemsState                        the sheet's rows, phase, notice, switch presses and the move of removed apps' startup files
+//   StartupFilesSwitch                     whether that move shows at all
 //   LoginItemsNotice                       the sheet's one result line (pending, done with Undo, a problem, a locked press)
 
 protocol LoginItemsEngine: Sendable {
-    func loginItems() async throws -> FfiLoginItemsReport
+    func loginItems(startupFiles: Bool) async throws -> FfiLoginItemsReport
     func loginItemSignatures(background: Bool) async -> [FfiLoginItemCheck]
     func loginItemTurnOff(_ id: String) async throws -> FfiLoginItemChange
     func loginItemTurnOn(_ id: String) async throws -> FfiLoginItemChange
+    func loginItemsStartupPreview(_ ids: [String]) async throws -> FfiStartupFilesPreview
+    func loginItemsMoveStartupFiles(_ previewId: String) async throws -> FfiStartupFilesReport
 }
 
 extension Engine: LoginItemsEngine {}
+
+/// Whether the sheet lists the startup files of removed apps first and moves the ticked ones to the Trash (spec
+/// 2027-01-01-startup-files-of-removed-apps): on in development and canary builds, where the Develop menu turns it off and on; off in a
+/// release until the owner says it is on.
+enum StartupFilesSwitch {
+    nonisolated(unsafe) static var override: Bool?
+
+    static var isOn: Bool { override ?? DevFlags.shared.isOn(.startupFiles) }
+}
 
 /// The result line under the sheet's header (`BoardLoginItemsSheet.Result`). A new notice replaces the last.
 struct LoginItemsNotice: Equatable {
@@ -32,6 +44,8 @@ struct LoginItemsNotice: Equatable {
     var undoID: String?
     /// The notice offers `Open Login Items` (a press on a locked switch).
     var opensSettings = false
+    /// The list is read again right after it, and what that read warns of does not take its place.
+    var outlastsRead = false
     var id = UUID()
 
     var running: Bool { tone == nil }
@@ -58,6 +72,13 @@ final class LoginItemsState {
     /// The items whose change runs now, and which way. A Refresh keeps them (Inferred).
     private(set) var changing: [String: Direction] = [:]
     private(set) var notice: LoginItemsNotice?
+    /// The startup files ticked to move. Nothing is ever ticked for the person, and a new visit starts with none.
+    private(set) var startupTicks: Set<String> = []
+    /// From the press on the button to the answer in its dialog; the ticks hold still meanwhile.
+    private(set) var startupAsks = false
+    private(set) var movesStartupFiles = false
+    /// The preview the dialog on screen speaks for.
+    @ObservationIgnored private var startupPreview: FfiStartupFilesPreview?
     /// TinySift's own Open at Login item; the app delegate hands over the one Settings › General switches. Nil in checks and scenes
     /// that give none.
     var ownItem: LaunchAtLogin? {
@@ -102,7 +123,7 @@ final class LoginItemsState {
     var page: LoginItemsPage { LoginItemsPage(rows: rows) }
 
     var isReading: Bool { phase == .reading }
-    var isChanging: Bool { !changing.isEmpty }
+    var isChanging: Bool { !changing.isEmpty || movesStartupFiles }
 
     /// The sidebar's figure: how many items the page lists, from the last read; nothing before a read or when there are none.
     var sidebarFigure: String? {
@@ -130,6 +151,7 @@ final class LoginItemsState {
     @discardableResult
     func sheetOpened() -> Task<Void, Never>? {
         asked = true
+        if !startupAsks { startupTicks = [] }
         if phase == .idle { return read(endingNotice: true) }
         guard hasUnchecked, phase != .reading, opening == nil else { return nil }
         let read = generation
@@ -154,7 +176,7 @@ final class LoginItemsState {
         // Nothing changes now, so the notice is settled; a Refresh asked during a change keeps the change's own line (`finish`), and a
         // read warning or failure does not take the place of its Undo (D246).
         if endingNotice { notice = nil }
-        let keepsUndo = !endingNotice && notice?.undoID != nil
+        let keepsNotice = !endingNotice && (notice?.undoID != nil || notice?.outlastsRead == true)
         let firstRead = readAt == nil
         phase = .reading
         generation += 1
@@ -162,7 +184,7 @@ final class LoginItemsState {
         ownItem?.refresh()
         return Task {
             do {
-                let report = try await engine.loginItems()
+                let report = try await engine.loginItems(startupFiles: StartupFilesSwitch.isOn)
                 guard read == generation else { return }
                 let deferred = Set(report.deferred)
                 coreRows = report.items.map {
@@ -172,7 +194,8 @@ final class LoginItemsState {
                 }
                 readAt = now()
                 phase = .loaded
-                if !report.warnings.isEmpty, !keepsUndo {
+                dropTicks()
+                if !report.warnings.isEmpty, !keepsNotice {
                     notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.readWarning(report.warnings))
                 }
                 await signatures(read)
@@ -183,7 +206,7 @@ final class LoginItemsState {
                     phase = .failed(ActionCopy.describe(error))
                 } else {
                     phase = .loaded
-                    if !keepsUndo {
+                    if !keepsNotice {
                         notice = LoginItemsNotice(tone: .warning, text: "\(LoginItemsCopy.readFailedTitle). \(ActionCopy.describe(error))")
                     }
                 }
@@ -220,6 +243,7 @@ final class LoginItemsState {
             row.apply(check)
             return row
         }
+        dropTicks()
     }
 
     // MARK: Switching
@@ -307,10 +331,103 @@ final class LoginItemsState {
                                   opensSettings: ownItem.needsApproval)
     }
 
+    // MARK: Startup files of removed apps
+
+    /// The rows TinySift may move, by name; none while the feature is off.
+    var startupRows: [LoginItemRow] { StartupFilesSwitch.isOn ? page.leftBehind : [] }
+
+    /// A tick of a row that may no longer move goes with it.
+    private func dropTicks() { startupTicks.formIntersection(coreRows.filter(\.removable).map(\.id)) }
+
+    func toggleStartupTick(_ id: String) {
+        guard !startupAsks, !movesStartupFiles, startupRows.contains(where: { $0.id == id }) else { return }
+        if startupTicks.remove(id) == nil { startupTicks.insert(id) }
+    }
+
+    /// What holds the button besides a missing tick, for its tooltip.
+    var startupHeld: String? { isReading ? LoginItemsCopy.reading : isChanging || actions.isRunning ? UninstallCopy.busy : nil }
+
+    var canMoveStartupFiles: Bool { !startupTicks.isEmpty && !startupAsks && startupHeld == nil }
+
+    /// The button: core freezes the ticked files, and the dialog names exactly those. Nil when nothing may move, with the reason on the
+    /// result line.
+    func requestStartupMove() async -> ConfirmationCopy? {
+        guard canMoveStartupFiles else { return nil }
+        startupAsks = true
+        let ids = startupRows.map(\.id).filter(startupTicks.contains)
+        do {
+            let preview = try await engine.loginItemsStartupPreview(ids)
+            guard preview.files.map(\.id) == ids else { throw FfiError.PreviewInvalid(detail: "it names other files") }
+            startupPreview = preview
+            return LoginItemsCopy.startupConfirmation(preview.files)
+        } catch {
+            startupAsks = false
+            notice = LoginItemsNotice(tone: .warning, text: LoginItemsCopy.startupRefused(error), outlastsRead: true)
+            _ = read(endingNotice: false)
+            return nil
+        }
+    }
+
+    /// No window could show the dialog: nothing runs, and the result line says why.
+    func startupConfirmationUnavailable() {
+        endStartupQuestion()
+        notice = LoginItemsNotice(tone: .warning, text: UninstallCopy.confirmationUnavailable.text)
+    }
+
+    private func endStartupQuestion() {
+        startupAsks = false
+        startupPreview = nil
+    }
+
+    /// The dialog's answer, taken once.
+    @discardableResult
+    func finishStartupConfirmation(_ confirmed: Bool) -> Task<Void, Never>? {
+        guard let preview = startupPreview else { return nil }
+        endStartupQuestion()
+        guard confirmed else { return nil }
+        let summary = LoginItemsCopy.startupSummary(preview.files), marker = UUID()
+        // Turned off while the dialog was open.
+        guard StartupFilesSwitch.isOn else { return nil }
+        guard !isReading, !isChanging, !actions.isRunning else {
+            notice = LoginItemsNotice(tone: .warning, text: UninstallCopy.busy)
+            return nil
+        }
+        guard actions.beginTracked(marker, summary: summary, items: preview.files.map { PlannedRemoval(path: $0.path) }) else {
+            notice = LoginItemsNotice(tone: .warning, text: actions.notice?.text ?? UninstallCopy.busy)
+            return nil
+        }
+        movesStartupFiles = true
+        startupTicks = []
+        notice = LoginItemsNotice(tone: nil, text: LoginItemsCopy.startupMoving)
+        let engine = engine
+        return Task {
+            var said: (tone: ActionNotice.Tone, text: String)
+            do {
+                let report = try await engine.loginItemsMoveStartupFiles(preview.previewId)
+                said = LoginItemsCopy.startupOutcome(report)
+                // Gone from the list even when the read below fails.
+                let moved = Set(report.results.filter { $0.outcome == .movedToTrash }.map(\.id))
+                coreRows.removeAll { moved.contains($0.id) }
+            } catch let error as FfiError {
+                // Another scan held core: nothing ran, so the ticks are as they were.
+                if case .Busy = error { startupTicks = Set(preview.files.map(\.id)) }
+                said = (.warning, LoginItemsCopy.startupRefused(error))
+            } catch {
+                // A Rust panic or bridge failure: files may or may not have moved. Never retried.
+                said = (.unknown, UninstallCopy.unknownOutcome(summary).text)
+            }
+            notice = LoginItemsNotice(tone: said.tone, text: said.text, outlastsRead: true)
+            actions.endTracked(marker)
+            movesStartupFiles = false
+            rereadAfterChange = false
+            await read(endingNotice: false)?.value
+        }
+    }
+
     private func finish(_ id: String, marker: UUID) {
         actions.endTracked(marker)
         changing[id] = nil
-        if rereadAfterChange, changing.isEmpty {
+        if rereadAfterChange, !isChanging {
             rereadAfterChange = false
             _ = read(endingNotice: false)
         }

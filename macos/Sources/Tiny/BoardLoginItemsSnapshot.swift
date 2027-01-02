@@ -11,11 +11,11 @@ import TinyEngine
 /// still running. `board-login-items-locked`: a press on a daemon's locked switch, the line with Open Login Items and a ×.
 /// `board-login-items-reading`: the first read. `board-login-items-empty`: nothing starts on its own. `board-login-items-failed`: a first
 /// read that failed, with Try Again. `board-login-items-worst`: 80 items with long names and labels, TinySift's own item, at the window's
-/// minimum width, both groups opened past ten.
+/// minimum width, both groups opened past ten. `board-login-items-left`: three startup files of removed apps first in the list, two ticked.
 extension Main {
     static let boardLoginItemsScenes: Set<SnapshotScene> = [.boardLoginItems, .boardLoginItemsUndo, .boardLoginItemsPending,
                                                             .boardLoginItemsLocked, .boardLoginItemsReading, .boardLoginItemsEmpty,
-                                                            .boardLoginItemsFailed, .boardLoginItemsWorst]
+                                                            .boardLoginItemsFailed, .boardLoginItemsWorst, .boardLoginItemsLeft]
 
     /// Tall enough that the worst case's first group and the second's start are on the picture.
     static let boardLoginItemsTall: CGFloat = 1500
@@ -24,6 +24,7 @@ extension Main {
         let items: [FfiLoginItem] = switch scene {
         case .boardLoginItemsEmpty: []
         case .boardLoginItemsWorst: LoginItemsFixture.worst
+        case .boardLoginItemsLeft: LoginItemsFixture.leftBehind
         default: LoginItemsFixture.typical
         }
         let engine = DisplayLoginItemsEngine(items: items, stallsRead: scene == .boardLoginItemsReading, failsRead: scene == .boardLoginItemsFailed,
@@ -39,6 +40,7 @@ extension Main {
         case .boardLoginItemsUndo: await login.toggle("gui:/Users/fixture/Library/LaunchAgents/com.lwouis.alt-tab-macos.plist")?.value
         case .boardLoginItemsPending: change = login.toggle("login:/Applications/Shottr.app")
         case .boardLoginItemsLocked: login.toggle("system:/Library/LaunchDaemons/com.google.keystone.daemon.plist")
+        case .boardLoginItemsLeft: for row in login.startupRows.prefix(2) { login.toggleStartupTick(row.id) }
         default: break
         }
         let worst = scene == .boardLoginItemsWorst

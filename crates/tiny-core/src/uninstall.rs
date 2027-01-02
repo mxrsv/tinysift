@@ -4,11 +4,13 @@ mod gone;
 mod named;
 mod ownership;
 
+pub(crate) use checked::check_file;
 pub use checked::{
     build_checked_plan, execute_checked_leftovers, execute_checked_uninstall, CheckedItem,
     CheckedLeftovers, CheckedPlan, ItemResult, LeftoversContext, StillGone, StopReason,
     UninstallContext, UninstallRefusal, UninstallReport,
 };
+pub(crate) use gone::is_gone;
 pub use gone::{
     find_gone_apps, present_apps, GoneApp, GoneApps, GoneItem, PresentApps, UnsureLeftovers,
     UnsureWhy, IDLE_DAYS,

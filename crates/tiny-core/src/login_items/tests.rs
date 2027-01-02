@@ -4,6 +4,7 @@
 //! at the end, which says what it does.
 
 mod fake;
+mod startup_files;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

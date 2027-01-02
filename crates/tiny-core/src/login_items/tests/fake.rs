@@ -22,6 +22,8 @@ pub const UID: u32 = 501;
 pub struct State {
     /// Loaded in `gui/501`: label → pid (`None` = loaded, not running).
     pub gui: HashMap<String, Option<u32>>,
+    /// The file a loaded job was read from, for `print gui/501/<label>`.
+    pub job_files: HashMap<String, PathBuf>,
     pub system: HashMap<String, Option<u32>>,
     pub overrides: HashMap<String, Override>,
     pub system_overrides: HashMap<String, Override>,
@@ -33,6 +35,8 @@ pub struct State {
     pub unanswered: HashSet<PathBuf>,
     /// `codesign` answers the Apple test about these, then hangs on the team.
     pub teamless: HashSet<PathBuf>,
+    /// The applications Spotlight lists, each with its bundle id.
+    pub spotlight: Vec<(PathBuf, String)>,
     next_pid: u32,
 }
 
@@ -116,6 +120,18 @@ impl FakeMac {
         match args {
             ["print", domain] if *domain == gui => exit(0, table(domain, &state.gui), ""),
             ["print", "system"] => exit(0, table("system", &state.system), ""),
+            ["print", target] if label_of(target).is_some_and(|l| state.gui.contains_key(&l)) => {
+                let label = label_of(target).unwrap();
+                let file = state.job_files.get(&label).map_or_else(
+                    || "(submitted by test)".into(),
+                    |path| path.display().to_string(),
+                );
+                exit(
+                    0,
+                    format!("{target} = {{\n\tactive count = 0\n\tpath = {file}\n}}\n"),
+                    "",
+                )
+            }
             ["print-disabled", domain] if *domain == gui => {
                 exit(0, overrides_table(&state.overrides), "")
             }
@@ -228,6 +244,13 @@ impl CommandRunner for FakeMac {
         match bin {
             LAUNCHCTL => self.launchctl(args),
             CODESIGN => self.codesign(args),
+            "mdfind" => {
+                let state = self.state.lock().unwrap();
+                let line = |(path, id): &(PathBuf, String)| {
+                    format!("{}   kMDItemCFBundleIdentifier = {id}\n", path.display())
+                };
+                exit(0, state.spotlight.iter().map(line).collect(), "")
+            }
             _ => Err(CommandError::NotFound(bin.to_string())),
         }
     }
@@ -258,7 +281,8 @@ pub struct Fixture {
 impl Fixture {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().to_path_buf();
+        // macOS's temporary folder lies behind a link, and no write passes one.
+        let root = dir.path().canonicalize().unwrap();
         let roots = Roots {
             user_agents: root.join("home/Library/LaunchAgents"),
             global_agents: root.join("Library/LaunchAgents"),
@@ -275,6 +299,11 @@ impl Fixture {
         }
         let store = RecordStore::at(root.join("home/store"));
         Self { dir, roots, store }
+    }
+
+    pub fn home(&self) -> PathBuf {
+        let library = self.roots.user_agents.parent().unwrap();
+        library.parent().unwrap().to_path_buf()
     }
 
     pub fn put(&self, folder: &Path, name: &str, body: &str) -> PathBuf {
