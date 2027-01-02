@@ -15,9 +15,13 @@ struct BoardLeftoversView: View {
     /// Opens the Full Disk Access guide; nil where it has nothing to do.
     var reviewAccess: (() -> Void)?
     @FocusState private var focus: String?
+    @Environment(\.windowVisible) private var windowVisible
+
+    /// The list's own scan waits for a window the person can see; it starts as the window comes back.
+    private var scans: Bool { leftovers.needsScan && windowVisible }
 
     var body: some View {
-        content.task(id: leftovers.needsScan) { if leftovers.needsScan { leftovers.scan(keepingMessage: true) } }
+        content.task(id: scans) { if scans { leftovers.scan(keepingMessage: true) } }
     }
 
     @ViewBuilder private var content: some View {

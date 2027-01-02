@@ -77,6 +77,11 @@ echo "PASS: the new Storage page only reads and never scans on opening"
 LOOK_FRAME_LOOP="$(grep -nE 'TimelineView\(\.animation|TimelineView\(\.periodic' "$ROOT"/macos/Sources/Tiny/Look*.swift "$ROOT"/macos/Sources/Tiny/NewLook*.swift || true)"
 [ -z "$LOOK_FRAME_LOOP" ] || { echo "$LOOK_FRAME_LOOP" >&2; echo "FAIL: a new-look view redraws on a frame loop; animate a layer instead" >&2; exit 1; }
 echo "PASS: no new-look view redraws on a frame loop"
+# A covered window moves nothing and scans nothing by itself: every view asks `windowVisible`, and only the window's root sets it. It was
+# lost once with an old root view and nothing failed, since its default is true (found 2026-12-25).
+grep -qE '^ *\.environment\(\\\.windowVisible, state\.visible\)' "$ROOT/macos/Sources/Tiny/ProcessesView.swift" ||
+  { echo "FAIL: ProcessesView no longer sets \`windowVisible\`, so a covered window keeps moving and scanning" >&2; exit 1; }
+echo "PASS: the window's root says whether it is on screen"
 # A new-look `⋯` is `LookMenuButton` (NL-U50, NL-U51): a `statsActivatable` control, in the Tab loop without Full Keyboard Access and
 # tinted, never ringed, when focused, that tells its table when its menu opens. A plain SwiftUI `Menu` is none of these.
 LOOK_PLAIN_MENU="$(grep -nE '(^|[^A-Za-z])Menu *\{' "$ROOT"/macos/Sources/Tiny/Look*.swift "$ROOT"/macos/Sources/Tiny/NewLook*.swift || true)"

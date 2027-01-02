@@ -189,7 +189,8 @@ extension Theme.LookSize {
 /// start settled, with their final values.
 private struct PlaysEntryMotionKey: EnvironmentKey { static let defaultValue = true }
 
-/// `false` while no TinySift window is visible (`AppState.visible`): nothing on a stage animates then.
+/// `false` while the main window is covered, minimized or closed (`AppState.visible`, set by `ProcessesView`): nothing in it animates,
+/// starts a scan by itself or redraws on a fast clock then. The menu bar popover has a root of its own and keeps the default.
 private struct WindowVisibleKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
@@ -202,6 +203,14 @@ extension EnvironmentValues {
         get { self[WindowVisibleKey.self] }
         set { self[WindowVisibleKey.self] = newValue }
     }
+}
+
+/// How often a view that follows a running clock is drawn again. Nobody reads a covered window, so its clock all but stops; coming back
+/// draws the view at once, since the change of `windowVisible` does.
+enum WindowClock {
+    static let hidden: TimeInterval = 3_600
+
+    static func step(_ seconds: TimeInterval, visible: Bool) -> TimeInterval { visible ? seconds : hidden }
 }
 
 /// A screen chosen in the sidebar fades in within `base`, rising `Motion.rise`; the screen it replaces leaves at once, so
