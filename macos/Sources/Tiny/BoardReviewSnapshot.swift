@@ -282,7 +282,7 @@ extension BoardFixture {
     }()
 
     /// The scenes of the approved picture's Mac, whose Projects found Xcode's build files.
-    static let foundMoreScenes: Set<SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen, .boardReviewGoal]
+    static let foundMoreScenes: Set<Main.SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen, .boardReviewGoal]
 
     static func line(of places: [FfiScanPlace]) -> SmartCleanScanLine {
         SmartCleanScanLine(screen: nil, place: "node_modules", completed: places.filter { $0.foundBytes != nil }.count, total: places.count)
