@@ -12,6 +12,8 @@ use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
 
+use crate::clean::fs_safe::PathFingerprint;
+
 use super::last_used::NoLastUsed;
 use super::packages::{holds_only, stamp, Unstamped};
 use super::repos::{GitRepoFiles, RepoFiles};
@@ -518,7 +520,9 @@ fn a_package_is_an_archives_copy_only_when_the_archive_holds_all_of_it() {
         home.file("Music/Song.logicx/Media/take.wav", 5),
         home.file("Music/Song.logicx/ProjectData", 5),
     ]
-    .into();
+    .iter()
+    .map(|path| PathFingerprint::of(&fs::symlink_metadata(path).unwrap()).identity())
+    .collect();
     home.small("Music/Song.logicx/.DS_Store");
     assert!(holds_only(&package, &known));
     home.small("Music/Song.logicx/Media/new.txt");

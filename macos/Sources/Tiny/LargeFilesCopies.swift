@@ -196,7 +196,7 @@ enum RecordingName {
 }
 
 /// Two picks one move cannot take (CP1, LV-L6): a video copy with the original that stays, or an archive with a file of its unpacked
-/// copy. Core's preview refuses the whole request for that (`large_files_preview`, the same `starts_with` test); the page checks first so
+/// copy. Core's preview refuses the whole request for that (`large_files_preview`, which also goes by inode); the page checks first so
 /// the refusal names the pair and says which pick to drop, instead of an unnamed error.
 struct LargeFilesPickConflict: Equatable {
     /// The pick that goes only while `stays` stays.
