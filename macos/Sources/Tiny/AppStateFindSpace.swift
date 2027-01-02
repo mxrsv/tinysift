@@ -125,7 +125,8 @@ extension AppState {
             return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
         }
         groups += left.map { ($0.candidateId, ($0.path as NSString).lastPathComponent, [$0.candidateId]) }
-        let sizes = basis.selection(Set(preview.items.map(\.candidateId)), in: clean.smartScanSet,
+        // Measured over every tick: a folder whose inner item core folded into it would read as covering something unticked.
+        let sizes = basis.selection(clean.selection, in: clean.smartScanSet,
                                     groups: Dictionary(groups.map { ($0.id, $0.ids) }, uniquingKeysWith: { first, _ in first })).byGroup
         return groups.map { group in
             let (bytes, mark) = CleanCardsAdapter.amount(sizes[group.id] ?? CleanScopeTotals())

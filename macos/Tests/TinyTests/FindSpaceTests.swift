@@ -344,6 +344,14 @@ import TinyEngine
         await rig.state.cleanFindSpace { copy, _, decide in rows = copy.rows; decide(false); return true }?.value
         try check(rows.count == 1 && rows.first?.trailing == card.map { CleanFigure.amount($0.bytes, mark: $0.mark) }, "one figure: \(rows), \(String(describing: card))")
         rig.state.closeFindSpace()
+        // One group's folder holds another's: core folds the inner item in, and the outer one keeps its size.
+        let nested = await make(categories: [T.category("user-logs", candidates: [T.candidate("log-1", size: 5 * gb, path: "/logs/JetBrains")]),
+                                             T.category("jetbrains", candidates: [T.candidate("jb-1", size: 2 * gb, path: "/logs/JetBrains/Idea")])])
+        defer { nested.end() }
+        try await open(nested)
+        for id in ["log-1", "jb-1"] where !nested.state.clean.selection.contains(id) { nested.state.clean.toggle(candidate: id) }
+        await nested.state.cleanFindSpace { copy, _, decide in rows = copy.rows; decide(false); return true }?.value
+        try check(rows.map(\.trailing) == [CleanFigure.sizeText(5 * gb)], "the outer folder's own size: \(rows)")
         await engine.folder.holdDiscovery()
         await engine.folder.stopHeldDiscoveryWhenCancelled()
         _ = rig.state.openSmartClean(folder: FolderScopeTests.folderPath, fromStorage: false)
