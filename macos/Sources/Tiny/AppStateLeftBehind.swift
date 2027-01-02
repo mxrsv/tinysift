@@ -45,18 +45,6 @@ extension AppState {
         statsFacts.keepLeftTasks(known)
     }
 
-    /// On each reading of the background record: while nothing is open, a list a minute sees what the sessions run, or a session that came and
-    /// went in between would leave processes nobody saw in it. The app history's own minute serves while it is on.
-    func leftBehindTick(now: Date = Date()) {
-        guard LeftBehindSwitch.isOn else { statsFacts.forgetLeft(); return }
-        guard readsAgents, !settings.agentToolsOn.isEmpty, appHistory == nil, !reading, !asleep,
-              statsFacts.leftReadDue(at: now) else { return }
-        statsFacts.leftRead = Task { [weak self] in
-            await self?.readAppsInBackground()
-            self?.statsFacts.leftRead = nil
-        }
-    }
-
     /// Quit… on a line, or on all: asks first, and again checks the newest list when the question is answered.
     func quitLeftBehind(_ ids: [ProcessIdentity]) {
         guard agentSampleReady else {

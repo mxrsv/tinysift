@@ -1233,10 +1233,7 @@ final class CleanState {
     /// Another state's run removed `paths`: this state's candidates at or inside them are gone too. They leave the ticks and every
     /// figure, as a run of this state's own would take them; nothing is scanned.
     func removedElsewhere(paths: [String]) {
-        guard !paths.isEmpty else { return }
-        let gone = Set(categories.flatMap(\.candidates).filter { candidate in
-            paths.contains { candidate.path == $0 || candidate.path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
-        }.map(\.id)).subtracting(removedElsewhereIDs)
+        let gone = candidateIDs(in: paths).subtracting(removedElsewhereIDs)
         guard !gone.isEmpty else { return }
         removedElsewhereIDs.formUnion(gone)
         safeSelection.subtract(gone)
@@ -1246,6 +1243,20 @@ final class CleanState {
         } else {
             followSelectionInLastScan()
         }
+    }
+
+    /// Another tool's Undo put `paths` back: this state's candidates at or inside them count again, with no tick.
+    func returnedElsewhere(paths: [String]) {
+        let back = candidateIDs(in: paths).intersection(removedElsewhereIDs)
+        guard !back.isEmpty else { return }
+        removedElsewhereIDs.subtract(back)
+        followSelectionInLastScan()
+    }
+
+    private func candidateIDs(in paths: [String]) -> Set<String> {
+        let taken = PathSet(paths)
+        guard !taken.isEmpty else { return [] }
+        return Set(categories.flatMap(\.candidates).filter { taken.holds($0.path) }.map(\.id))
     }
 
     // MARK: Kept paths

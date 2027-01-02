@@ -35,8 +35,8 @@ A person who ended an AI agent session sees the dev servers and test browsers it
 ## Behavior
 
 1. **Remembering.** Each process list adds the processes below every running session
-   ([`LeftBehindTracker`](../../macos/Sources/Tiny/LeftBehind.swift)). While nothing is open, a list is read once a minute for this
-   (`leftBehindTick`), or the app history's own read serves.
+   ([`LeftBehindTracker`](../../macos/Sources/Tiny/LeftBehind.swift)). While nothing is open, the app history's list, once a minute,
+   serves.
 2. **Left behind.** A process counts once it has outlived its session by 20 seconds. One line is one tree: a server and its workers.
 3. **Never listed.** What core refuses to end, a process of a running session or above one, a service the whole login shares (`tmux`,
    `ssh-agent`, `sccache` and others), and an app installed in an Applications folder, unless a program drives it (a browser started

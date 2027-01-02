@@ -22,8 +22,6 @@ final class StatsFacts {
     /// What was seen running in agent sessions, and what the processes they left run (`AppStateLeftBehind`).
     private(set) var left = LeftBehindTracker()
     private(set) var leftTasks: [ProcessIdentity: FfiProcessTask] = [:]
-    @ObservationIgnored var leftRead: Task<Void, Never>?
-    @ObservationIgnored private var lastLeftRead: Date?
     @ObservationIgnored var limitsTask: Task<Void, Never>?
 
     func setBatteryHealth(_ health: BatteryHealth?) { if health != batteryHealth { batteryHealth = health } }
@@ -40,15 +38,6 @@ final class StatsFacts {
         if left != LeftBehindTracker() { left = LeftBehindTracker() }
         keepLeftTasks([:])
     }
-    /// The minute's own read: due once nothing read for a minute and none is under way. It counts from when one began, so one that failed
-    /// waits its minute too.
-    func leftReadDue(at now: Date) -> Bool {
-        func recent(_ date: Date?) -> Bool { date.map { (0..<AppHistoryKeeper.backgroundPace).contains(now.timeIntervalSince($0)) } ?? false }
-        guard leftRead == nil, !recent(left.newest), !recent(lastLeftRead) else { return false }
-        lastLeftRead = now
-        return true
-    }
-
     func observeIdle(_ sessions: [AgentSession], at date: Date) { idle.observe(sessions, at: date) }
 
     func observeEnded(_ sessions: [AgentSession], at date: Date, tools: Set<AgentTool> = AgentTool.all) {

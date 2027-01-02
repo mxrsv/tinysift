@@ -17,6 +17,10 @@ extension FfiLargeFile {
     var isCopy: Bool { groupKind == .copies && keeperPath != nil }
     /// Group 1, an archive whose every file core found unpacked beside it at the same sizes (LV-L6).
     var isUnpackedArchive: Bool { groupKind == .copies && extractedPath != nil }
+    /// Another tool took the file, or what its row says stays: its original, or something of the folder it was unpacked to.
+    func isGone(with taken: PathSet) -> Bool {
+        taken.holds(path) || keeperPath.map(taken.touches) == true || extractedPath.map(taken.touches) == true
+    }
 
     /// The row's name as people say it: a recording's date and time when the file name carries them, else core's name.
     var title: String {

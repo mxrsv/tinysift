@@ -398,7 +398,7 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
-    /// What each app used over the week (D372); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    /// What each app used over the week (D372); nil before the first background reading, and in the checks and scenes.
     var appHistory: AppHistoryKeeper?
     /// Its file; a check passes its own or none.
     @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
@@ -731,9 +731,9 @@ final class AppState {
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         // A worktree takes its build output with it, which Smart Clean and Projects both list.
-        worktrees.movedPaths = { [weak self] paths in
-            for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
-        }
+        worktrees.movedPaths = { [weak self] in self?.filesMoved($0, by: nil) }
+        shareMoves(of: largeFiles)
+        shareMoves(of: duplicates)
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
@@ -1374,7 +1374,7 @@ final class AppState {
                 resumed = false
                 let (discarded, over) = try await listForHistory()
                 // The history alone keeps it: it covers the time nothing was open.
-                if AppHistorySwitch.isOn, appHistory != nil { await keepInAppHistory(discarded, over: over) }
+                if appHistory != nil { await keepInAppHistory(discarded, over: over) }
                 try Task.checkCancellation()
                 guard interval == visibleInterval else { return }
             }
@@ -1429,7 +1429,7 @@ final class AppState {
         }
     }
 
-    /// The app history's read while nothing is open (D372), and what agent sessions run (`leftBehindTick`). It changes nothing the window
+    /// The app history's read while nothing is open (D372), and what agent sessions run (`observeLeftBehind`). It changes nothing the window
     /// shows; a window opened meanwhile reads for itself.
     func readAppsInBackground() async {
         guard let (result, over) = try? await listForHistory(), !asleep else { return }
