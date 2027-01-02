@@ -1,7 +1,7 @@
 #!/bin/bash
 # release-app.sh: release the TinySift app from the mxrsv/tinysift monorepo in two stages with one approval between them.
 #   doctor               list every missing credential or precondition at once
-#   check                run the native checks (test-native.sh --quick) for origin/main on this Mac and record the result on that commit,
+#   check                run the native checks (test-native.sh --quick --dev-app) for origin/main on this Mac and record the result on that commit,
 #                        where release.yml and prepare read it. No scene is rendered: the screens a release changed are tried in the app.
 #   prepare <version> [--full | --skip-checks]
 #                        notarized DMG of origin/main, built on this Mac in a clean detached worktree. The checks run beside the

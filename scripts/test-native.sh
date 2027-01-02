@@ -4,8 +4,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
 # instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
 # --no-app, with --quick, builds only TinyEngine, all the checks link; CI's quick run compiles the app on another runner beside it.
-# --dev-app, with --quick, builds that debug app as a development build, scenes included, at no extra time. release-app.sh passes it: the
-# distribution build beside it compiles the app without the scenes, and nothing else in a release compiles them.
+# --dev-app, with --quick, builds that debug app as a development build, scenes included, in the same one compile. release-app.sh passes
+# it: the distribution build of a release compiles the app without the scenes, and nothing else in a release compiles them.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
 # --no-scenes, with --packaged-only, stops before the scene renders.
