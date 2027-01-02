@@ -156,6 +156,11 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 | Next, being built now | Later, decided |
 | --- | --- |
 | **Put back** what a clean moved to the Trash | **Share space** between duplicates, with every copy still in its place |
+| **iPhone backups**: each one with its device, date and size, moved to the Trash whole | |
+| **Open ports**: which ones your network can reach | |
+| **Kept awake**: the apps that keep your Mac from sleeping | |
+| **Left by agents**: what ended agent sessions left running | |
+| **sift mcp**: Claude Code and Codex ask about this Mac, read only | |
 
 </details>
 
