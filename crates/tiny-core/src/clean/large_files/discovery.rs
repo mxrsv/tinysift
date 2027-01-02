@@ -30,7 +30,7 @@
 //! file of a root into memory, stops at a depth of 12, aborts the whole walk
 //! on one unreadable folder and has no cancellation or progress.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, Metadata};
 use std::os::unix::fs::MetadataExt;
@@ -51,7 +51,7 @@ use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::archive_beside::{is_checked_archive, unpacked_beside};
+use super::archive_beside::{extracted_beside, is_checked_archive, places_beside, unpacked_beside};
 use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
@@ -63,9 +63,11 @@ use super::package_dir::is_package;
 use super::packages::{document_kind, holds_only, is_no_document, stamp, Unstamped};
 use super::repos::{linked_worktrees, RepoFiles};
 use super::row_words::{
-    days_between, idle_days, in_project_reason, is_model_file, kind_of, only_copy_kind,
-    only_copy_reason, other_reason,
+    days_between, idle_days, in_hidden_folder, in_project_reason, is_model_file, kind_of,
+    only_copy_kind, only_copy_reason, other_reason,
 };
+use super::same_content::{compare, CompareContents, ExactCopy};
+use super::video_facts::read_video_facts;
 use super::where_from::downloaded_from;
 use super::{FreesNothing, Group, LargeFile};
 
@@ -315,6 +317,11 @@ pub struct HomeWalk<'a> {
     /// the person before an app without Full Disk Access reads one, so the
     /// app sets it only with that access; `false` never looks inside one.
     pub media_libraries: bool,
+    /// Set to read large files of one length and say which are identical:
+    /// Copies then holds any file with an identical one that stays, and
+    /// `Group::NoCopyFound` what nothing matched. `None` reads only videos of
+    /// one name in folders beside each other.
+    pub compare: Option<CompareContents<'a>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -369,6 +376,9 @@ pub(super) fn scan_home_on(
     let mut files = Vec::new();
     let mut frees_nothing = Vec::new();
     let mut in_projects = InProjects::default();
+    let mut comparable: Vec<(PathBuf, Metadata)> = Vec::new();
+    // Every `.zip`, small or not: a large file can come out of a small one.
+    let mut zips: Vec<PathBuf> = Vec::new();
     let walked = walk_home_files(
         &HomeWalker {
             home: walk.home,
@@ -386,6 +396,13 @@ pub(super) fn scan_home_on(
             let (path, meta) = (found.path.as_path(), &found.meta);
             if allocated(meta) >= walk.limits.copy_min_bytes.min(min_bytes) {
                 in_projects.note(found);
+            }
+            // By length: a sparse or compressed copy holds the same bytes.
+            if walk.compare.is_some() && meta.len() >= walk.limits.copy_min_bytes.min(min_bytes) {
+                comparable.push((path.to_path_buf(), meta.clone()));
+            }
+            if walk.compare.is_some() && is_checked_archive(path) {
+                zips.push(path.to_path_buf());
             }
             if allocated(meta) >= walk.limits.copy_min_bytes {
                 if is_video(path) {
@@ -422,16 +439,51 @@ pub(super) fn scan_home_on(
             Ok(None) | Err(_) => {}
         }
     }
+    let mut kept_out = HashSet::new();
     if let Some(repos) = walk.repos {
-        let (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
+        let unchecked;
+        (kept_out, unchecked) = in_projects.judge(repos, walk.home, cancel);
         scan.files.retain(|f| !kept_out.contains(&f.path));
         scan.frees_nothing.retain(|f| !kept_out.contains(&f.path));
         videos.retain(|v| !kept_out.contains(&v.path));
         archives.retain(|a| !kept_out.contains(a));
         scan.unchecked_projects = unchecked;
     }
-    add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
+    let mut alone = match walk.compare {
+        None => {
+            add_copies(&mut scan, &videos, walk.limits.copy_min_bytes, cancel);
+            HashSet::new()
+        }
+        Some(asked) => {
+            let may_go = |path: &Path| {
+                !walk.claimed.contains(path)
+                    && !kept_out.contains(path)
+                    && !in_hidden_folder(path, walk.home)
+                    && asked.within.is_none_or(|folder| path.starts_with(folder))
+                    && private_allocated_bytes(path)
+                        .is_ok_and(|frees| frees.bytes >= walk.limits.copy_min_bytes.max(1))
+            };
+            let compared = compare(
+                comparable,
+                walk.home,
+                &may_go,
+                walk.claimed,
+                &walked.in_icloud,
+                cancel,
+                progress,
+            );
+            let compared = compared.unwrap_or_default();
+            add_exact_copies(&mut scan, compared.copies, &mut archives);
+            compared.alone
+        }
+    };
     add_archive_copies(&mut scan, &archives, walk.limits.copy_min_bytes, cancel);
+    leave_out_unpacked(&mut alone, &zips, cancel);
+    for file in &mut scan.files {
+        if matches!(file.group, Group::OnlyCopy | Group::OtherLarge) && alone.contains(&file.path) {
+            file.group = Group::NoCopyFound;
+        }
+    }
     scan.files
         .sort_by(|a, b| b.frees.bytes.cmp(&a.frees.bytes).then(a.path.cmp(&b.path)));
     report(progress, "scan", scan.visited, None, "Done");
@@ -476,6 +528,8 @@ pub(crate) struct WalkOutcome {
     pub owned: Vec<OwnedItem>,
     /// Document packages met, never entered (`wide`).
     pub packages: Vec<Found>,
+    /// The lengths of files whose bytes are only in iCloud, not handed over.
+    pub in_icloud: Vec<u64>,
     /// The walk stopped at the cancel flag; what it handed over is partial.
     pub cancelled: bool,
 }
@@ -504,6 +558,7 @@ struct FolderRead {
     visited: u64,
     owned: Vec<OwnedItem>,
     packages: Vec<Found>,
+    in_icloud: Vec<u64>,
     files: Vec<Found>,
     folders: Vec<Pending>,
     /// Device and inode, when the folder is the root of a git project: git
@@ -608,6 +663,7 @@ pub(crate) fn walk_home_files(
             }
             outcome.owned.extend(read.owned);
             outcome.packages.extend(read.packages);
+            outcome.in_icloud.extend(read.in_icloud);
             for file in &read.files {
                 on_file(file);
             }
@@ -780,10 +836,9 @@ fn read_folder(
                 }
                 FolderKind::Document | FolderKind::Package | FolderKind::Closed => {}
             }
-        } else if meta.is_file()
-            && !is_dataless(&meta)
-            && !walker.ignore.is_some_and(|rules| rules.skip_file(&name))
-        {
+        } else if meta.is_file() && is_dataless(&meta) {
+            read.in_icloud.push(meta.len());
+        } else if meta.is_file() && !walker.ignore.is_some_and(|rules| rules.skip_file(&name)) {
             read.files.push(Found {
                 path,
                 meta,
@@ -890,10 +945,126 @@ fn add_copies(
                 keeper_bytes: pair.keeper.bytes,
                 keeper_fingerprint: pair.keeper.fingerprint,
                 keep_rule: pair.keep_rule,
-                facts: pair.facts,
-                keeper_duration_ms: pair.keeper_duration_ms,
+                facts: Some(pair.facts),
+                keeper_duration_ms: Some(pair.keeper_duration_ms),
             }),
         });
+    }
+}
+
+/// Group 1 by content (`HomeWalk::compare`): a copy leaves groups 3 and 4,
+/// and so does the file that stays, which the copy's row names. An archive of
+/// either kind, and one with a copy's row inside its unpacked folder, is
+/// taken out of `archives`: no row may need another to stay.
+fn add_exact_copies(scan: &mut HomeScan, copies: Vec<ExactCopy>, archives: &mut Vec<PathBuf>) {
+    let mut settled: HashSet<PathBuf> = HashSet::new();
+    for ExactCopy { row, keeper, rule } in copies {
+        let Ok(frees) = private_allocated_bytes(&row.path) else {
+            continue;
+        };
+        let Some(stem) = row.path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let keeper_name = keeper
+            .path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let facts = is_video(&row.path)
+            .then(|| read_video_facts(&row.path))
+            .flatten();
+        let name = stem.to_string();
+        settled.extend([row.path.clone(), keeper.path.clone()]);
+        scan.files.retain(|f| {
+            !matches!(f.group, Group::OnlyCopy | Group::OtherLarge)
+                || (f.path != row.path && f.path != keeper.path)
+        });
+        scan.files.push(LargeFile {
+            name,
+            group: Group::Copies,
+            reason: format!("Same content as {keeper_name}"),
+            frees,
+            matched_app: None,
+            elsewhere: None,
+            extracted: None,
+            lens: Lens::of_path(&row.path),
+            downloaded_from: None,
+            changed: row.modified,
+            package: None,
+            copy: Some(CopyOf {
+                keeper: keeper.path,
+                keeper_bytes: keeper.length,
+                keeper_fingerprint: keeper.fingerprint,
+                keep_rule: rule,
+                facts,
+                keeper_duration_ms: facts.map(|f| f.duration_ms),
+            }),
+            fingerprint: row.fingerprint,
+            path: row.path,
+        });
+    }
+    archives.retain(|archive| {
+        !settled.contains(archive)
+            && !extracted_beside(archive).is_some_and(|extracted| {
+                scan.files
+                    .iter()
+                    .any(|f| f.copy.is_some() && f.path.starts_with(&extracted.beside))
+            })
+    });
+}
+
+/// An archive and its unpacked files are copies of each other, whether or not
+/// the archive has a row (it is small, git tracks it, or it is a copy itself),
+/// so neither stays in `alone`. A file counts as soon as the archive lists it
+/// with its size, even when others of the archive are gone; the archive only
+/// when all its files are in one place. A file is told by its inode: the
+/// archive may spell a name in another case or Unicode form than the folder.
+/// A stop part way leaves nothing in `alone`: the archives not read may hold
+/// any of them.
+fn leave_out_unpacked(alone: &mut HashSet<PathBuf>, zips: &[PathBuf], cancel: Option<&AtomicBool>) {
+    if zips.is_empty() {
+        return;
+    }
+    let mut above: HashSet<PathBuf> = HashSet::new();
+    let mut lengths: HashSet<u64> = HashSet::new();
+    let mut by_inode: HashMap<(u64, u64), PathBuf> = HashMap::new();
+    for path in alone.iter() {
+        above.extend(path.ancestors().skip(1).map(Path::to_path_buf));
+        if let Ok(meta) = fs::symlink_metadata(path) {
+            lengths.insert(meta.len());
+            by_inode.insert((meta.dev(), meta.ino()), path.clone());
+        }
+    }
+    let unpacked = |path: &Path, size: u64| {
+        fs::symlink_metadata(path)
+            .ok()
+            .filter(|meta| meta.is_file() && meta.len() == size)
+    };
+    for zip in zips {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            alone.clear();
+            return;
+        }
+        // Only an archive beside or above such a file can have given it.
+        if !zip.parent().is_some_and(|folder| above.contains(folder)) {
+            continue;
+        }
+        for files in places_beside(zip).into_iter().flatten() {
+            if alone.contains(zip)
+                && !files.is_empty()
+                && files
+                    .iter()
+                    .all(|(path, size)| unpacked(path, *size).is_some())
+            {
+                alone.remove(zip);
+            }
+            for (path, size) in files.iter().filter(|(_, size)| lengths.contains(size)) {
+                let met =
+                    unpacked(path, *size).and_then(|meta| by_inode.get(&(meta.dev(), meta.ino())));
+                if let Some(met) = met {
+                    alone.remove(met);
+                }
+            }
+        }
     }
 }
 

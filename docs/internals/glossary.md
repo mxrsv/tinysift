@@ -197,10 +197,12 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Large Files
 
-- **Large Files group** (`Group`) — One of the five lists of the app's Large Files page, by how
-  sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
+- **Large Files group** (`Group`) — One of the lists of the app's Large Files page, by how
+  sure a removal is: `copies`, `installers`, `no_copy_found` (only when contents are compared), `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
+- **Compared by content** (`FfiLargeFilesScanOptions::compare_contents`) — The scan that reads large files of one
+  length whole to say which are identical. Behind a switch, off in a release ([rules](clean.md#large-files)).
 - **Wider rules** (`FfiLargeFilesScanOptions::wider`) — The scan that also searches git
   projects, lists files of any age and document packages. The app always asks for them
   ([rules](clean.md#large-files)).

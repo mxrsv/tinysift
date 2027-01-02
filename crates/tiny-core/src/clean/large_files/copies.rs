@@ -13,6 +13,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::clean::duplicates::KeepReason;
 use crate::clean::fs_safe::PathFingerprint;
 
 use super::discovery::{is_dataless, lower_extension};
@@ -32,6 +33,18 @@ pub enum KeepRule {
     Mov,
     /// Two files of one kind: either could stay, and the first path does.
     Either,
+    /// Compared by content: Duplicates' rule, by where each file lies.
+    Place(KeepReason),
+    /// Compared by content: it stays by Duplicates' rule over the whole set,
+    /// which gives no reason between it and this row.
+    Unsaid,
+    /// Compared by content: it has an installer's row of its own.
+    Installer,
+    /// Compared by content: it lies in a hidden folder, where a tool keeps it.
+    KeptByTool,
+    /// Compared by content: it cannot be offered itself (git tracks it, it
+    /// shares its blocks, or it lies outside the folder asked for).
+    NotOffered,
 }
 
 impl KeepRule {
@@ -40,6 +53,11 @@ impl KeepRule {
             Self::Mp4 => "mp4",
             Self::Mov => "mov",
             Self::Either => "either",
+            Self::Place(reason) => reason.id(),
+            Self::Unsaid => "unsaid",
+            Self::Installer => "installer",
+            Self::KeptByTool => "kept_by_tool",
+            Self::NotOffered => "not_offered",
         }
     }
 }
@@ -54,9 +72,11 @@ pub struct CopyOf {
     /// The keeper as the scan saw it: a move proceeds only while it still is.
     pub keeper_fingerprint: PathFingerprint,
     pub keep_rule: KeepRule,
-    pub facts: VideoFacts,
+    /// Always known for a pair found by name; a file compared by content may
+    /// be no video.
+    pub facts: Option<VideoFacts>,
     /// The keeper's own length.
-    pub keeper_duration_ms: u64,
+    pub keeper_duration_ms: Option<u64>,
 }
 
 /// A video the walk met that is big enough to be half of a pair.

@@ -117,6 +117,7 @@ enum SceneSurface: Equatable {
         (.view("GuidedCardView"), ["onboarding-welcome", "onboarding-scan", "onboarding-clean", "onboarding-share", "onboarding-access",
                                    "onboarding-access-reopen", "onboarding-access-note"]),
         (.view("BoardLargeFilesSheetView"), ["board-large-files", "board-large-files-moved", "board-large-files-never", "board-large-files-scanning",
+                                             "board-large-files-compared", "board-large-files-reading",
                                              "board-large-files-rescanning",
                                              "board-large-files-none", "board-large-files-failed", "board-large-files-more",
                                              "board-large-files-from-disk", "board-large-files-emptied"]),

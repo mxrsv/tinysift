@@ -5,7 +5,8 @@ import TinyEngine
 // Core decides what a file is, what it frees and why; Swift names the groups, formats the figures and words the confirmation.
 //
 // Public API
-//   LargeFilesGroup          the groups the page draws, in order (Copies, Installers, May be your only copy, Other large files, Remove these elsewhere)
+//   LargeFilesGroup          the groups the page draws, in order (Copies, Installers, No other copy found, May be your only copy, Other
+//                            large files, Remove these elsewhere)
 //   LargeFilesSection        one group on screen: its files, what they free and what is picked
 //   LargeFilesFigure         one figure the way the app's other Clean figures read (FG-L1; an inexact one is an upper bound)
 //   LargeFilesCopy           the bar, the confirmation and the outcome sentences
@@ -14,6 +15,8 @@ import TinyEngine
 enum LargeFilesGroup: String, CaseIterable, Sendable {
     case copies
     case installers
+    /// Only a scan that compares contents lists it (`LargeFilesContentsSwitch`).
+    case noCopyFound = "no_copy_found"
     case onlyCopy = "only_copy"
     case otherLarge = "other_large"
     /// Listed, never picked or moved from here (OW1, FN1).
@@ -21,9 +24,10 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .copies: "Copies"
+        case .copies: LargeFilesContentsSwitch.isOn ? "Has a copy" : "Copies"
         case .installers: "Installers"
-        // Core groups these by kind and hashes nothing: another copy may be anywhere, so the title claims none.
+        case .noCopyFound: "No other copy found"
+        // Core groups these by kind and compared them with nothing: another copy may be anywhere, so the title claims none.
         case .onlyCopy: "May be your only copy"
         case .otherLarge: "Other large files"
         case .elsewhere: "Remove these elsewhere"
@@ -34,6 +38,8 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
     var detail: String {
         switch self {
         case .copies, .installers, .onlyCopy, .otherLarge: ""
+        // A copy in a place the scan leaves out, or on another drive, is not known.
+        case .noCopyFound: "in the folders TinySift searched"
         case .elsewhere: "from here they free nothing, or leave an app’s list pointing at nothing"
         }
     }
@@ -160,9 +166,19 @@ enum LargeFilesCopy {
         return "\(count) of these \(count == 1 ? "is" : "are") hidden by the current filter. "
     }
 
-    /// How many of the files may be the only copy (the group is by kind, nothing is compared), as the confirmation's own sentence (TR1);
-    /// empty when none is.
-    static func onlyCopies(_ items: [FfiLargeFile]) -> String {
+    /// How many of the files have no other copy the scan knows of, as the confirmation's own sentences (TR1): those it compared and found
+    /// none for, then those it compared with nothing (the group is by kind); empty when there are none.
+    static func onlyCopies(_ items: [FfiLargeFile]) -> String { noCopiesFound(items) + maybeOnlyCopies(items) }
+
+    private static func noCopiesFound(_ items: [FfiLargeFile]) -> String {
+        let alone = items.filter { $0.groupKind == .noCopyFound }.count
+        if alone == 0 { return "" }
+        if items.count == 1 { return "No other copy of it was found. " }
+        if alone == items.count { return "No other copy of any of them was found. " }
+        return "No other copy of \(alone) of them was found. "
+    }
+
+    private static func maybeOnlyCopies(_ items: [FfiLargeFile]) -> String {
         let only = items.filter { $0.groupKind == .onlyCopy }.count
         if only == 0 { return "" }
         if items.count == 1 { return "It may be your only copy. " }

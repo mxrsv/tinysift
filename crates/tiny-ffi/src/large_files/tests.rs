@@ -628,10 +628,23 @@ mod home_walk {
         scan_asking(world, within, None)
     }
 
+    fn scan_comparing(world: &World, within: Option<&Path>) -> FfiLargeFilesScan {
+        scan_with(world, within, None, true)
+    }
+
     fn scan_asking(
         world: &World,
         within: Option<&Path>,
         repos: Option<&dyn RepoFiles>,
+    ) -> FfiLargeFilesScan {
+        scan_with(world, within, repos, false)
+    }
+
+    fn scan_with(
+        world: &World,
+        within: Option<&Path>,
+        repos: Option<&dyn RepoFiles>,
+        compare: bool,
     ) -> FfiLargeFilesScan {
         let limits = Limits {
             copy_min_bytes: MB as u64,
@@ -654,6 +667,7 @@ mod home_walk {
                     last_used: &NoLastUsed,
                     repos,
                     media_libraries: false,
+                    compare,
                     probe: &NoApps,
                 }),
                 within,
@@ -939,6 +953,50 @@ mod home_walk {
             "{report:?}"
         );
         assert!(copy.exists());
+    }
+
+    #[test]
+    fn a_file_compared_by_content_moves_only_while_the_identical_one_stays() {
+        let world = World::new();
+        let stays = old_file(&world, "Documents/report.zip", 200);
+        let copy = old_file(&world, "Downloads/other name.zip", 5);
+        let found = scan_comparing(&world, None);
+        assert_eq!(found.files.len(), 1, "{:?}", found.files);
+        let row = &found.files[0];
+        assert_eq!(
+            (row.group.as_str(), row.path.as_str()),
+            ("copies", copy.to_str().unwrap())
+        );
+        assert_eq!(row.keeper_path.as_deref(), stays.to_str());
+        assert_eq!(row.keep_rule.as_deref(), Some("not_in_downloads_or_backup"));
+        assert_eq!((row.duration_ms, row.width), (None, None));
+        assert!(!row.follows_size_filter);
+        let preview = world.session.preview_large_files(&ids(&found)).unwrap();
+        // The file that stays is written to before the move: the copy is kept.
+        fs::write(&stays, b"new").unwrap();
+        let report = world.run(&preview.preview_id, &world.trash()).unwrap();
+        assert_eq!((report.moved_count, report.skipped_count), (0, 1));
+        assert!(copy.exists());
+        // Nothing matches it any more.
+        let found = scan_comparing(&world, None);
+        let row = &found.files[0];
+        assert_eq!(row.group, "no_copy_found");
+        assert!(row.follows_size_filter && row.keeper_path.is_none());
+    }
+
+    #[test]
+    fn a_folder_scan_offers_its_own_copy_and_keeps_the_one_outside() {
+        let world = World::new();
+        let inside = old_file(&world, "Documents/report.zip", 5);
+        let outside = old_file(&world, "Downloads/report.zip", 5);
+        let found = scan_comparing(&world, Some(&world.home.join("Documents")));
+        assert_eq!(found.files.len(), 1, "{:?}", found.files);
+        assert_eq!(found.files[0].path, inside.to_string_lossy());
+        assert_eq!(found.files[0].keeper_path.as_deref(), outside.to_str());
+        let preview = world.session.preview_large_files(&ids(&found)).unwrap();
+        let report = world.run(&preview.preview_id, &world.trash()).unwrap();
+        assert_eq!(report.moved_count, 1, "{report:?}");
+        assert!(!inside.exists() && outside.exists());
     }
 
     // ---------- a scan of one folder (Storage's "Find Large Files Here") ----------

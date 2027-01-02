@@ -191,12 +191,13 @@ struct FolderLargeFilesEngine: LargeFilesEngine {
     let root: String
     var after: Task<Void, Never>?
 
-    func largeFilesScan(root _: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root _: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     {
         await after?.value
         if token.isCancelled() { throw FfiError.Cancelled }
-        return try await base.largeFilesScan(root: root, groups34MinBytes: groups34MinBytes, mediaLibraries: mediaLibraries, token: token, progress: progress)
+        return try await base.largeFilesScan(root: root, groups34MinBytes: groups34MinBytes, mediaLibraries: mediaLibraries, compareContents: compareContents,
+                                             token: token, progress: progress)
     }
 
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview { try await base.largeFilesPreview(fileIds) }

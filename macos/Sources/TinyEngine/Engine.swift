@@ -353,13 +353,14 @@ public actor Engine {
     /// `groups34MinBytes` is where groups 3 and 4 start listing (LV-L5): the app asks for core's floor and filters its own list, so a
     /// change of the size filter keeps the picks; core refuses a value under the floor before anything is scanned.
     /// The scan searches git projects and lists files of any age (spec 2026-12-25-large-files-wider-scan). `mediaLibraries` also measures the
-    /// Photos, Music and TV libraries, which without Full Disk Access makes macOS ask the person.
-    public nonisolated func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken,
+    /// Photos, Music and TV libraries, which without Full Disk Access makes macOS ask the person. `compareContents` reads files of one length
+    /// and says which are identical; progress then reports the operation "read" in bytes.
+    public nonisolated func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken,
                                            progress: any ProgressListener) async throws -> FfiLargeFilesScan {
         let session = self.session
         return try await Self.onQueueThrowing(Self.ioQueue) {
             try session.largeFilesScanWith(options: FfiLargeFilesScanOptions(root: root, groups34MinBytes: groups34MinBytes, wider: true,
-                                                                             mediaLibraries: mediaLibraries),
+                                                                             mediaLibraries: mediaLibraries, compareContents: compareContents),
                                            token: token, progress: progress)
         }
     }

@@ -116,6 +116,7 @@ extension Main {
              boardLargeFilesFailed = "board-large-files-failed", boardLargeFilesMore = "board-large-files-more",
              boardLargeFilesFromDisk = "board-large-files-from-disk", boardLargeFilesEmptied = "board-large-files-emptied",
              boardLargeFilesLeftOut = "board-large-files-left-out",
+             boardLargeFilesCompared = "board-large-files-compared", boardLargeFilesReading = "board-large-files-reading",
              boardDuplicates = "board-duplicates", boardDuplicatesMoved = "board-duplicates-moved", boardDuplicatesSkipped = "board-duplicates-skipped",
              boardDuplicatesFamily = "board-duplicates-family", boardDuplicatesMore = "board-duplicates-more", boardDuplicatesNever = "board-duplicates-never",
              boardDuplicatesScanning = "board-duplicates-scanning", boardDuplicatesNone = "board-duplicates-none",

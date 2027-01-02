@@ -13,7 +13,7 @@ import TinyEngine
         return FfiLargeFile(id: "l1-\(index)", path: "\(goes)/\(stem).\(row)", name: stem, group: "copies",
                             reason: "Same content as \(stem).\(stays)", freesBytes: megabytes * megabyte, freesIsExact: true, matchedAppPath: nil,
                             keeperPath: "\(set)/Raw/\(stem).\(stays)", keeperBytes: 1_000 * megabyte, keepRule: rule, durationMs: 1_195_333,
-                            keeperDurationMs: 1_195_300, width: 1920, height: 1080, audioTracks: 1)
+                            keeperDurationMs: 1_195_300, width: 1920, height: 1080, audioTracks: 1, lens: "video")
     }
 
     private static func installer() -> FfiLargeFile {
@@ -40,7 +40,7 @@ import TinyEngine
         try check(state.sections.map(\.group) == [.copies, .installers], "Copies come before Installers: \(state.sections.map(\.group))")
         let group = state.sections[0].group
         try check(group.title == "Copies" && group.detail.isEmpty && group.canPick && group.canPickAll, "title, no note beside it (the rows say why), pick circle and Pick all (GR1)")
-        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false], "Pick all on Copies and Installers only")
+        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false, false], "Pick all on Copies and Installers only")
         state.togglePickAll(.copies)
         try check(state.picked == ["l1-0", "l1-1"], "Pick all picks every Copies row and nothing else: \(state.picked)")
         try check(state.sections[0].allPicked, "with every row picked the same button clears them")

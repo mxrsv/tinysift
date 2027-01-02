@@ -49,7 +49,7 @@ pub(crate) fn is_model_file(path: &Path, home: &Path) -> bool {
 }
 
 /// True when a folder between `home` and the file has a hidden name.
-fn in_hidden_folder(path: &Path, home: &Path) -> bool {
+pub(super) fn in_hidden_folder(path: &Path, home: &Path) -> bool {
     path.parent()
         .and_then(|parent| parent.strip_prefix(home).ok())
         .is_some_and(|rel| {

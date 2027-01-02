@@ -107,6 +107,7 @@ impl Home {
             last_used: &NoLastUsed,
             repos,
             media_libraries,
+            compare: None,
             now: self.now,
             claimed: &HashSet::new(),
         };

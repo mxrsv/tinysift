@@ -968,7 +968,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`), `compare_contents` (default off, see "Compared by content") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -1026,7 +1026,7 @@ instead, see step 3. **Sizes (LV-L5):** nothing under `SCAN_FLOOR_BYTES` (100 MB
 2 list from it, groups 3 and 4 from `Limits::only_copy_min_bytes` / `other_min_bytes`, 100 MB by default
 (`DEFAULT_SIZE_FILTER_BYTES`) and the size filter's choice through `large_files_scan_with` (`SIZE_FILTER_BYTES`). A file of
 a kind group 3 holds (LV-L6, [`row_words.rs`](../../crates/tiny-core/src/clean/large_files/row_words.rs)) is `OnlyCopy`
-("only_copy") whatever its age. The kind alone puts it there and nothing is compared with another file, so the app titles the group
+("only_copy") whatever its age. The kind alone puts it there and nothing is compared with another file (but see "Compared by content"), so the app titles the group
 "May be your only copy" ([`LargeFilesModel.swift`](../../macos/Sources/Tiny/LargeFilesModel.swift)) and never says that it is. The kinds: a video (`mp4 mov mkv m4v avi webm`), audio (`wav aif aiff flac mp3 m4a aac`), a disk
 image no installed app matched (`dmg iso img sparseimage toast`; step 1 claims the matched ones), an archive not
 unpacked beside it (`zip tar gz tgz bz2 xz zst 7z rar xip`; step 2b takes the unpacked ones), a database dump
@@ -1149,6 +1149,38 @@ preview's `must_remain` is the largest unpacked file with its fingerprint, and `
 item, checked again with `extracted_beside` right before the move, so the move skips (`Changed`) once any listed file
 is gone or a different size, whichever route took it; `large_files_preview` refuses the archive together with any file
 inside its unpacked copy (`InvalidInput`).
+
+**Scan, step 2d: Compared by content**
+([`same_content.rs`](../../crates/tiny-core/src/clean/large_files/same_content.rs)). Only with
+`FfiLargeFilesScanOptions::compare_contents` (`HomeWalk::compare`), which the app sets behind
+[`LargeFilesContentsSwitch`](../../macos/Sources/Tiny/LargeFilesContentsSwitch.swift), off in a release. It replaces the name
+pairs of step 2b.
+
+- **What is read.** The walk keeps every file it meets whose length (not its blocks: a sparse or compressed copy holds the same bytes)
+  reaches the smaller of the copies' and the size filter's minimum. Only files of one length are read, and only when at least one of
+  them can be offered, with Duplicates' reader (`same_bytes`: the first and last 16 KB, then all of it, BLAKE3, four threads, never
+  a file only in iCloud). Progress then reports `compare` (files) and `read` (bytes read of bytes to read). Links of one inode are one file.
+- **Which can be offered.** Not one an installer row claimed, git tracks or cannot answer for, one outside the folder asked for
+  (`CompareContents::within`), in a hidden folder (an AI model there is where its tool looks for it), or one that frees less than
+  `copy_min_bytes`. Such a file can still be the one that stays.
+- **Which stays.** The model in a hidden folder when there is one (`kept_by_tool`). Else, with two or more to offer, Duplicates' rule
+  ([`keeper.rs`](../../crates/tiny-core/src/clean/duplicates/keeper.rs)) among those; with one, the file that cannot be offered
+  (`installer` when it is an installer row's file, else `not_offered`). `keep_rule` is the reason between the row and the file that stays, and
+  `unsaid` when the rule, asked about these two alone, would choose the other.
+- **The rows.** Every other file is a `copies` row, `Same content as <file name>`, with the same `must_remain` and refusal of a request
+  that holds both. The file that stays leaves groups 3 and 4: its copy's row names it. Length and picture are set only for a video whose
+  header says them. An archive that is a copy, or whose unpacked folder holds a copy's row, gets no row of step 2c, so no row of the group
+  needs another to stay.
+- **Archives.** A file that a `.zip` of any size lists with its length, unpacked beside it or in a folder of its name, is not
+  `no_copy_found`, even when the rest of the archive's files are gone; nor is a `.zip` with all its files in one of those places. The
+  file is told by its inode, so the archive may spell its name in another case or Unicode form. The archive needs no row for that.
+  Only its list is read, so names and lengths decide. Other formats, a `.zip` whose list cannot be read, and files moved
+  elsewhere after unpacking are not matched.
+- **Two tools' copies.** Identical models in two hidden folders are no copies to remove; each keeps the group and words it has without a
+  comparison.
+- **No other copy found** (`no_copy_found`). A group 3 or 4 file that no compared file is identical to. It says nothing about the places
+  the walk leaves out (`~/Library`, hidden folders, libraries, folders only in iCloud, other drives), so the page writes where it looked beside the title. A file stays
+  in its old group, with its old words, when another of its length could not be read, was written to during the scan or is only in iCloud, or when it is a document package.
 
 **Scan, step 3: Remove these elsewhere**
 ([`elsewhere.rs`](../../crates/tiny-core/src/clean/large_files/elsewhere.rs)). `Group::Elsewhere` ("elsewhere") is

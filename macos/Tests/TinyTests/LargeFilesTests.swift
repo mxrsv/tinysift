@@ -110,7 +110,7 @@ import TinyEngine
         try check(sections.map(\.group) == [.installers, .onlyCopy, .otherLarge], "Installers, May be your only copy, Other large files")
         try check(sections.map { $0.files.map(\.id) } == [["l1-2"], ["l1-1", "l1-3"], ["l1-0", "l1-4"]], "rows keep core's order inside a group")
         try check(sections.map(\.group.title) == ["Installers", "May be your only copy", "Other large files"], "the titles, none claiming a comparison nobody made")
-        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false], "only Copies and Installers have Pick all (GR1)")
+        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false, false], "only Copies and Installers have Pick all (GR1)")
         rig.state.togglePickAll(.onlyCopy)
         rig.state.togglePickAll(.otherLarge)
         try check(rig.state.picked.isEmpty, "Pick all on a group without it picks nothing")
@@ -578,6 +578,10 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     /// How many times the folder scan's list was forgotten (FS8).
     private(set) var discards = 0
     private(set) var scanLibraries: [Bool] = []
+    private(set) var scanCompares: [Bool] = []
+    private var readSteps: [(UInt64, UInt64)] = []
+    /// The next scans then read files that share a size, in these steps of bytes.
+    func reads(_ steps: [(UInt64, UInt64)]) { readSteps = steps }
     private var unchecked: [String] = []
     /// The projects the next scans say git could not answer for.
     func leaveUnchecked(_ projects: [String]) { unchecked = projects }
@@ -602,15 +606,22 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     /// The next Undo fails with `error`, as core's refusal would.
     func failUndo(_ error: FfiError) { undoError = error }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, compareContents: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         calls.append("scan")
         scanRoots.append(root)
         scanMinimums.append(groups34MinBytes)
         scanLibraries.append(mediaLibraries)
+        scanCompares.append(compareContents)
         // Core's markers and one count of entries visited (status-display SR7).
         for completed: UInt64 in [0, 4_210, 1] {
             progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,
+                                                      category: nil, currentCategory: nil))
+        }
+        for (done, total) in readSteps {
+            progress.onProgress(progress: FfiProgress(operation: "compare", completed: 9_000, total: 9_000, message: "", foundBytes: nil,
+                                                      category: nil, currentCategory: nil))
+            progress.onProgress(progress: FfiProgress(operation: "read", completed: done, total: total, message: "", foundBytes: nil,
                                                       category: nil, currentCategory: nil))
         }
         // Lets a cancel land while the scan is "running", as core's does between folders.

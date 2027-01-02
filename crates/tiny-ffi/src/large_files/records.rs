@@ -63,11 +63,14 @@ pub struct FfiLargeFile {
     pub keeper_path: Option<String>,
     #[uniffi(default = None)]
     pub keeper_bytes: Option<u64>,
-    /// Why that file stays: "mp4", "mov" or "either".
+    /// Why that file stays: "mp4", "mov" or "either"; compared by content, a
+    /// `FfiDuplicateGroup` keep reason, "kept_by_tool", "installer",
+    /// "not_offered" or "unsaid".
     #[uniffi(default = None)]
     pub keep_rule: Option<String>,
     /// Group 1: this file's length in milliseconds, its picture size and its
-    /// audio-track count; the file that stays holds the same bytes.
+    /// audio-track count; the file that stays holds the same bytes. `None`
+    /// for a file compared by content that is no video it can read.
     #[uniffi(default = None)]
     pub duration_ms: Option<u64>,
     #[uniffi(default = None)]
@@ -125,6 +128,12 @@ pub struct FfiLargeFilesScanOptions {
     /// sets it only with that access.
     #[uniffi(default = false)]
     pub media_libraries: bool,
+    /// Read large files of one length and say which are identical: "copies"
+    /// then holds any such file, with the one that stays, and
+    /// "no_copy_found" the files nothing matched. While it reads, progress
+    /// reports the operation "read" in bytes.
+    #[uniffi(default = false)]
+    pub compare_contents: bool,
 }
 
 /// The sizes the Large Files page offers (LV-L5), so the app types none.
@@ -265,11 +274,11 @@ pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
         keeper_path: copy.map(|c| crate::lossy(&c.keeper)),
         keeper_bytes: copy.map(|c| c.keeper_bytes),
         keep_rule: copy.map(|c| c.keep_rule.id().to_string()),
-        duration_ms: copy.map(|c| c.facts.duration_ms),
-        keeper_duration_ms: copy.map(|c| c.keeper_duration_ms),
-        width: copy.map(|c| c.facts.width),
-        height: copy.map(|c| c.facts.height),
-        audio_tracks: copy.map(|c| c.facts.audio_tracks),
+        duration_ms: copy.and_then(|c| c.facts).map(|f| f.duration_ms),
+        keeper_duration_ms: copy.and_then(|c| c.keeper_duration_ms),
+        width: copy.and_then(|c| c.facts).map(|f| f.width),
+        height: copy.and_then(|c| c.facts).map(|f| f.height),
+        audio_tracks: copy.and_then(|c| c.facts).map(|f| f.audio_tracks),
         lens: file.lens.id().to_string(),
         downloaded_from: file.downloaded_from.clone(),
         extracted_path: file.extracted.as_ref().map(|e| crate::lossy(&e.beside)),

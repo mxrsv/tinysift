@@ -87,12 +87,23 @@ struct LargeFilesDetails: Equatable {
         ConfirmationCopy(title: confirmationTitle, message: ifRemoved, confirmLabel: "Move to Trash", isDestructive: false)
     }
 
-    /// A Copies row is a recording saved twice or an archive unpacked beside it (LV-L6); the lens tells which.
+    /// A Copies row is a recording saved twice, an archive unpacked beside it (LV-L6) or any file compared by content; the lens tells which.
     static func kindName(_ file: FfiLargeFile) -> String {
         switch file.groupKind {
         case .installers: "Installer"
-        case .copies: file.lensKind == .archive ? "Archive" : "Video"
+        case .copies: copyKind(file.lensKind)
         default: "File"
+        }
+    }
+
+    private static func copyKind(_ lens: LargeFilesLens) -> String {
+        switch lens {
+        case .video: "Video"
+        case .installer: "Disk image"
+        case .archive: "Archive"
+        case .virtualMachine: "Virtual disk"
+        case .audio: "Audio"
+        case .other: "File"
         }
     }
 
