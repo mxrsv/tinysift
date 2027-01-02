@@ -54,9 +54,10 @@ final class PutBackState {
         self.actions = actions
     }
 
-    /// Looks for the run's items in the Trash again. False when core does not know the run.
+    /// Looks for the run's items in the Trash again. False when core does not know the run. `retries` false: right after a press, whose
+    /// refusals were not seen yet.
     @discardableResult
-    func read(_ runID: String) async -> Bool {
+    func read(_ runID: String, retries: Bool = true) async -> Bool {
         let before = presses
         reads += 1
         let turn = reads
@@ -65,7 +66,9 @@ final class PutBackState {
         newest[runID] = turn
         runs[runID] = run
         // The person may be back from Full Disk Access: a refusal by macOS is tried again, not repeated.
-        kept[runID] = kept[runID]?.filter { if case .noPermission = $0.value { false } else { true } }
+        if retries {
+            kept[runID] = kept[runID]?.filter { if case .noPermission = $0.value { false } else { true } }
+        }
         return runs[runID] != nil
     }
 

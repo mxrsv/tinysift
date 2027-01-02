@@ -175,6 +175,8 @@ struct BoardPutBackSheetHost: View {
     @State private var returns = 0
     /// It was in front while a press ran, whose reads are dropped: looked for once the press ends.
     @State private var returnedMidPress = false
+    /// The look right after such a press: what macOS refused in it stays said.
+    @State private var followsPress = false
 
     private struct Reading: Equatable {
         let run: String?
@@ -194,19 +196,23 @@ struct BoardPutBackSheetHost: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if state.putBack.isWorking { returnedMidPress = true } else { returns += 1 }
+            if state.putBack.isWorking { returnedMidPress = true; return }
+            followsPress = false
+            returns += 1
         }
         .onChange(of: state.putBack.isWorking) { _, working in
             guard !working, returnedMidPress else { return }
             returnedMidPress = false
+            followsPress = true
             returns += 1
         }
         .task(id: Reading(run: run, returns: returns)) {
+            let retries = !followsPress
             guard let run else {
-                for run in state.putBack.shown { await state.putBack.read(run) }
+                for run in state.putBack.shown { await state.putBack.read(run, retries: retries) }
                 return
             }
-            let known = await state.putBack.read(run)
+            let known = await state.putBack.read(run, retries: retries)
             // Core keeps the last 250 runs, so this is a sheet with nothing to show.
             if !known, !Task.isCancelled { state.boardDrop(.putBack) }
         }

@@ -17,9 +17,10 @@ import TinyEngine
         try await aRefusalByMacosIsTriedAgainOnReturn()
         try await aRefusedPressMovesNothingAndSaysSo()
         try await aListReadBeforeAPressIsNotKept()
+        try await anOlderReadNeverWins()
         try await withTheSwitchOffNothingIsOffered()
-        print("PASS: 12 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS, a refused "
-              + "press, a late reading, and the switch off)")
+        print("PASS: 13 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS, a refused "
+              + "press, a late reading, two readings out of order, and the switch off)")
     }
 
     private static let gb: UInt64 = 1_000_000_000
@@ -173,6 +174,8 @@ import TinyEngine
         await state.putBack.read("b1")
         await state.putBack.putBack(["a"], of: "b1")?.value
         try check(state.boardPutBack("b1")?.needsAccess == true, "macOS refused")
+        await state.putBack.read("b1", retries: false)
+        try check(state.boardPutBack("b1")?.needsAccess == true, "the look right after the press keeps what it said")
         await state.putBack.read("b1")
         let sheet = state.boardPutBack("b1")
         try check(sheet?.needsAccess == false && sheet?.rows.map(\.standing) == [.inTrash], "offered again: \(String(describing: sheet))")
@@ -260,6 +263,22 @@ import TinyEngine
         try check(state.boardPutBack("b1")?.rows.map(\.standing) == [.putBack], "the press's own answer stands")
         let known = await state.putBack.read("b1")
         try check(!known && state.boardPutBack("b1") == nil, "a run core does not know has no list")
+    }
+
+    /// The list of past cleans was read before Finder took the item out, and answers after the row was read again.
+    private static func anOlderReadNeverWins() async throws {
+        let (state, engine, cleanup) = await EmptyTrashStepTests.make()
+        defer { cleanup() }
+        let now = Date()
+        await engine.keepPast([past("p1", at: now, [item("a", gb)])])
+        await engine.holdPast()
+        let older = Task { await state.putBack.readPast() }
+        try await EmptyTrashStepTests.until { await engine.pastHeld }
+        await engine.keepPast([past("p1", at: now, [item("a", gb, .gone)])])
+        await state.putBack.read("p1")
+        await engine.releasePast()
+        await older.value
+        try check(state.putBack.runs["p1"]?.items.map(\.state) == [.gone], "what was read last stands: \(String(describing: state.putBack.runs["p1"]))")
     }
 
     /// AC1: a release shows what it did before.

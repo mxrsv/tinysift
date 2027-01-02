@@ -354,7 +354,20 @@ actor FakeCleanEngine: CleanEngine {
     private(set) var keepsPutBack = false
     func keepPast(_ runs: [FfiPutBackRun]) { pastRuns = runs }
     func cleanKeepPutBack(_ on: Bool) async { keepsPutBack = on }
-    func cleanPutBackRuns() async -> [FfiPutBackRun] { pastRuns }
+    /// The next list of past runs is read now and answered only once released.
+    private var holdsPast = false
+    private var heldPast: CheckedContinuation<Void, Never>?
+    var pastHeld: Bool { heldPast != nil }
+    func holdPast() { holdsPast = true }
+    func releasePast() { heldPast?.resume(); heldPast = nil }
+    func cleanPutBackRuns() async -> [FfiPutBackRun] {
+        let read = pastRuns
+        if holdsPast {
+            holdsPast = false
+            await withCheckedContinuation { heldPast = $0 }
+        }
+        return read
+    }
     func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { putBackRun?.runId == runId ? putBackRun : pastRuns.first { $0.runId == runId } }
     func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
         putBackAsks.append(items)
