@@ -45,6 +45,7 @@ import TinyEngine
         func page(_ addresses: [String]) -> String? { PortReach.page(row(3000, process(1, "node"), addresses), in: [])?.absoluteString }
         for local in [["*"], ["127.0.0.1"], ["[::1]"], ["192.168.1.5", "*"]] { try check(page(local) == "http://localhost:3000", "\(local): \(page(local) ?? "none")") }
         try check(page(["192.168.1.5"]) == "http://192.168.1.5:3000", "bound to one address it answers only there")
+        try check(page(["127.0.0.2"]) == "http://127.0.0.2:3000", "localhost is not every loopback address")
         try check(page(["[fd00::1]"]) == "http://[fd00::1]:3000", page(["[fd00::1]"]) ?? "none")
         try check(page(["[fe80::1%en0]"]) == nil, "a URL cannot name an interface")
     }
@@ -58,6 +59,7 @@ import TinyEngine
         try check(pages(["127.0.0.1"], ["*"]) == ["http://127.0.0.1:3000", nil], "the one on every address has no address of its own")
         try check(pages(["*"], ["*"]) == [nil, nil], "two servers may each hold every address, one of IPv4 and one of IPv6")
         try check(pages(["*"], ["192.168.1.5"]) == ["http://localhost:3000", "http://192.168.1.5:3000"], "one that localhost never reaches is no doubt")
+        try check(pages(["*"], ["127.0.0.2"]) == ["http://localhost:3000", "http://127.0.0.2:3000"], "another loopback address takes nothing from localhost")
         try check(pages(["*"], ["[::ffff:127.0.0.1]"])[0] == nil, "an IPv4 loopback written as IPv6 answers localhost too")
     }
 

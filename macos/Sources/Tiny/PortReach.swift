@@ -66,8 +66,9 @@ struct PortReach: Equatable {
         return URL(string: "http://\(host):\(row.port)")
     }
 
+    /// `localhost` is 127.0.0.1 and ::1 only: the other loopback addresses answer under their own.
     private static func answersLocalhost(_ row: PortRow) -> Bool {
-        row.addresses.contains { ["*", "::", "0.0.0.0"].contains(bare($0)) || (isLoopback($0) && !$0.contains("%")) }
+        row.addresses.contains { ["*", "::", "0.0.0.0", "127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"].contains(bare($0).lowercased()) }
     }
 
     private static func bare(_ address: String) -> String { address.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
