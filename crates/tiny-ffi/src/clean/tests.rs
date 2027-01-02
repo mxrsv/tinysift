@@ -21,6 +21,7 @@ mod places;
 mod protection;
 mod protection_picked_path;
 mod protection_writes;
+mod put_back;
 mod removal;
 mod selection;
 mod simulators;

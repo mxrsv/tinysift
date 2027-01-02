@@ -481,3 +481,42 @@ fn one_question_to_spotlight_serves_every_container_of_both_categories() {
         assert_eq!(runner.output_calls.lock().unwrap().len(), 1, "{count}");
     }
 }
+
+/// The cache itself is in the Trash: only its app is asked about.
+#[test]
+fn an_app_that_runs_keeps_its_containers_caches_in_the_trash() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let gone = h.join(format!("{SANDBOX}/com.acme.Paint/Data/Library/Caches/a"));
+    let apps = [("/Applications/Paint.app", "com.acme.Paint")];
+    let asked = |apps: &[(&str, &str)], running: RunningApps, path: &Path| {
+        let containers = place(Place::Sandbox, apps, HeldPaths::default());
+        set_running(&containers.installed, running);
+        containers.blocks_put_back(Some(h.into()), path)
+    };
+    let paint = || Ok(vec![("com.acme.Paint".into(), "Paint".into())]);
+    assert_eq!(asked(&apps, Ok(Vec::new()), &gone), Running::Nobody);
+    assert_eq!(asked(&apps, paint(), &gone), Running::By("Paint".into()));
+    // Uninstalled since: nothing runs, so it can go back.
+    assert_eq!(asked(&[], Ok(Vec::new()), &gone), Running::Nobody);
+    assert_eq!(asked(&[], paint(), &gone), Running::By("Paint".into()));
+    // Deleted while it runs: its process no longer names its file.
+    let deleted = HeldPaths::default().with_deleted_executables("1 process");
+    let unnamed = place(Place::Sandbox, &[], deleted);
+    assert!(matches!(
+        unnamed.blocks_put_back(Some(h.into()), &gone),
+        Running::CannotTell(_)
+    ));
+    let widget = h.join(format!(
+        "{SANDBOX}/com.acme.Paint.Widget/Data/Library/Caches/a"
+    ));
+    assert_eq!(asked(&[], paint(), &widget), Running::By("Paint".into()));
+    for (apps, running, path) in [
+        (&apps[..], Err("no list".into()), &gone),
+        (&[], Err("no list".into()), &gone),
+        (&apps[..], Ok(Vec::new()), &h.join("elsewhere")),
+    ] {
+        let answer = asked(apps, running, path);
+        assert!(matches!(answer, Running::CannotTell(_)), "{answer:?}");
+    }
+}

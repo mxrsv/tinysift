@@ -958,6 +958,42 @@ rules lease, then the short uninstall-state lock, which is never held across a p
 or callback. Tests inject the inventory (`AppCatalog`), probe and Trash, so none reads
 `/Applications`, calls `defaults`/`mdls` or Finder.
 
+## Put Back
+
+Clean remembers what each run moved to the Trash and puts it back, one item or several
+([`put_back.rs`](../../crates/tiny-core/src/clean/put_back.rs), [`clean/put_back.rs`](../../crates/tiny-ffi/src/clean/put_back.rs),
+[spec](../specs/2026-12-25-smart-clean-put-back.md)). Swift names a run and its items by ID, never a path.
+
+| Call | Gate | What it does |
+| --- | --- | --- |
+| `clean_keep_put_back(on)` | none | Whether Smart Clean's own runs are also kept on disk. Off until the app asks, so a release with the switch off writes nothing. |
+| `clean_put_back_runs()` | none | Read-only. Smart Clean's runs of the last 30 days with something that may still be in the Trash, newest first: this session's and the kept ones. |
+| `clean_put_back_run(run_id)` | none | Read-only. The run's items, each looked for in the Trash again: `InTrash`, `PutBack`, `Gone`, `Replaced` (something else has its name, or a file changed there), or `Unreadable` when macOS refuses to say. `None` for a run neither this session nor the file knows. |
+| `clean_put_back(run_id, item_ids)` | takes it | Puts those items back. One outcome per item, and the run as it is after. |
+
+- `FfiRemovalReport.put_back_run` names the run; it is `None` when nothing moved with a known place in the Trash. What was deleted, pruned or
+  emptied is never in a run. The session holds its last 250 runs in memory, the past ones it
+  listed and a folder's and the Projects sheet's too; the last two are never listed as past cleans nor kept on disk.
+- The file ([`store.rs`](../../crates/tiny-core/src/clean/put_back/store.rs)) is `~/Library/Application Support/Tiny/put-back.json`, owner-only,
+  written once a run ends: paths, sizes, the volume's UUID, inode, kind, length, dates and app names, never contents. An item ends after 30
+  days, once it is back, once its Trash folder is there, on its own volume, without it, or once a later run has its place there; the file drops it at the next
+  launch, clean or Put Back. It holds 200 runs, 10,000 items (with what they carried) and 16 MiB at most: the oldest runs go first, and a
+  run too large on its own is not written. One whose volume or creation date is another one now, whose original is outside the home and
+  `/Library/Logs/DiagnosticReports`, or that is not right in one of the account's own Trash folders (the home's, a volume's, iCloud Drive's)
+  is not listed. A file moved to the Trash again by someone else (another date added) counts as
+  gone. A damaged file, or one of a newer version, shows no past runs and takes no writes; a run that could not be written (a full disk too)
+  goes back in its own session only, and nothing says so. `clean_keep_put_back(false)` empties the file: the app calls it when the
+  Develop menu turns the switch off, never at launch, since another TinySift may be keeping the file.
+- The restore is [`undo_moves`](../../crates/tiny-core/src/clean/undo.rs), shared with Large Files and Duplicates: the item must still be
+  the one that was moved (fingerprint), its folder must exist and not be a symlink, and `renamex_np(RENAME_EXCL)` replaces nothing. The apps
+  the provider names (`item_apps`) must be closed, and so must a program only the category knows how to look for
+  (`blocks_put_back`: Gradle, pnpm, headless Chrome, the app of a container or of an app data folder, a browser by its lock), asked for
+  the item and for all it carried; no answer keeps the item in the Trash. A category whose programs run or write inside the item itself
+  (toolchains, agent releases and transcripts, npx, build output in projects) asks nothing: such a program would have to make the folder again first, and Put Back
+  replaces nothing. A new category whose `check_item` looks for a program that keeps state beside the item implements it too.
+- A Trash or folder macOS refuses to read is `NoPermission`, never `NotInTrash` or `FolderMissing`.
+- The app shows it only with the `smartCleanPutBack` switch on ([`SmartCleanPutBack.swift`](../../macos/Sources/Tiny/SmartCleanPutBack.swift)).
+
 ## Large Files
 
 [`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files page,
@@ -998,7 +1034,7 @@ measured right before the move (`private_allocated_bytes`: blocks shared with an
 hard-linked inode counts only when all its links lie inside the measured path, otherwise 0), i.e. what emptying the Trash frees; `bytes_moved_is_upper_bound` is set when the volume could not vouch
 for every block. `frees_is_exact` on a record has the same meaning.
 
-**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/large_files/undo.rs)) uses the Trash location the move
+**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/undo.rs)) uses the Trash location the move
 reported (`Trash::move_to_trash_reporting`; `NativeTrash` returns Foundation's resulting URL) and the file's
 fingerprint from the move. Per item it refuses, and says why, when the location is not in a `.Trash`/`.Trashes`, the
 item is gone from the Trash, something else is there now, the original folder is gone, or the original path is taken.

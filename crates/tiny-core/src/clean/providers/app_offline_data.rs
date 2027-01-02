@@ -12,11 +12,11 @@ use std::sync::Arc;
 
 use super::browser_offline_data::CACHE_STORAGE;
 use super::electron_app_caches::{
-    check_app_folder, discover_app_folders, item_app, known_not_running, listed_elsewhere,
-    real_below, ProvenProfiles,
+    app_blocks_put_back, check_app_folder, discover_app_folders, item_app, known_not_running,
+    listed_elsewhere, real_below, ProvenProfiles,
 };
 use super::{home, web_profiles, CleanProvider};
-use crate::clean::open_files::OpenFiles;
+use crate::clean::open_files::{OpenFiles, Running};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, RiskLevel};
 use crate::error::Result;
@@ -109,6 +109,9 @@ impl CleanProvider for AppOfflineData {
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         let home = home().ok_or("HOME is not set")?;
         self.check_in(&home, path)
+    }
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path)
     }
 }
 

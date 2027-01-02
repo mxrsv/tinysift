@@ -12,6 +12,7 @@ use super::pnpm_stores::{self, SharedStores};
 use super::purged_caches::{real_pip, PIP_FOLDER};
 use super::{run_tool, CleanProvider};
 use crate::clean::fs_safe::{is_dir_safe, list_children};
+use crate::clean::open_files::Running;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::options::CleanOptions;
@@ -545,6 +546,16 @@ impl CleanProvider for UserCaches {
             return headless_chrome::check(self.runner.as_ref(), path);
         }
         Ok(())
+    }
+    /// Asked whatever this scan lists: the run that moved it may have listed
+    /// the headless cache.
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        match home() {
+            Some(home) if home.join(HEADLESS_CHROME).starts_with(path) => {
+                headless_chrome::running(self.runner.as_ref())
+            }
+            _ => Running::Nobody,
+        }
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
         let h = match home() {

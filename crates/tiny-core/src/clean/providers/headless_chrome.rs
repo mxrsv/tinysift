@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::clean::fs_safe::dir_size_newest_checked;
-use crate::clean::process::command_line_running;
+use crate::clean::open_files::Running;
+use crate::clean::process::{command_line_running, running_by_command_line};
 use crate::clean::scan_context::{LockReason, ScanContext};
 use crate::runner::CommandRunner;
 use crate::unix_time::now_secs;
@@ -56,6 +57,11 @@ pub(super) fn check(runner: &dyn CommandRunner, folder: &Path) -> Result<(), Str
         Some(LockReason::UsedRecently) => Err("it was used in the last 24 hours".into()),
         Some(reason) => Err(format!("{reason:?}")),
     }
+}
+
+/// Whether a headless Chrome runs, for a cache folder coming back.
+pub(super) fn running(runner: &dyn CommandRunner) -> Running {
+    running_by_command_line(runner, HEADLESS_COMMAND_LINE, "headless Chrome")
 }
 
 fn lock(runner: &dyn CommandRunner, newest: Option<i64>) -> Option<LockReason> {

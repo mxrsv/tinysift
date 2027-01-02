@@ -467,14 +467,7 @@ impl Containers {
 
     fn check_in(&self, home: &Path, path: &Path) -> std::result::Result<(), String> {
         const NOT_OURS: &str = "not an app container's cache";
-        let root = home.join(self.place.root());
-        let name = path
-            .strip_prefix(&root)
-            .ok()
-            .and_then(|rest| rest.components().next())
-            .and_then(|name| name.as_os_str().to_str())
-            .ok_or(NOT_OURS)?;
-        let container = root.join(name);
+        let (container, name) = self.container_of(home, path).ok_or(NOT_OURS)?;
         let caches = is_dir_safe(&container)
             .then(|| real_below(&container, self.place.caches()))
             .flatten()
@@ -489,6 +482,57 @@ impl Containers {
             Use::Free => Ok(()),
             Use::By(process) => Err(format!("a running process uses it ({process})")),
             Use::CannotTell(why) => Err(why),
+        }
+    }
+
+    /// An identifier that extends the other, either way, counts: an extension's
+    /// container is named after the extension, not after the app.
+    fn unknown_app_runs(&self, container: &Path, name: &str) -> Running {
+        let id = match self.place {
+            Place::Sandbox => Some(name),
+            Place::Group => vendor(without_group_prefix(name)),
+        };
+        let Some(id) = id else {
+            return Running::CannotTell("the app it belongs to is not known".into());
+        };
+        if let Some(process) = self.open_files.holder_inside(container) {
+            return Running::By(process);
+        }
+        match self.installed.running() {
+            Ok(apps) => apps
+                .into_iter()
+                .find(|(app, _)| extends(app, id) || extends(id, app))
+                // A process whose file is gone (the app was just deleted) is in
+                // no list of apps; asked this way it leaves the answer open.
+                .map_or_else(
+                    || self.open_files.running_from(container),
+                    |(_, process)| Running::By(process),
+                ),
+            Err(why) => Running::CannotTell(why),
+        }
+    }
+
+    /// The container `path` lies in, and its name.
+    fn container_of<'p>(&self, home: &Path, path: &'p Path) -> Option<(PathBuf, &'p str)> {
+        let root = home.join(self.place.root());
+        let name = path.strip_prefix(&root).ok()?.components().next()?;
+        let name = name.as_os_str().to_str()?;
+        Some((root.join(name), name))
+    }
+
+    /// Whether the app of the container `path` goes back to runs. One that was
+    /// uninstalled since is looked for among what runs, by its identifier.
+    fn blocks_put_back(&self, home: Option<PathBuf>, path: &Path) -> Running {
+        let Some((container, name)) = home.and_then(|home| self.container_of(&home, path)) else {
+            return Running::CannotTell("not an app container's cache".into());
+        };
+        let Some(owner) = self.owner(name) else {
+            return self.unknown_app_runs(&container, name);
+        };
+        match self.in_use(&container, &owner) {
+            Use::Free => Running::Nobody,
+            Use::By(process) => Running::By(process),
+            Use::CannotTell(why) => Running::CannotTell(why),
         }
     }
 }
@@ -566,6 +610,9 @@ impl CleanProvider for SandboxCaches {
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         self.0.check_in(&home().ok_or("HOME is not set")?, path)
     }
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        self.0.blocks_put_back(home(), path)
+    }
 }
 
 pub struct GroupCaches(Containers);
@@ -606,6 +653,9 @@ impl CleanProvider for GroupCaches {
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
         self.0.check_in(&home().ok_or("HOME is not set")?, path)
+    }
+    fn blocks_put_back(&self, path: &Path) -> Running {
+        self.0.blocks_put_back(home(), path)
     }
 }
 

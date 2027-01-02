@@ -25,7 +25,6 @@ pub(crate) mod package_dir;
 pub mod packages;
 pub mod repos;
 mod row_words;
-pub mod undo;
 pub mod video_facts;
 pub mod where_from;
 

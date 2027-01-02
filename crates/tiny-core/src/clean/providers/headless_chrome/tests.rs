@@ -103,3 +103,10 @@ fn the_pattern_matches_a_chrome_with_no_window_only() {
         assert!(!matches(&other), "{other}");
     }
 }
+
+#[test]
+fn a_cache_goes_back_only_when_no_headless_chrome_runs() {
+    assert_eq!(running(&runner(1)), Running::Nobody);
+    assert_eq!(running(&runner(0)), Running::By("headless Chrome".into()));
+    assert!(matches!(running(&runner(2)), Running::CannotTell(_)));
+}

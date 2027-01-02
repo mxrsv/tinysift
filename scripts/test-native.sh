@@ -638,6 +638,7 @@ SOURCES=(
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   "$ROOT/macos/Sources/Tiny/EmptyTrashStep.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanPutBack.swift"
   "$ROOT/macos/Sources/Tiny/DeleteForGood.swift"
   "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
   "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
@@ -819,6 +820,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDesignTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanPutBackTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DeleteForGoodTests.swift" \
   "$ROOT/macos/Tests/TinyTests/TrashTileTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashToolsTests.swift" \
