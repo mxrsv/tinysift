@@ -54,6 +54,8 @@ import TinyEngine
         try check(updates.figure == "3+ ready" && updates.dimmed && updates.marks?.marks == [.app("/Applications/Big.app")], "the updates with their icons: \(updates)")
         let items = try tile(BoardApps.loginItemsID, in: kept)
         try check(items.figure == "9 on" && items.dimmed, "the login items")
+        let drawn = try require(BoardGrid.place(BoardGrid.apps(kept, icons: [])).map(\.tile).first { $0.id == BoardApps.updatesID }, "the placed Updates")
+        try check(drawn.shownMarks?.marks == [.app("/Applications/Big.app")] && drawn.figureWaits, "the tile draws those icons, gray: \(drawn)")
         try check(waiting.remembering(nil) == waiting, "nothing kept, nothing said")
 
         let read = BoardApps(installed: .count(130), updates: 1, loginItemsOn: .failed, outdated: .count(1))
