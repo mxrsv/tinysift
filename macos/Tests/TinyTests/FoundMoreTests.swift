@@ -9,6 +9,7 @@ import TinyEngine
         try await onlySmartCleanAsksForMore()
         try await aScanTicksNothingItAdds()
         try await theSheetHasTwoSections()
+        try await xcodesBuildFilesLeadToProjects()
         try await noRowMovesUnderATick()
         try await unknownCachesAreAGroupOfTheirOwn()
         try await theTileSaysBothFigures()
@@ -22,8 +23,8 @@ import TinyEngine
         try await aSystemUsedSinceLosesItsTick()
         try await aStoreIsTickedByHand()
         try await theBoxLeavesASystemInUse()
-        print("PASS: 17 found more checks (each added group apart and none twice, asked for by Smart Clean only, nothing added starts "
-              + "ticked, two sections with open apps in one line, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
+        print("PASS: 18 found more checks (each added group apart and none twice, asked for by Smart Clean only, nothing added starts "
+              + "ticked, two sections with open apps in one line, Xcode's build files in no total, a tick moves no row, caches of unknown apps apart, the tile's two figures and "
               + "its bar, a kept scan's total on the sheet and the tile, a store alone, "
               + "Select all leaving them out, the added groups' words, a running package locked, one list without headings, a system used since "
               + "its tick unticked, a store ticked by hand, the box leaving a system in use beside one nothing uses)")
@@ -145,6 +146,29 @@ import TinyEngine
                   "the rows follow the order drawn: \(sheet.rows.map(\.id))")
         try check(sheet.subtitle.contains(amount(total)), "the found figure holds what open apps do: \(sheet.subtitle)")
         try check(sheet.listedApps.isEmpty, "and no second line names them")
+    }
+
+    private static func xcodesBuildFilesLeadToProjects() async throws {
+        typealias Build = FoundMoreSections.XcodeBuild
+        let (clean, _, cleanup) = await scanned()
+        defer { cleanup() }
+        func sheet(_ build: Build?, folder: String? = nil, of clean: CleanState) -> BoardReview {
+            BoardReview.make(clean: clean, busy: false, now: Date(), appName: OpenAppName { _ in nil }, xcode: .absent, folder: folder,
+                             heldLine: { SmartCleanHeldCaches.Line(held: $0, action: .quit) }, xcodeBuild: build)
+        }
+        let plain = review(clean), with = sheet(Build(bytes: 3_400, scanned: true), of: clean)
+        guard let lines = with.sections?.rest?.lines, let xcode = lines.firstIndex(of: .group("xc")) else { throw CheckFailure("no Xcode group") }
+        try check(lines[xcode + 1] == .xcodeBuild && lines.filter { $0 != .xcodeBuild } == plain.sections?.rest?.lines, "right under Xcode's group: \(lines)")
+        try check(with.sections?.rest?.total == plain.sections?.rest?.total && with.subtitle == plain.subtitle && with.rows == plain.rows, "in no total, and no group")
+        let size = Build(bytes: 3_400, scanned: true), never = Build(bytes: nil, scanned: false), old = Build(bytes: nil, scanned: true)
+        try check(size?.about == "Cleaned in Projects · not in the total" && size?.figure == CleanCopy.bytes(3_400), "\(String(describing: size))")
+        try check(never?.about == "Cleaned in Projects · not scanned yet" && never?.figure == nil, "before a scan, no number")
+        try check(old?.about == "Cleaned in Projects" && old?.figure == nil && Build(bytes: 0, scanned: true) == nil, "an old scan gives none, an empty one no line")
+        try check(sheet(size, folder: "~/Developer", of: clean).sections?.xcodeBuild == nil, "a folder's Smart Clean takes them itself")
+        let (ready, _, done) = await scanned([found()[2]])
+        defer { done() }
+        let only = sheet(size, of: ready)
+        try check(only.sections?.rest?.lines == [.xcodeBuild] && only.sections?.rest?.total == "", "with all else ready, it is alone: \(String(describing: only.sections))")
     }
 
     private static func noRowMovesUnderATick() async throws {

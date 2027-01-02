@@ -307,7 +307,8 @@ struct BoardReview: Equatable {
     @MainActor static func make(clean: CleanState, busy: Bool, now: Date, appName: OpenAppName = .system,
                                 xcode: XcodePresence = .system, folder: String? = nil,
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
-                                adding: String? = nil, containersReadable: Bool = false, queues: Bool = false) -> BoardReview {
+                                adding: String? = nil, containersReadable: Bool = false, queues: Bool = false,
+                                xcodeBuild: FoundMoreSections.XcodeBuild? = nil) -> BoardReview {
         let locked = SmartCleanLockedCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards)
         var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, locked: locked,
                            sandboxed: SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: containersReadable))
@@ -321,7 +322,9 @@ struct BoardReview: Equatable {
             review.scanTicks = review.openApps.isEmpty || ticksAhead(clean)
         }
         if review.body == .groups {
-            review.divide(clean: clean)
+            // A folder's Smart Clean takes DerivedData itself, and a person who left Xcode's group out is told of none of it.
+            let showsBuild = folder == nil && clean.smartCards.contains { $0.card.id == FoundMoreSections.XcodeBuild.groupID }
+            review.divide(clean: clean, xcodeBuild: showsBuild ? xcodeBuild : nil)
             review.route(clean: clean)
         }
         if let adding, review.body == .groups || review.body == .nothing {
@@ -402,7 +405,7 @@ struct BoardReview: Equatable {
     }
 
     /// Puts the groups in their two sections, with what open apps hold as a line of the second, and says what the added groups are.
-    @MainActor private mutating func divide(clean: CleanState) {
+    @MainActor private mutating func divide(clean: CleanState, xcodeBuild: FoundMoreSections.XcodeBuild?) {
         let cards = Dictionary(clean.smartCards.map { ($0.card.id, $0.card) }, uniquingKeysWith: { first, _ in first })
         for index in rows.indices where rows[index].inUse == nil {
             if let about = cards[rows[index].id].flatMap({ FoundMore.about($0, categories: clean.categories) }) { rows[index].about = about }
@@ -414,7 +417,7 @@ struct BoardReview: Equatable {
         let held = FoundMore.heldBytes(in: clean)
         let open = FoundMore.names(openApps.filter { $0.line.held.bytes != nil }.map(\.line.held.app))
             .flatMap { held > 0 ? FoundMoreSections.OpenApps(names: $0, bytes: held) : nil }
-        sections = FoundMoreSections(cards: layout.cards, rows: rows.map(\.id), ready: ready, openApps: open)
+        sections = FoundMoreSections(cards: layout.cards, rows: rows.map(\.id), ready: ready, openApps: open, xcodeBuild: xcodeBuild)
         // The rows follow the order drawn: opening one asks which of two stands above the other.
         guard let sections else { return }
         let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
