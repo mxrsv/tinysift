@@ -11,6 +11,7 @@ import TinyEngine
         try await theRefreshWaitsForAReviewAndAReviewWaitsForIt()
         try await refreshOnUpdatesNeverRefreshes()
         try await installedLoadsWithoutThePage()
+        try await theAppsTabReadsAheadOfTheLaunchCheck()
         try await noHomebrewSpawnsNothing()
         try await oneCheckAtATime()
         try await switchedOffAsksNothing()
@@ -19,7 +20,7 @@ import TinyEngine
         try await aBusyBackgroundReadKeepsTheList()
         try await aRunningUpdateIsThePagesOwnNotice()
         print(
-            "PASS: 13 app update checks (a running update's progress and Stop are the page's own notice, a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)"
+            "PASS: 14 app update checks (the Apps tab reads ahead of the launch check, a running update's progress and Stop are the page's own notice, a finished run waiting for Done does not hold the refresh, another feature's review or write holds it, a busy background read keeps the list, a visit before the launch check ends forgets nothing, schedule rule, launch refresh then a list-only relaunch, an attempt that never started, refresh and review wait for each other, Refresh on Updates, Installed without the page, the mark is the set seen in a visible window, no Homebrew, one check at a time, switch off)"
         )
     }
 
@@ -192,6 +193,18 @@ import TinyEngine
         await rig.state.cask.openUpdate(["ghostty"])?.value
         await rig.state.cask.update()?.value
         try await waitFor("Installed to be read after the run") { await rig.uninstall.calls.filter { $0 == "list" }.count == before + 1 }
+    }
+
+    /// The Apps tab opened before the launch check starts reads the list itself, and the check then reads no second one.
+    private static func theAppsTabReadsAheadOfTheLaunchCheck() async throws {
+        let rig = make()
+        defer { rig.cleanup() }
+        rig.state.readAppsTab()
+        try await waitFor("Installed to load from the tab") { rig.state.uninstall.apps.count == 2 }
+        rig.state.readAppsTab()
+        try await launch(rig)
+        let lists = await rig.uninstall.calls.filter { $0 == "list" }.count
+        try check(lists == 1, "the tab, the tab again and the launch check share one read: \(lists)")
     }
 
     /// AC-U8: without Homebrew the check spawns nothing past the status and the row has no mark.
