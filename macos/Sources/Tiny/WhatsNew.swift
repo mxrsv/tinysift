@@ -114,6 +114,8 @@ extension AppState {
             showBoard()
             openApplicationsSheet()
         case .search:
+            // A result still waiting for its flight would open over Search, as over `showBoardPopover`.
+            boardResultWaits = nil
             boardAfterDisk = nil
             boardSheet = nil
             guidedGivesWay()
