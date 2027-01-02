@@ -90,7 +90,7 @@ extension BoardFixture {
         func row(_ id: String, _ path: String, _ reason: String?, _ held: String) -> KeptAwake.Row {
             KeptAwake.Row(id: id, name: id, icon: .item(.app(bundlePath: path)), reason: reason, held: held, quits: true)
         }
-        var detail = batteryDetail(percent: 41, state: .onBattery, minutes: 130, drain: 14, health: BatteryHealth(percent: 91, cycles: 412), waits: false)
+        var detail = batteryDetail(percent: 78, state: .onBattery, minutes: 192, drain: 14, health: BatteryHealth(percent: 91, cycles: 412), waits: false)
         detail.awake = KeptAwake(rows: [
             row("Safari", "/Applications/Safari.app", "Video", "1h 12m"),
             KeptAwake.Row(id: "tinysift", name: "tinysift", icon: .tool(.claudeCode), reason: "caffeinate", held: "24m", quits: false),
