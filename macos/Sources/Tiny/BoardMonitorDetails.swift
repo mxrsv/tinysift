@@ -198,7 +198,7 @@ struct BoardPortsDetail: Equatable {
         let id: String
         let port: String
         let name: String
-        /// The agent session's folder the process belongs to.
+        /// The agent session's folder the process belongs to, or the project it runs in (D374).
         let folder: String?
         let icon: StatsRowIcon
         let memory: String
@@ -206,21 +206,36 @@ struct BoardPortsDetail: Equatable {
         let share: Double?
         /// Why there is no Quit; nil where the row has one.
         let locked: String?
+        /// Who a Quit stops, where the row names its app instead.
+        var process: String?
+        /// What the port serves, for the browser (D374).
+        var page: URL?
 
+        var quitLabel: String { "Quit \(process ?? name) on port \(port)" }
         var spoken: String {
             [["Port \(port)", name, folder, memory == BoardPopoverRow.unread ? "memory unavailable" : memory].compactMap { $0 }.joined(separator: ", "), locked]
                 .compactMap { $0 }.joined(separator: ". ")
         }
     }
 
+    /// The ports other machines can reach, and those only this Mac can (D374).
+    struct Section: Equatable, Identifiable {
+        let title: String
+        let rows: [Row]
+        var id: String { title }
+    }
+
     let figure: String?
     let caption: String?
     let rows: [Row]
+    /// The same rows in their groups; empty while `PortReachSwitch` is off.
+    var sections: [Section] = []
     /// Core's own words on what the list cannot see: an empty list never means every port is free.
     let caveat: String?
     let loading: Bool
 
-    init(_ ports: PortsDisplay, groups: [AppGroup], sessions: [AgentSession]) {
+    /// `reach` groups the ports by who can reach them and names their projects (D374); nil draws one list.
+    init(_ ports: PortsDisplay, groups: [AppGroup], sessions: [AgentSession], reach: PortReach? = nil) {
         loading = ports == .loading
         switch ports {
         case .loading:
@@ -240,7 +255,7 @@ struct BoardPortsDetail: Equatable {
             caveat = words
         case .rows(let open, let words):
             figure = "\(Self.count(ports)) \(BoardFigure.open)"
-            caption = Self.holders(ports).map { "Held by \($0)" }
+            caption = reach == nil ? Self.holders(ports).map { "Held by \($0)" } : Self.reached(open)
             let most = open.compactMap { $0.process?.memoryBytes }.max() ?? 0
             rows = open.map { row in
                 let memory = row.process?.memoryBytes
@@ -249,9 +264,19 @@ struct BoardPortsDetail: Equatable {
                 let app = row.process.flatMap { process in groups.first { $0.bundlePath != nil && $0.members.contains { $0.identity == process.identity } } }
                 let icon: StatsRowIcon = if let session { .tool(session.tool) } else if let path = app?.bundlePath { .item(.app(bundlePath: path)) }
                     else { .item(.symbol(row.blockedReason == nil ? "terminal" : "gearshape")) }
-                return Row(id: row.id, port: "\(row.port)", name: row.ownerName, folder: session?.label, icon: icon,
+                // A server started in a terminal belongs to the terminal's group and keeps its own name.
+                let holds = app?.bundlePath.flatMap { path in row.process.map { PortReach.isOwn($0, of: path) } } ?? false
+                let named = reach != nil && session == nil && holds ? app?.name : nil
+                let project = reach?.project(of: row).map { ($0 as NSString).lastPathComponent }
+                return Row(id: row.id, port: "\(row.port)", name: named ?? row.ownerName, folder: session?.label ?? project, icon: icon,
                            memory: memory.map { ResourceFormat.bytes(Double($0)) } ?? BoardPopoverRow.unread,
-                           share: memory.flatMap { most > 0 ? Double($0) / Double(most) : nil }, locked: row.blockedReason)
+                           share: memory.flatMap { most > 0 ? Double($0) / Double(most) : nil }, locked: row.blockedReason,
+                           process: named == nil ? nil : row.ownerName, page: reach == nil ? nil : PortReach.page(row, in: open))
+            }
+            if reach != nil {
+                let reachable = Set(open.filter(PortReach.isOpen).map(\.id))
+                sections = [Section(title: "Open to your network", rows: rows.filter { reachable.contains($0.id) }),
+                            Section(title: "This Mac only", rows: rows.filter { !reachable.contains($0.id) })].filter { !$0.rows.isEmpty }
             }
             caveat = words
         }
@@ -259,7 +284,7 @@ struct BoardPortsDetail: Equatable {
 
     /// The question before a port's process is asked to quit. It names every port the process holds and what it belongs to: a name and a
     /// PID do not tell two `node`s apart. Nil where the list no longer holds the row, or the process may not quit.
-    static func quitRequest(_ id: String, in ports: PortsDisplay, groups: [AppGroup], sessions: [AgentSession]) -> ActionRequest? {
+    static func quitRequest(_ id: String, in ports: PortsDisplay, groups: [AppGroup], sessions: [AgentSession], reach: PortReach? = nil) -> ActionRequest? {
         guard case .rows(let rows, _) = ports, let row = rows.first(where: { $0.id == id }), row.blockedReason == nil, let process = row.process else { return nil }
         let held = Set(rows.filter { $0.process?.identity == process.identity }.map(\.port)).sorted().map { "\($0)" }
         let names = held.count > 4 ? held.prefix(4) + ["\(held.count - 4) more"] : held
@@ -267,7 +292,8 @@ struct BoardPortsDetail: Equatable {
         let session = sessions.first { $0.members.contains { $0.identity == process.identity } }
         let app = groups.first { $0.bundlePath != nil && $0.members.contains { $0.identity == process.identity } }
         let owner = session.map { "It is part of the \($0.tool.displayName) session “\($0.label)”." } ?? app.map { "It is part of \($0.name)." }
-        let message = ["PID \(process.pid) holds port\(held.count == 1 ? "" : "s") \(list).", owner, "Unsaved work in it may be lost."]
+        let runs = session == nil ? reach.flatMap { reach in reach.project(of: row).map { "It runs in \(reach.short($0))." } } : nil
+        let message = ["PID \(process.pid) holds port\(held.count == 1 ? "" : "s") \(list).", owner, runs, "Unsaved work in it may be lost."]
         return ActionRequest(target: .process(process, .graceful), title: "Quit “\(process.name)” on port \(row.port)?",
                              message: message.compactMap { $0 }.joined(separator: " "), confirmLabel: "Quit", isDestructive: false,
                              summary: "Quit \(ActionCopy.label(process))")
@@ -280,6 +306,13 @@ struct BoardPortsDetail: Equatable {
     static func count(_ ports: PortsDisplay) -> Int {
         guard case .rows(let rows, _) = ports else { return 0 }
         return Set(rows.map(\.port)).count
+    }
+
+    /// `2 can be reached from your network`; a port with one holder open and another not counts once.
+    static func reached(_ rows: [PortRow]) -> String {
+        let open = Set(rows.filter(PortReach.isOpen).map(\.port)).count
+        if open > 0 { return "\(open) can be reached from your network" }
+        return Set(rows.map(\.port)).count == 1 ? "Only this Mac can reach it" : "Only this Mac can reach them"
     }
 
     /// `6 processes`, `1 process`; nil with none.

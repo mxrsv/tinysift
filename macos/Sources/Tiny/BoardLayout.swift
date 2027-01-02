@@ -206,6 +206,9 @@ enum BoardLayout {
         static let floor: CGFloat = 3
         /// How many ports show before the list scrolls.
         static let portRows = 8
+        /// A group's name over its ports, and the round button that opens one in the browser (D374).
+        static let portHeading: CGFloat = 28
+        static let browse: CGFloat = 24
         static let inset = Theme.Space.s5
         static let button: CGFloat = 32
     }

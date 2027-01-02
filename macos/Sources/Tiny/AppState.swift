@@ -9,6 +9,8 @@ protocol ProcessEngine: Sendable {
     func listeners() async throws -> FfiListeners
     /// The folders agent sessions run from, for naming them; a PID that cannot be read has no entry.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String]
+    /// The same for exact processes: one whose PID now belongs to another process has no entry.
+    func workingDirectories(of identities: [ProcessIdentity]) async -> [UInt32: String]
     /// The machine's totals without walking processes, read between process reads (SP96); `nil` when the engine has none.
     func totals() async -> FfiSystemUsage?
     /// Only these processes, read for the open detail panel at the totals' pace (DA-core3, SP96); a PID not yet measured says so
@@ -19,6 +21,8 @@ protocol ProcessEngine: Sendable {
 extension ProcessEngine {
     /// An engine that cannot read folders leaves every session's folder unknown.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String] { [:] }
+    /// An engine that cannot check identities trusts the PIDs.
+    func workingDirectories(of identities: [ProcessIdentity]) async -> [UInt32: String] { await workingDirectories(identities.map(\.pid)) }
     /// An engine without a totals read leaves the totals at the last process read's.
     func totals() async -> FfiSystemUsage? { nil }
     /// An engine without a PID read leaves the open panel on the last list read's figures.
@@ -328,6 +332,8 @@ final class AppState {
     private(set) var refreshing = false
     private(set) var detailLoading = false
     private(set) var listeners: FfiListeners?
+    /// Where the processes holding a port run, by PID (D374); empty while `PortReachSwitch` is off.
+    private(set) var listenerFolders: [UInt32: String] = [:]
     private(set) var listenersError: String?
     /// The window is on screen. The window's chart, detail and ports, and the popover's sessions and top apps, each read only
     /// while their own reader is open, and nothing reads while the Mac sleeps. The window's history, freshness and probes
@@ -1423,9 +1429,11 @@ final class AppState {
         lastPortsProbe = now
         do {
             let result = try await processEngine.listeners()
+            let holders = PortReachSwitch.isOn ? Array(Set(result.listeners.compactMap { $0.process?.identity })) : []
+            let folders = holders.isEmpty ? [:] : await processEngine.workingDirectories(of: holders)
             try Task.checkCancellation()
             guard interval == visibleInterval else { return }
-            applyListeners(result)
+            applyListeners(result, folders: folders)
         } catch is CancellationError { return }
         catch {
             guard interval == visibleInterval else { return }
@@ -1458,14 +1466,16 @@ final class AppState {
                               cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine, over: over)
     }
 
-    func applyListeners(_ result: FfiListeners) {
+    func applyListeners(_ result: FfiListeners, folders: [UInt32: String] = [:]) {
         listeners = result
+        listenerFolders = folders
         listenersError = nil
     }
 
     /// A failed probe is an error state, never an empty list.
     func recordListenersError(_ error: any Error) {
         listeners = nil
+        listenerFolders = [:]
         listenersError = "Cannot read listening ports. \(ActionCopy.describe(error))"
     }
 

@@ -331,6 +331,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   A medium tile shows [what its figure counts](../../macos/Sources/Tiny/BoardTileMarks.swift) as icons: the apps with an update on **Updates**, the browsers with something to clean, the kinds of your largest files.
 - **Apps** also has **Updates** and **Leftovers**, two doors to the Applications sheet. [**Monitor**](../../macos/Sources/Tiny/BoardMonitor.swift) also has **Battery**,
   **Heat**, **Network** and **Ports**. Each tile opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in small grains, Battery's lists what used the most since the charger was unplugged, and the words a tile leaves out show under the pointer.
+  In a build with **Ports Open to the Network** on (Develop menu; off in a release), [**Ports**](../../macos/Sources/Tiny/PortReach.swift) is in two
+  groups: **Open to your network**, which other devices can reach unless a firewall stops them, and **This Mac only**. A row names its app and the
+  project folder its server runs in, and the globe under the pointer opens the port in your browser; databases and macOS's own services have none.
 - **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the
   disk, the battery, the heat or an agent's limit.
 - What a [scan from before this launch](../../macos/Sources/Tiny/LastScanLook.swift) found is gray, with a clock and its age; the round button on

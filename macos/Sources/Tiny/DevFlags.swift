@@ -14,6 +14,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// Which ports other machines can reach, in the Ports popover (`PortReachSwitch`).
+    case portReach = "TinyDevPortReach"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
 
@@ -26,6 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
+        case .portReach: "Ports Open to the Network"
         case .smartCleanPutBack: "Smart Clean Put Back"
         }
     }

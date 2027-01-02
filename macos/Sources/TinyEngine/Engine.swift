@@ -154,6 +154,16 @@ public actor Engine {
         }
     }
 
+    /// The same for exact processes: a PID reused since it was listed has no entry, so a folder never names another process.
+    public nonisolated func workingDirectories(of identities: [ProcessIdentity]) async -> [UInt32: String] {
+        let folders = await workingDirectories(identities.map(\.pid))
+        let session = self.session
+        return await Self.onQueue(Self.telemetryQueue) {
+            let alive = identities.filter { session.processIdentityAlive(pid: $0.pid, startTime: $0.startTime) }.map(\.pid)
+            return folders.filter { alive.contains($0.key) }
+        }
+    }
+
     /// Signals one confirmed process. Runs off both the main actor and this actor:
     /// the up to two-second settle must not stall sampling. Core takes no session
     /// gate for a signal, so a running scan never refuses it.
