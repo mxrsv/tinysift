@@ -163,6 +163,8 @@ import TinyEngine
         try check(state.boardMemory == nil && state.boardAppIcons.isEmpty, "the switch off shows none of it")
         ReadyAtLaunchSwitch.override = true
         state.forgetKeptLists()
+        try check(state.launchMemory == kept, "the folders left alone change no tile's figure")
+        state.forgetMemory()
         try check(state.launchMemory == nil && !FileManager.default.fileExists(atPath: rig.store.memoryFile.path), "Reset all settings forgets it")
     }
 
@@ -186,6 +188,18 @@ import TinyEngine
         await scan.value
         second.recordFound()
         try check(second.rescanOnOpen(.largeFiles) == nil && !second.largeFiles.isScanning, "one that was stopped does not start again")
+
+        // Nothing found last time: no list to open onto, and a stop must not turn `Nothing to clean` into never scanned.
+        await rig.largeFiles.use([])
+        await second.largeFiles.scan()?.value
+        second.recordFound()
+        let third = await rig.launch()
+        let empty = try require(third.rescanOnOpen(.largeFiles), "a tool that found nothing scans too")
+        third.recordFound()
+        third.largeFiles.cancel()
+        await empty.value
+        third.recordFound()
+        try check(third.foundTotals[Screen.largeFiles.rawValue]?.bytes == 0, "its figure stays after a stop")
     }
 
     private static func aSheetScansNothingByItselfWhereItMustNot() async throws {
@@ -235,5 +249,12 @@ import TinyEngine
         await scan.value
         try check(review().body == .groups, "the new groups take their place")
         try check(state.rescanOnOpen(.clean) == nil, "and are not scanned over")
+
+        let stopped = await rig.launch()
+        let byHand = stopped.clean.scan(categoryIDs: stopped.clean.smartScanIDs)
+        stopped.clean.cancel()
+        await byHand?.value
+        stopped.clean.setTrashesRebuilt(!stopped.clean.trashesRebuilt)
+        try check(stopped.rescanOnOpen(.clean) == nil, "nor does one the person stopped start again, whatever clears its message")
     }
 }

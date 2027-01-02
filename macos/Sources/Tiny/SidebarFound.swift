@@ -130,7 +130,8 @@ extension AppState {
             case .lost, .stopped:
                 foundSeen.remove(key)
                 // A scan that failed or was stopped changed nothing on disk: with a list to open onto, the last one keeps its figure.
-                if keptLists[key] == nil { next[key] = nil }
+                // Nor did one that the sheet started as it opened.
+                if keptLists[key] == nil, !rescannedOnOpen.contains(where: { $0.foundScreen == screen }) { next[key] = nil }
             case .needsAccess:
                 // Nothing was found and not all was read: a zero kept from it would say `Nothing to clean` after a relaunch, and an older figure is no longer true.
                 foundSeen.remove(key)

@@ -228,6 +228,8 @@ extension AppState {
             let marks = (reading.marks?.marks ?? []).compactMap { mark -> String? in if case .app(let path) = mark { path } else { nil } }
             next.updates = LaunchMemory.take(.init(count: count, partly: reading.partly, marks: marks, total: reading.marks?.total), over: next.updates, now: now)
         }
+        // The sources now say nothing for sure, so a count from before them is no longer what the board said last.
+        if reading.outdated == .unchecked { next.updates = nil }
         if case .loaded = loginItems.phase, case .count(let on) = reading.loginItemsOn {
             next.loginItemsOn = LaunchMemory.take(on, over: next.loginItemsOn, now: now)
         }
@@ -288,13 +290,26 @@ extension AppState {
         }
         return switch own {
         case .clean:
-            smartCleanFolder == nil && clean.lastScan != nil && clean.discovery == nil && clean.phase == .idle && clean.error == nil
-                && !clean.stoppedScanSaid && !clean.scanBlocked && !clean.reviewing
+            smartCleanFolder == nil && clean.lastScan != nil && clean.discovery == nil && clean.phase == .idle && clean.scanFailure == nil
+                && !clean.scanCancelled && !clean.scanBlocked && !clean.reviewing
         case .largeFiles: largeFilesFolder == nil && only(.largeFiles)
         case .duplicates: duplicatesFolder == nil && only(.duplicates)
         case .projects: only(.projects)
         case .browsers: only(.browsers)
         default: false
+        }
+    }
+}
+
+extension RunningScan {
+    /// The page whose kept figure this scan replaces.
+    var foundScreen: AppState.Screen? {
+        switch self {
+        case .largeFiles: .largeFiles
+        case .duplicates: .duplicates
+        case .projects: .projects
+        case .browsers: .browsers
+        default: nil
         }
     }
 }

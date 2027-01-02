@@ -224,7 +224,7 @@ extension AppState {
         store.remove(screen)
     }
 
-    /// `Reset all settings`: the four lists, the figures they belong to and what the board said last, on disk and in this run.
+    /// `Reset all settings`: the four lists and the figures they belong to, on disk and in this run.
     func forgetKeptLists() {
         guard keptListStore != nil else { return }
         for screen in Self.foundScreens {
@@ -233,7 +233,6 @@ extension AppState {
             foundForgotten[screen.rawValue] = keptScanDate(screen)
         }
         SidebarFoundStore.save(foundTotals, to: defaults)
-        forgetMemory()
     }
 
     /// Deletes the lists that reached 7 days, at launch and while the app stays open.
