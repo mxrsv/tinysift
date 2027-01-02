@@ -22,7 +22,7 @@ struct SearchPanel: View {
         SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date(), goals: goals(query)), query: query, keep: keep)
     }
 
-    private static func goals(_ query: String) -> [SpaceGoal] { SpaceGoalSwitch.isOn ? SpaceGoal.parse(query) ?? [] : [] }
+    private static func goals(_ query: String) -> [SpaceGoal] { SpaceGoal.parse(query) ?? [] }
 }
 
 private struct SearchPanelKeys: View {
