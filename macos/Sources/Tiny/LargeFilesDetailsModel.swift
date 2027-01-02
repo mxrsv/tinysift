@@ -66,6 +66,9 @@ struct LargeFilesDetails: Equatable {
         case .copies:
             whatItIs = LargeFilesCopiesCopy.whatItIs(file)
             ifRemoved = LargeFilesCopiesCopy.ifRemoved(file)
+        case .deviceBackups:
+            whatItIs = LargeFilesBackupCopy.whatItIs(file)
+            ifRemoved = "\(LargeFilesBackupCopy.onlyCopy(file)) \(Self.trashSentence)"
         case .elsewhere:
             whatItIs = LargeFilesElsewhereCopy.whatItIs(file)
             ifRemoved = LargeFilesElsewhereCopy.ifRemoved(file)
@@ -90,6 +93,7 @@ struct LargeFilesDetails: Equatable {
     /// A Copies row is a recording saved twice or an archive unpacked beside it (LV-L6); the lens tells which.
     static func kindName(_ file: FfiLargeFile) -> String {
         switch file.groupKind {
+        case .deviceBackups: "Device backup"
         case .installers: "Installer"
         case .copies: file.lensKind == .archive ? "Archive" : "Video"
         default: "File"

@@ -197,8 +197,8 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
 
 ## Large Files
 
-- **Large Files group** (`Group`) — One of the five lists of the app's Large Files page, by how
-  sure a removal is: `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
+- **Large Files group** (`Group`) — One of the lists of the app's Large Files page, by how
+  sure a removal is: `device_backups` (only when the scan asks), `copies`, `installers`, `only_copy`, `other_large`, `elsewhere` (group 5,
   listed and never movable). Not: Clean's `CategoryGroup` or section. Rules:
   [Large Files](clean.md#large-files).
 - **Wider rules** (`FfiLargeFilesScanOptions::wider`) — The scan that also searches git
@@ -206,6 +206,9 @@ Canonical engine, CLI and FFI vocabulary. Native presentation rules live in [DES
   ([rules](clean.md#large-files)).
 - **Document package** (`PackageStamp`) — A document macOS keeps as a folder and shows as one item, such as a Logic
   project: one row, moved whole. Not: an app or a media library.
+- **Device backup** (`DeviceBackup`) — A finished iPhone or iPad backup Finder keeps on the Mac: one
+  row, moved whole to the Trash ([rules](clean.md#large-files)). Not: a Time Machine backup, or the
+  copy Browsers makes before a privacy clean.
 - **Scan floor** (`SCAN_FLOOR_BYTES`) — 100 MB: nothing smaller is listed by any group.
 - **Size filter** (`SIZE_FILTER_BYTES`, `groups_3_4_min_bytes`) — The minimum, 100 MB (the
   default), 500 MB or 1 GB, that groups 3 and 4 list from; no other group follows it.

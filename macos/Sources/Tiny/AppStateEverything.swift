@@ -284,9 +284,9 @@ extension AppState {
         }
     }
 
-    /// What only another app can remove is listed but not counted, as in the tool's own figure.
+    /// What only another app can remove, and a device backup, are listed but not counted, as in the tool's own figure.
     private var everythingLargeItems: [ScanEverythingFound.Item] {
-        largeFiles.found.filter { !$0.isElsewhere }.map { ScanEverythingFound.Item(path: $0.path, bytes: $0.freesBytes) }
+        largeFiles.found.filter(\.countsInTotal).map { ScanEverythingFound.Item(path: $0.path, bytes: $0.freesBytes) }
     }
 
     /// The extra copies: the one that stays is not counted.

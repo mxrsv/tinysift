@@ -6,7 +6,7 @@ import TinyEngine
 protocol LargeFilesEngine: Sendable {
     /// `root` nil scans the whole home; a folder inside the home lists only what lies inside it (Storage's `Find Large Files Here`).
     /// `groups34MinBytes` is where groups 3 and 4 start (LV-L5); the page asks for core's floor and filters its own list.
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, deviceBackups: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview
     func largeFilesMove(_ previewId: String, token: CancellationToken, progress: any ProgressListener) async throws -> FfiLargeFilesMoveReport
@@ -64,6 +64,8 @@ final class LargeFilesState {
     /// How many files the running move is taking to the Trash; nil outside a move (a preview or an Undo is not one). UR-L1's notice
     /// shows while it is set and the move's own result replaces it.
     private(set) var moving: Int?
+    /// The files of that move, for the word its line uses.
+    private(set) var movingItems: [FfiLargeFile] = []
     /// How many of them the move is through, from core's progress.
     private(set) var movedSoFar = 0
     /// Stop was pressed and the move has not ended yet: core finishes the file in flight and attempts no other.
@@ -171,6 +173,7 @@ final class LargeFilesState {
         self.token = token
         phase = .scanning
         let mediaLibraries = readsMediaLibraries()
+        let deviceBackups = DeviceBackupsSwitch.isOn
         if keepsList { problem = ownProblem } else { clearList() }
         checked = 0
         let engine = engine
@@ -179,7 +182,7 @@ final class LargeFilesState {
         let relay = ProgressRelay { update in Task { @MainActor [weak self] in self?.receive(update, for: id) } }
         let task = Task {
             do {
-                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, mediaLibraries: mediaLibraries, token: token, progress: relay)
+                let scan = try await engine.largeFilesScan(root: asked, groups34MinBytes: floor, mediaLibraries: mediaLibraries, deviceBackups: deviceBackups, token: token, progress: relay)
                 if endingScan == id {
                     // Core had finished before Stop reached it and holds only the new list now, so the page shows that one: the ids of
                     // the list Stop gave back would no longer move anything.
@@ -412,10 +415,13 @@ final class LargeFilesState {
         refilter(LargeFilesFilter(kind: nil, minBytes: bytes))
     }
 
+    /// The newest device backup of the list, when there is more than one: its row says so.
+    var newestBackupID: String? { LargeFilesBackupCopy.newest(in: found) }
+
     /// The figure above the list and the chips' counts read the same rows the list holds.
     var summary: LargeFilesSummary { LargeFilesSummary(found: found, filter: filter) }
     /// The board's tile and the sidebar: every file Move to Trash could take, whatever the filters show, so it is the sheet's figure with
-    /// no filter on. A row to remove elsewhere (a virtual machine) is not in it, as it is not in the sheet's total.
+    /// no filter on. A row to remove elsewhere (a virtual machine) and a device backup are not in it, as they are not in the sheet's total.
     var foundTotal: LargeFilesFigure { LargeFilesSummary(found: found, filter: unfiltered).total }
     /// The size `foundTotal` starts from (`100 MB`), for the tile's caption.
     var floorShort: String { unfiltered.floorShort }
@@ -475,7 +481,7 @@ final class LargeFilesState {
                 }
                 // Held before the dialog opens, so an answer that comes back at once still finds it.
                 previewed = preview
-                present(LargeFilesCopy.confirmation(preview.items, hidden: hidden), preview.previewId)
+                present(LargeFilesCopy.confirmation(preview.items, hidden: hidden, newestBackup: newestBackupID), preview.previewId)
             } catch {
                 problem = Self.refusal(error)
                 if case .PreviewInvalid = error as? FfiError { phase = .idle; found = []; picked = [] }
@@ -497,7 +503,7 @@ final class LargeFilesState {
         guard confirmed else { return nil }
         // A scan that started elsewhere while the confirmation was open: core would refuse the move, so nothing is sent.
         if let scan = scanElsewhere() { problem = ActionCopy.waitsForScan(scan); return nil }
-        let summary = "Move \(LargeFilesCopy.files(preview.items.count)) to the Trash"
+        let summary = "Move \(LargeFilesBackupCopy.count(preview.items.count, of: preview.items)) to the Trash"
         let marker = UUID()
         guard actions.beginTracked(marker, summary: summary, items: preview.items.map { PlannedRemoval(path: $0.path, bytes: $0.freesBytes) }) else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
@@ -511,6 +517,7 @@ final class LargeFilesState {
         isWorking = true
         holdsActionGuard = true
         moving = preview.items.count
+        movingItems = preview.items
         movedSoFar = 0
         notice = nil
         problem = nil
@@ -551,7 +558,7 @@ final class LargeFilesState {
         if summary.moved > 0 { lastMove = summary }
         notice = summary.moved > 0 ? LargeFilesCopy.moved(summary) : LargeFilesCopy.moveFailed
         problem = LargeFilesCopy.stayedReasons(summary.reasons)
-        if let stopped = report.stopped { problem = LargeFilesCopy.stopped(stopped, notAttempted: summary.notAttempted) }
+        if let stopped = report.stopped { problem = LargeFilesCopy.stopped(stopped, notAttempted: summary.notAttempted, of: shown) }
     }
 
     private func drop(_ gone: Set<String>) {
@@ -605,7 +612,7 @@ final class LargeFilesState {
         guard canUndo, let move = lastMove, let moveID = move.moveID else { return nil }
         // A mutation like any other: the shared guard and an in-flight marker cover it while it runs.
         let marker = UUID()
-        guard actions.beginTracked(marker, summary: "Put \(LargeFilesCopy.files(move.files.count)) back from the Trash") else {
+        guard actions.beginTracked(marker, summary: "Put \(LargeFilesBackupCopy.count(move.files.count, of: move.files)) back from the Trash") else {
             problem = actions.notice?.text ?? ActionCopy.busy.text
             return nil
         }
@@ -624,7 +631,7 @@ final class LargeFilesState {
                 returnedPaths(restored.map(\.path))
                 let stayed = move.files.filter { !back.contains($0.id) }
                 lastMove = stayed.isEmpty ? nil : move.keeping(stayed)
-                notice = LargeFilesCopy.undone(report)
+                notice = LargeFilesCopy.undone(report, of: move.files)
                 problem = nil
             } catch {
                 problem = Self.refusal(error)

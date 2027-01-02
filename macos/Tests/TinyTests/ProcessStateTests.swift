@@ -84,6 +84,7 @@ import TinyEngine
             try await LargeFilesDetailsTests.run()
             try await LargeFilesElsewhereTests.run()
             try await LargeFilesCopiesTests.run()
+            try await LargeFilesBackupsTests.run()
             try await ParallelScansTests.run()
             try await WaitingStatesTests.run()
             try await LargeFilesPageTests.run()

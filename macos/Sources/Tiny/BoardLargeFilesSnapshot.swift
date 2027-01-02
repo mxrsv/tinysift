@@ -13,16 +13,21 @@ import TinyEngine
 /// count. `board-large-files-rescanning` (D291): Scan Again over the list of `board-large-files`. `board-large-files-none`: a scan that found nothing to move. `board-large-files-failed`: a scan that could not finish.
 /// `board-large-files-from-disk` (D154, D158): the sheet opened from the Startup disk sheet, the crumb and Back above the list.
 /// `board-large-files-more`: the same list at the window's minimum width with a size floor raised, one group past its ten, `Show N more`.
+/// `board-large-files-backups`: three invented iPhone and iPad backups lead the list, one ticked. `board-large-files-backups-confirm`: its confirmation.
 /// `board-large-files-left-out`: `See what and why`, the places the scan leaves out.
 extension Main {
     static let boardLargeFilesScenes: Set<SnapshotScene> = [.boardLargeFiles, .boardLargeFilesMoved, .boardLargeFilesNever, .boardLargeFilesScanning, .boardLargeFilesRescanning,
                                                             .boardLargeFilesNone, .boardLargeFilesFailed, .boardLargeFilesMore,
-                                                            .boardLargeFilesFromDisk, .boardLargeFilesEmptied, .boardLargeFilesLeftOut]
+                                                            .boardLargeFilesFromDisk, .boardLargeFilesEmptied, .boardLargeFilesLeftOut,
+                                                            .boardLargeFilesBackups, .boardLargeFilesBackupsConfirm]
 
     @MainActor static func renderBoardLargeFiles(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let hold = DisplayScanHold()
+        let backups = [.boardLargeFilesBackups, .boardLargeFilesBackupsConfirm].contains(scene)
+        if backups { DeviceBackupsSwitch.override = true }
+        defer { DeviceBackupsSwitch.override = nil }
         let engine = DisplayLargeFilesEngine(empty: scene == .boardLargeFilesNone, held: scene == .boardLargeFilesScanning, rescans: hold,
-                                             worst: scene == .boardLargeFilesMore, fails: scene == .boardLargeFilesFailed)
+                                             worst: scene == .boardLargeFilesMore, fails: scene == .boardLargeFilesFailed, backups: backups)
         let state = AppState(largeFilesEngine: engine, markerDirectory: markers, cleanDefaults: cleanDefaults)
         let files = state.largeFiles
         var stalled: Task<Void, Never>?
@@ -43,6 +48,9 @@ extension Main {
         }
         if scene == .boardLargeFiles, let first = files.sections.first?.files.first { files.openDetails(first.id) }
         if scene == .boardLargeFilesMore, let raised = files.sizes.choicesBytes.first(where: { $0 > files.sizes.defaultBytes }) { files.setSizeFilter(raised) }
+        var confirmation: ConfirmationCopy?
+        if backups, let first = files.found.first(where: \.isDeviceBackup) { files.toggle(first.id) }
+        if scene == .boardLargeFilesBackupsConfirm { await files.requestMove { copy, _ in confirmation = copy }?.value }
         if scene == .boardLargeFilesMoved {
             var previewId: String?
             await files.requestMove { previewId = $1 }?.value
@@ -69,6 +77,12 @@ extension Main {
                                                  trail: scene == .boardLargeFilesFromDisk ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
                                                  freed: scene == .boardLargeFilesEmptied ? BoardTrashFreedLine(freed: emptied) {} : nil,
                                                  showsLeftOut: scene == .boardLargeFilesLeftOut)
+                    }
+                    if let confirmation {
+                        ZStack {
+                            Theme.scrim
+                            ConfirmDialogCard(copy: confirmation, respond: { _ in })
+                        }
                     }
                 }
                 .environment(\.fileModifiedAt, { _ in modified })

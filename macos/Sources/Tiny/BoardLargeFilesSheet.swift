@@ -42,12 +42,17 @@ import TinyEngine
         let picked = files.pickedFiles
         let line = files.pickLine
         // The card counts what the figure counts: a pick the size floor hides is in the footer's words, not in the bar.
-        let counted = files.found.filter { !$0.isElsewhere && files.filter.passesLimits($0) }
+        let counted = files.found.filter { $0.countsInTotal && files.filter.passesLimits($0) }
         let pickedCounted = counted.filter { files.isPicked($0.id) }
         let whole = summary.total.bytes
         let share = whole == 0 ? 0 : min(Double(LargeFilesFigure(files: pickedCounted).bytes) / Double(whole), 1)
         let parts = summary.total.parts
-        let legend = picked.isEmpty ? Self.nothingSelected : "\(LargeFilesFigure(files: picked).text) selected"
+        // A backup's size is not in the card's figure, so beside it a picked backup is a count, never more GB than the whole.
+        let pickedBackups = picked.filter(\.isDeviceBackup), pickedFiles = picked.filter { !$0.isDeviceBackup }
+        let backupCount = pickedBackups.isEmpty ? nil : LargeFilesBackupCopy.count(pickedBackups.count, of: pickedBackups)
+        let legend = picked.isEmpty ? Self.nothingSelected
+            : pickedFiles.isEmpty ? "\(backupCount ?? "") selected"
+            : ["\(LargeFilesFigure(files: pickedFiles).text) selected", backupCount].compactMap { $0 }.joined(separator: " · ")
         let scope = folder ?? LookLargeFilesHubModel.homeScope
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
         // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
@@ -62,6 +67,9 @@ import TinyEngine
             words = Self.nothingSelected
         } else if let hidden = line.hidden {
             words = "\(picked.count) selected · \(hidden) hidden by filter"
+        } else if picked.contains(where: \.isDeviceBackup) {
+            // A backup is not one of the card's files, so there is no "of N" to count it in.
+            words = "\(picked.count) selected"
         } else {
             words = "\(picked.count) of \(summary.files) selected"
         }
@@ -99,7 +107,8 @@ import TinyEngine
     }
 
     /// D93, D105: `All` with no count, then only the kinds that have files at this size (a selected kind stays so the way back shows);
-    /// Virtual machines says its rows are listed only, so the chips never contradict the card's file count.
+    /// Virtual machines says its rows are listed only, and a kind with device backups how many of its rows the card leaves out, so the chips
+    /// never contradict the card's file count.
     static func chips(_ files: LargeFilesState) -> [BoardToolChip] {
         let all = files.found, filter = files.filter
         var chips = [BoardToolChip(id: "all", title: "All", selected: filter.kind == nil, spoken: "All kinds")]
@@ -107,7 +116,7 @@ import TinyEngine
             let count = filter.count(of: kind, in: all)
             guard count > 0 || filter.kind == kind else { continue }
             let listedOnly = kind == .virtualMachine && LargeFilesFilter.machinesListedOnly(all, minBytes: filter.minBytes)
-            let note = listedOnly ? filter.machinesNote(all) : nil
+            let note = listedOnly ? filter.machinesNote(all) : filter.backupsNote(kind, all)
             chips.append(BoardToolChip(id: kind.rawValue, title: kind.name, count: count, note: note, selected: filter.kind == kind,
                                        spoken: [kind.fullName, "\(count)", note].compactMap { $0 }.joined(separator: ", ")))
         }

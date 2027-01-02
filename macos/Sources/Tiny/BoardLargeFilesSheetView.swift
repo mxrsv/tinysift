@@ -304,6 +304,7 @@ struct BoardLargeFilesSheetView: View {
 
     /// The reason, then a copy's video length, which the row has no other room for.
     private func reason(_ file: FfiLargeFile) -> String {
+        if file.isDeviceBackup { return LargeFilesBackupCopy.caption(file, now: now, newest: file.id == files.newestBackupID) }
         guard let length = file.slotIcon.caption, file.slotIcon.layout == .timed else { return file.displayReason }
         return "\(file.displayReason) · \(length)"
     }
@@ -324,7 +325,7 @@ struct BoardLargeFilesSheetView: View {
                 }
                 if let onDisk = details.onDisk { fact("On disk", onDisk) }
                 if let from = details.from { fact("From", from) }
-                if let age = details.age { fact(LargeFilesDetails.ageLabel, age) }
+                if let age = details.age { fact(file.isDeviceBackup ? LargeFilesBackupCopy.dateLabel : LargeFilesDetails.ageLabel, age) }
                 fact("Where", details.folder, cutsHead: true)
                 if file.isElsewhere, file.appRunning, let app = file.appName { fact("Status", "\(app) is running") }
             }

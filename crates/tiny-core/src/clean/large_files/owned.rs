@@ -278,7 +278,7 @@ pub const KNOWN_LOCATIONS: &[(KnownLocation, &str)] = &[
     (KnownLocation::Colima, ".colima/_lima"),
     (
         KnownLocation::DeviceBackups,
-        "Library/Application Support/MobileSync/Backup",
+        super::device_backups::BACKUP_FOLDER,
     ),
     (KnownLocation::CloudStorage, "Library/CloudStorage"),
     (

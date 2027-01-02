@@ -5,13 +5,15 @@ import TinyEngine
 // Core decides what a file is, what it frees and why; Swift names the groups, formats the figures and words the confirmation.
 //
 // Public API
-//   LargeFilesGroup          the groups the page draws, in order (Copies, Installers, May be your only copy, Other large files, Remove these elsewhere)
+//   LargeFilesGroup          the groups the page draws, in order (iPhone and iPad backups, Copies, Installers, May be your only copy, Other large files, Remove these elsewhere)
 //   LargeFilesSection        one group on screen: its files, what they free and what is picked
 //   LargeFilesFigure         one figure the way the app's other Clean figures read (FG-L1; an inexact one is an upper bound)
 //   LargeFilesCopy           the bar, the confirmation and the outcome sentences
 
-/// The raw values are core's group identifiers; the cases are in GR1's order.
+/// The raw values are core's group identifiers; the cases are in GR1's order, after the backups.
 enum LargeFilesGroup: String, CaseIterable, Sendable {
+    /// Only while `DeviceBackupsSwitch` is on; each may be the only copy of what the device held.
+    case deviceBackups = "device_backups"
     case copies
     case installers
     case onlyCopy = "only_copy"
@@ -21,6 +23,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
+        case .deviceBackups: "iPhone and iPad backups"
         case .copies: "Copies"
         case .installers: "Installers"
         // Core groups these by kind and hashes nothing: another copy may be anywhere, so the title claims none.
@@ -33,7 +36,7 @@ enum LargeFilesGroup: String, CaseIterable, Sendable {
     /// Beside the title, only where the rows do not say it themselves: each Copies, Installers and Only copy row gives its own reason.
     var detail: String {
         switch self {
-        case .copies, .installers, .onlyCopy, .otherLarge: ""
+        case .deviceBackups, .copies, .installers, .onlyCopy, .otherLarge: ""
         case .elsewhere: "from here they free nothing, or leave an app’s list pointing at nothing"
         }
     }
@@ -136,14 +139,24 @@ enum LargeFilesCopy {
     /// can be undone, so the action is not red. `items` are the preview's, in the order core will move them. `hidden` are the IDs of
     /// picks the kind chip or the size filter hides: the list behind the dialog does not show them, so they come first, each says so,
     /// and a sentence counts them, so a move whose picks are all hidden never reads as a move of nothing.
-    static func confirmation(_ items: [FfiLargeFile], hidden: Set<String> = []) -> ConfirmationCopy {
+    /// A device backup changes the whole dialog (`LargeFilesBackupCopy`): it names the device and the date, and asks to look at iCloud first.
+    static func confirmation(_ items: [FfiLargeFile], hidden: Set<String> = [], newestBackup: String? = nil) -> ConfirmationCopy {
+        LargeFilesBackupCopy.confirmation(items, hidden: hidden, newest: newestBackup) ?? filesConfirmation(items, hidden: hidden)
+    }
+
+    /// The files by name and size, hidden ones first, the largest `sectionLimit` and how many more.
+    static func named(_ items: [FfiLargeFile], hidden: Set<String>) -> String {
         let bySize = items.sorted { $0.freesBytes > $1.freesBytes }
         let named = (bySize.filter { hidden.contains($0.id) } + bySize.filter { !hidden.contains($0.id) }).prefix(sectionLimit)
         var lines = named.map { "\($0.title) · \(LargeFilesFigure(files: [$0]).text)\(hidden.contains($0.id) ? " · \(hiddenMark)" : "")" }
         if items.count > named.count { lines.append("and \(items.count - named.count) more") }
+        return lines.joined(separator: "\n")
+    }
+
+    static func filesConfirmation(_ items: [FfiLargeFile], hidden: Set<String>) -> ConfirmationCopy {
         let frees = LargeFilesFigure(files: items).text
         let one = items.count == 1
-        let message = lines.joined(separator: "\n") + "\n\n" + hiddenPicks(items, hidden: hidden) + onlyCopies(items)
+        let message = named(items, hidden: hidden) + "\n\n" + hiddenPicks(items, hidden: hidden) + onlyCopies(items)
             + "\(one ? "It goes" : "They go") to the Trash and \(one ? "frees" : "free") \(frees) once it is emptied. Undo works until then."
         return ConfirmationCopy(title: "Move \(files(items.count)) to the Trash?", message: message, confirmLabel: "Move to Trash",
                                 isDestructive: false)
@@ -177,8 +190,8 @@ enum LargeFilesCopy {
     static let emptyTrashHelp = "Empties the whole Trash, in iCloud Drive and on your other disks too"
 
     /// Why a move ended before its last file, and how many files it did not attempt (they are not moved, whatever they were doing).
-    static func stopped(_ reason: FfiStopReason, notAttempted: Int) -> String {
-        let left = notAttempted > 0 ? " \(files(notAttempted)) \(notAttempted == 1 ? "was" : "were") not moved." : ""
+    static func stopped(_ reason: FfiStopReason, notAttempted: Int, of items: [FfiLargeFile] = []) -> String {
+        let left = notAttempted > 0 ? " \(LargeFilesBackupCopy.count(notAttempted, of: items)) \(notAttempted == 1 ? "was" : "were") not moved." : ""
         switch reason {
         case .cancelled: return "The move was stopped." + left
         case .automationDenied: return "macOS denied Automation access, so the move stopped." + left
@@ -188,7 +201,7 @@ enum LargeFilesCopy {
     }
 
     /// UR-L1: the floating notice's line while files go to the Trash.
-    static func moving(_ count: Int) -> String { "Large Files is moving \(files(count)) to the Trash…" }
+    static func moving(_ count: Int, of items: [FfiLargeFile] = []) -> String { "Large Files is moving \(LargeFilesBackupCopy.count(count, of: items)) to the Trash…" }
 
     static let held = "Kept: a path you always keep covers it, so it stays where it is."
     static let moveFailed = "Nothing was moved."
@@ -200,12 +213,12 @@ enum LargeFilesCopy {
 
     /// "3 files in the Trash · frees 1.31 GB once it is emptied", the first part of `moved`.
     static func movedHead(_ summary: LargeFilesMoveSummary) -> String {
-        "\(files(summary.moved)) in the Trash · frees \(summary.freed.text) once it is emptied"
+        "\(LargeFilesBackupCopy.count(summary)) in the Trash · frees \(summary.freed.text) once it is emptied"
     }
 
     /// `moved` once another Clean emptied the Trash: "3 files moved · the Trash was emptied. 2 stayed where they were".
     static func emptied(_ summary: LargeFilesMoveSummary) -> String {
-        ["\(files(summary.moved)) moved · the Trash was emptied", stayed(summary)].compactMap { $0 }.joined(separator: ". ")
+        ["\(LargeFilesBackupCopy.count(summary)) moved · the Trash was emptied", stayed(summary)].compactMap { $0 }.joined(separator: ". ")
     }
 
     /// "2 stayed where they were", the second part of `moved`; nil when every file moved.
@@ -240,9 +253,10 @@ enum LargeFilesCopy {
     }
 
     /// What Undo did: how many went back, and for the rest why not.
-    static func undone(_ report: FfiLargeFilesUndoReport) -> String {
+    static func undone(_ report: FfiLargeFilesUndoReport, of items: [FfiLargeFile] = []) -> String {
         let stayed = report.results.count - Int(report.restoredCount)
-        guard stayed > 0 else { return "\(files(Int(report.restoredCount))) put back." }
+        let back = LargeFilesBackupCopy.count(Int(report.restoredCount), of: items)
+        guard stayed > 0 else { return "\(back) put back." }
         let why = report.results.compactMap { result -> String? in
             switch result.outcome {
             case .restored: nil
@@ -255,7 +269,7 @@ enum LargeFilesCopy {
             }
         }
         let first = Array(Set(why)).sorted().first.map { " (\($0))" } ?? ""
-        return "\(files(Int(report.restoredCount))) put back; \(stayed) could not be\(first)."
+        return "\(back) put back; \(stayed) could not be\(first)."
     }
 }
 

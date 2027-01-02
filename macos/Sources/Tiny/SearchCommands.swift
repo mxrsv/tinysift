@@ -152,6 +152,14 @@ struct SearchCommandSources: Equatable, Sendable {
         let size: String?
         /// `4.2 GB, shared with UTM`, for one that frees nothing.
         var onDisk: String?
+        /// A device backup's glyph and its caption: it goes by its device's name, and its size is not said to be space to win.
+        var backup: Backup?
+
+        struct Backup: Equatable, Sendable {
+            let symbol: String
+            let caption: String
+            let caution: String
+        }
     }
 
     struct Login: Equatable, Sendable {
@@ -636,7 +644,15 @@ enum SearchCommands {
     private static func fileItems(_ sources: SearchCommandSources) -> [SearchItem] {
         sources.files.map { file in
             let title = AppState.Screen.largeFiles.title, folder = URL(fileURLWithPath: file.path).deletingLastPathComponent().lastPathComponent
-            let name = URL(fileURLWithPath: file.path).lastPathComponent
+            let onDisk = URL(fileURLWithPath: file.path).lastPathComponent
+            if let backup = file.backup {
+                return SearchItem(
+                    id: "file:\(file.path)", group: .onThisMac, mark: .command(.symbol(backup.symbol)), title: file.name, names: [file.name, onDisk],
+                    detail: "\(title) · \(backup.caption)", value: file.size, landing: .page(.largeFiles), destination: title, opening: .openPage(title),
+                    revealPath: file.path, about: SearchDetail(title: file.name, status: backup.caption,
+                                                               facts: file.size.map { [SearchFact(label: "Size", value: $0)] } ?? [], note: backup.caution))
+            }
+            let name = onDisk
             let facts = file.size.map { [SearchFact(label: "Frees", value: $0)] } ?? file.onDisk.map { [SearchFact(label: "Frees", value: "Nothing"), SearchFact(label: "On disk", value: $0)] } ?? []
             return SearchItem(
                 id: "file:\(file.path)", group: .onThisMac, mark: .command(.symbol("doc")), title: name, names: [name, file.name], detail: "\(title) · \(folder)", value: file.size,

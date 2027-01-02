@@ -24,6 +24,7 @@ use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
 use tiny_core::clean::large_files::app_version::{AppVersions, PlutilVersions};
 use tiny_core::clean::large_files::archive_beside::UnpackedCopies;
+use tiny_core::clean::large_files::device_backups::take_device_backups;
 use tiny_core::clean::large_files::last_used::{LastUsed, SpotlightLastUsed};
 use tiny_core::clean::large_files::move_run::{
     move_to_trash, MoveContext, MoveOutcome, MoveReport, PlannedMove,
@@ -174,6 +175,7 @@ impl TinySession {
             None,
             limits,
             WalkRules::Plain,
+            false,
             &token,
             progress.as_ref(),
         )
@@ -212,6 +214,7 @@ impl TinySession {
             root.as_deref(),
             limits,
             rules,
+            options.device_backups,
             &token,
             progress.as_ref(),
         )
@@ -239,6 +242,7 @@ impl TinySession {
             Some(&root),
             limits,
             WalkRules::Plain,
+            false,
             &token,
             progress.as_ref(),
         )
@@ -378,6 +382,8 @@ pub(crate) struct HomeSettings<'a> {
     pub repos: Option<&'a dyn RepoFiles>,
     /// `FfiLargeFilesScanOptions::media_libraries`.
     pub media_libraries: bool,
+    /// `FfiLargeFilesScanOptions::device_backups`.
+    pub device_backups: bool,
     /// Whether UTM or Cap is running (group 5).
     pub probe: &'a dyn AppProbe,
 }
@@ -408,12 +414,14 @@ impl TinySession {
 
     /// The whole scan of `home` with the app's own tools, listing only what
     /// lies inside `within` when it is set.
+    #[allow(clippy::too_many_arguments)]
     fn scan_large_files_of_home(
         &self,
         home: &Path,
         within: Option<&Path>,
         limits: Limits,
         rules: WalkRules,
+        device_backups: bool,
         token: &CancellationToken,
         progress: &dyn ProgressListener,
     ) -> Result<FfiLargeFilesScan, FfiError> {
@@ -437,6 +445,7 @@ impl TinySession {
                         media_libraries: true
                     }
                 ),
+                device_backups,
                 probe: &probe,
             }),
             within,
@@ -519,6 +528,15 @@ impl TinySession {
             frees_nothing.extend(home.frees_nothing);
             let mut owned = home.owned;
             owned.extend(known.items);
+            if walk.device_backups {
+                found.files.extend(take_device_backups(
+                    walk.home,
+                    &mut owned,
+                    walk.limits.owned_min_bytes,
+                    Some(token.flag()),
+                ));
+                token.check()?;
+            }
             let elsewhere = scan_elsewhere(
                 &ElsewhereRoots {
                     home: walk.home,

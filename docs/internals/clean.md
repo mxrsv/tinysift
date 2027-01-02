@@ -1009,7 +1009,7 @@ every move goes through `Trash` (the app passes `NativeTrash`). Nothing here del
 | Call | Gate | What it does |
 | --- | --- | --- |
 | `large_files_scan(token, progress)` | takes it | Read-only. Replaces the earlier scan and any preview. Returns `FfiLargeFile` records (`id`, `path`, `name`, `group`, `reason`, `frees_bytes`, `frees_is_exact`, `matched_app_path`, and for group 5 `kind`, `app_name`, `app_bundle_id`, `app_running`, `preview_path`, `shared_bytes`, `last_changed`, and for group 1 `keeper_path`, `keeper_bytes`, `keep_rule`, `duration_ms`, `keeper_duration_ms`, `width`, `height`, `audio_tracks`, and for an archive copy `extracted_path`, `extracted_entries`; every row carries `lens` and `follows_size_filter`, and groups 3 and 4 `downloaded_from`) and `unreadable_folders`. Groups 3 and 4 list from 100 MB. |
-| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`) and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
+| `large_files_scan_with(options, token, progress)` | takes it | The same scan with `FfiLargeFilesScanOptions`: `root` as `large_files_scan_in` (`None` is the whole home) `wider` and `media_libraries` (both default off, see "Wider rules"; the app always sets `wider`), `device_backups` (default off, see "iPhone and iPad backups") and `groups_3_4_min_bytes` (default 100 MB), the size filter for groups 3 and 4 only (`Limits::with_size_filter`). A minimum under the 100 MB floor, or a `root` outside the home, is `InvalidInput` before anything is scanned. The app scans once at the floor and filters its own list, so a change of filter keeps the picks: it hides a row whose `follows_size_filter` is set (every group 3 and 4 row, by `frees_bytes`, and a group 5 file that frees nothing the home walk handed over, by `shared_bytes`) under its choice. |
 | `large_files_size_filters()` | none | `floor_bytes` (100 MB), `choices_bytes` (100 MB, 500 MB, 1 GB) and `default_bytes` (100 MB), so the app types none of them. |
 | `large_files_scan_in(root, token, progress)` | takes it | `large_files_scan` for one folder of the home ([`large_files.rs`](../../crates/tiny-ffi/src/large_files.rs)): the whole scan runs, so a copy is still a copy wherever its pair lives, then only the files inside `root` are listed and a later move reaches only them. `root` must resolve to an existing folder inside the home (`folder_in_home`), else `InvalidInput` before anything is scanned. The list goes to the folder slot: it replaces only the previous folder scan and its preview, and the home's list, preview and Undo stay as they were. |
 | `large_files_discard_folder()` | none | Forgets the folder slot's list, preview and Undo (the app's way back to the whole home). |
@@ -1031,7 +1031,8 @@ original or an archive's unpacked copy; else `KeeperChanged`), not a symlink, on
 scan listed through real folders, and not a protected path; then the rules again and cancellation. A refusal is a skip
 with its RM2 cause (`failure_cause.rs`) and the run goes on; cancellation, a denied Automation or a changed rule set
 stops it and the rest are `NotAttempted`. A file a process holds is skipped as `InUse`
-([`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs)); a running-app check is not done (an installer has no
+([`open_files.rs`](../../crates/tiny-core/src/clean/open_files.rs)), and a device backup is asked about again, of a
+fresh reading, after it was measured; a running-app check is not done (an installer has no
 owning app).
 
 **What a move reports.** A move frees nothing by itself (FG3). `bytes_moved` is the file's private allocated bytes
@@ -1217,7 +1218,7 @@ library (UTM), a folder holding a `.vbox` file (VirtualBox), and a `.sparsebundl
 `~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw` or `Docker.qcow2` (Docker Desktop);
 `~/.colima/_lima/<instance>` and `_lima/_disks/<name>` holding `diffdisk`, `basedisk` or `datadisk` (Colima); each
 folder of `~/Library/Application Support/MobileSync/Backup` (Finder, named by `Info.plist`'s `Device Name` when the plist
-is XML); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (`CLOUD_MIN_BYTES`, 500 MB, not
+is XML; with `device_backups` a finished one is a row of its own instead, see "iPhone and iPad backups"); and every visible, local (not `SF_DATALESS`) file of `Limits::cloud_min_bytes` (`CLOUD_MIN_BYTES`, 500 MB, not
 moved by the size filter) under `~/Library/CloudStorage/<App>-<account>` (Dropbox, Google Drive, OneDrive, Box by the folder's first word,
 else that word), skipping git work trees; and each `*.bundle` holding `rootfs.img` in
 `~/Library/Application Support/Claude/vm_bundles` (Claude Desktop's VM, read on the owner's Mac on 2026-11-29: 11 GB),
@@ -1235,6 +1236,31 @@ elsewhere, `Frees nothing: another copy on this Mac uses the same space`; if it 
 `Frees nothing: its space is shared with other files`. `shared_bytes` is its allocated size and `frees_bytes` is 0. Rows
 sort by what they free, or share. Tests use fixture libraries, `clonefile` pairs and an injected probe
 (`ElsewhereRoots`, `AppProbe`).
+
+**iPhone and iPad backups** ([`device_backups.rs`](../../crates/tiny-core/src/clean/large_files/device_backups.rs),
+`FfiLargeFilesScanOptions::device_backups`). Off, every backup is a group 5 row, as above. On, a backup that passes every
+test here is a row of `Group::DeviceBackups` ("device_backups"), which can move; any other stays in group 5. A backup may be
+the only copy of what a device held, so the rules are deny by default:
+
+- **One row is one whole backup:** a direct child folder of `MobileSync/Backup`, reached through real folders, of at least
+  `Limits::owned_min_bytes`. No file inside a backup is ever listed, also when the scan's `root` lies inside one. A dated
+  folder Finder keeps beside the current backup (`<id>-<date>-<time>`) is a backup of its own.
+- **It is finished.** `Manifest.db` (or `Manifest.mbdb`, before iOS 10) is a regular file, and `Status.plist`, where there is
+  one, says `SnapshotState` `finished`; a `Status.plist` that cannot be read counts as unfinished.
+- **It names itself.** `Info.plist` gives the device's name and `Last Backup Date`, since the confirmation must say which
+  backup goes. `backup_device` (from `Product Type`) and `backup_encrypted` (`Manifest.plist`'s `IsEncrypted`) are left out
+  when the backup does not say.
+- **It moves as a document package does:** its `PackageStamp` is taken before anything in it is read, and read again before
+  and after the move measures it, so a backup Finder wrote to since the scan is skipped as `ChangedSinceScan`. One a process
+  holds open is skipped as `InUse`, and so is every backup while `AppleMobileBackup` runs (`BACKUP_TOOL`), since a restore
+  writes nothing and may hold no file at the moment of the check. That name was not checked on a real Mac. The one route is the Trash, and Undo puts it back.
+
+The app asks for them while `DeviceBackupsSwitch` is on ([`LargeFilesBackups.swift`](../../macos/Sources/Tiny/LargeFilesBackups.swift)),
+which no release does yet. It lists them first, never ticks one, offers no Select all, and leaves them out of every figure of
+space to win (`countsInTotal`: the card, the board's tile, Scan this Mac). The confirmation lists each by device, date and
+time, says which is encrypted or the newest,
+and asks to check iCloud or the device first. The file names and keys follow published descriptions of the format and were
+not read on a real Mac; tests use invented backups.
 
 ## Duplicates
 

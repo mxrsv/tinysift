@@ -560,6 +560,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LargeFilesDetailsModel.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesElsewhere.swift"
   "$ROOT/macos/Sources/Tiny/LargeFilesCopies.swift"
+  "$ROOT/macos/Sources/Tiny/LargeFilesBackups.swift"
   "$ROOT/macos/Sources/Tiny/StorageDial.swift"
   "$ROOT/macos/Sources/Tiny/StorageRows.swift"
   "$ROOT/macos/Sources/Tiny/LookStorageModel.swift"
@@ -800,6 +801,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LargeFilesDetailsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesElsewhereTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesCopiesTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LargeFilesBackupsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ParallelScansTests.swift" \
   "$ROOT/macos/Tests/TinyTests/WaitingStatesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LargeFilesPageTests.swift" \

@@ -164,6 +164,7 @@ pub fn scan_elsewhere(
             downloaded_from: None,
             changed: None,
             package: None,
+            backup: None,
         });
     }
     let mut listed: HashSet<PathBuf> = rows.iter().map(|r| r.path.clone()).collect();
@@ -265,6 +266,7 @@ fn frees_nothing_row(
         downloaded_from: None,
         changed: None,
         package: None,
+        backup: None,
     }
 }
 
@@ -325,6 +327,7 @@ fn owned_row(
         downloaded_from: None,
         changed: None,
         package: None,
+        backup: None,
         path: item.path,
     })
 }

@@ -42,6 +42,7 @@ fn scan(world: &World) -> FfiLargeFilesScan {
                 last_used: &NoLastUsed,
                 repos: None,
                 media_libraries: false,
+                device_backups: false,
                 probe: &NoApps,
             }),
             None,
@@ -126,6 +127,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
         groups_3_4_min_bytes: 99_999_999,
         wider: false,
         media_libraries: false,
+        device_backups: false,
     });
     assert!(
         matches!(under, Err(FfiError::InvalidInput { .. })),
@@ -136,6 +138,7 @@ fn a_filter_under_the_floor_or_a_root_outside_the_home_scans_nothing() {
         groups_3_4_min_bytes: 500_000_000,
         wider: false,
         media_libraries: false,
+        device_backups: false,
     });
     assert!(
         matches!(outside, Err(FfiError::InvalidInput { .. })),

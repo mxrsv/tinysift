@@ -14,6 +14,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// iPhone and iPad backups as rows that can go to the Trash, on the Large Files sheet (`DeviceBackupsSwitch`).
+    case deviceBackups = "TinyDevDeviceBackups"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
 
@@ -26,6 +28,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
+        case .deviceBackups: "iPhone Backups in Large Files"
         case .smartCleanPutBack: "Smart Clean Put Back"
         }
     }

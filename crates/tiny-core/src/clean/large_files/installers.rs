@@ -175,6 +175,7 @@ fn installer(
         downloaded_from: None,
         changed: meta.modified().ok(),
         package: None,
+        backup: None,
     })
 }
 
