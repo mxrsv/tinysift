@@ -191,6 +191,8 @@ enum BoardLayout {
         static let tilePitch: CGFloat = 3.4
         static let tallPitch: CGFloat = 5
         static let popoverPitch: CGFloat = 4.6
+        /// How many columns wide the band behind a picked moment is.
+        static let pickedColumns: CGFloat = 3
         static let dot: CGFloat = 6
         static let dotGap: CGFloat = 3
         static let chartGap: CGFloat = 5
