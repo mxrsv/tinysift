@@ -3,7 +3,7 @@
 
 `statsActivatable`, `LookActivation`, a tap gesture and a `Button` give a control its press. A later
 `.accessibilityElement(children: .ignore)` in the same chain makes a new element and drops that press, so VO+Space and Voice Control
-have nothing to run; `.combine` is held to the same rule. Write `.accessibilityPress { ... }` (StatsControls.swift) instead, or give the
+have nothing to run. (`.combine` merges what it holds, the press too.) Write `.accessibilityPress { ... }` (StatsControls.swift) instead, or give the
 element its own `.accessibilityAction(.default, ...)`. Why: Select all, a copy's tick and Keep this copy in Duplicates could not be
 pressed (accessibility audit, 2026-12-25), and two comments in the code already told of the same trap.
 
@@ -18,7 +18,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ELEMENT = re.compile(r"\.accessibilityElement\(children: \.(ignore|combine)\)")
+ELEMENT = re.compile(r"\.accessibilityElement\((?:children: \.ignore)?\)")
 GIVES_PRESS = re.compile(r"\.statsActivatable\(|LookActivation[<(]|\.onTapGesture|\.tickPress\(|\.boardTileFocus\(|\.buttonStyle\(")
 PRESSABLE = re.compile(r"\.is(?:Button|Toggle|Link)\b")
 OWN_PRESS = re.compile(r"\.accessibilityAction(?:\(\.default\b|\s*\{)|\.statsActivatable\(|LookActivation[<(]")
@@ -75,7 +75,7 @@ def faults(text):
         after = "\n".join([line[found.end():]] + lines[at + 1:end])
         given = any(GIVES_PRESS.search(one) for one in before)
         # A `Group` that gives the press only while the control can act: its branches sit one builder deeper.
-        said = found.group(1) == "ignore" and PRESSABLE.search("\n".join(lines[start:end]))
+        said = PRESSABLE.search("\n".join(lines[start:end]))
         if (given or said) and not OWN_PRESS.search(after):
             yield at + 1
 
@@ -87,7 +87,8 @@ def self_test():
     view = view.replace("        Text", "      Text")
     cases = [
         ("a press dropped", view + press + "        .help(x)\n" + element + "        .accessibilityLabel(x)\n", 1),
-        ("a press dropped by combine", view + press + element.replace("ignore", "combine"), 1),
+        ("a press dropped by the default", view + press + element.replace("children: .ignore", ""), 1),
+        ("a press merged", view + press + element.replace("ignore", "combine"), 0),
         ("a press given back", view + press + element + "        .accessibilityLabel(x)\n        .accessibilityAction(.default, go)\n", 0),
         ("a press given after the element", view + element + press, 0),
         ("the shared press", view + press + "        .accessibilityPress(go)\n", 0),

@@ -32,8 +32,8 @@ extension View {
     /// `accessibilityElement(children: .ignore)` after `statsActivatable` makes a new element and drops the control's own press, so
     /// VO+Space and Voice Control had nothing to run; `check-voiceover-press.py` fails that spelling. Pass what a click does, with the
     /// guards it has; a control disabled from outside is never pressed.
-    func accessibilityPress(children: AccessibilityChildBehavior = .ignore, _ press: @escaping () -> Void) -> some View {
-        modifier(AccessibilityPress(children: children, press: press))
+    func accessibilityPress(_ press: @escaping () -> Void) -> some View {
+        modifier(AccessibilityPress(press: press))
     }
 }
 
@@ -100,12 +100,11 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
 }
 
 private struct AccessibilityPress: ViewModifier {
-    let children: AccessibilityChildBehavior
     let press: () -> Void
     @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
-        content.accessibilityElement(children: children).accessibilityAction(.default) { if enabled { press() } }
+        content.accessibilityElement(children: .ignore).accessibilityAction(.default) { if enabled { press() } }
     }
 }
 
