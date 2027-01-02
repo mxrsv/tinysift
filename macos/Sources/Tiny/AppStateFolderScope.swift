@@ -124,6 +124,7 @@ extension AppState {
         }
         // A folder's move writes its run report (RM4), as the whole home's does.
         Self.recordRuns(files.runRecorder, as: largeFiles.runRecorder)
+        shareMoves(of: files)
         largeFilesFolder = LargeFilesFolder(path: path, fromStorage: fromStorage, files: files)
         if fromStorage, boardSheet == .disk {
             boardFollow(.largeFiles)
@@ -188,6 +189,7 @@ extension AppState {
         state.scanElsewhere = { [weak self] in
             self?.runningScan(besides: .duplicates)?.holdsUp ?? (self?.duplicates.holdsSlot == true ? RunningScan.duplicates.holdsUp : nil)
         }
+        shareMoves(of: state)
         duplicatesFolder = DuplicatesFolder(path: path, fromStorage: fromStorage, state: state)
         boardShowFolderSheet(.duplicates)
         return state.scan(in: path)

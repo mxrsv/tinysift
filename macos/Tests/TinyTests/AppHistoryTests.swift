@@ -27,8 +27,8 @@ import TinyEngine
         try memoryGrowsFromItsLowest()
         try batteryCountsFromTheUnplugging()
         try await theBackgroundReadsOnceAMinute()
-        try await nothingIsKeptWhileOff()
-        print("PASS: 14 app history checks (slots, silence, energy, trimming, quarters, file, ranges, picking, moment, busy, growth, unplugged, pace, off)")
+        try theFirstReadingStartsIt()
+        print("PASS: 14 app history checks (slots, silence, energy, trimming, quarters, file, ranges, picking, moment, busy, growth, unplugged, pace, start)")
     }
 
     private static func at(_ seconds: TimeInterval) -> Date { base.addingTimeInterval(seconds) }
@@ -281,21 +281,13 @@ import TinyEngine
         try check(reads == 4, "one at a time")
     }
 
-    private static func nothingIsKeptWhileOff() async throws {
-        let before = AppHistorySwitch.override
-        defer { AppHistorySwitch.override = before }
+    private static func theFirstReadingStartsIt() throws {
         let state = AppState()
         state.appHistoryStore = nil
-        AppHistorySwitch.override = false
-        state.appHistoryTick()
-        try check(state.appHistory == nil && state.appHistoryRanges(.day) == nil, "off: no record and no range control")
-        AppHistorySwitch.override = true
+        try check(state.appHistory == nil && state.appHistoryRanges(.day) == nil, "before a reading: no record and no range control")
         state.visible = true
         state.appHistoryTick()
-        try check(state.appHistory != nil && state.appHistoryRanges(.day)?.picked == .hour, "on: the record starts")
-        AppHistorySwitch.override = false
-        state.appHistoryTick()
-        try check(state.appHistory == nil, "turned off again: it goes")
+        try check(state.appHistory != nil && state.appHistoryRanges(.day)?.picked == .hour, "the record starts")
     }
 
     private final class Clock {

@@ -9,12 +9,18 @@
 //! beside it; any other unpacks into a folder named after the archive. Only
 //! `.zip` is read: a compressed tarball would have to be decompressed whole
 //! to list it, so it stays an archive of group 3.
+//!
+//! Which rows belong to the unpacked copy is told by device and inode, never
+//! by path: an archive may spell a name in another letter case or Unicode
+//! form than the disk, or reach it through a link, and macOS opens the file
+//! all the same.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
-use crate::clean::fs_safe::PathFingerprint;
+use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 
 use super::discovery::is_dataless;
 
@@ -46,6 +52,15 @@ pub struct Extracted {
     /// archive proceeds only while it is still there, unchanged.
     pub anchor: PathBuf,
     pub anchor_fingerprint: PathFingerprint,
+    /// The folders of the unpacked copy that hold its files, from `beside`
+    /// down, links followed.
+    pub folders: HashSet<FileIdentity>,
+    /// Every real folder above an unpacked file. One of them can be a row
+    /// itself: a document package a link in the copy leads to.
+    pub above: HashSet<FileIdentity>,
+    /// The unpacked file of every file entry: each one is a copy of what the
+    /// archive holds (LV-L6), so it is not "the only copy".
+    pub files: HashSet<FileIdentity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +77,39 @@ pub(crate) enum EntryKind {
     Symlink,
 }
 
+/// The unpacked copies of picked archives: what must not move with them.
+#[derive(Default)]
+pub struct UnpackedCopies<'a> {
+    of: Vec<&'a Extracted>,
+}
+
+impl<'a> UnpackedCopies<'a> {
+    pub fn add(&mut self, extracted: &'a Extracted) {
+        self.of.push(extracted);
+    }
+
+    /// True when the item at `path` is, holds or lies in an unpacked copy.
+    /// By path too: the folder may be another one since the scan.
+    pub fn touch(&self, path: &Path, identity: FileIdentity) -> bool {
+        if self.of.is_empty() {
+            return false;
+        }
+        let around: Vec<FileIdentity> = path.ancestors().filter_map(identity_of).collect();
+        self.of.iter().any(|copy| {
+            path.starts_with(&copy.beside)
+                || copy.files.contains(&identity)
+                || copy.above.contains(&identity)
+                || around.iter().any(|folder| copy.folders.contains(folder))
+        })
+    }
+}
+
+/// Device and inode of what `path` leads to, links followed.
+fn identity_of(path: &Path) -> Option<FileIdentity> {
+    let meta = fs::metadata(path).ok()?;
+    Some(PathFingerprint::of(&meta).identity())
+}
+
 /// True for the archives this module can read.
 pub fn is_checked_archive(path: &Path) -> bool {
     path.extension()
@@ -71,12 +119,6 @@ pub fn is_checked_archive(path: &Path) -> bool {
 
 /// The unpacked copy beside `archive`, when every entry is there as listed.
 pub fn extracted_beside(archive: &Path) -> Option<Extracted> {
-    unpacked_beside(archive).map(|(extracted, _)| extracted)
-}
-
-/// `extracted_beside` with the unpacked file of every file entry: each one
-/// is a copy of what the archive holds (LV-L6), so it is not "the only copy".
-pub(crate) fn unpacked_beside(archive: &Path) -> Option<(Extracted, Vec<PathBuf>)> {
     if !is_checked_archive(archive) {
         return None;
     }
@@ -100,7 +142,8 @@ pub(crate) fn unpacked_beside(archive: &Path) -> Option<(Extracted, Vec<PathBuf>
         return None;
     }
     let mut anchor: Option<(u64, PathBuf, fs::Metadata)> = None;
-    let mut files = Vec::new();
+    let mut files = HashSet::new();
+    let mut parents = HashSet::new();
     for entry in &entries {
         let path = base.join(entry.name.trim_end_matches('/'));
         let meta = fs::symlink_metadata(&path).ok()?;
@@ -112,22 +155,35 @@ pub(crate) fn unpacked_beside(archive: &Path) -> Option<(Extracted, Vec<PathBuf>
                 if !meta.is_file() || meta.len() != entry.size || is_dataless(&meta) {
                     return None;
                 }
+                files.insert(PathFingerprint::of(&meta).identity());
+                parents.extend(path.parent().map(Path::to_path_buf));
                 if anchor.as_ref().is_none_or(|(size, ..)| entry.size > *size) {
-                    anchor = Some((entry.size, path.clone(), meta));
+                    anchor = Some((entry.size, path, meta));
                 }
-                files.push(path);
             }
             _ => {}
         }
     }
     let (_, anchor, meta) = anchor?;
-    let extracted = Extracted {
+    let (mut folders, mut above) = (HashSet::new(), HashSet::new());
+    for parent in &parents {
+        // A single file beside the archive has no folder of its own.
+        for folder in parent.ancestors().take_while(|f| f.starts_with(&beside)) {
+            folders.insert(identity_of(folder)?);
+        }
+        for folder in fs::canonicalize(parent).ok()?.ancestors() {
+            above.insert(identity_of(folder)?);
+        }
+    }
+    Some(Extracted {
         beside,
+        folders,
+        above,
+        files,
         entries: entries.len() as u64,
         anchor_fingerprint: PathFingerprint::of(&meta),
         anchor,
-    };
-    Some((extracted, files))
+    })
 }
 
 /// The archive's entries, `None` when it is not a readable zip, is too large

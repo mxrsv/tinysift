@@ -91,7 +91,7 @@ extension AppState {
     /// them with its scan's end.
     func shareWrites(of state: CleanState) {
         state.removedPaths = { [weak self, weak state] paths in
-            for other in self?.everyCleanState ?? [] where other !== state { other.removedElsewhere(paths: paths) }
+            self?.filesMoved(paths, by: state)
         }
         state.rulesChanged = { [weak self, weak state] in
             for other in self?.everyCleanState ?? [] where other !== state && other.discovery != nil { other.loadProtection() }
