@@ -42,7 +42,7 @@ import TinyEngine
         let picked = files.pickedFiles
         let line = files.pickLine
         // The card counts what the figure counts: a pick the size floor hides is in the footer's words, not in the bar.
-        let counted = files.found.filter { !$0.isElsewhere && files.filter.passesLimits($0) }
+        let counted = files.found.filter { $0.countsInTotal && files.filter.passesLimits($0) }
         let pickedCounted = counted.filter { files.isPicked($0.id) }
         let whole = summary.total.bytes
         let share = whole == 0 ? 0 : min(Double(LargeFilesFigure(files: pickedCounted).bytes) / Double(whole), 1)
@@ -62,6 +62,9 @@ import TinyEngine
             words = Self.nothingSelected
         } else if let hidden = line.hidden {
             words = "\(picked.count) selected · \(hidden) hidden by filter"
+        } else if picked.contains(where: \.isDeviceBackup) {
+            // A backup is not one of the card's files, so there is no "of N" to count it in.
+            words = "\(picked.count) selected"
         } else {
             words = "\(picked.count) of \(summary.files) selected"
         }

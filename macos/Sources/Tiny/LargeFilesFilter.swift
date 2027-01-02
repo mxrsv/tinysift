@@ -10,7 +10,7 @@ import TinyEngine
 // Public API
 //   LargeFilesLens                  a row's kind for the chips: video, installer or disk image, archive, virtual machine, audio, other
 //   LargeFilesFilter                the kind shown (nil: every kind), where groups 3 and 4 start and the age; `shows(_:)`, `count(of:in:)`
-//   LargeFilesSummary               the strip's figure: groups 1 to 4 at this size, whatever kind is shown
+//   LargeFilesSummary               the strip's figure: groups 1 to 4 at this size, whatever kind is shown; never a device backup
 //   LargeFilesPickLine              the toolbar's picked line: every pick, and how many of them the filters hide
 
 /// LV-L5's lens, by core's identifier (`lens.rs`). The order is the chips' (mock `LG_KIND`).
@@ -163,14 +163,15 @@ struct LargeFilesFilter: Equatable, Sendable {
     }
 }
 
-/// The summary strip (section 5): what Move to Trash could take at this size (groups 1 to 4; group 5 frees nothing from here) and how
+/// The summary strip (section 5): what Move to Trash could take at this size (groups 1 to 4; group 5 frees nothing from here, and a device
+/// backup may be the only copy of a phone, so neither is offered as space to win) and how
 /// many files that is. The kind filter does not change it, so a chip never moves the figure above the list.
 struct LargeFilesSummary: Equatable {
     let total: LargeFilesFigure
     let files: Int
 
     init(found: [FfiLargeFile], filter: LargeFilesFilter) {
-        let counted = found.filter { !$0.isElsewhere && filter.passesLimits($0) }
+        let counted = found.filter { $0.countsInTotal && filter.passesLimits($0) }
         total = LargeFilesFigure(files: counted)
         files = counted.count
     }

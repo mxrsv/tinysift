@@ -50,6 +50,8 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
     /// The scan fails with core's I/O error (map cell Error), saying `failure`.
     var fails = false
     var failure = "The volume stopped answering while the scan read ~/Documents."
+    /// Three invented device backups lead the list, when the scan asks for them.
+    var backups = false
     /// Core refuses the scan: a write or another scan holds its gate (`FfiError.Busy`).
     var busy = false
     /// The scan lists only the three installers a move takes, so moving them leaves no list (the hub under the notice, LV-L8).
@@ -156,6 +158,21 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         return [vm, iso] + caps
     }
 
+    /// (device name, kind, MB, days since its last backup, encrypted): devices nobody owns.
+    private static let backupRows: [(name: String, device: String, megabytes: UInt64, days: Int, encrypted: Bool)] = [
+        ("Alex’s iPhone 13", "iphone", 61_200, 294, true), ("iPad Air", "ipad", 22_800, 61, false), ("Alex’s iPhone 17", "iphone", 12_400, 3, false)
+    ]
+
+    static var deviceBackups: [FfiLargeFile] {
+        backupRows.enumerated().map { index, row in
+            let last = Int64(Date().addingTimeInterval(-86_400 * Double(row.days)).timeIntervalSince1970)
+            return FfiLargeFile(id: "l1-b\(index)", path: "\(home)/Library/Application Support/MobileSync/Backup/00008110-\(index)", name: row.name,
+                                group: "device_backups", reason: "May be the only copy of what this device held · a backup Finder keeps",
+                                freesBytes: row.megabytes * 1_000_000, freesIsExact: true, matchedAppPath: nil, lastChanged: last,
+                                backupDevice: row.device, lastBackup: last, backupEncrypted: row.encrypted)
+        }
+    }
+
     private static var groupFiles: [FfiLargeFile] {
         let first = installers.count
         let only = videos.enumerated().map { index, row in
@@ -181,7 +198,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
     }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, deviceBackups: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         let waits = await rescans?.holds ?? false
         if held || waits {
@@ -194,7 +211,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
         }
         if busy { throw FfiError.Busy }
         if fails { throw FfiError.Io(detail: failure) }
-        let listed = empty ? [] : worst ? Self.worstFiles : few ? Array(Self.files.prefix(3)) : Self.files
+        let listed = empty ? [] : worst ? Self.worstFiles : few ? Array(Self.files.prefix(3)) : (backups && deviceBackups ? Self.deviceBackups : []) + Self.files
         let running = listed.map { file in
             var file = file
             if ownerRunning, file.appName == "UTM" { file.appRunning = true }
@@ -230,7 +247,7 @@ struct DisplayLargeFilesEngine: LargeFilesEngine {
 
     func largeFilesPreview(_ fileIds: [String]) async throws -> FfiLargeFilesPreview {
         if stale { throw FfiError.PreviewInvalid(detail: "the list changed") }
-        let items = (worst ? Self.worstFiles : Self.files).filter { fileIds.contains($0.id) && !$0.isElsewhere }
+        let items = (worst ? Self.worstFiles : Self.deviceBackups + Self.files).filter { fileIds.contains($0.id) && !$0.isElsewhere }
         return FfiLargeFilesPreview(previewId: "lp1", items: items, heldIds: [], freesBytes: items.reduce(0) { $0 + $1.freesBytes },
                                     freesIsExact: true, expiresInSeconds: 900)
     }

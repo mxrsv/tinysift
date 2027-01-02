@@ -98,6 +98,8 @@ struct ConfirmationCopy: Equatable {
         var caption: String?
         var warning: String?
         var trailing: String?
+        /// An SF Symbol before the title: what kind of thing goes.
+        var symbol: String?
         /// The title itself is the warning.
         var warns = false
         /// Show in Trash in place of `trailing`: where the item is.

@@ -1,7 +1,7 @@
 //! Large Files: the user's own big files, found read-only and moved to the
 //! Trash only when picked (docs/internals/clean.md, "Large Files").
 //!
-//! Groups (GR1, LV-L6): Copies (one recording saved twice, an archive whose
+//! Groups (GR1, LV-L6): iPhone and iPad backups (only when asked for), Copies (one recording saved twice, an archive whose
 //! contents sit unpacked beside it), Installers, May be your only copy, Other
 //! large files and Remove these elsewhere (listed, never moved from here). Moves reuse Clean's pieces (path
 //! fingerprint, saved "always keep" rules, home volume, protected paths,
@@ -12,6 +12,7 @@ pub mod app_version;
 pub mod archive_beside;
 mod build_folders;
 mod copies;
+pub mod device_backups;
 pub(crate) mod discovery;
 pub mod elsewhere;
 mod installers;
@@ -39,6 +40,7 @@ pub use archive_beside::Extracted;
 pub use lens::Lens;
 
 pub use copies::{CopyOf, KeepRule, COPY_MIN_BYTES};
+pub use device_backups::{BackupDevice, DeviceBackup};
 pub use discovery::{
     drop_tracked, scan_home, HomeScan, HomeWalk, Limits, CLOUD_MIN_BYTES,
     DEFAULT_SIZE_FILTER_BYTES, ONLY_COPY_MIN_BYTES, OTHER_MIN_AGE_DAYS, OTHER_MIN_BYTES,
@@ -54,6 +56,9 @@ pub use packages::PackageStamp;
 /// How sure a removal is (GR1), in the order the groups are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
+    /// Backups of an iPhone or iPad, each possibly the only copy of what the
+    /// device held ([`device_backups`]). Listed only when the scan asks.
+    DeviceBackups,
     /// One recording saved twice; the original stays (CP1).
     Copies,
     Installers,
@@ -81,6 +86,7 @@ impl Group {
     /// The stable identifier the clients key on.
     pub fn id(self) -> &'static str {
         match self {
+            Self::DeviceBackups => "device_backups",
             Self::Copies => "copies",
             Self::Installers => "installers",
             Self::OnlyCopy => "only_copy",
@@ -124,9 +130,11 @@ pub struct LargeFile {
     /// When it last changed, for the age filter; group 5 keeps its own date
     /// in `elsewhere`.
     pub changed: Option<SystemTime>,
-    /// Set for a document package (LW4): what it held at the scan. It moves
-    /// only while it holds the same.
+    /// Set for a document package (LW4) and a device backup: what it held at
+    /// the scan. It moves only while it holds the same.
     pub package: Option<PackageStamp>,
+    /// What only a device backup's row knows; `None` in every other group.
+    pub backup: Option<DeviceBackup>,
 }
 
 /// The facts behind a "Remove these elsewhere" row. `LargeFile::matched_app`
@@ -187,6 +195,9 @@ mod copies_tests;
 
 #[cfg(test)]
 mod boundary_tests;
+
+#[cfg(test)]
+mod device_backups_tests;
 
 #[cfg(test)]
 mod wide_tests;

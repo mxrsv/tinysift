@@ -101,6 +101,17 @@ pub struct FfiLargeFile {
     /// frees nothing keeps group 2's 100 MB.
     #[uniffi(default = false)]
     pub follows_size_filter: bool,
+    /// A device backup only: "iphone", "ipad" or "ipod"; `None` when the
+    /// backup names another kind or none.
+    #[uniffi(default = None)]
+    pub backup_device: Option<String>,
+    /// A device backup only, and always set there: when the device was last
+    /// backed up, in seconds since 1970.
+    #[uniffi(default = None)]
+    pub last_backup: Option<i64>,
+    /// A device backup only: `None` when the backup does not say.
+    #[uniffi(default = None)]
+    pub backup_encrypted: Option<bool>,
 }
 
 /// What a Large Files scan lists (`large_files_scan_with`).
@@ -125,6 +136,10 @@ pub struct FfiLargeFilesScanOptions {
     /// sets it only with that access.
     #[uniffi(default = false)]
     pub media_libraries: bool,
+    /// List each finished iPhone or iPad backup as a row that can move
+    /// ("device_backups"). Off keeps every backup a group 5 row.
+    #[uniffi(default = false)]
+    pub device_backups: bool,
 }
 
 /// The sizes the Large Files page offers (LV-L5), so the app types none.
@@ -240,6 +255,7 @@ fn unix_seconds(time: SystemTime) -> i64 {
 pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
     let facts = file.elsewhere.as_ref();
     let copy = file.copy.as_ref();
+    let backup = file.backup.as_ref();
     FfiLargeFile {
         id: id.to_string(),
         path: crate::lossy(&file.path),
@@ -275,6 +291,11 @@ pub(super) fn file_record(id: &str, file: &LargeFile) -> FfiLargeFile {
         extracted_path: file.extracted.as_ref().map(|e| crate::lossy(&e.beside)),
         extracted_entries: file.extracted.as_ref().map(|e| e.entries),
         follows_size_filter: file.follows_size_filter(),
+        backup_device: backup
+            .and_then(|b| b.device)
+            .map(|device| device.id().to_string()),
+        last_backup: backup.map(|b| unix_seconds(b.last_backup)),
+        backup_encrypted: backup.and_then(|b| b.encrypted),
     }
 }
 

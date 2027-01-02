@@ -885,6 +885,7 @@ fn add_copies(
                 .and_then(|m| m.modified())
                 .ok(),
             package: None,
+            backup: None,
             copy: Some(CopyOf {
                 keeper: pair.keeper.path,
                 keeper_bytes: pair.keeper.bytes,
@@ -951,6 +952,7 @@ fn add_archive_copies(
             downloaded_from: downloaded_from(path),
             changed: meta.modified().ok(),
             package: None,
+            backup: None,
         });
     }
 }
@@ -1121,6 +1123,7 @@ fn package_row(
         downloaded_from: None,
         changed: package.changed,
         package: Some(package),
+        backup: None,
     }))
 }
 
@@ -1305,6 +1308,7 @@ fn candidate(
         downloaded_from: from,
         changed: Some(modified),
         package: None,
+        backup: None,
     })
 }
 

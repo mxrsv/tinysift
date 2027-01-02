@@ -654,6 +654,7 @@ mod home_walk {
                     last_used: &NoLastUsed,
                     repos,
                     media_libraries: false,
+                    device_backups: false,
                     probe: &NoApps,
                 }),
                 within,
@@ -1106,3 +1107,4 @@ fn a_scan_of_a_folder_outside_the_home_is_refused_before_it_starts() {
 }
 
 mod boundary;
+mod device_backups;

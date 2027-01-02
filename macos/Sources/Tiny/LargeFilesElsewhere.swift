@@ -24,6 +24,7 @@ extension FfiLargeFile {
     /// own reason carries no number.
     var displayReason: String {
         if isCopy { return LargeFilesCopiesCopy.reason(self) }
+        if isDeviceBackup { return LargeFilesBackupCopy.caption(self) }
         guard freesNothing, let sharedWith, let sharedBytes else { return reason }
         return "Frees nothing: \(sharedWith) uses the same \(LargeFilesFigure(bytes: sharedBytes, isExact: true).text)"
     }
@@ -31,6 +32,7 @@ extension FfiLargeFile {
 
     /// RW1: the installer's app icon; app-managed data shows its own picture with the app as a small mark; anything else its Finder icon.
     var listIcon: ListIcon {
+        if isDeviceBackup { return .single(.symbol(LargeFilesBackupCopy.symbol(self))) }
         if isCopy, let length = lengthText { return .timed(frameSource, length: length) }
         guard isElsewhere else { return .single(appURL.map { .app($0) } ?? .file(path)) }
         let picture: ItemIconSource = previewPath.map { .thumbnail($0) } ?? .file(path)

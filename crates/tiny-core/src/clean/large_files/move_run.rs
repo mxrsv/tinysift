@@ -216,8 +216,12 @@ fn move_one(
     }
     let measured = private_allocated_bytes(path);
     // After measuring, which reads the whole folder: a file saved into it
-    // meanwhile must not go along.
-    if let Err(reason) = check_package(planned, ctx).and_then(|()| check_folder(planned, ctx)) {
+    // meanwhile must not go along, nor a folder a process opened meanwhile (a
+    // device backup being restored, which writes nothing).
+    if let Err(reason) = check_package(planned, ctx)
+        .and_then(|()| check_folder(planned, ctx))
+        .and_then(|()| check_package_free(planned, ctx))
+    {
         if is_cancelled(ctx) {
             return stop(StopReason::Cancelled, stopped);
         }
@@ -274,6 +278,14 @@ fn check_package(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), Ski
         }
         _ => Ok(()),
     }
+}
+
+/// No running process holds a planned package. Asked again because reading a
+/// large one takes long enough for a process to open it.
+fn check_package_free(planned: &PlannedMove, ctx: &MoveContext<'_>) -> Result<(), SkipReason> {
+    let holder =
+        (planned.package.as_ref()).and_then(|_| ctx.open_files.holder_inside(&planned.path));
+    holder.map_or(Ok(()), |holder| Err(SkipReason::InUse { holder }))
 }
 
 /// A planned folder still holds exactly what the scan compared, and so does

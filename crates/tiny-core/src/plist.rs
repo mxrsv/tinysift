@@ -105,6 +105,67 @@ pub(crate) fn fold_name(name: &str) -> String {
         .to_lowercase()
 }
 
+/// What a device backup's `Info.plist` says of the device, read in one pass.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct BackupInfo {
+    /// `Device Name`, then `Display Name`.
+    pub device_name: Option<String>,
+    /// `Product Type` ("iPhone14,2").
+    pub product_type: Option<String>,
+    /// `Last Backup Date`.
+    pub last_backup: Option<std::time::SystemTime>,
+}
+
+/// Reads [`BackupInfo`] from `plist_path`. Never follows a symlink there; what
+/// is missing or of another type is left out.
+#[cfg(target_os = "macos")]
+pub(crate) fn read_backup_info(plist_path: &Path) -> BackupInfo {
+    use objc2_foundation::{NSDate, NSString};
+    use std::time::{Duration, SystemTime};
+
+    with_dictionary(plist_path, |dict| {
+        let text = |key: &str| {
+            let value = dict.objectForKey(&NSString::from_str(key))?;
+            let text = value.downcast::<NSString>().ok()?.to_string();
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        };
+        let last_backup = dict
+            .objectForKey(&NSString::from_str("Last Backup Date"))
+            .and_then(|value| value.downcast::<NSDate>().ok())
+            .and_then(|date| Duration::try_from_secs_f64(date.timeIntervalSince1970()).ok())
+            .and_then(|since| SystemTime::UNIX_EPOCH.checked_add(since));
+        Some(BackupInfo {
+            device_name: text("Device Name").or_else(|| text("Display Name")),
+            product_type: text("Product Type"),
+            last_backup,
+        })
+    })
+    .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_backup_info(_plist_path: &Path) -> BackupInfo {
+    BackupInfo::default()
+}
+
+/// Reads a top-level boolean (or number) for `key` from `plist_path`. Never
+/// follows a symlink there; `None` when missing, unreadable or of another type.
+#[cfg(target_os = "macos")]
+pub(crate) fn read_flag(plist_path: &Path, key: &str) -> Option<bool> {
+    use objc2_foundation::{NSNumber, NSString};
+
+    with_dictionary(plist_path, |dict| {
+        let value = dict.objectForKey(&NSString::from_str(key))?;
+        Some(value.downcast::<NSNumber>().ok()?.boolValue())
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn read_flag(_plist_path: &Path, _key: &str) -> Option<bool> {
+    None
+}
+
 /// What a launch job runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LaunchProgram {

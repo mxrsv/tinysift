@@ -110,7 +110,7 @@ import TinyEngine
         try check(sections.map(\.group) == [.installers, .onlyCopy, .otherLarge], "Installers, May be your only copy, Other large files")
         try check(sections.map { $0.files.map(\.id) } == [["l1-2"], ["l1-1", "l1-3"], ["l1-0", "l1-4"]], "rows keep core's order inside a group")
         try check(sections.map(\.group.title) == ["Installers", "May be your only copy", "Other large files"], "the titles, none claiming a comparison nobody made")
-        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [true, true, false, false, false], "only Copies and Installers have Pick all (GR1)")
+        try check(LargeFilesGroup.allCases.map(\.canPickAll) == [false, true, true, false, false, false], "only Copies and Installers have Pick all (GR1)")
         rig.state.togglePickAll(.onlyCopy)
         rig.state.togglePickAll(.otherLarge)
         try check(rig.state.picked.isEmpty, "Pick all on a group without it picks nothing")
@@ -578,6 +578,7 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     /// How many times the folder scan's list was forgotten (FS8).
     private(set) var discards = 0
     private(set) var scanLibraries: [Bool] = []
+    private(set) var scanBackups: [Bool] = []
     private var unchecked: [String] = []
     /// The projects the next scans say git could not answer for.
     func leaveUnchecked(_ projects: [String]) { unchecked = projects }
@@ -602,12 +603,13 @@ actor FakeLargeFilesEngine: LargeFilesEngine {
     /// The next Undo fails with `error`, as core's refusal would.
     func failUndo(_ error: FfiError) { undoError = error }
 
-    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, token: CancellationToken, progress: any ProgressListener) async throws
+    func largeFilesScan(root: String?, groups34MinBytes: UInt64, mediaLibraries: Bool, deviceBackups: Bool, token: CancellationToken, progress: any ProgressListener) async throws
         -> FfiLargeFilesScan {
         calls.append("scan")
         scanRoots.append(root)
         scanMinimums.append(groups34MinBytes)
         scanLibraries.append(mediaLibraries)
+        scanBackups.append(deviceBackups)
         // Core's markers and one count of entries visited (status-display SR7).
         for completed: UInt64 in [0, 4_210, 1] {
             progress.onProgress(progress: FfiProgress(operation: "scan", completed: completed, total: nil, message: "", foundBytes: nil,
