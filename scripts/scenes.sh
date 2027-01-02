@@ -27,7 +27,7 @@ POPOVER_SCENES=(menu-bar-close-notice menu-bar-close-notice-light menu-bar-toast
 BLOCKS_SCENES=(blocks-logos blocks-logos-light blocks-toast blocks-notice blocks-surfaces blocks-notice-glass
   blocks-surfaces-glass blocks-broom blocks-board-tiles blocks-confirm-dialogs)
 # The widget board, its Agents sheet and an agent session's popover.
-BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst
+BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-waiting agents-sheet-offer agents-sheet-limit agents-sheet-unavailable agents-sheet-worst agents-sheet-left-behind
   agents-sheet-session-popover board-session-popover-worst
   board board-first-scan board-scanning board-cleaning board-last-scan board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-changed board-disk-changed-first board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst

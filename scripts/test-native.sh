@@ -531,6 +531,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateCPUSuspects.swift"
   "$ROOT/macos/Sources/Tiny/AgentIdleTracker.swift"
   "$ROOT/macos/Sources/Tiny/AgentsEnd.swift"
+  "$ROOT/macos/Sources/Tiny/LeftBehind.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateLeftBehind.swift"
   "$ROOT/macos/Sources/Tiny/AgentsLimitModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsBoardModel.swift"
   "$ROOT/macos/Sources/Tiny/AgentsDetailPanelModel.swift"
@@ -802,6 +804,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/MonitorGrainsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LeftBehindTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardKeysTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardPopoverTests.swift" \

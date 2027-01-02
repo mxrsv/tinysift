@@ -80,6 +80,8 @@ enum SceneSurface: Equatable {
         // The board's Agents sheet.
         (.view("AgentsSheetView"), ["agents-sheet", "agents-sheet-empty", "agents-sheet-off", "agents-sheet-waiting",
             "agents-sheet-offer", "agents-sheet-limit", "agents-sheet-unavailable", "agents-sheet-worst"]),
+        // What ended sessions left running, first on that sheet.
+        (.view("LeftBehindView"), ["agents-sheet-left-behind"]),
         // An agent session's popover: under a session line of the Agents sheet.
         (.view("BoardSessionPopoverView"), ["board-session-popover-worst", "agents-sheet-session-popover"]),
                         // The widget board: the main window.

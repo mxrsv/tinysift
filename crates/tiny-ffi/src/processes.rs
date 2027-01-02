@@ -14,6 +14,8 @@ use crate::{FfiError, TinySession};
 
 mod role;
 pub use role::FfiProcessRole;
+mod task;
+pub use task::FfiProcessTask;
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FfiProcessInfo {
@@ -256,6 +258,19 @@ impl TinySession {
                 role: role.map(Into::into),
                 ..FfiProcessInfo::from_with_context(info, own_pid, parent_pid)
             })
+            .collect()
+    }
+
+    /// What each of `pids` runs, in the words a person typed (`next dev` for a `node`), leaving out
+    /// any that is gone. Reads each command line once and returns no argument but a script's own
+    /// name and a known subcommand, so the caller asks only for the few processes it must name and
+    /// keeps the answer by PID plus start time. Bypasses the gate.
+    pub fn process_tasks(&self, pids: Vec<u32>) -> Vec<FfiProcessTask> {
+        // A reader of its own: another reader's CPU streak ends when a call leaves its PIDs out.
+        processes::PidSampler::new()
+            .sample_pids(&pids)
+            .iter()
+            .map(FfiProcessTask::read)
             .collect()
     }
 

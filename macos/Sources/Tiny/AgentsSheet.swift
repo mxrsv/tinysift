@@ -1,4 +1,5 @@
 import SwiftUI
+import TinyEngine
 
 /// The Agents sheet (track C item 4; D124 to D139, drawn as a sheet since the owner chose one on 2026-12-18): the tool sheets' header, then
 /// the limit windows and the sessions by repo. The AGENTS strip's Sessions tile, Search and the menu bar open it as a new
@@ -94,13 +95,16 @@ struct AgentsSheetActions {
     var limits: (AgentLimitTile.Action) -> Void = { _ in }
     /// Opens Settings › Agents.
     var settings: () -> Void = {}
+    /// Quit… on what ended sessions left running.
+    var quitLeft: ([ProcessIdentity]) -> Void = { _ in }
     var held: String?
 
     @MainActor static func live(_ state: AppState) -> Self {
         Self(end: { state.endOnAgentsSheet($0, scope: $1) },
              session: { state.actOnAgentsSheet($0, session: $1) },
              repo: { state.performAgents($0, repo: $1) },
-             limits: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents) }, held: state.actions.blocker?.text)
+             limits: { state.changeBoardLimits($0) }, settings: { state.showSettings(.agents) },
+             quitLeft: { state.quitLeftBehind($0) }, held: state.actions.blocker?.text)
     }
 }
 
@@ -119,6 +123,8 @@ struct AgentsSheetView: View {
     var sessionPopover: SessionPopover?
     /// A scene's open session popover: the session whose line it hangs from, which shows as under the pointer.
     var inlineSession: String?
+    /// A scene's line of what was left running, drawn as under the pointer.
+    var inlineLeft: ProcessIdentity?
     @State private var shown: String?
     /// Off while Settings stands over the board: a popover is a window of its own and would stay above it.
     @Environment(\.isEnabled) private var enabled
@@ -130,6 +136,9 @@ struct AgentsSheetView: View {
         // inside itself when its windows pass the sheet's width.
         let tiles = model.limitTiles
         VStack(alignment: .leading, spacing: BoardLayout.stripGap) {
+            if let left = model.left {
+                LeftBehindView(model: left, held: actions.held, quit: actions.quitLeft, pointed: inlineLeft)
+            }
             if !tiles.isEmpty {
                 BoardStrip(label: AgentsSheetCopy.limits) {
                     let columns = AgentsSheetModel.columns(width: width)

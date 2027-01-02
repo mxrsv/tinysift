@@ -45,6 +45,8 @@ struct AgentsBoardInputs {
     var idle = AgentIdleTracker()
     /// The tools that are on (AT1): the empty line names these only.
     var tools = AgentTool.all
+    /// What ended sessions left running (`LeftBehindSwitch`).
+    var left = LeftBehindModel()
     var heldOrder: AgentsHeldOrder?
     /// When true, omits session and limit content.
     var locked = false

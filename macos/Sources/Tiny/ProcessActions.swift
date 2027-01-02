@@ -14,6 +14,9 @@ struct ActionRequest: Identifiable, Equatable {
         /// Quit or Force Quit every process of a `×N` fold (SP91), copied when the dialog opens: each asked by its PID and start time,
         /// so one that ended or was renumbered since is never signalled.
         case group([FfiProcessInfo], FfiTerminateKind)
+        /// Quit what ended agent sessions left running (`LeftBehindQuit`): each tree's top process first, and what it started only once that one
+        /// has exited.
+        case leftBehind([LeftBehindTarget])
         /// Stop a background tool with its own command (`SmartCleanHeldFlow`), by core's process name.
         case tool(String)
     }
@@ -27,6 +30,8 @@ struct ActionRequest: Identifiable, Equatable {
     let summary: String
     /// Where the confirmation shows: the window shows its own; the popover shows the popover's (UG-PO8).
     var asker = ActionAsker.window
+    /// What the question lists, one line each.
+    var rows: [ConfirmationCopy.Row] = []
 }
 
 /// Who asked for a confirmation, and so who shows it.
@@ -472,6 +477,8 @@ final class ActionState {
             result = ActionCopy.notice(await quitApp(app), app: app)
         case let .processes(processes):
             result = await endAll(processes)
+        case let .leftBehind(targets):
+            result = await quit(left: targets)
         case let .tool(tool):
             stoppingTool = tool
             defer { stoppingTool = nil }
@@ -493,6 +500,27 @@ final class ActionState {
     /// time, so the result is one outcome per process.
     private func endAll(_ processes: [FfiProcessInfo]) async -> ActionNotice {
         ActionCopy.endAllNotice(await signal(processes, .graceful))
+    }
+
+    /// A dev server closes its own workers, so the top process is asked first and what outlives it after. One that is still running may be
+    /// saving, so nothing below it, at any depth, is touched.
+    private func quit(left targets: [LeftBehindTarget]) async -> ActionNotice {
+        var results: [(name: String, outcome: LeftBehindQuit.Outcome)] = []
+        for target in targets {
+            var outcomes: [EndOutcome] = [], stays = Set<UInt32>()
+            for process in target.processes {
+                // Parents come first, so a process below one that stays is known by then.
+                if process.parentPid.map(stays.contains) ?? false { stays.insert(process.pid); continue }
+                let outcome = await signal([process], .graceful)
+                outcomes += outcome
+                switch LeftBehindQuit.outcome(outcome) {
+                case .quit, .gone: break
+                case .running, .failed, .unknown: stays.insert(process.pid)
+                }
+            }
+            results.append((target.name, LeftBehindQuit.outcome(outcomes)))
+        }
+        return LeftBehindQuit.notice(results)
     }
 
     /// One outcome per process, in order, each asked once.

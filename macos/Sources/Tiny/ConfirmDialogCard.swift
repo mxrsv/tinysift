@@ -347,7 +347,10 @@ struct ConfirmDialogCard: View {
 
     private func rowLine(_ row: ConfirmationCopy.Row) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
-            VStack(alignment: .leading, spacing: 0) {
+            if let symbol = row.symbol { Image(systemName: symbol).font(.icon(.small)).foregroundStyle(Theme.textSecondary).accessibilityHidden(true) }
+            let lines = row.symbol == nil ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.Space.s2))
+            lines {
                 Text(verbatim: row.title).font(.scaled(.caption, .value)).foregroundStyle(row.warns ? Theme.warning.text : Theme.text)
                     .lineLimit(1).truncationMode(.middle).mayCutOff().help(row.title)
                 if let caption = row.caption {

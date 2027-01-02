@@ -100,6 +100,8 @@ struct ConfirmationCopy: Equatable {
         var trailing: String?
         /// The title itself is the warning.
         var warns = false
+        /// A symbol before the title, whose caption then stands beside it: a process, not a file.
+        var symbol: String?
         /// Show in Trash in place of `trailing`: where the item is.
         var reveal: String?
     }
@@ -171,7 +173,9 @@ struct ConfirmationCopy: Equatable {
 
 extension ActionRequest {
     var copy: ConfirmationCopy {
-        ConfirmationCopy(title: title, message: message, confirmLabel: confirmLabel, isDestructive: isDestructive)
+        var copy = ConfirmationCopy(title: title, message: message, confirmLabel: confirmLabel, isDestructive: isDestructive)
+        copy.rows = rows
+        return copy
     }
 }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TinyEngine
 
 /// The facts the stats pages by role keep beyond the process sample (DA5-DA9), in one place
 /// so `AppState` holds one property for them. Each is filled by `AppStateStatsFacts` and only while its region is on (AC-S11); with
@@ -18,6 +19,9 @@ final class StatsFacts {
     private(set) var ended = EndedSessions()
     /// How long each live session has been idle, as the window saw it (AG5).
     private(set) var idle = AgentIdleTracker()
+    /// What was seen running in agent sessions, and what the processes they left run (`AppStateLeftBehind`).
+    private(set) var left = LeftBehindTracker()
+    private(set) var leftTasks: [ProcessIdentity: FfiProcessTask] = [:]
     @ObservationIgnored var limitsTask: Task<Void, Never>?
 
     func setBatteryHealth(_ health: BatteryHealth?) { if health != batteryHealth { batteryHealth = health } }
@@ -26,6 +30,14 @@ final class StatsFacts {
     /// A hidden window restarts every streak (DA8).
     func windowHidden() { overCore.restart() }
 
+    func observeLeft(_ sessions: [AgentSession], rows: [FfiProcessInfo], at date: Date, tools: Set<AgentTool>) {
+        left.observe(sessions, rows: rows, at: date, tools: tools)
+    }
+    func keepLeftTasks(_ tasks: [ProcessIdentity: FfiProcessTask]) { if tasks != leftTasks { leftTasks = tasks } }
+    func forgetLeft() {
+        if left != LeftBehindTracker() { left = LeftBehindTracker() }
+        keepLeftTasks([:])
+    }
     func observeIdle(_ sessions: [AgentSession], at date: Date) { idle.observe(sessions, at: date) }
 
     func observeEnded(_ sessions: [AgentSession], at date: Date, tools: Set<AgentTool> = AgentTool.all) {

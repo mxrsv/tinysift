@@ -5,13 +5,14 @@ import TinyEngine
 extension Main {
     static let agentsSheetScenes: Set<SnapshotScene> = [
         .agentsSheet, .agentsSheetEmpty, .agentsSheetOff, .agentsSheetWaiting, .agentsSheetOffer, .agentsSheetLimit, .agentsSheetUnavailable, .agentsSheetWorst,
-        .agentsSheetSessionPopover,
+        .agentsSheetSessionPopover, .agentsSheetLeftBehind,
     ]
 
     /// The sheet over the `board` scene's board, on invented sessions and limits: nothing reads this Mac and nothing is ended. A render,
     /// not the running app. `agents-sheet-worst` is the minimum window with a long repo name, a low limit and more than six ended.
     /// `agents-sheet-session-popover`: the working `tinysift` session's popover open under its line (D127, D133), the session started
-    /// 1h 12m ago with four processes; the window is taller so the popover's foot shows.
+    /// 1h 12m ago with four processes; the window is taller so the popover's foot shows. `agents-sheet-left-behind`: a dev server, a test
+    /// browser and a Python server whose sessions ended, the first as under the pointer.
     @MainActor static func renderAgentsSheet(_ scene: SnapshotScene, to url: URL) async throws {
         let inputs = sheetInputs(scene)
         let model = AgentsSheetModel(inputs)
@@ -29,7 +30,8 @@ extension Main {
             BoardScroll(inlinePopover: inline?.limit.map { AnyView(AgentsLimitPopover(limit: $0)) }
                 ?? session.map { AnyView(BoardSessionPopoverView(model: $0.model)) }, padding: BoardLayout.sheetInset) { width, _ in
                 AgentsSheetView(model: model, width: width, collapsed: .constant(reference ? ["/dev/kyant.dev", "/dev/landing"] : []), inline: inline?.id,
-                                sessionPopover: session == nil ? nil : { _, _, _ in AnyView(EmptyView()) }, inlineSession: session?.id)
+                                sessionPopover: session == nil ? nil : { _, _, _ in AnyView(EmptyView()) }, inlineSession: session?.id,
+                                inlineLeft: scene == .agentsSheetLeftBehind ? model.left?.rows.first?.id : nil)
             }
         }
         try await renderInTitledWindow(
@@ -107,10 +109,37 @@ extension Main {
         case .agentsSheetEmpty: return AgentsBoardInputs(sessions: [])
         case .agentsSheetWaiting: return AgentsBoardInputs(sessions: nil, limits: [.init(tool: .claudeCode, content: .waiting, removable: true)])
         case .agentsSheetOffer: inputs.limits = [.init(tool: .claudeCode, content: .offer(collapsed: false, hidesHints: true)), codex]
+        case .agentsSheetLeftBehind: inputs.left = leftBehind(now)
         case .agentsSheetUnavailable: inputs.limits = [.init(tool: .codex, content: .unavailable)]
         default: break
         }
         return inputs
+    }
+
+    /// The approved picture's three, through the app's own finder.
+    private static func leftBehind(_ now: Date) -> LeftBehindModel {
+        let specs: [(pid: UInt32, name: String, task: String?, tool: AgentTool, folder: String, ago: Double, memory: UInt64, port: UInt16?)] = [
+            (71, "node", "next dev", .claudeCode, "landing", 7500, 812, 3000),
+            (72, "Google Chrome for Testing", nil, .codex, "tinysift", 2400, 640, nil),
+            (73, "python3.13", "http.server", .claudeCode, "notes", 90000, 38, 8000),
+        ]
+        let rows = specs.map {
+            FfiProcessInfo(pid: $0.pid, name: $0.name, user: "me", isCurrentUser: true, parentPid: 1, startTime: UInt64($0.pid), cpuPercent: 0, cpuMeasured: true,
+                           memoryBytes: $0.memory << 20, executablePath: "/opt/\($0.name)", cpuTimeNs: nil, refusal: nil)
+        }
+        let seen = specs.map { spec in
+            let ended = now.addingTimeInterval(-spec.ago)
+            return (ProcessIdentity(pid: spec.pid, startTime: UInt64(spec.pid)),
+                    LeftBehindTracker.Seen(session: .init(id: "left-\(spec.pid)", tool: spec.tool, folder: spec.folder), endedAt: ended, missedAt: ended))
+        }
+        let tasks = specs.map { spec in
+            (ProcessIdentity(pid: spec.pid, startTime: UInt64(spec.pid)),
+             FfiProcessTask(pid: spec.pid, startTime: UInt64(spec.pid), name: spec.task, isRunner: false, isAutomatedBrowser: spec.pid == 72))
+        }
+        let ports = specs.compactMap { spec in spec.port.map { (ProcessIdentity(pid: spec.pid, startTime: UInt64(spec.pid)), [$0]) } }
+        let known = Dictionary(uniqueKeysWithValues: tasks)
+        return LeftBehindModel(LeftBehindFinder.trees(Dictionary(uniqueKeysWithValues: seen), rows: rows, sessions: [], tasks: known), tasks: known,
+                               ports: Dictionary(uniqueKeysWithValues: ports), now: now)
     }
 }
 #endif

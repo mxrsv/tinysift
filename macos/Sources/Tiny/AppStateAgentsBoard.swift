@@ -16,7 +16,7 @@ extension AppState {
         return AgentsBoardInputs(
             sessions: snapshotIsCurrent && readsAgents ? agentSessions : nil, ended: endedOfToolsOn,
             limits: agentLimits.tiles(at: now, offerCollapsed: claudeOfferCollapsed, note: claudeLimitsError),
-            history: statsFacts.limits.history, streaks: overCoreStreaks, idle: statsFacts.idle, tools: tools,
+            history: statsFacts.limits.history, streaks: overCoreStreaks, idle: statsFacts.idle, tools: tools, left: leftBehindModel(now: now),
             heldOrder: held, locked: locked, now: now)
     }
 

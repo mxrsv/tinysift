@@ -14,6 +14,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case lowSpaceClean = "TinyDevLowSpaceClean"
     /// Folders found by an app's name in the uninstall review, and what a run left (`NamedLeftoversSwitch`).
     case namedLeftovers = "TinyDevNamedLeftovers"
+    /// What agent sessions left running, on the Agents sheet (`LeftBehindSwitch`).
+    case leftBehind = "TinyDevLeftBehind"
 
     var id: String { rawValue }
 
@@ -24,6 +26,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .scheduledClean: "Scheduled Clean"
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
+        case .leftBehind: "Processes Agents Left Running"
         }
     }
 }

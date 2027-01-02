@@ -317,6 +317,9 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   [popover](../../macos/Sources/Tiny/BoardSessionPopover.swift): its folder and branch, its CPU in cores, how long it ran, its CPU
   time and memory, its ports, PID and parent, its five busiest processes, and **Open Folder**, **Copy Path** and **Quit…**, which asks
   first. Force Quit stays in the session line's **⋯**, and every process in the full process list.
+  In development builds only, the sheet opens with [what ended sessions left running](../../macos/Sources/Tiny/LeftBehindView.swift): dev servers,
+  test browsers and other processes TinySift saw run inside a session that has since ended, each with its folder, ports and memory. Hover a line for
+  **Quit…**, or use **Quit All**; both ask first. TinySift knows only the sessions it saw while it was open, and forgets them when it quits.
 - The **Login Items** tile, on **Apps**, opens the [Login Items sheet](../../macos/Sources/Tiny/BoardLoginItemsSheetView.swift): how many of the
   items that start on their own are on, with a bar of those running now, waiting and off, then **Open at login** and **In the
   background**, ten items each before **Show N more**. Each item is [called by its app](../../macos/Sources/Tiny/ReadableName.swift), or by its program where no app owns it, and says when it
