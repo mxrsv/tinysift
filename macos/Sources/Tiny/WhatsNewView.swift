@@ -26,16 +26,22 @@ private struct WhatsNewPopover: ViewModifier {
     @Binding var shown: Bool
     /// Off while an onboarding card stands over the board: a popover is a window of its own and would stay above it.
     @Environment(\.isEnabled) private var enabled
+    @State private var closing = Closing()
+
+    /// A reference, since `shown` still reads true in the write macOS makes after a row has closed the panel.
+    private final class Closing { var byRow = false }
 
     func body(content: Content) -> some View {
         content
-            // macOS also writes `false` after a row has closed the panel; only a close by the person, with the panel still shown, puts it away.
-            .popover(isPresented: Binding(get: { shown }, set: { if !$0, shown { close() } }), arrowEdge: .bottom) {
+            // macOS also writes `false` after a row has closed the panel; only a close by the person puts it away.
+            .popover(isPresented: Binding(get: { shown }, set: { if !$0, shown, !closing.byRow { close() } }), arrowEdge: .bottom) {
                 WhatsNewPanelView(release: release, close: close, open: { place in
+                    closing.byRow = true
                     shown = false
                     actions.open(place)
                 }, allChanges: { SupportNavigation.open(SupportNavigation.changelog) })
             }
+            .onChange(of: shown) { _, on in if on { closing.byRow = false } }
             .onChange(of: enabled) { _, on in if !on { shown = false } }
     }
 
@@ -73,7 +79,7 @@ struct WhatsNewLabel: View {
         .overlay { if focusShown { Capsule().strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1).allowsHitTesting(false) } }
         .handCursor()
         .help(release.title)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { shown = true }
         .accessibilityLabel(release.title)
         .accessibilityAddTraits(.isButton)
         .modifier(WhatsNewPopover(release: release, actions: actions, shown: $shown))
@@ -119,7 +125,7 @@ struct WhatsNewPanelView: View {
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.control, action: allChanges)
             .handCursor()
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(allChanges)
             .accessibilityLabel("All changes, opens in your browser")
             .accessibilityAddTraits(.isLink)
         }
@@ -158,7 +164,7 @@ private struct WhatsNewRow: View {
         .handCursor()
         // The hover fill reaches into the panel's inset, so the tile stands under the title's icon.
         .padding(.horizontal, -Theme.Space.s2)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress(open)
         .accessibilityLabel("\(item.title). \(item.caption)")
         .accessibilityAddTraits(.isButton)
     }

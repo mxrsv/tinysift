@@ -40,6 +40,13 @@ extension BoardTileContent {
         let caption: String
     }
 
+    /// The tile on cells `unit` wide.
+    func standing(on unit: CGFloat) -> BoardTileContent {
+        var tile = self
+        tile.unit = unit
+        return tile
+    }
+
     /// What VoiceOver adds for a large tile: what its detail says that its figure and caption do not.
     var spokenDetail: String? {
         guard tall, let detail else { return nil }
@@ -147,8 +154,9 @@ enum BoardGrid {
 
     /// The tiles on the grid, in their order: each at the first place it fits, then the short lines widened, so the grid has no hole. Large
     /// tiles give up a row, the last one first, while something would stand empty, a small tile would be wider than two columns, or the page
-    /// would pass its rows.
-    static func place(_ tiles: [BoardTileContent]) -> [Placed] {
+    /// would pass its rows. `unit`: a cell's width, a tab's own (D373).
+    static func place(_ tiles: [BoardTileContent], unit: CGFloat = BoardLayout.Tabs.unit) -> [Placed] {
+        let tiles = tiles.map { $0.standing(on: unit) }
         let first = tiles.firstIndex { $0.limit != nil }
         let several = tiles.filter { $0.limit != nil && $0.grain != nil }.count > 1
         var sizes = tiles.indices.map { size(tiles[$0], firstLimit: $0 == first && !several) }
@@ -258,19 +266,19 @@ enum BoardGrid {
 
     // MARK: Points
 
-    static func frame(_ cell: Cell, unit: CGFloat = BoardLayout.unit) -> CGRect {
+    static func frame(_ cell: Cell, unit: CGFloat = BoardLayout.Tabs.unit) -> CGRect {
         let step = unit + BoardLayout.gap
         return CGRect(x: CGFloat(cell.column) * step, y: CGFloat(cell.row) * (BoardLayout.tileHeight + BoardLayout.gap), width: CGFloat(cell.width) * step - BoardLayout.gap,
                       height: height(tall: cell.height > 1))
     }
 
-    /// The part of a Monitor tile its popover hangs from, in the drawn tile's own points: the whole tile, or near the strip's ends a part far enough
-    /// in that the popover stays inside the narrowest window (D362). It keeps the tile's height, so a popover with no room under it still opens over it.
+    /// The part of a tile its popover hangs from, in the drawn tile's own points: the whole tile, or near the strip's ends a part far enough
+    /// in that the popover stays inside the window the board opens with (D362, D373). It keeps the tile's height, so a popover with no room under it still opens over it.
     static func popoverAnchor(_ frame: CGRect, scale: CGFloat) -> CGRect {
         let drawn = CGRect(x: frame.minX * scale, y: 0, width: frame.width * scale, height: frame.height * scale)
         let pad = BoardLayout.stripPadding * scale
-        let first = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow - BoardLayout.Grain.margin - pad
-        let last = BoardLayout.Grain.strip - 2 * pad - first
+        let first = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow - BoardLayout.Tabs.sides - pad
+        let last = BoardLayout.Tabs.strip - 2 * pad - first
         let middle = min(max(drawn.midX, first), last)
         let half = min(middle - drawn.minX, drawn.maxX - middle)
         return CGRect(x: middle - half - drawn.minX, y: 0, width: 2 * half, height: drawn.height)

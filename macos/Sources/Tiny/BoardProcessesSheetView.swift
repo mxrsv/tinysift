@@ -97,7 +97,7 @@ private struct BoardProcessesSegment<ID: Hashable>: View {
         }
         .onHover { hovering = $0 }
         .help(item.help ?? "")
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { if item.enabled { action() } }
         .accessibilityLabel(item.title)
         .accessibilityHint(item.enabled ? "" : item.help ?? "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

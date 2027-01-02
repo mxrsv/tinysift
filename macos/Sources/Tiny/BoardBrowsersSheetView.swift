@@ -616,7 +616,7 @@ struct BoardBrowsersSheetView: View {
         .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
         .contentShape(Rectangle())
         .statsActivatable(cornerRadius: Theme.Radius.small, action: action)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress(action)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
         .padding(.leading, BoardLayout.sheetRowInset - Theme.Space.s1)
@@ -704,7 +704,7 @@ struct BoardBrowsersItemRow<Picture: View>: View {
                 // Drawn only on hover and keyboard focus; still there for Tab to reach.
                 .opacity(hovering || focused ? 1 : 0)
                 .help(control.help)
-                .accessibilityElement(children: .ignore)
+                .accessibilityPress { if control.enabled { control.run() } }
                 .accessibilityLabel(control.label)
                 .accessibilityAddTraits(.isButton)
         }

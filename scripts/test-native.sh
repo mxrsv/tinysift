@@ -155,6 +155,9 @@ python3 "$ROOT/scripts/check-token-values.py"
 # reason, and a scene per table in scripts/table-scenes.txt (the render below holds each to 60 rows).
 python3 "$ROOT/scripts/check-scroll-views.py" --self-test
 python3 "$ROOT/scripts/check-scroll-views.py"
+# A control whose VoiceOver element is made anew keeps its press: `.accessibilityPress`, never a bare `children: .ignore` after the click.
+python3 "$ROOT/scripts/check-voiceover-press.py" --self-test
+python3 "$ROOT/scripts/check-voiceover-press.py"
 # Each scene's `.view`/`.specimen` type is one the app reaches outside snapshot code (R3 of spec 2026-12-05-snapshot-scenes-follow-app);
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
@@ -341,6 +344,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LowSpaceCleanSwitch.swift"
   "$ROOT/macos/Sources/Tiny/LowSpaceInvite.swift"
   "$ROOT/macos/Sources/Tiny/LowSpaceWatch.swift"
+  "$ROOT/macos/Sources/Tiny/KeepAwake.swift"
   "$ROOT/macos/Sources/Tiny/SettingsSections.swift"
   "$ROOT/macos/Sources/Tiny/SceneSurfaces.swift"
   "$ROOT/macos/Sources/Tiny/DockPresence.swift"
@@ -351,6 +355,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
   "$ROOT/macos/Sources/Tiny/KeptList.swift"
+  "$ROOT/macos/Sources/Tiny/FilesMoved.swift"
   "$ROOT/macos/Sources/Tiny/LastScanLook.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
   "$ROOT/macos/Sources/Tiny/MenuBarPopoverModel.swift"
@@ -474,7 +479,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppHistory.swift"
   "$ROOT/macos/Sources/Tiny/AppHistoryDetail.swift"
   "$ROOT/macos/Sources/Tiny/AppHistoryKeeper.swift"
-  "$ROOT/macos/Sources/Tiny/AppHistorySwitch.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsRecording.swift"
@@ -810,6 +814,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardDiskSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScanEverythingTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/FilesMovedTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanScanListTests.swift" \
   "$ROOT/macos/Tests/TinyTests/GuidedCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/WhatsNewTests.swift" \
@@ -928,6 +933,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/ScheduledScanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/ScheduledCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LowSpaceTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/KeepAwakeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RunOutAlertTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LaunchPresentationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGlassTests.swift" \
