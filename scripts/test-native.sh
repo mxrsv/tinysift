@@ -472,7 +472,6 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppHistory.swift"
   "$ROOT/macos/Sources/Tiny/AppHistoryDetail.swift"
   "$ROOT/macos/Sources/Tiny/AppHistoryKeeper.swift"
-  "$ROOT/macos/Sources/Tiny/AppHistorySwitch.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsRecording.swift"

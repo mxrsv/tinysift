@@ -394,7 +394,7 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
-    /// What each app used over the week (D372); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    /// What each app used over the week (D372); nil before the first background reading, and in the checks and scenes.
     var appHistory: AppHistoryKeeper?
     /// Its file; a check passes its own or none.
     @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
@@ -1370,7 +1370,7 @@ final class AppState {
                 resumed = false
                 let (discarded, over) = try await listForHistory()
                 // The history alone keeps it: it covers the time nothing was open.
-                if AppHistorySwitch.isOn, appHistory != nil { await keepInAppHistory(discarded, over: over) }
+                if appHistory != nil { await keepInAppHistory(discarded, over: over) }
                 try Task.checkCancellation()
                 guard interval == visibleInterval else { return }
             }
