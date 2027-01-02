@@ -23,13 +23,13 @@ use tiny_core::clean::failure_cause::Failure;
 use tiny_core::clean::finder_trash::Trash;
 use tiny_core::clean::fs_safe::PathFingerprint;
 use tiny_core::clean::large_files::app_version::{AppVersions, PlutilVersions};
+use tiny_core::clean::large_files::archive_beside::UnpackedCopies;
 use tiny_core::clean::large_files::last_used::{LastUsed, SpotlightLastUsed};
 use tiny_core::clean::large_files::move_run::{
     move_to_trash, MoveContext, MoveOutcome, MoveReport, PlannedMove,
 };
 use tiny_core::clean::large_files::owned::scan_known_locations;
 use tiny_core::clean::large_files::repos::{GitRepoFiles, RepoFiles};
-use tiny_core::clean::large_files::undo::{undo_moves, UndoItem, UndoOutcome};
 use tiny_core::clean::large_files::{
     drop_tracked, scan_elsewhere, scan_home, scan_installers_above, ElsewhereRoots, HomeWalk,
     InstallerRoots, LargeFile, Limits, DEFAULT_SIZE_FILTER_BYTES, INSTALLER_MIN_BYTES,
@@ -39,6 +39,7 @@ use tiny_core::clean::native_trash::NativeTrash;
 use tiny_core::clean::open_files::{OpenFiles, ProcessOpenFiles};
 use tiny_core::clean::process::{AppProbe, RunnerProbe};
 use tiny_core::clean::protection::{Matcher, PolicySnapshot};
+use tiny_core::clean::undo::{undo_moves, UndoItem, UndoOutcome};
 
 use crate::clean::{app_runner, protection_error, FfiItemOutcome, Scope, PREVIEW_TTL};
 use crate::session::{CancellationToken, ScanSlot};
@@ -605,17 +606,17 @@ impl TinySession {
             .scan
             .as_ref()
             .ok_or_else(|| invalid("no current scan; scan again"))?;
-        // Pre-index keepers and unpacked archive roots across selected files so
+        // Pre-index keepers and archives' unpacked copies across selected files so
         // the conflict check stays O(K) instead of O(K^2).
         let mut keepers = std::collections::HashSet::new();
-        let mut unpacked_roots: Vec<&Path> = Vec::new();
+        let mut unpacked = UnpackedCopies::default();
         for id in file_ids {
             if let Some(f) = scan.files.get(id) {
                 if let Some(copy) = f.copy.as_ref() {
                     keepers.insert(copy.keeper.as_path());
                 }
                 if let Some(extracted) = f.extracted.as_ref() {
-                    unpacked_roots.push(extracted.beside.as_path());
+                    unpacked.add(extracted);
                 }
             }
         }
@@ -635,7 +636,7 @@ impl TinySession {
             // The file that stays must not go in the same move (CP1), nor
             // anything of an archive's unpacked copy picked with it (LV-L6).
             if keepers.contains(file.path.as_path())
-                || unpacked_roots.iter().any(|dir| file.path.starts_with(dir))
+                || unpacked.touch(&file.path, file.fingerprint.identity())
             {
                 return Err(FfiError::InvalidInput {
                     detail: "that file is the one that stays for a copy picked with it".into(),

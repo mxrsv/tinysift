@@ -80,12 +80,12 @@ import TinyEngine
         try check(BoardAgents(limits: []).tiles.isEmpty, "AGENTS goes with no limit")
     }
 
-    /// Two children of one `ViewThatFits` with the same id stop the app as it draws the board, at either size.
+    /// Two children of one `ViewThatFits` with the same id stop the app as it draws the board.
     private static func everyCaptionTryHasItsOwnID() throws {
-        for size in [BoardTileSize.standard, .large] {
-            let tries = BoardCaptionTry.all(["10 updates", nil, "10"], steps: size.captionSteps)
-            try check(Set(tries.map(\.id)).count == tries.count && tries.count == 2 * size.captionSteps.count, "one id each: \(tries)")
-            try check(tries.first == BoardCaptionTry(id: 0, words: "10 updates", step: size.captionSteps[0]) && tries.last?.words == "10", "the longest words first")
+        for steps in [[TypeScale.Step.micro], [.title, .subfigure, .body]] {
+            let tries = BoardCaptionTry.all(["10 updates", nil, "10"], steps: steps)
+            try check(Set(tries.map(\.id)).count == tries.count && tries.count == 2 * steps.count, "one id each: \(tries)")
+            try check(tries.first == BoardCaptionTry(id: 0, words: "10 updates", step: steps[0]) && tries.last?.words == "10", "the longest words first")
         }
     }
 

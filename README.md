@@ -14,9 +14,9 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
 [![CI](https://img.shields.io/github/actions/workflow/status/mxrsv/tinysift/ci.yml?branch=main&label=CI)](https://github.com/mxrsv/tinysift/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app)
+[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app/?ref=github)
 
-[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Roadmap](#roadmap) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
+[Website](https://tinysift.app/?ref=github) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Roadmap](#roadmap) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy?ref=github)
 
 <a href="https://macbase.app/apps/tinysift?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://macbase.app/badge/featured-on-macbase-dark.svg"><img src="https://macbase.app/badge/featured-on-macbase.svg" height="54" alt="TinySift is featured on MacBase"></picture></a>
 <a href="https://www.trymacapps.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png"><img src="https://www.trymacapps.com/badge.png" width="180" alt="Featured on TryMacApps"></picture></a>
@@ -35,7 +35,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 
 Both need macOS 14 or later. The app runs on Apple silicon and Intel Macs, the command line on
 Apple silicon only. Every download is Developer ID signed and notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
-DMG from [tinysift.app](https://tinysift.app) or the
+DMG from [tinysift.app](https://tinysift.app/?ref=github) or the
 [Releases page](https://github.com/mxrsv/tinysift/releases).
 
 > **Status:** early 0.x, built by one maintainer, with new versions most weeks. Watch this
@@ -106,7 +106,7 @@ What starts by itself, the app behind it, and a switch to turn it off.
 <td width="50%" valign="top">
 <img src=".github/readme/features/cpu-memory.webp" width="100%" alt="CPU and Memory, illustration with sample data: CPU at 36 percent, 14.9 GB of memory, an hour's chart and the busiest apps"><br>
 <b>CPU and Memory</b><br>
-The apps and agents using the most now, with Quit on each app, and how busy the CPU was over the last hour. Battery, Network, Heat and Ports open too.
+The apps and agents using the most now, with Quit on each app, and which one was behind a busy moment in the last hour, day or week. Battery, Network, Heat and Ports open too.
 </td>
 <td width="50%" valign="top">
 <img src=".github/readme/features/agent-limits.webp" width="100%" alt="Agent limits, illustration with sample data: Claude Code with 82 percent of its weekly limit left, Codex with 50 percent of its 5-hour limit left"><br>
@@ -135,7 +135,7 @@ A notification when the disk or an agent limit runs low. CPU, memory and heat ar
 <td width="50%" valign="top">
 <img src=".github/readme/features/search.webp" width="100%" alt="Search, illustration with sample data: the word discord, with Uninstall, Quit and Update Discord as results"><br>
 <b>Search</b><br>
-⌘K, then what you want to do in your own words: scan, update, uninstall or quit, or “simulator” to find what Xcode leaves. What deletes or quits asks first.
+⌘K, then what you want to do in your own words: scan, update, uninstall or quit, “simulator” to find what Xcode leaves, or “40 GB” to see what to clean for that much space. What deletes or quits asks first.
 </td>
 </tr>
 </table>
@@ -145,9 +145,9 @@ list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, Low space scan, and Xcode in Search. You are here, 0.17.9. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap?ref=github"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: What Changed, More behind each Monitor tile, Low space scan, Xcode in Search, App history, and Space goal. You are here, 0.17.10. Next and later are listed below."></a>
 
-No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
+No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap?ref=github), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 <details>
@@ -156,6 +156,11 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 | Next, being built now | Later, decided |
 | --- | --- |
 | **Put back** what a clean moved to the Trash | **Share space** between duplicates, with every copy still in its place |
+| **iPhone backups**: each one with its device, date and size, moved to the Trash whole | |
+| **Open ports**: which ones your network can reach | |
+| **Kept awake**: the apps that keep your Mac from sleeping | |
+| **Left by agents**: what ended agent sessions left running | |
+| **sift mcp**: coding agents ask about this Mac, read only | |
 
 </details>
 
@@ -176,7 +181,7 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
 - **Every path is checked again just before anything happens to it**
   ([`checked_execute.rs`](crates/tiny-core/src/clean/checked_execute.rs)), and a permanent deletion
   never follows a symlink or crosses to another volume ([`fs_safe.rs`](crates/tiny-core/src/clean/fs_safe.rs)).
-- **Privacy & network.** No account, and no usage signals unless you turn them on ([privacy](https://tinysift.app/privacy)).
+- **Privacy & network.** No account, and no usage signals unless you turn them on ([privacy](https://tinysift.app/privacy?ref=github)).
   The app makes these requests:
   - **TinySift's own updates.** Optional Sparkle checks, with `SUSendProfileInfo=false`, so no system profile is sent.
   - **The total cleaned.** An anonymous counter, on until you turn it off ([`CleanStatsReporter.swift`](macos/Sources/Tiny/CleanStatsReporter.swift))
@@ -268,6 +273,7 @@ prints the help as before.
 | `sift analyze` | See what takes the space in a folder; it only reads | [Seeing what takes the space](docs/user/analyze.md) |
 | `sift processes` | List, inspect and quit your processes | [Processes](docs/user/processes.md) |
 | `sift login-items` | List what starts on its own; it only reads | [Login items](docs/user/login-items.md) |
+| `sift mcp` | Let Claude Code, Codex and other AI clients ask about this Mac; it only reads | [Asking from an AI client](docs/user/mcp.md) |
 | `sift sys`, `sift focus` | System information; a focus timer | [Getting started](docs/user/getting-started.md) |
 
 ## How it compares

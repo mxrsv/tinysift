@@ -15,7 +15,7 @@ File deletion:
 
 - Treat `uninstall --hard -y` as permanent with no prompt: it deletes the app and its leftovers on the flags alone, so run it only with `--dry-run`.
 - Do not describe Move to Trash as recoverable: Finder may delete later, so skip paths off the home volume.
-- A category that runs its tool ignores Trash (`pnpm`, `uv`, `docker`, `homebrew` and others); `sift clean` names them through `removed_for_good` in `providers/mod.rs`, so add a new tool-backed id to its test.
+- A category that runs its tool ignores Trash (`pnpm`, `uv` when it is found, `docker`, `homebrew` and others); `sift clean` names them through `removed_for_good` in `providers/mod.rs`, so add a new tool-backed id to its test.
 - Register a new category in every registry function and the `SECTIONS` test, because `category_family` panics on an unknown id.
 - Repeat the fingerprint, home-volume and root checks right before acting and pin the deletion root to the fingerprinted device and inode, or a replaced folder or a mounted disk image at the path gets deleted.
 - Permanent deletion refuses symlinked ancestors; tests canonicalize their own fixture roots, never production cleanup targets.
@@ -99,7 +99,7 @@ Needs macOS 14+ on Apple silicon, Rust 1.91+ and Swift 6.2+ ([build from source]
 | `scripts/build-native-app.sh` | Build and locally sign `macos/.build/TinySift Dev.app` |
 | `open "macos/.build/TinySift Dev.app"` | Launch the dev app locally |
 | `swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS` then `cp "$(swift build --package-path macos -Xswiftc -DTINY_SNAPSHOTS --show-bin-path)/Tiny" "macos/.build/TinySift Dev.app/Contents/MacOS/Tiny"` | Fast incremental debug rebuild (~30 s) replacing only the binary inside the dev app. Quit the app first; run `scripts/build-tiny-ffi.sh` first if FFI types changed |
-| `scripts/test-native.sh [--quick [--no-app] \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
+| `scripts/test-native.sh [--quick [--no-app \| --dev-app] \| --packaged-only]` | Native Swift lint, design/rule checks, logic tests, Sparkle startup check, bundle check, and snapshot scene renders; `--quick` and `--packaged-only` are the two halves CI runs side by side; `--scenes REGEX` renders only the matching scenes |
 | `node scripts/export-site-metadata.mjs [--check]` | Export or verify `docs/app-metadata.json` from `CleanCatalog.swift` and `AgentSessions.swift` |
 | `scripts/build-native-app.sh --canary` | The maintainer's own `macos/.build/TinySift Canary.app`: unreleased switches on, no scenes, no update feed ([canary](docs/operations/development.md#canary-build)) |
 | `scripts/build-native-app.sh --distribution` | Developer ID signed `TinySift.app` from a clean working tree |

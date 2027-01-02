@@ -91,7 +91,7 @@ extension AppState {
     /// them with its scan's end.
     func shareWrites(of state: CleanState) {
         state.removedPaths = { [weak self, weak state] paths in
-            for other in self?.everyCleanState ?? [] where other !== state { other.removedElsewhere(paths: paths) }
+            self?.filesMoved(paths, by: state)
         }
         state.rulesChanged = { [weak self, weak state] in
             for other in self?.everyCleanState ?? [] where other !== state && other.discovery != nil { other.loadProtection() }
@@ -107,6 +107,7 @@ extension AppState {
             guard let runs = await worktrees.history() else { return nil }
             return await Task.detached { CleanHistory.trashed(runs) }.value
         }
+        state.putBackOffered = { [weak self] in await self?.putBack.offeredNow() ?? 0 }
     }
 
     /// Binds a page's own state to the rest of the app as Smart Clean's folder state is bound (folder-scope FS9): its scan waits only

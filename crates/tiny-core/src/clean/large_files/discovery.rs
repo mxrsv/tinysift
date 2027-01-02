@@ -51,7 +51,7 @@ use crate::options::CleanOptions;
 use crate::progress::{report, ProgressCallback};
 use crate::scan::ignore::IgnoreRules;
 
-use super::archive_beside::{is_checked_archive, unpacked_beside};
+use super::archive_beside::{extracted_beside, is_checked_archive};
 use super::build_folders::is_build_output;
 use super::copies::{find_pairs, CopyOf, VideoEntry, COPY_MIN_BYTES};
 use super::last_used::LastUsed;
@@ -912,7 +912,7 @@ fn add_archive_copies(
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             return;
         }
-        let Some((extracted, unpacked)) = unpacked_beside(path) else {
+        let Some(extracted) = extracted_beside(path) else {
             continue;
         };
         let (Ok(meta), Ok(frees)) = (fs::symlink_metadata(path), private_allocated_bytes(path))
@@ -929,12 +929,12 @@ fn add_archive_copies(
             .beside
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let unpacked: HashSet<PathBuf> = unpacked.into_iter().collect();
+        let unpacked = &extracted.files;
         scan.files.retain(|f| {
             f.path != *path
                 && !(matches!(f.group, Group::OnlyCopy | Group::OtherLarge)
-                    && (unpacked.contains(&f.path)
-                        || f.package.is_some() && holds_only(&f.path, &unpacked)))
+                    && (unpacked.contains(&f.fingerprint.identity())
+                        || f.package.is_some() && holds_only(&f.path, unpacked)))
         });
         scan.files.push(LargeFile {
             path: path.clone(),

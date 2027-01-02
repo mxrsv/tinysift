@@ -5,7 +5,8 @@ use std::sync::Arc;
 use crate::error::Result;
 
 use super::{root_as_item, CleanProvider};
-use crate::clean::process::command_line_running;
+use crate::clean::open_files::Running;
+use crate::clean::process::{command_line_running, running_by_command_line};
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, RiskLevel};
 use crate::runner::CommandRunner;
@@ -64,6 +65,9 @@ impl CleanProvider for GradleMaven {
             Err(e) => Err(format!("running-Gradle check failed: {e}")),
         }
     }
+    fn blocks_put_back(&self, _path: &Path) -> Running {
+        running_by_command_line(self.runner.as_ref(), GRADLE_COMMAND_LINE, "Gradle")
+    }
 }
 
 fn gradle_caches(ctx: &ScanContext<'_>, home: &Path) -> Vec<CleanItem> {
@@ -121,6 +125,15 @@ mod tests {
             .check_item(path)
             .unwrap_err()
             .starts_with("running-Gradle check failed"));
+        assert_eq!(gradle(1).blocks_put_back(path), Running::Nobody);
+        assert_eq!(
+            gradle(0).blocks_put_back(path),
+            Running::By("Gradle".into())
+        );
+        assert!(matches!(
+            gradle(2).blocks_put_back(path),
+            Running::CannotTell(_)
+        ));
     }
 
     #[test]

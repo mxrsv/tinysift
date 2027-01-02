@@ -5,8 +5,6 @@ import TinyEngine
 /// only: core's pick is scripted and nothing is cleaned.
 @MainActor enum SpaceGoalTests {
     static func run() async throws {
-        defer { SpaceGoalSwitch.override = nil }
-        SpaceGoalSwitch.override = true
         try aSizeIsAGoal()
         try otherWordsAreNot()
         try aGoalReadsAsTyped()
@@ -17,10 +15,9 @@ import TinyEngine
         try await onlyAddTicks()
         try await aNewScanDropsTheAnswer()
         try await theSheetOpensAtTheGoal()
-        try theSwitchTurnsItOff()
-        print("PASS: 11 space goal checks (sizes typed in several ways, no goal in a port or a name, written back as typed, a goal with its bar and groups, "
+        print("PASS: 10 space goal checks (sizes typed in several ways, no goal in a port or a name, written back as typed, a goal with its bar and groups, "
               + "nothing promised before a scan or an answer, where else to look, core asked for what the ticks leave, the costly last, Add alone ticks, "
-              + "a new scan drops the answer, the sheet at its goal, nothing with the switch off)")
+              + "a new scan drops the answer, the sheet at its goal)")
     }
 
     private typealias T = CleanTests
@@ -265,12 +262,6 @@ import TinyEngine
         for _ in 0..<200 where state.clean.phase == .scanning { try await Task.sleep(for: .milliseconds(5)) }
         try check(await engine.discoveryCount == scans + 1, "and it scans once")
         try check(await engine.executed.isEmpty, "nothing is cleaned")
-    }
-
-    private static func theSwitchTurnsItOff() throws {
-        SpaceGoalSwitch.override = nil
-        defer { SpaceGoalSwitch.override = true }
-        try check(!SpaceGoalSwitch.isOn, "off in this build")
     }
 
     private struct CheckFailure: Error { let message: String; init(_ message: String) { self.message = message } }

@@ -16,7 +16,7 @@
 
 pub mod history;
 pub mod ignored;
-mod json_file;
+pub(crate) mod json_file;
 pub mod repo;
 pub mod size;
 pub mod status;

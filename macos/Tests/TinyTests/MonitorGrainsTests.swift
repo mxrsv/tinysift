@@ -160,12 +160,12 @@ import TinyEngine
         let placed = BoardGrid.place(BoardMonitor.grained(tiles(), facts: facts)), plain = BoardGrid.place(tiles())
         func size(_ placed: [BoardGrid.Placed]) -> CGSize { placed.reduce(CGRect.zero) { $0.union($1.frame) }.size }
         let scale = BoardTileSize.large.scale
-        try check((size(placed).width + 2 * BoardLayout.stripPadding) * scale == BoardLayout.Grain.strip && BoardLayout.Grain.strip == BoardLayout.sheetWidth, "\(size(placed))")
-        try check(BoardLayout.Grain.strip + 2 * BoardLayout.Grain.margin <= BoardLayout.Tabs.width, "whole in the smallest window")
+        try check((size(placed).width + 2 * BoardLayout.stripPadding) * scale == BoardLayout.Tabs.strip && BoardLayout.Tabs.strip == BoardLayout.sheetWidth, "\(size(placed))")
+        try check(BoardLayout.Tabs.strip + 2 * BoardLayout.Tabs.sides <= BoardLayout.Tabs.width, "whole in the smallest window")
         try check(placed.allSatisfy { $0.tile.points == $0.frame.width }, "each tile draws the width of its cells")
-        try check(size(plain).width == BoardLayout.Width.four.points && size(plain).height == size(placed).height, "no other tab")
+        try check(size(plain) == size(placed), "as every tab is (D373)")
         let room = CGSize(width: BoardLayout.Tabs.width, height: 900)
-        try check(BoardLayout.Search.results(in: room, width: BoardLayout.Grain.strip).width == BoardLayout.Grain.strip, "Search opens as wide")
+        try check(BoardLayout.Search.results(in: room).width == BoardLayout.Tabs.strip, "Search opens as wide")
     }
 
     private static func aFigureStandsWithFewWords() throws {
@@ -284,11 +284,11 @@ import TinyEngine
         let scale = BoardTileSize.large.scale
         for width in 1...2 {
             for column in 0...(BoardGrid.columns - width) {
-                let frame = BoardGrid.frame(BoardGrid.Cell(column: column, row: 0, width: width, height: 1), unit: BoardLayout.Grain.unit)
+                let frame = BoardGrid.frame(BoardGrid.Cell(column: column, row: 0, width: width, height: 1), unit: BoardLayout.Tabs.unit)
                 let anchor = BoardGrid.popoverAnchor(frame, scale: scale)
-                let middle = BoardLayout.Grain.margin + (BoardLayout.stripPadding + frame.minX) * scale + anchor.midX
+                let middle = BoardLayout.Tabs.sides + (BoardLayout.stripPadding + frame.minX) * scale + anchor.midX
                 let half = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow
-                let window = BoardLayout.Grain.strip + 2 * BoardLayout.Grain.margin
+                let window = BoardLayout.Tabs.strip + 2 * BoardLayout.Tabs.sides
                 try check(middle - half >= -0.01 && middle + half <= window + 0.01, "column \(column), \(width) wide: \(middle)")
                 try check(anchor.width > 2 * BoardLayout.Popover.arrow * 0.9 && anchor.minX >= 0 && anchor.maxX <= frame.width * scale + 0.01 && anchor.height == frame.height * scale,
                           "the anchor is a part of its tile: \(anchor)")

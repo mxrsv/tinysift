@@ -26,16 +26,22 @@ private struct WhatsNewPopover: ViewModifier {
     @Binding var shown: Bool
     /// Off while an onboarding card stands over the board: a popover is a window of its own and would stay above it.
     @Environment(\.isEnabled) private var enabled
+    @State private var closing = Closing()
+
+    /// A reference, since `shown` still reads true in the write macOS makes after a row has closed the panel.
+    private final class Closing { var byRow = false }
 
     func body(content: Content) -> some View {
         content
-            // macOS also writes `false` after a row has closed the panel; only a close by the person, with the panel still shown, puts it away.
-            .popover(isPresented: Binding(get: { shown }, set: { if !$0, shown { close() } }), arrowEdge: .bottom) {
+            // macOS also writes `false` after a row has closed the panel; only a close by the person puts it away.
+            .popover(isPresented: Binding(get: { shown }, set: { if !$0, shown, !closing.byRow { close() } }), arrowEdge: .bottom) {
                 WhatsNewPanelView(release: release, close: close, open: { place in
+                    closing.byRow = true
                     shown = false
                     actions.open(place)
                 }, allChanges: { SupportNavigation.open(SupportNavigation.changelog) })
             }
+            .onChange(of: shown) { _, on in if on { closing.byRow = false } }
             .onChange(of: enabled) { _, on in if !on { shown = false } }
     }
 

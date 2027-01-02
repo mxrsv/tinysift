@@ -271,8 +271,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   and word (`ReportOutcome.fill`). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
-  The Clean screens are one exception: their data takes a tone per screen, not Blue
-  ([Clean screens](#clean-screens)). The stats pages are the other: since
+  The board is one exception: its data follows the board's [colour roles](#colour-roles). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
   colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
   and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
@@ -540,8 +539,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
   - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
-    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
-    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones came from the
+    old sidebar's band and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
     on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
     System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
     `#5B63D3`, the disk `#59708F`. **Superseded 2026-12-08:** every tone in this bullet now comes from card rule 5's twelve
@@ -585,10 +584,6 @@ keeps its own blue.
 
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
-- A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
-  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
-  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample
@@ -651,12 +646,14 @@ they become app-wide at cut-over is an open question in the spec.
   end), one quiet caption, space, then its block along the foot.
 - A tile keeps its proportions and is drawn a quarter larger on the board, text and marks included (`BoardTileSize`): never stretch a tile to fill a window. A
   figure carries its unit or what it counts beside the number (`60 apps`), and the line under it only adds to it, or is absent.
+- One scale on every tab (owner, 2027-01-01, spec D373): cells are 139.5 pt wide (`BoardLayout.Tabs.unit`), so the strip and the search field are as wide as a
+  sheet and a change of tab moves no edge. Only the number is bright: its unit and the one line under it are gray, that line at `micro`, never larger because it
+  has room. Blue tiles keep white words, and a large tile with no figure says its state in larger, brighter ones.
 - Monitor in grains (owner, 2026-12-30, spec D362 and D363; scenes `board-monitor` and `board-ports`): marks and
   names are neutral and colour stays in the chart. Grains ([`GrainChart.swift`](macos/Sources/Tiny/GrainChart.swift)) draw a line over time and nothing
   else: progress is a thin solid bar, a count is a row of dots. They stand still. A low figure stays white beside its triangle, a limit's too,
-  and a small tile's trailing inset is 10 pt, not 6, since its chart ends there. A figure has at most a few words beside it (`GrainTileFace`, `Aside`)
-  and no line under it, unless that line is news (the battery's time left, a hot Mac); the rest shows under the pointer. Its cells are
-  139.5 pt wide (`BoardLayout.Grain.unit`), the other tabs' 100, and the search field is as wide as the strip under it. A popover is one solid surface under hairlines, with no card inside it.
+  and a small tile's trailing inset is 10 pt, as every tab's. A figure has at most a few words beside it (`GrainTileFace`, `Aside`)
+  and no line under it, unless that line is news (the battery's time left, a hot Mac); the rest shows under the pointer. A popover is one solid surface under hairlines, with no card inside it.
 - The board leads with what needs you: the Disk's figure is the only one at `hero` (at `figure` over its coloured bar, D323), and only the figure of an agent limit
   that runs out, a low battery or a hot Mac turns orange (spec D259, D312, D366): the Disk's stays white beside its orange triangle, so Smart Clean's blue is the board's one large colour.
 - No sidebar. The top bar, 52 pt with the window's three buttons on its middle too (`MainWindowButtons`, spec D262), holds the logo (`LogoMark`, 18 pt, in the app icon's blue, spec D263) and the **TinySift** wordmark (not "Sift"; a rename is a separate decision), a warning chip for
@@ -739,8 +736,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   tight group, plus at most one graphic. Values sit on one baseline across a strip. A label stays on one line: widen
   the tile instead of wrapping. The label is `caption` at the title weight (semibold) in `ink`, so the name that tells tiles
   apart reads before its caption (owner, D69; `BoardLayout.labelWeight`).
-- Every tile has the same inset, whatever its size, so names, figures and captions start on one line down the board (spec D366). A 1x tile's words may
-  run on to 6 pt from its trailing edge, where nothing else stands.
+- Every tile has the same inset, whatever its size, so names, figures and captions start on one line down the board (spec D366). Off the tabs, on the
+  narrower cells, a 1x tile's words may run on to 6 pt from its trailing edge, where nothing else stands.
 - A figure from a scan before this launch is gray, its caption the scan's age alone (`2 days ago`) after a clock, and Smart Clean's round button scans
   again; a sheet's gray list stands under a banner with the age and Scan Again (owner, 2026-12-29, spec D353).
 - A figure not read yet is a gray shape in its place and at its size, never `Collecting…` (owner, 2026-12-30, spec D356): `LoadingFigure` for a value and its caption, a large tile's icons or chart line along its foot, `LoadingRow`
@@ -851,12 +848,12 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Stitch value | App mapping | Status |
 | --- | --- | --- |
 | Tile radius 12, strip and sheet radius 22, row radius 10 (spec D264) | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 22 = 12 + the strip's 10 padding (Visual axes rule 7) | Owner, 2026-12-24; built |
-| Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10) depend on it | Inferred; built |
+| Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10 on a strip, 289 = 2 × 139.5 + 10 on a tab) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
 | Window size | One size on every tab (`BoardLayout.Tabs`): a sheet's 760 pt and its inset on both sides, by the grid's four rows, the search field and the same clear room above and below; computed by `BoardLayout.defaultWindow`, the width also the least one | Owner, D49; D310 |
 | A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it; the words around a size (`up to`, `found`, `max`, `~`) take the unit's step too | Agent, step 2; words owner, D250 |
 | A value too wide for its tile | Steps down to `title`, then `subfigure` (`987.6 GB` in a 1x tile), never past the tile's inset and never cut; every size the app writes fits a 1x tile at `subfigure` (`BoardStripsTests`) | Agent, 2026-12-14 |
-| Tile inside (no Stitch value) | One inset of 10 pt (12.5 as drawn on the board) on every side (`tileInset`, spec D366), a 1x tile's words ending 6 pt from its trailing edge (`wordsInset`); the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
+| Tile inside (no Stitch value) | One inset of 10 pt (12.5 as drawn on the board) on every side (`tileInset`, spec D366), a 1x tile's words ending 6 pt from its trailing edge (`wordsInset`) off the tabs, whose cells are wider (D373); the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
 | Disk sizes | One rounding rule per unit (Visual axes rule 6): whole MB under 1 GB, one decimal in GB and TB, for the free figure and the whole alike (`69.5 GB free`, `of 494.4 GB`; `ResourceFormat.diskSize`, which the disk toast writes too); memory's `14.8 GB` over `62% of 24 GB` is `LookMemoryModel.reading` | Agent, step 1; memory: owner, 2026-12-22 (D253) |
 | Inter, px sizes | SF Pro for words, SF Pro Rounded for numbers (`Theme.number`), `TypeScale` steps drawn at 90%; no Inter | Owner, D41 |
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
@@ -1022,7 +1019,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   hugs its content; `Cleanup complete` or `Cleanup stopped` over `Smart Clean · <age>` and Close; the run's figures on one baseline,
   the lead at `figure` and the rest at `title`, 1 pt rules between them (a run that freed something leads with it at `hero` over a bar of the
   disk: D297), freed green only when it leads, `moved to the Trash`, and Empty
-  Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
+  Trash (a row in the sheet's 5% under the facts, `One step left` over what still takes up space, with a blue `Empty Trash…`, or `The Trash also holds older items` with the older part in orange and a quiet `Review Trash…`, scene `board-result-older`; with Put Back on, a gray `Put Back…` before either, scene `board-result-put-back`, and on the Review sheet a row `In the Trash from past cleans` with the same button, scene `board-review-past-cleans`; on a tool's sheet the emptied Trash reads `7.4 GB freed` in green over Free now in the move's line, scene `board-large-files-emptied`); `Free now <x> · was <y>` in plain digits with a quiet `Show Disk` in Empty Trash's face (spec D155; the disk
   sheet takes its place, measures nothing, and while its measurement predates the clean reads `Measured before this clean` over
   Measure Again, D159) and Done's facts in caption gray and label ink; `Stayed` with one row per cause (a small
   orange line triangle, the sentence wrapping, its action, a round disclosure that opens the cause's paths inside the row: a 1 pt

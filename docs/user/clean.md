@@ -2,7 +2,7 @@
 
 `sift clean` finds caches and leftovers you can remove, shows how much space each category
 takes, lets you pick, and asks what to do before touching anything. It needs macOS. The
-[desktop app](https://tinysift.app/docs) lists the same categories with its own review
+[desktop app](https://tinysift.app/docs?ref=github) lists the same categories with its own review
 and consent steps.
 
 ```bash
@@ -45,7 +45,7 @@ default.
 Naming a category with `--category` shows it whatever its risk; the `--include-*` flags are
 then ignored. `system-simulator-caches` is Safe but needs administrator rights, which `sift`
 never asks for: plain `sift clean` leaves it out, and naming it lists it and then refuses it.
-The [desktop app](https://tinysift.app/docs) only shows its size: macOS refuses
+The [desktop app](https://tinysift.app/docs?ref=github) only shows its size: macOS refuses
 to let an app delete it, even after an administrator's password.
 
 `app-offline-data`, `npx-packages`, `sandbox-caches` and `group-caches` are listed only when you name them. The last two read
@@ -137,13 +137,17 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)). `gradle-maven` lists only
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
 - `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
-  finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
+  finds, an installed app whose own files name the folder for its downloaded updates (`<app>-updater`, electron-updater's), or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
   …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
   and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live. `npx-packages` lists those, one
   folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
   package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
+- `npm` and `uv` also list the cache a tool left at its default place when `sift` does not find the tool: `~/.npm/_cacache`
+  and `~/.cache/uv`. Without uv nothing can prune its cache, so the whole folder goes, only ever to the Trash, and `sift` refuses `--hard` for it: a virtualenv
+  installed with `link-mode = "symlink"` links into it. It stays when it changed in the last day, when it holds an environment uv made for a script or a project, and when
+  uv's own tag file is not in it ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
@@ -246,7 +250,7 @@ button to the Chrome setting that removes it. TinySift never removes it: Chrome 
 The desktop app can scan some categories without the rest. A scan replaces the results of the
 categories it covers and leaves every other category's results, and a plan already built from
 them, as they were. A scan that is stopped or fails changes nothing. `sift clean` always scans
-afresh. How the app presents this is in the [desktop guide](https://tinysift.app/docs).
+afresh. How the app presents this is in the [desktop guide](https://tinysift.app/docs?ref=github).
 
 ## Your own files
 
@@ -279,7 +283,7 @@ private-looking downloads and never ticks them for you.
   `time-machine-local` deletes local snapshots; `simulator-devices` deletes, one by one with
   `xcrun simctl delete`, the simulators that Xcode reports unavailable; `simulator-runtimes` deletes runtimes no simulator uses (`simctl`
   finishes the removal in the background); `conda-cache` runs `conda clean --all --yes`; `rustup-toolchains` runs
-  `rustup toolchain uninstall`; `uv` runs `uv cache prune` and `pnpm` runs
+  `rustup toolchain uninstall`; `uv` runs `uv cache prune` (when uv is found) and `pnpm` runs
   `pnpm store prune`, which remove only entries nothing references; `bun-cache` runs
   `bun pm cache rm` and `pip-cache` runs `pip3 cache purge`, which empty the whole cache
   (`pip-cache` only through a Homebrew or Command Line Tools `pip3`, and only when
@@ -305,7 +309,7 @@ private-looking downloads and never ticks them for you.
   ignored, so `Code` is Visual Studio Code's), but a folder name does not prove the app is
   gone, so `sift` never moves them. Check them in Finder.
 - **Symlinks are never followed**, so nothing outside the listed paths can be removed.
-- **Always keep rules from the [desktop app](https://tinysift.app/docs)
+- **Always keep rules from the [desktop app](https://tinysift.app/docs?ref=github)
   apply here too.** A kept path, or a folder that holds one, is reported as kept and left in
   place, for Move to Trash and Hard delete alike. If the saved rules cannot be read, nothing
   is cleaned.

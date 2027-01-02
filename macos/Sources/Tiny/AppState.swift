@@ -216,6 +216,8 @@ final class AppState {
     }
     /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
+    /// What Smart Clean's runs left in the Trash, and the Put Back presses (`SmartCleanPutBack.swift`).
+    let putBack: PutBackState
     /// What core said of the free space asked for in Search (D371).
     let spaceGoal = SpaceGoalState()
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
@@ -394,7 +396,7 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
-    /// What each app used over the week (D372); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    /// What each app used over the week (D372); nil before the first background reading, and in the checks and scenes.
     var appHistory: AppHistoryKeeper?
     /// Its file; a check passes its own or none.
     @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
@@ -621,6 +623,7 @@ final class AppState {
         clean = CleanState(engine: cleanEngine ?? engine, actions: actions, defaults: cleanDefaults, now: now)
         storage = StorageState(engine: storageEngine ?? engine)
         trash = TrashTileState(engine: storageEngine ?? engine)
+        putBack = PutBackState(engine: cleanEngine ?? engine, actions: actions)
         breakdown = DiskBreakdownState(engine: storageEngine ?? engine, now: now)
         largeFiles = LargeFilesState(engine: largeFilesEngine ?? engine, actions: actions, now: now)
         if let cleanEngine { cleanFolderEngine = cleanEngine as? any CleanFolderEngine } else { cleanFolderEngine = engine }
@@ -681,6 +684,8 @@ final class AppState {
             self?.breakdown.showsDisk = false
             self?.storageFolderAsked()
         }
+        putBack.returnedPaths = { [weak self] in self?.filesReturned($0, by: nil) }
+        putBack.isFront = { [weak self] in self?.isFront() ?? true }
         breakdown.accessObserved = { [weak self] in
             if case .observed = self?.permissions.observation(.fullDiskAccess) { return true }
             return false
@@ -727,9 +732,9 @@ final class AppState {
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         // A worktree takes its build output with it, which Smart Clean and Projects both list.
-        worktrees.movedPaths = { [weak self] paths in
-            for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
-        }
+        worktrees.movedPaths = { [weak self] in self?.filesMoved($0, by: nil) }
+        shareMoves(of: largeFiles)
+        shareMoves(of: duplicates)
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
@@ -817,6 +822,13 @@ final class AppState {
         return appUpdates.start(tick: tick)
     }
 
+    /// The Apps tab came up: what its tiles show is read now, not when the launch check starts (15 s in). The app list joins a read under
+    /// way and is read once; Homebrew busy elsewhere leaves the updates for the next time the tab comes up.
+    func readAppsTab() {
+        _ = uninstall.loadAutomatically()
+        if cask.outdated == .idle { cask.loadOutdated(quietBusy: true) }
+    }
+
     /// Applications is on screen in a visible window: what its row says now counts as seen.
     func acknowledgeAppsIfShown() {
         if appUpdatesOn, showsApplications { markSeen(.apps) }
@@ -877,6 +889,7 @@ final class AppState {
         if own != .docker, docker.cleaning { writes.append(.docker) }
         if worktrees.isMoving { writes.append(.worktrees) }
         if loginItems.isChanging { writes.append(.loginItems) }
+        if putBack.isWorking { writes.append(.putBack) }
         if let tool = actions.stoppingTool { writes.append(.stoppingTool(tool)) }
         return writes
     }
@@ -1370,7 +1383,7 @@ final class AppState {
                 resumed = false
                 let (discarded, over) = try await listForHistory()
                 // The history alone keeps it: it covers the time nothing was open.
-                if AppHistorySwitch.isOn, appHistory != nil { await keepInAppHistory(discarded, over: over) }
+                if appHistory != nil { await keepInAppHistory(discarded, over: over) }
                 try Task.checkCancellation()
                 guard interval == visibleInterval else { return }
             }

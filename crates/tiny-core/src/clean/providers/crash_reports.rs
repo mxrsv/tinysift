@@ -11,7 +11,7 @@ const ID: &str = "crash-reports";
 const LABEL: &str = "Crash reports / DiagnosticReports";
 
 const USER_DIAG: &str = "Library/Logs/DiagnosticReports";
-const SYS_DIAG: &str = "/Library/Logs/DiagnosticReports";
+pub(crate) const SYS_DIAG: &str = "/Library/Logs/DiagnosticReports";
 
 pub struct CrashReports;
 
