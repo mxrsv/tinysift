@@ -166,6 +166,8 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
 /// Apps and agent sessions with their bars: what uses the most energy, what works the Mac hardest.
 private struct MonitorAppList: View {
     let title: String
+    /// What the rows' figures count, at the heading's end.
+    var unit: String?
     let rows: [BoardDetailRow]
     let waiting: Bool
     let note: String?
@@ -176,7 +178,11 @@ private struct MonitorAppList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s1) {
-            Text(title).font(.scaled(.caption, .value)).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
+                Text(title).font(.scaled(.caption, .value)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if let unit { Text(unit).font(.scaled(.caption)) }
+            }
             if rows.isEmpty, waiting {
                 VStack(spacing: 0) {
                     ForEach(0..<LoadingShapes.rows, id: \.self) { LoadingRow(index: $0, picture: BoardLayout.Popover.rowIcon, height: BoardLayout.Popover.row) }
@@ -274,7 +280,7 @@ struct BoardBatteryPopoverView: View {
                     MonitorFact(name: "Cycles", value: detail.cycles)
                 }
             }
-            MonitorAppList(title: "Using the most energy", rows: detail.rows, waiting: detail.waiting, note: detail.note, tone: .battery,
+            MonitorAppList(title: detail.listTitle, unit: detail.unit, rows: detail.rows, waiting: detail.waiting, note: detail.note, tone: .battery,
                            bar: BoardLayout.Grain.energyBar, pointedRow: pointedRow, quit: quit)
             HStack(spacing: Theme.Space.s2) {
                 MonitorButton(title: "All processes", action: showAll)
@@ -394,8 +400,11 @@ struct BoardMonitorDetailHost: View {
             BoardPortsPopoverView(detail: BoardPortsDetail(state.ports, groups: state.groups, sessions: sessions), close: close, quit: quitPort)
         case .battery:
             let lane = state.machine?.batteryLane() ?? (line: LookLine.empty, span: 0)
+            let running = Set(state.groups.map(\.id))
+            let percent: Int? = if case .reading(let reading)? = state.machine?.battery { reading.percent } else { nil }
+            let charge = state.appHistory.flatMap { AppHistoryCharge($0.record, percent: percent, running: running, now: Date()) }
             let model = BoardBatteryDetail(state.machine?.battery, drain: state.machine.flatMap { OverviewBatteryDrain.percentPerHour($0.record) },
-                                           line: lane.line, span: lane.span, health: state.statsFacts.batteryHealth, apps: state.batteryWindowApps)
+                                           line: lane.line, span: lane.span, health: state.statsFacts.batteryHealth, apps: state.batteryWindowApps, charge: charge)
             BoardBatteryPopoverView(detail: model, close: close, quit: quitApp, showAll: showAll) { open(BoardMonitor.batterySettings) }
                 // Energy is read only while someone looks at it (R9): `ProcessesView` follows `batteryWindowWanted`.
                 .onAppear {

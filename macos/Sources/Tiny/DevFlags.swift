@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// Large Files reads files of one size and says which have a copy (`LargeFilesContentsSwitch`).
     case largeFilesContents = "TinyDevLargeFilesContents"
+    /// Which app was behind it, in CPU's, Memory's and Battery's popovers (`AppHistorySwitch`).
+    case appHistory = "TinyDevAppHistory"
 
     var id: String { rawValue }
 
@@ -27,6 +29,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
         case .largeFilesContents: "Large Files Compares Contents"
+        case .appHistory: "Apps Behind the Charts"
         }
     }
 }
