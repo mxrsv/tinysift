@@ -17,11 +17,12 @@ extension AppState {
     @discardableResult
     func scanEverything() -> Task<Void, Never>? {
         guard !boardScanAsks else { return nil }
-        return everything.start(everythingSources) { [weak self] in self?.scanWrite(besides: $0.scan) }
+        return everything.start(everythingSources(for: everything)) { [weak self] in self?.scanWrite(besides: $0.scan) }
     }
 
-    var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
-        [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
+    /// The tools' scans for `run`, whose Stop they heed.
+    func everythingSources(for run: ScanEverythingState) -> [ScanEverythingTool: ScanEverythingState.Source] {
+        [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartClean(for: run) },
                                   cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead },
                                   scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: $0.clean.smartScanSet) }),
          .projects: Self.source(self, isScanning: { $0.projects.isScanning }, start: { $0.scanProjectsForEverything() },
@@ -82,7 +83,7 @@ extension AppState {
     }
 
     /// Smart Clean's whole-home scan, as `boardScanSmartClean` starts it, with no sheet of its own and no toast.
-    private func scanSmartCleanForEverything() -> Task<Void, Never>? {
+    private func scanSmartClean(for run: ScanEverythingState) -> Task<Void, Never>? {
         leaveSmartCleanFolder()
         guard smartCleanFolder == nil else { return nil }
         // Before `scanBlocked`, which counts the folder's scan until it has ended.
@@ -93,7 +94,7 @@ extension AppState {
         return Task { [weak self] in
             await settling.value
             // Stop pressed while the folder's scan was ending had no scan here to cancel.
-            guard let self, smartCleanFolder == nil, !everything.stopping, !findSpace.scan.stopping else { return }
+            guard let self, smartCleanFolder == nil, !run.stopping else { return }
             await clean.scan(categoryIDs: clean.smartScanIDs)?.value
         }
     }

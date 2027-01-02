@@ -13,8 +13,9 @@ extension AppState {
         boardTrail = []
         boardSheet = .findSpace
         guard !findSpace.isBusy else { return }
-        // A folder's list stands for the home's in its tool: it goes, unless its scan or its Undo holds it.
-        if !smartCleanFolderScanning { leaveSmartCleanFolder() }
+        // A folder's list stands for the home's in its tool: it goes, unless its scan or its Undo holds it. Smart Clean's goes with its scan too:
+        // without the home's list its groups and their ticks would be missing here.
+        leaveSmartCleanFolder()
         leaveFolderList(.largeFiles)
         leaveFolderList(.duplicates)
         scanForFindSpace()
@@ -24,7 +25,7 @@ extension AppState {
     func continueFindSpace() {
         guard FindSpaceSwitch.isOn, findSpace.hasLine else { return }
         // A folder's list has no cards here.
-        if !findSpace.isBusy, !smartCleanFolderScanning { leaveSmartCleanFolder() }
+        if !findSpace.isBusy { leaveSmartCleanFolder() }
         boardTrail = []
         boardSheet = .findSpace
     }
@@ -38,7 +39,7 @@ extension AppState {
         findSpace.scans(tools)
         guard !tools.isEmpty else { return nil }
         findSpace.problem = nil
-        return findSpace.scan.start(everythingSources.filter { tools.contains($0.key) }) { [weak self] in self?.scanWrite(besides: $0.scan) }
+        return findSpace.scan.start(everythingSources(for: findSpace.scan).filter { tools.contains($0.key) }) { [weak self] in self?.scanWrite(besides: $0.scan) }
     }
 
     /// The tool has a list from the last hour that it can still act on. One whose move can be undone keeps it: a new scan ends that Undo.
@@ -103,32 +104,33 @@ extension AppState {
         return cards + entries.filter { !shown.contains($0.card.id) }.compactMap { entry in
             let ticked = basis.members(of: Set(entry.card.categoryIDs), part: entry.part).intersection(layout.selection.candidateIDs)
             guard !ticked.isEmpty else { return nil }
+            let (bytes, mark) = CleanCardsAdapter.amount(basis.selection(clean.selection, in: clean.smartScanSet, groups: ["": ticked]).byGroup[""] ?? CleanScopeTotals())
             return FindSpaceItem(id: "card:\(entry.card.id)", source: .group(entry.card.id), name: CleanCatalog.cardNames[entry.card.id] ?? entry.card.title,
-                                 caption: entry.card.pill, bytes: ticked.reduce(UInt64(0)) { $0.saturatingAdd(sizes[$1] ?? 0) }, isPicked: true,
+                                 caption: entry.card.pill, bytes: bytes, mark: mark, isPicked: true,
                                  symbol: SmartCleanGroupSymbol.of(entry.card.id))
         }
     }
 
-    /// The groups of the preview that will run, by name and with what goes of each: read from the preview itself, never from the cards.
+    /// The groups of the preview that will run, by name and with what goes of each: their items are the preview's, never the cards', and their
+    /// sizes are measured as the cards' are (a cache its tool prunes counts apart).
     private func findSpaceGroupRows() -> [ConfirmationCopy.Row] {
         guard let preview = clean.preview else { return [] }
         let basis = clean.cachedHeadroomBasis
-        let candidates = Dictionary(clean.categories.flatMap(\.candidates).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func row(_ id: String, _ name: String, _ items: [FfiPreviewItem]) -> ConfirmationCopy.Row {
-            let bytes = items.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
-            let limits = CleanSizeUncertainty(items.compactMap { candidates[$0.candidateId] })
-            return ConfirmationCopy.Row(id: "group:\(id)", title: name, trailing: CleanHeroCopy.amount(bytes, uncertainty: limits))
-        }
         var left = preview.items
-        var rows = clean.smartCards.compactMap { entry -> ConfirmationCopy.Row? in
+        var groups: [(id: String, name: String, ids: Set<String>)] = clean.smartCards.compactMap { entry in
             let members = basis.members(of: Set(entry.card.categoryIDs), part: entry.part)
-            let goes = left.filter { members.contains($0.candidateId) }
+            let goes = Set(left.map(\.candidateId)).intersection(members)
             guard !goes.isEmpty else { return nil }
-            left.removeAll { members.contains($0.candidateId) }
-            return row(entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
+            left.removeAll { goes.contains($0.candidateId) }
+            return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
         }
-        rows += left.map { row($0.candidateId, ($0.path as NSString).lastPathComponent, [$0]) }
-        return rows
+        groups += left.map { ($0.candidateId, ($0.path as NSString).lastPathComponent, [$0.candidateId]) }
+        let sizes = basis.selection(Set(preview.items.map(\.candidateId)), in: clean.smartScanSet,
+                                    groups: Dictionary(groups.map { ($0.id, $0.ids) }, uniquingKeysWith: { first, _ in first })).byGroup
+        return groups.map { group in
+            let (bytes, mark) = CleanCardsAdapter.amount(sizes[group.id] ?? CleanScopeTotals())
+            return ConfirmationCopy.Row(id: "group:\(group.id)", title: group.name, trailing: CleanFigure.amount(bytes, mark: mark))
+        }
     }
 
     /// A card was clicked. A group's tick is Smart Clean's own.

@@ -25,12 +25,13 @@ import TinyEngine
         try await aTrashOnlyListIsNotFresh()
         try await aTickWithNoGroupIsShown()
         try theDialogNamesEveryGroup()
+        try await theRowsReadAsTheCards()
         try await stopHoldsWhileAFolderScanEnds()
         try await aRefusedFinderIsNamed()
-        print("PASS: 20 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
+        print("PASS: 21 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
               + "lists kept on a second open, picks kept on close, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
               + "other ticks left out, Stop, a Trash not emptied, a changed file, "
-              + "a result after the sheet closed, a list of the Trash alone, a hidden tick, groups named with the box ticked, Stop while a folder's scan ends, "
+              + "a result after the sheet closed, a list of the Trash alone, a hidden tick, groups named with the box ticked, one figure for a group, Stop while a folder's scan ends, "
               + "Finder refused)")
     }
 
@@ -328,6 +329,30 @@ import TinyEngine
         try check(copy.tick?.rows.map(\.title) == ["App Caches", "Old downloads", "old.dmg", "film.mov"], "ticked too: \(copy.tick?.rows.map(\.title) ?? [])")
         let alone = FindSpaceSheet.confirmation(smart: smart, groups: groups, files: [], copies: nil)
         try check(alone.rows.count == 2 && alone.message == smart.message && alone.confirmLabel == smart.confirmLabel, "groups alone are named, in Smart Clean's words")
+    }
+
+    /// A cache its tool prunes frees far less than it holds: no row may count it as the card beside it does not. And a folder's scan hides no group.
+    private static func theRowsReadAsTheCards() async throws {
+        let uv = T.category("uv", desktop: .removeWithTool, candidates: [T.candidate("uv-1", size: 12 * gb, path: "/uv/one")], prunes: true)
+        let engine = FakeFolderCleanEngine()
+        let rig = await make(categories: [T.category("npm", candidates: [T.candidate("npm-1", size: 4 * gb, path: "/npm/one")]), uv], engine: engine.home, base: engine)
+        defer { rig.end() }
+        try await open(rig)
+        for id in ["npm-1", "uv-1"] where !rig.state.clean.selection.contains(id) { rig.state.clean.toggle(candidate: id) }
+        let card = rig.state.findSpaceItems().first { if case .group = $0.source { true } else { false } }
+        var rows: [ConfirmationCopy.Row] = []
+        await rig.state.cleanFindSpace { copy, _, decide in rows = copy.rows; decide(false); return true }?.value
+        try check(rows.count == 1 && rows.first?.trailing == card.map { CleanFigure.amount($0.bytes, mark: $0.mark) }, "one figure: \(rows), \(String(describing: card))")
+        rig.state.closeFindSpace()
+        await engine.folder.holdDiscovery()
+        await engine.folder.stopHeldDiscoveryWhenCancelled()
+        _ = rig.state.openSmartClean(folder: FolderScopeTests.folderPath, fromStorage: false)
+        rig.state.continueFindSpace()
+        try check(picked(rig).count == 1, "a folder's scan leaves the home's groups: \(picked(rig))")
+        for _ in 0..<500 where rig.state.smartCleanFolderScanning {
+            await engine.folder.releaseDiscovery()
+            try await Task.sleep(for: .milliseconds(2))
+        }
     }
 
     private static func stopHoldsWhileAFolderScanEnds() async throws {
