@@ -464,12 +464,13 @@ final class DuplicatesState {
     func removedElsewhere(paths: [String]) {
         away.insert(paths)
         let taken = PathSet(paths)
-        // Ticks chosen against a keeper that is gone now do not carry over to another one.
+        // Ticks chosen against a keeper that is gone now do not carry over to another one, nor to a group that waits for the next scan.
         listed = listed.map { group in
             let gone = Set(group.members.filter { $0.isAway(taken) }.map(\.id))
             guard !gone.isEmpty else { return group }
             var group = group
-            if gone.contains(self.group(group.id)?.keeper ?? group.keeper) { group.picked = [] } else { group.picked.subtract(gone) }
+            let ends = gone.contains(self.group(group.id)?.keeper ?? group.keeper) || group.without(away: away) == nil
+            if ends { group.picked = [] } else { group.picked.subtract(gone) }
             return group
         }
         followAway()
