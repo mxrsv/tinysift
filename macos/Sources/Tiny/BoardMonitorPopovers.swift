@@ -120,11 +120,14 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
     let spoken: String
     /// The Quit's own words, and what it does; nil for a row that offers none.
     let quit: (title: String, spoken: String, action: () -> Void)?
+    /// Opens the row in the browser, before its Quit; nil for a row with no page.
+    var browse: (spoken: String, action: () -> Void)?
     var pointed = false
     @ViewBuilder let lead: () -> Lead
     @ViewBuilder let trail: () -> Trail
     @State private var hovering = false
     @State private var quitFocused = false
+    @State private var browseFocused = false
 
     var body: some View {
         let lit = hovering || pointed
@@ -132,21 +135,7 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
             lead()
             Spacer(minLength: Theme.Space.s2)
             HStack(spacing: 0) {
-                if let quit {
-                    Text(quit.title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
-                        .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
-                        .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
-                        .contentShape(Capsule())
-                        .statsActivatable(cornerRadius: BoardLayout.Popover.row / 2, focusShown: { quitFocused = $0 }, action: quit.action)
-                        .handCursor()
-                        .help(quit.spoken)
-                        .opacity(lit || quitFocused ? 1 : 0)
-                        // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
-                        .fixedSize()
-                        .padding(.trailing, Theme.Space.s2)
-                        .frame(width: lit || quitFocused ? nil : 0, alignment: .trailing)
-                        .accessibilityHidden(true)
-                }
+                if quit != nil || browse != nil { controls }
                 HStack(spacing: Theme.Space.s2) { trail() }
             }
         }
@@ -158,8 +147,41 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityActions {
+            if let browse { Button(browse.spoken, action: browse.action) }
             if let quit { Button(quit.spoken, action: quit.action) }
         }
+    }
+
+    private var controls: some View {
+        let shown = hovering || pointed || quitFocused || browseFocused
+        return HStack(spacing: Theme.Space.s2) {
+            if let browse { globe(browse) }
+            if let quit {
+                Text(quit.title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
+                    .padding(.horizontal, Theme.Space.s2).padding(.vertical, Theme.Space.s1)
+                    .background(quitFocused ? Theme.Look.Board.quitFillHover : Theme.Look.Board.quitFill, in: Capsule())
+                    .contentShape(Capsule())
+                    .statsActivatable(cornerRadius: BoardLayout.Popover.row / 2, focusShown: { quitFocused = $0 }, action: quit.action)
+                    .handCursor()
+                    .help(quit.spoken)
+            }
+        }
+        .opacity(shown ? 1 : 0)
+        // At rest it takes no room, so the name keeps the row; it stays in place for the keyboard.
+        .fixedSize()
+        .padding(.trailing, Theme.Space.s2)
+        .frame(width: shown ? nil : 0, alignment: .trailing)
+        .accessibilityHidden(true)
+    }
+
+    private func globe(_ browse: (spoken: String, action: () -> Void)) -> some View {
+        Image(systemName: "globe").font(.icon(.small)).foregroundStyle(Theme.Look.Board.value)
+            .frame(width: BoardLayout.Grain.browse, height: BoardLayout.Grain.browse)
+            .background(browseFocused ? Theme.Look.Board.quitFillHover : Color.clear, in: Circle())
+            .contentShape(Circle())
+            .statsActivatable(cornerRadius: BoardLayout.Grain.browse / 2, focusShown: { browseFocused = $0 }, action: browse.action)
+            .handCursor()
+            .help(browse.spoken)
     }
 }
 
@@ -222,23 +244,41 @@ struct BoardPortsPopoverView: View {
     var pointedRow: String?
     var close: () -> Void = {}
     var quit: (String) -> Void = { _ in }
+    var browse: (URL) -> Void = { _ in }
 
     var body: some View {
         MonitorPopoverPanel(glyph: .symbol(BoardMonitor.portsGrainSymbol), title: "Ports", close: close) {
             MonitorFigure(figure: detail.figure, loading: detail.loading, caption: detail.caption)
-            if !detail.rows.isEmpty {
-                LazyVStack(spacing: 0) { ForEach(detail.rows) { row($0) } }
-                    .lookTableScroll(rows: detail.rows.count, barInInset: true)
-                    .frame(height: BoardLayout.Popover.row * CGFloat(min(detail.rows.count, BoardLayout.Grain.portRows)))
-                    .padding(.horizontal, -Theme.Space.s2)
-            }
+            if !detail.rows.isEmpty { list }
             if let caveat = detail.caveat { Text(caveat).font(.scaled(.caption)).fixedSize(horizontal: false, vertical: true) }
         }
     }
 
+    private var list: some View {
+        let shown = CGFloat(min(detail.rows.count, BoardLayout.Grain.portRows))
+        let height = BoardLayout.Popover.row * shown + BoardLayout.Grain.portHeading * CGFloat(detail.sections.count)
+        return LazyVStack(spacing: 0) {
+            if detail.sections.isEmpty { ForEach(detail.rows) { row($0) } }
+            ForEach(detail.sections) { section in
+                heading(section.title)
+                ForEach(section.rows) { row($0) }
+            }
+        }
+        .lookTableScroll(rows: detail.rows.count, barInInset: true)
+        .frame(height: height)
+        .padding(.horizontal, -Theme.Space.s2)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.scaled(.caption, .value)).accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, Theme.Space.s2).padding(.bottom, Theme.Space.s1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: BoardLayout.Grain.portHeading, alignment: .bottom)
+    }
+
     private func row(_ row: BoardPortsDetail.Row) -> some View {
-        MonitorRow(spoken: row.spoken, quit: row.locked == nil ? ("Quit…", "Quit \(row.name) on port \(row.port)", { quit(row.id) }) : nil,
-                   pointed: pointedRow == row.id) {
+        MonitorRow(spoken: row.spoken, quit: row.locked == nil ? ("Quit…", row.quitLabel, { quit(row.id) }) : nil,
+                   browse: row.page.map { page in ("Open port \(row.port) in the browser", { browse(page) }) }, pointed: pointedRow == row.id) {
             Text(row.port).font(.scaled(.label, .title)).numerals().foregroundStyle(Theme.Look.Board.value).fixedSize()
                 .frame(width: BoardLayout.Grain.portColumn, alignment: .leading)
             StatsRowIconView(icon: row.icon, size: BoardLayout.Popover.rowIcon)
@@ -247,7 +287,8 @@ struct BoardPortsPopoverView: View {
                 .font(.scaled(.label)).lineLimit(1).mayCutOff()
         } trail: {
             if let locked = row.locked { Image(systemName: "lock").font(.icon(.micro)).help(locked) }
-            if let share = row.share { GrainBar(share: share, tone: .memory).frame(width: BoardLayout.Grain.rowBar) }
+            // The groups leave the bar out: the globe and the Quit take its room.
+            if detail.sections.isEmpty, let share = row.share { GrainBar(share: share, tone: .memory).frame(width: BoardLayout.Grain.rowBar) }
             Text(row.memory).font(.scaled(.label)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
                 .frame(minWidth: BoardLayout.Loading.tallCaption, alignment: .trailing)
         }
@@ -397,7 +438,8 @@ struct BoardMonitorDetailHost: View {
         switch detail {
         case .ports:
             let sessions = state.readsAgents ? state.agentSessions : []
-            BoardPortsPopoverView(detail: BoardPortsDetail(state.ports, groups: state.groups, sessions: sessions), close: close, quit: quitPort)
+            BoardPortsPopoverView(detail: BoardPortsDetail(state.ports, groups: state.groups, sessions: sessions, reach: reach), close: close, quit: quitPort,
+                                  browse: open)
         case .battery:
             let lane = state.machine?.batteryLane() ?? (line: LookLine.empty, span: 0)
             let running = Set(state.groups.map(\.id))
@@ -430,6 +472,8 @@ struct BoardMonitorDetailHost: View {
         }
     }
 
+    private var reach: PortReach? { PortReachSwitch.isOn ? PortReach(folders: state.listenerFolders) : nil }
+
     private func quitApp(_ id: String) {
         close()
         Task {
@@ -442,7 +486,8 @@ struct BoardMonitorDetailHost: View {
     /// The row as the list stands now, not as it was drawn: a port that changed hands meanwhile quits nothing. The app asks first.
     private func quitPort(_ id: String) {
         close()
-        guard let request = BoardPortsDetail.quitRequest(id, in: state.ports, groups: state.groups, sessions: state.readsAgents ? state.agentSessions : []) else {
+        guard let request = BoardPortsDetail.quitRequest(id, in: state.ports, groups: state.groups, sessions: state.readsAgents ? state.agentSessions : [],
+                                                         reach: reach) else {
             return state.actions.post(BoardPortsDetail.gone)
         }
         state.actions.request(request)
@@ -458,9 +503,9 @@ struct BoardMonitorDetailHost: View {
         LookActivityMonitor.open()
     }
 
-    private func open(_ pane: URL) {
+    private func open(_ page: URL) {
         close()
-        NSWorkspace.shared.open(pane)
+        NSWorkspace.shared.open(page)
     }
 }
 

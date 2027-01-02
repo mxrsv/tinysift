@@ -90,7 +90,7 @@ enum SceneSurface: Equatable {
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu", "board-cpu-moment"]),
-        (.view("BoardPortsPopoverView"), ["board-ports", "board-ports-worst"]),
+        (.view("BoardPortsPopoverView"), ["board-ports", "board-ports-worst", "board-ports-reach"]),
         (.view("BoardBatteryPopoverView"), ["board-battery", "board-battery-waiting", "board-battery-unplugged"]),
         (.view("BoardNetworkPopoverView"), ["board-network"]),
         (.view("BoardHeatPopoverView"), ["board-heat"]),

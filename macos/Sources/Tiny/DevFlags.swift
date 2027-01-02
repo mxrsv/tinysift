@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case spaceGoal = "TinyDevSpaceGoal"
     /// Which app was behind it, in CPU's, Memory's and Battery's popovers (`AppHistorySwitch`).
     case appHistory = "TinyDevAppHistory"
+    /// Which ports other machines can reach, in the Ports popover (`PortReachSwitch`).
+    case portReach = "TinyDevPortReach"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .spaceGoal: "Space Goal in Search"
         case .appHistory: "Apps Behind the Charts"
+        case .portReach: "Ports Open to the Network"
         }
     }
 }

@@ -385,6 +385,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SmartCleanLockedCaches.swift"
   "$ROOT/macos/Sources/Tiny/AlertLevelEntry.swift"
   "$ROOT/macos/Sources/Tiny/PortsModel.swift"
+  "$ROOT/macos/Sources/Tiny/PortReach.swift"
   "$ROOT/macos/Sources/Tiny/PermissionCopy.swift"
   "$ROOT/macos/Sources/Tiny/PermissionState.swift"
   "$ROOT/macos/Sources/Tiny/AppRelaunch.swift"
@@ -799,6 +800,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardPagesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardGridTests.swift" \
   "$ROOT/macos/Tests/TinyTests/MonitorGrainsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/PortReachTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LoadingShapesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AgentsSheetTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardEditTests.swift" \
