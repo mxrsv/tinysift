@@ -2,7 +2,7 @@ use super::home;
 use crate::error::Result;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use super::browser_caches::{browser_of, claimed_folders};
 use super::dev_caches::tool_path;
@@ -16,7 +16,9 @@ use crate::clean::open_files::Running;
 use crate::clean::scan_context::ScanContext;
 use crate::clean::types::{CleanItem, Evidence, RiskLevel};
 use crate::options::CleanOptions;
+use crate::plist::fold_name;
 use crate::runner::CommandRunner;
+use crate::uninstall::{has_app_extension, updater_folder};
 
 const ID: &str = "user-caches";
 const LABEL: &str = "User caches";
@@ -152,6 +154,9 @@ const TOOL_STATE: &[(&str, &[&str])] = &[
 /// The commands that print where `go-cache` and `yarn` keep their caches.
 const TOOL_CACHE_QUERIES: &[(&str, &[&str])] =
     &[("go", &["env", "GOCACHE"]), ("yarn", &["cache", "dir"])];
+/// Where apps are installed: here, in the home folder's `Applications`, and
+/// one folder below either (`/Applications/Setapp`).
+const APPLICATIONS: &str = "/Applications";
 /// Ids per Spotlight query, so hundreds of cache folders stay safe.
 const QUERY_CHUNK: usize = 50;
 
@@ -174,15 +179,24 @@ pub struct UserCaches {
     /// The pnpm stores of this scan, when `pnpm` lists every one
     /// (`CleanOptions::every_pnpm_store`).
     stores: Option<SharedStores>,
+    /// Where the apps are whose updaters' folders are known.
+    app_folders: Vec<PathBuf>,
+    /// The folder each installed app's updater downloads to (`updater_folder`,
+    /// its letter case folded) -> the process names of the apps that name it.
+    /// Read once, when a folder no other rule knows asks for it.
+    updaters: OnceLock<HashMap<String, Vec<String>>>,
 }
 
 impl UserCaches {
+    /// Knows no updater's folder: `with_options` names where apps are.
     pub fn with_runner(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
             runner,
             owners: Mutex::new(HashMap::new()),
             headless_chrome: false,
             stores: None,
+            app_folders: Vec::new(),
+            updaters: OnceLock::new(),
         }
     }
 
@@ -194,6 +208,9 @@ impl UserCaches {
         Self {
             headless_chrome: opts.headless_chrome,
             stores: opts.every_pnpm_store.then_some(stores),
+            app_folders: std::iter::once(PathBuf::from(APPLICATIONS))
+                .chain(home().map(|home| home.join("Applications")))
+                .collect(),
             ..Self::with_runner(runner)
         }
     }
@@ -312,6 +329,30 @@ impl UserCaches {
         (out.success() && !exe.is_empty()).then(|| exe.to_string())
     }
 
+    /// The process names of the installed apps whose updater downloads to the
+    /// cache folder `name`; empty when none does.
+    fn updater_apps(&self, name: &str) -> &[String] {
+        let updaters = self.updaters.get_or_init(|| {
+            let mut updaters: HashMap<String, Vec<String>> = HashMap::new();
+            for app in installed_apps(&self.app_folders) {
+                let Some(folder) = updater_folder(&app) else {
+                    continue;
+                };
+                let process = app.to_str().and_then(|app| self.executable_of(app));
+                let file = app.file_stem().and_then(|stem| stem.to_str());
+                let Some(process) = process.or_else(|| file.map(String::from)) else {
+                    continue;
+                };
+                let apps = updaters.entry(fold_name(&folder)).or_default();
+                if !apps.contains(&process) {
+                    apps.push(process);
+                }
+            }
+            updaters
+        });
+        updaters.get(&fold_name(name)).map_or(&[], Vec::as_slice)
+    }
+
     /// The resolved owner of a cache folder name, resolving lazily
     /// when discovery has not seen it (a fresh provider at execution time).
     /// A vendor folder is owned by the app in `VENDOR_APPS`.
@@ -335,13 +376,13 @@ impl UserCaches {
     /// Process names to check for a cache folder: the resolved executable,
     /// plus the last-segment guess for a helper folder found through its
     /// parent, and the guess alone when nothing resolved, so the gate is
-    /// never empty.
+    /// never empty; then every app whose updater downloads there.
     fn gate_apps(&self, name: &str) -> Vec<String> {
         if let Some(tool) = known_tool(name) {
             return tool.processes.iter().map(|p| (*p).to_string()).collect();
         }
         let guess = guess_app(name).map(String::from);
-        match self.owner(name) {
+        let mut apps: Vec<String> = match self.owner(name) {
             Some(Owner {
                 executable,
                 via_parent: false,
@@ -351,7 +392,13 @@ impl UserCaches {
                 std::iter::once(executable).chain(guess).collect()
             }
             None => guess.into_iter().collect(),
+        };
+        for app in self.updater_apps(name) {
+            if !apps.contains(app) {
+                apps.push(app.clone());
+            }
         }
+        apps
     }
 
     /// Process names to check for `path`, which lies in the cache folder
@@ -475,7 +522,10 @@ impl UserCaches {
             }
             let owner = match known_tool(&name) {
                 Some(tool) => Some(tool.owner.to_string()),
-                None => self.owner(&name).map(|owner| owner.executable),
+                None => self
+                    .owner(&name)
+                    .map(|owner| owner.executable)
+                    .or_else(|| self.updater_apps(&name).first().cloned()),
             };
             let evidence = match owner {
                 Some(name) => Evidence::OwningApp { name },
@@ -564,6 +614,29 @@ impl CleanProvider for UserCaches {
         };
         self.list_home_caches(ctx, &h)
     }
+}
+
+/// The apps in `folders` and in the folders right below them. One that cannot
+/// be read has no apps, so what they own stays unknown.
+fn installed_apps(folders: &[PathBuf]) -> Vec<PathBuf> {
+    let listed = |folder: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(folder)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default()
+    };
+    let (mut apps, others): (Vec<_>, Vec<_>) = folders
+        .iter()
+        .flat_map(|folder| listed(folder))
+        .partition(|path| has_app_extension(path));
+    let below = others.iter().filter(|path| is_dir_safe(path));
+    apps.extend(
+        below
+            .flat_map(|folder| listed(folder))
+            .filter(|path| has_app_extension(path)),
+    );
+    // In one order, so the owner shown does not change between scans.
+    apps.sort();
+    apps
 }
 
 /// An IDE's system directory, or a vendor folder with one in it, is never
@@ -1086,6 +1159,94 @@ mod tests {
         for bad in ["Homebrew", "a'b.c", "x.y z", "a.b') || ('1", "ünï.code", ""] {
             assert!(!is_bundle_id(bad), "{bad}");
         }
+    }
+
+    /// An app that electron-updater updates, as its bundle says where the
+    /// updates go.
+    fn electron_app(apps: &Path, file: &str, line: &str) {
+        let resources = apps.join(file).join("Contents/Resources");
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::write(
+            resources.join("app-update.yml"),
+            format!("provider: generic\n{line}\n"),
+        )
+        .unwrap();
+    }
+
+    fn knowing_apps(apps: &Path) -> UserCaches {
+        UserCaches {
+            app_folders: vec![apps.to_path_buf()],
+            ..provider(MockRunner::new())
+        }
+    }
+
+    #[test]
+    fn an_installed_apps_updater_folder_is_that_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        let (apps, root) = (dir.path().join("Applications"), dir.path().join("Caches"));
+        electron_app(
+            &apps,
+            "Fixture Notes.app",
+            "updaterCacheDirName: fixture-notes-updater",
+        );
+        // In a folder of its own, and another letter case than the disk's.
+        electron_app(
+            &apps,
+            "Suite/Paint.app",
+            "updaterCacheDirName: 'Paint-Updater'",
+        );
+        for name in ["fixture-notes-updater", "paint-updater", "gone-updater"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+        }
+        let none = MockChecker::none();
+        let caches = knowing_apps(&apps);
+        let items = caches
+            .list_caches(&ScanContext::new(None, &none), &root)
+            .unwrap();
+        let owner = |name: &str| {
+            let item = items.iter().find(|item| item.path.ends_with(name)).unwrap();
+            item.evidence[0].clone()
+        };
+        let app = |name: &str| Evidence::OwningApp { name: name.into() };
+        assert_eq!(owner("fixture-notes-updater"), app("Fixture Notes"));
+        assert_eq!(owner("paint-updater"), app("Paint"));
+        // No installed app names it: as unknown as before.
+        assert_eq!(owner("gone-updater"), Evidence::OwningAppUnknown);
+    }
+
+    #[test]
+    fn an_updater_folder_waits_for_every_app_that_names_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (apps, root) = (dir.path().join("Applications"), dir.path().join("Caches"));
+        for file in ["Chat.app", "Chat Beta.app"] {
+            electron_app(&apps, file, "updaterCacheDirName: chat-updater");
+        }
+        let folder = root.join("chat-updater");
+        std::fs::create_dir_all(&folder).unwrap();
+        // A fresh provider, as at the run.
+        let gate = knowing_apps(&apps).item_apps(&folder);
+        for app in ["Chat", "Chat Beta"] {
+            assert!(gate.iter().any(|name| name == app), "{app}: {gate:?}");
+            let running = MockChecker::with_running([app]);
+            let ctx = ScanContext::new(None, &running);
+            let items = knowing_apps(&apps).list_caches(&ctx, &root).unwrap();
+            assert!(items.is_empty(), "{app} runs");
+        }
+    }
+
+    #[test]
+    fn an_updater_name_that_is_a_path_claims_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let apps = dir.path().join("Applications");
+        for (file, line) in [
+            ("A.app", "updaterCacheDirName: ../victim"),
+            ("B.app", "updaterCacheDirName: deep/victim"),
+            ("C.app", "updaterCacheDirName:"),
+            ("D.app", "  updaterCacheDirName: victim"),
+        ] {
+            electron_app(&apps, file, line);
+        }
+        assert!(knowing_apps(&apps).updater_apps("victim").is_empty());
     }
 
     /// F2: a folder a known tool owns names the tool, asks Spotlight

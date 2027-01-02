@@ -15,7 +15,7 @@ File deletion:
 
 - Treat `uninstall --hard -y` as permanent with no prompt: it deletes the app and its leftovers on the flags alone, so run it only with `--dry-run`.
 - Do not describe Move to Trash as recoverable: Finder may delete later, so skip paths off the home volume.
-- A category that runs its tool ignores Trash (`pnpm`, `uv`, `docker`, `homebrew` and others); `sift clean` names them through `removed_for_good` in `providers/mod.rs`, so add a new tool-backed id to its test.
+- A category that runs its tool ignores Trash (`pnpm`, `uv` when it is found, `docker`, `homebrew` and others); `sift clean` names them through `removed_for_good` in `providers/mod.rs`, so add a new tool-backed id to its test.
 - Register a new category in every registry function and the `SECTIONS` test, because `category_family` panics on an unknown id.
 - Repeat the fingerprint, home-volume and root checks right before acting and pin the deletion root to the fingerprinted device and inode, or a replaced folder or a mounted disk image at the path gets deleted.
 - Permanent deletion refuses symlinked ancestors; tests canonicalize their own fixture roots, never production cleanup targets.
