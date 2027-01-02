@@ -105,12 +105,14 @@ enum PendingScan: String, CaseIterable, Sendable {
     case largeFilesHome
     /// Every tool's scan in turn, asked for from the board's Everything sheet.
     case everything
+    /// The tools Find space gathers from, for the goal it keeps (`FindSpaceState.keptGoal`).
+    case findSpace
 
     /// The page it reopens on.
     var screen: AppState.Screen {
         switch self {
         case .smartClean: .smartClean
-        case .boardSmartClean, .everything: .overview
+        case .boardSmartClean, .everything, .findSpace: .overview
         case .storageHome: .storage
         case .largeFilesHome: .largeFiles
         }

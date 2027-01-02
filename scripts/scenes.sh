@@ -3,7 +3,7 @@
 # macos/Sources/Tiny/Snapshot.swift, plus `-light` (light appearance), `-glass` (Liquid Glass), `-1024` (the smallest window) or `-min`.
 # Scenes are named by the screen they show, never by a redesign; the scene check (`--check-scenes`) fails on one the app cannot reach.
 # Search on the board's field.
-SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many search-panel-goal search-panel-goal-short)
+SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many search-panel-goal search-panel-goal-short search-panel-find)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-clean-low-space settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
@@ -43,6 +43,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-ports board-ports-worst board-battery board-battery-waiting board-network board-heat board-claude-wait board-whats-new board-whats-new-panel
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-everything board-everything-scanning board-everything-stopped board-everything-ask
+  board-find-space board-find-space-finding board-find-space-reached board-find-space-short board-find-space-done board-find-space-continue
   board-large-files board-large-files-moved board-large-files-never board-large-files-scanning board-large-files-rescanning board-large-files-none board-large-files-failed
   board-large-files-more board-large-files-from-disk board-large-files-emptied board-large-files-left-out
   board-duplicates board-duplicates-moved board-duplicates-skipped board-duplicates-family board-duplicates-more

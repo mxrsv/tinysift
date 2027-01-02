@@ -20,7 +20,7 @@ extension AppState {
         return everything.start(everythingSources) { [weak self] in self?.scanWrite(besides: $0.scan) }
     }
 
-    private var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
+    var everythingSources: [ScanEverythingTool: ScanEverythingState.Source] {
         [.smartClean: Self.source(self, isScanning: { $0.clean.phase == .scanning }, start: { $0.scanSmartCleanForEverything() },
                                   cancel: { $0.boardStopSmartClean() }, result: { $0.clean.lastScanRead },
                                   scansAll: { $0.clean.scopeLedger.scanning.isSuperset(of: $0.clean.smartScanSet) }),

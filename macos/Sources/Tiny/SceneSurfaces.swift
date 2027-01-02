@@ -47,7 +47,7 @@ enum SceneSurface: Equatable {
     /// Every scene's surface, keyed by its `--snapshot` name.
     static let byScene: [String: SceneSurface] = table([
         (.view("SearchPanelView"), ["search-panel", "search-panel-app", "search-panel-actions", "search-panel-uninstall", "search-panel-none",
-            "search-panel-many", "search-panel-goal", "search-panel-goal-short"]),
+            "search-panel-many", "search-panel-goal", "search-panel-goal-short", "search-panel-find"]),
                         (.view("PermissionGuideView"), ["permissions-fda", "permissions-fda-observed", "permissions-fda-reopen",
                                                         "permissions-finder"]),
         (.settings(.permissions), ["permissions-settings", "settings-permissions", "settings-permissions-busy",
@@ -88,6 +88,9 @@ enum SceneSurface: Equatable {
                                 "board-first-scan", "board-scanning", "board-cleaning", "board-last-scan", "board-running", "board-ready", "board-freed", "board-worst",
                                 "board-trash-empty", "board-trash-access", "board-flight", "board-waiting-tiles", "board-whats-new"]),
         (.view("BoardEverythingSheetView"), ["board-everything", "board-everything-scanning", "board-everything-stopped", "board-everything-ask"]),
+        (.view("BoardFindSpaceSheetView"), ["board-find-space", "board-find-space-finding", "board-find-space-reached", "board-find-space-short",
+                                            "board-find-space-done"]),
+        (.view("BoardFindSpaceContinue"), ["board-find-space-continue"]),
         (.view("BoardReasonPopoverView"), ["board-scan-failed", "board-reason-worst"]),
         (.view("BoardCPUPopoverView"), ["board-cpu", "board-cpu-moment"]),
         (.view("BoardPortsPopoverView"), ["board-ports", "board-ports-worst"]),

@@ -453,7 +453,11 @@ final class LargeFilesState {
     /// `only` moves that one file instead of the picks (the details modal's Move to Trash…), through the same preview.
     @discardableResult
     func requestMove(only id: String? = nil, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
-        let asked = id.map { [$0] } ?? pickedFiles.map(\.id)
+        requestMove(ids: id.map { [$0] } ?? pickedFiles.map(\.id), present: present)
+    }
+
+    /// The same for exactly `asked`, whatever this page's own picks are (Find space).
+    func requestMove(ids asked: [String], present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         guard !asked.isEmpty, phase == .found, !isWorking, !writeBlocked, moveBlockedReason == nil, asked.allSatisfy({ ask in found.contains { $0.id == ask && !$0.isElsewhere } })
         else { return nil }
         // A copy and what it needs to stay in one move: core refuses the whole preview, so the page names the pair first.
@@ -484,7 +488,7 @@ final class LargeFilesState {
     }
 
     /// The preview whose confirmation is open: only it can run, and only once.
-    private var previewed: FfiLargeFilesPreview?
+    private(set) var previewed: FfiLargeFilesPreview?
     /// A preview, a move or an Undo runs, or a move's confirmation is open: a folder's list in any of these stays on its page
     /// (FS8), so the answer never reaches a list the page no longer draws.
     var holdsFolderPage: Bool { isWorking || previewed != nil }

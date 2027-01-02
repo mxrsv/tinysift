@@ -116,6 +116,9 @@ smaller window sizes.
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
   or updates still opens its own review or question first. A size such as `40 GB` says
   [what Smart Clean would take](../../macos/Sources/Tiny/SpaceGoal.swift) to have that much free and opens its sheet, where **Add** ticks the suggestion.
+  Not on for release yet: **Find 50 GB to clean…** in its place scans and opens [one sheet](../../macos/Sources/Tiny/BoardFindSpaceSheetView.swift) with what
+  could go from Smart Clean, Large Files and Duplicates. You pick cards until the bar is full, then **Clean** asks once. Your own files are never
+  picked for you, and go to the Trash.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found

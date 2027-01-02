@@ -26,6 +26,8 @@ enum SearchCommand: Equatable, Sendable {
     case scanSmartClean, stopSmartClean
     /// The sheet with this much free space as its goal, and the scan that fills it first (D371). Neither ticks nor cleans.
     case reviewForGoal(UInt64, more: UInt64? = nil), scanForGoal(UInt64, more: UInt64? = nil)
+    /// The sheet that gathers this much from three tools (D374), behind `FindSpaceSwitch`. It picks no file by itself.
+    case findSpace(UInt64)
     /// The Trash tile's own press: its red confirmation first.
     case emptyTrash
     /// The Applications sheet's update review: every app, or one by its bundle path.

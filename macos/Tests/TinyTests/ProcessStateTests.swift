@@ -239,6 +239,7 @@ import TinyEngine
             try await SearchIndexTests.run()
             try await SearchCommandsTests.run()
             try await SpaceGoalTests.run()
+            try await FindSpaceTests.run()
             try CPUSuspectsTests.run()
             try StatsCategoriesTests.run()
             try await RAMCardsTests.run()

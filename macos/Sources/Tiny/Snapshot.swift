@@ -13,7 +13,8 @@ extension Main {
         // Search
         case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
              searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many",
-             searchPanelGoal = "search-panel-goal", searchPanelGoalShort = "search-panel-goal-short"
+             searchPanelGoal = "search-panel-goal", searchPanelGoalShort = "search-panel-goal-short",
+             searchPanelFind = "search-panel-find"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -166,6 +167,8 @@ extension Main {
         case boardReviewAsk = "board-review-ask"
         case boardEverything = "board-everything", boardEverythingScanning = "board-everything-scanning",
              boardEverythingStopped = "board-everything-stopped", boardEverythingAsk = "board-everything-ask"
+        case boardFindSpace = "board-find-space", boardFindSpaceFinding = "board-find-space-finding", boardFindSpaceReached = "board-find-space-reached",
+             boardFindSpaceShort = "board-find-space-short", boardFindSpaceDone = "board-find-space-done", boardFindSpaceContinue = "board-find-space-continue"
         case boardProcesses = "board-processes", boardProcessesMemory = "board-processes-memory", boardProcessesDetail = "board-processes-detail",
              boardProcessesDetailMemory = "board-processes-detail-memory", boardProcessesSession = "board-processes-session",
              boardProcessesFold = "board-processes-fold", boardProcessesRefused = "board-processes-refused",
@@ -223,6 +226,10 @@ extension Main {
         }
         if boardEverythingScenes.contains(scene) {
             try await renderBoardEverything(scene, to: url)
+            return
+        }
+        if boardFindSpaceScenes.contains(scene) {
+            try await renderBoardFindSpace(scene, to: url)
             return
         }
         if boardDiskScenes.contains(scene) {

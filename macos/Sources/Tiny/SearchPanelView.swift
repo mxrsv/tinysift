@@ -433,7 +433,7 @@ extension SearchAction {
             switch command {
             case .uninstall, .emptyTrash: "trash"
             case .updateApps, .updateApp: "arrow.down.circle"
-            case .scanSmartClean, .scanEverything, .scan, .scanForGoal: "viewfinder"
+            case .scanSmartClean, .scanEverything, .scan, .scanForGoal, .findSpace: "viewfinder"
             case .stopSmartClean: "stop.circle"
             case .turn, .turnLoginItem: "power"
             case .settings: "slider.horizontal.3"

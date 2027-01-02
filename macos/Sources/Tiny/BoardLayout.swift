@@ -445,6 +445,19 @@ enum BoardLayout {
     static let sheetPicture: CGFloat = 18
     /// The picture of a file (D333): wide enough to know a photo or a video by, inside the 32 pt row.
     static let sheetFilePicture = CGSize(width: 30, height: 22)
+    /// Find space (D374): the bar that fills to the goal, a card and its picture, and the small bar on the board's Continue.
+    enum FindSpace {
+        static let bar: CGFloat = 40
+        /// A narrower part of the bar shows no symbol.
+        static let symbolRoom: CGFloat = 26
+        static let goalLine: CGFloat = 2
+        static let card: CGFloat = 156
+        static let picture = CGSize(width: 132, height: 72)
+        static let icon: CGFloat = 48
+        static let small = CGSize(width: 160, height: 6)
+        /// Cards of yours drawn before Show more.
+        static let firstCards = 24
+    }
     /// The owning app at the corner of a file's picture.
     static let sheetOwnerMark: CGFloat = 8
     /// A tool sheet's state column (Projects: the page's own 130 pt) and its size column, wide enough for the worst scene's

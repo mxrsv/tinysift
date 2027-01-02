@@ -7,10 +7,11 @@ extension SearchCommands {
     /// The goals, then what has the typed words in its own name.
     @MainActor static func goalResults(_ goals: [SpaceGoal], _ goal: SearchCommandSources.Goal, _ sources: SearchCommandSources, others: [SearchItem],
                                        typed: String) -> SearchResults {
-        let rows = goals.map { item($0, goal, sources.smartClean) }
+        let finds = FindSpaceSwitch.isOn
+        let rows = finds ? goals.prefix(1).map { findRow($0.amount, goal) } : goals.map { item($0, goal, sources.smartClean) }
         var sections = [SearchResults.Section(group: .cleanup, items: rows)]
         // The one meant decides whether to look further.
-        if let meant = goals.first, let reading = goal.readings[meant], counts(goal, sources.smartClean), !reading.isFree, !reading.isCovered, reading.target <= goal.total {
+        if !finds, let meant = goals.first, let reading = goal.readings[meant], counts(goal, sources.smartClean), !reading.isFree, !reading.isCovered, reading.target <= goal.total {
             sections.append(.init(group: .elsewhere, items: places(goal, sources)))
         }
         let words = SearchIndex.fold(typed)
@@ -20,6 +21,16 @@ extension SearchCommands {
             if !items.isEmpty, !sections.contains(where: { $0.group == group }) { sections.append(.init(group: group, items: Array(items))) }
         }
         return SearchResults(sections: sections.filter { !$0.items.isEmpty })
+    }
+
+    /// The one row with `FindSpaceSwitch` on: that much to clean, whichever way it was typed.
+    private static func findRow(_ bytes: UInt64, _ goal: SearchCommandSources.Goal) -> SearchItem {
+        let title = "Find \(SpaceGoal.words(bytes)) to clean", promise = "You see everything before it goes"
+        var item = SearchItem(id: "goal:find", group: .cleanup, mark: .command(.symbol("target")), title: "\(title)…", names: [title], detail: promise,
+                              landing: .page(.smartClean), destination: AppState.Screen.smartClean.title, opening: .run(.findSpace(bytes), "Find…"))
+        item.about = SearchDetail(title: title, facts: [SearchFact(label: "Free now", value: ResourceFormat.diskSize(goal.free))])
+        item.about?.status = bytes > goal.total ? "More than this disk holds" : promise
+        return item
     }
 
     /// Smart Clean's results are this session's, so its sheet has boxes to tick.

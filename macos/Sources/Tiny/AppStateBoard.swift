@@ -117,12 +117,14 @@ enum BoardSheet: Equatable, Sendable {
 
     /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
+    /// `Find 50 GB`, typed in Search: cards from three tools and a bar that fills to the goal (D374).
+    case findSpace
     /// Moved to the Trash: what one Smart Clean run (`FfiRemovalReport.putBackRun`) left there, opened from its result; nil is every past
     /// clean's, opened from the Review sheet.
     case putBack(run: String?)
 
     /// Which sheet, whatever its focus: a new focus moves within the open Review sheet, while a new kind closes one sheet and opens another.
-    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, interrupted, everything, putBack }
+    enum Kind: Sendable { case disk, review, result, largeFiles, duplicates, projects, docker, browsers, applications, processes, agents, loginItems, cleanHistory, interrupted, everything, findSpace, putBack }
 
     var kind: Kind {
         switch self {
@@ -141,6 +143,7 @@ enum BoardSheet: Equatable, Sendable {
         case .cleanHistory: .cleanHistory
         case .interrupted: .interrupted
         case .everything: .everything
+        case .findSpace: .findSpace
         case .putBack: .putBack
         }
     }
@@ -162,7 +165,7 @@ enum BoardSheet: Equatable, Sendable {
         case .loginItems: ["login-items"]
         case .cleanHistory: [AppState.Screen.projects.rawValue]
         // The top bar's button and a notice open them, not a tile.
-        case .everything, .interrupted: []
+        case .everything, .findSpace, .interrupted: []
         }
     }
 }
@@ -451,6 +454,7 @@ extension AppState {
             case .cleanHistory: CleanHistory.title
             case .interrupted: InterruptedRuns.title
             case .everything: BoardEverythingSheet.title
+            case .findSpace: FindSpaceSheet.title
             case .putBack: BoardPutBack.title
             }
             return BoardCrumbStep(name: name, steps: boardTrail.count - index)

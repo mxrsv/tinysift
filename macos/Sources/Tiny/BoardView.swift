@@ -89,6 +89,7 @@ struct BoardWindow: View {
             shows: state.boardPage,
             field: state.shows(.search),
             search: state.searchIsShowing ? AnyView(SearchPanel(state: state)) : nil,
+            lead: FindSpaceSwitch.isOn && state.findSpace.isOpen && state.boardPage == .clean ? AnyView(BoardFindSpaceContinueHost(state: state)) : nil,
             page: onSettings ? (settingsPage?() ?? AnyView(EmptyView())) : nil
         )
         // Search stands on the board alone: a sheet, a card or Settings opened from outside closes it.
@@ -177,6 +178,7 @@ struct BoardWindow: View {
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
         case .interrupted: BoardInterruptedSheetHost(state: state)
         case .everything: BoardEverythingSheetHost(state: state)
+        case .findSpace: BoardFindSpaceSheetHost(state: state)
         case .putBack(let run): BoardPutBackSheetHost(state: state, run: run)
         }
     }
@@ -562,6 +564,8 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
+    /// A line over the strips: the picks left in Find space (D374).
+    var lead: AnyView? = nil
     /// What stands under the top bar in place of the strips: Settings (`MainWindowTab`). The strips stay, hidden and inert, so the board is
     /// where it was on the way back.
     var page: AnyView? = nil
@@ -584,6 +588,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                 // The tiles start at one height on every tab, whatever it holds.
                 BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: BoardLayout.Tabs.sides, top: field ? BoardLayout.Search.gap : nil) { _, _ in
                     VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
+                        if let lead { lead }
                         strip(shows.strip)
                         if editor?.editing == true { tray(shows.strip) }
                     }
@@ -664,9 +669,11 @@ struct BoardScroll<Content: View>: View {
 extension BoardView where TopBar == AnyView, Strip == AnyView, Tray == AnyView {
     /// Snapshot and plain-value entry point: draws the strips of `shows` from one `BoardContent` value.
     init(content: BoardContent, editor: BoardEditor? = nil, searchable: Bool = true, open: @escaping (BoardTarget) -> Void = { _ in },
-         openSearch: @escaping () -> Void, shows: BoardPage = .clean, search: AnyView? = nil, page: AnyView? = nil) {
+         openSearch: @escaping () -> Void, shows: BoardPage = .clean, search: AnyView? = nil, lead: AnyView? = nil,
+         page: AnyView? = nil) {
         self.editor = editor
         self.search = search
+        self.lead = lead
         field = true
         self.shows = shows
         self.page = page

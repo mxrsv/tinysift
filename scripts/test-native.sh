@@ -520,6 +520,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SearchCommands.swift"
   "$ROOT/macos/Sources/Tiny/SearchGoal.swift"
   "$ROOT/macos/Sources/Tiny/SpaceGoal.swift"
+  "$ROOT/macos/Sources/Tiny/FindSpace.swift"
+  "$ROOT/macos/Sources/Tiny/AppStateFindSpace.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearchCommands.swift"
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
@@ -897,6 +899,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/SearchIndexTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SearchCommandsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SpaceGoalTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/FindSpaceTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \

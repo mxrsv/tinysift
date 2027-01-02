@@ -8,10 +8,13 @@ import SwiftUI
 extension Main {
     static let searchPanelScenes: Set<SnapshotScene> = [
         .searchPanel, .searchPanelApp, .searchPanelActions, .searchPanelUninstall, .searchPanelNone, .searchPanelMany,
-        .searchPanelGoal, .searchPanelGoalShort,
+        .searchPanelGoal, .searchPanelGoalShort, .searchPanelFind,
     ]
 
     @MainActor static func renderSearchPanel(_ scene: SnapshotScene, to url: URL) async throws {
+        // The size scenes show what the release shows; one shows Find space (D374), not on for release.
+        FindSpaceSwitch.override = scene == .searchPanelFind
+        defer { FindSpaceSwitch.override = nil }
         let window = BoardLayout.defaultWindow
         try await renderInTitledWindow(
             BoardView(content: BoardFixture.busy(), openSearch: {}, search: AnyView(SearchPanelScene(scene: scene)))
@@ -28,7 +31,7 @@ private struct SearchPanelScene: View {
 
     private static func commands(_ scene: Main.SnapshotScene) -> SearchCommandSources {
         var held = SearchSampleData.commands
-        if scene == .searchPanelGoal || scene == .searchPanelGoalShort { held.goal = SearchSampleData.goal }
+        if [.searchPanelGoal, .searchPanelGoalShort, .searchPanelFind].contains(scene) { held.goal = SearchSampleData.goal }
         return held
     }
 
@@ -41,6 +44,7 @@ private struct SearchPanelScene: View {
         case .searchPanelMany: "s"
         case .searchPanelGoal: "40 GB"
         case .searchPanelGoalShort: "100 GB"
+        case .searchPanelFind: "50 GB"
         default: ""
         }
         _query = State(initialValue: query)

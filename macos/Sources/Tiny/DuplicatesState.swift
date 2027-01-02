@@ -280,7 +280,7 @@ final class DuplicatesState {
     /// The copies the last move took (`group/member`) that Undo has not put back.
     @ObservationIgnored private var movedOut: Set<String> = []
     /// The preview whose confirmation is open: only it can run, and only once.
-    private var previewed: FfiDuplicatesPreview?
+    private(set) var previewed: FfiDuplicatesPreview?
 
     /// Told the files a move of this page took and the ones its Undo put back, so every other list follows. Set by `AppState`.
     @ObservationIgnored var movedPaths: ([String]) -> Void = { _ in }
@@ -678,7 +678,22 @@ final class DuplicatesState {
     @discardableResult
     func requestMove(present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
         guard canMove else { return nil }
-        let selections = tickedGroups.map(\.selection)
+        return requestMove(of: tickedGroups, present: present)
+    }
+
+    /// The same for every extra copy of the groups `ids`, each keeping the copy its card names, whatever this page has ticked (Find space).
+    func requestMove(allOf ids: Set<String>, present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
+        let asked = groups.filter { ids.contains($0.id) }.map { group in
+            var group = group
+            group.picked = Set(group.tickable)
+            return group
+        }
+        guard asked.count == ids.count, canEdit, !writeBlocked, scanElsewhere() == nil else { return nil }
+        return requestMove(of: asked, present: present)
+    }
+
+    private func requestMove(of asked: [DuplicatesGroup], present: @escaping @MainActor (ConfirmationCopy, String) -> Void) -> Task<Void, Never>? {
+        let selections = asked.map(\.selection)
         problem = nil
         isWorking = true
         let engine = engine
@@ -698,7 +713,7 @@ final class DuplicatesState {
                 }
                 previewed = preview
                 phase = .confirming
-                let replaced = tickedGroups.filter { $0.keeperIsSuggested && $0.suggested != place($0.id).map { listed[$0].suggested } }.map(\.id)
+                let replaced = asked.filter { $0.keeperIsSuggested && $0.suggested != place($0.id).map { listed[$0].suggested } }.map(\.id)
                 present(Self.confirmation(preview, suggestedHere: Set(replaced)), preview.previewId)
             } catch {
                 problem = Self.refusal(error)

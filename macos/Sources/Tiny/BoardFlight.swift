@@ -133,7 +133,7 @@ extension AppState {
         guard !flight.streams.isEmpty else { return }
         guard boardUncovered else {
             guard boardSheet != nil else { return }
-            guard !removal.wentWrong, boardShowsClean, sheetMayStepAside else {
+            guard !removal.wentWrong, boardShowsClean, sheetMayStepAside, boardSheet?.kind != .findSpace else {
                 boardGlowWaits.formUnion(flight.reaches)
                 return
             }

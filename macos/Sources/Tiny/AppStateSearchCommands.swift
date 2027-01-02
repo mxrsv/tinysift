@@ -127,6 +127,7 @@ extension AppState {
         case .scanSmartClean: boardScanSmartClean()
         case .reviewForGoal(let target, let more): openReviewSheet(.goal(target, more: more))
         case .scanForGoal(let target, let more): scanForSpaceGoal(target: target, more: more)
+        case .findSpace(let goal): openFindSpace(goal)
         case .emptyTrash: boardEmptyTrashTile()
         case .updateApps: review(.all)
         case .updateApp(let path): review(.app(path: path))

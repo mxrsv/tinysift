@@ -147,6 +147,8 @@ final class AppState {
     @ObservationIgnored lazy var lowSpaceInvite = LowSpaceInvite(defaults: defaults)
     /// `Scan Everything`: its run and where each tool stands in it.
     @ObservationIgnored lazy var everything = ScanEverythingState(now: folderClock)
+    /// Find space: the goal typed in Search and what is picked for it (`AppStateFindSpace.swift`).
+    @ObservationIgnored lazy var findSpace = FindSpaceState(defaults: defaults, now: folderClock)
     /// Anonymous usage signals; nil in scenes and checks (`shareUsage(with:)`).
     @ObservationIgnored var usage: UsageSharing?
     /// A login launch keeps the window hidden: a frame SwiftUI shows before it is ordered out is no visit. Set by the delegate.
@@ -942,6 +944,15 @@ final class AppState {
                 boardSheet = .everything
             }
             return scanEverything()
+        case .findSpace:
+            guard FindSpaceSwitch.isOn, let goal = findSpace.goal ?? findSpace.keptGoal else { return nil }
+            findSpace.begin(goal)
+            // As above: it takes no other sheet's place. The board's Continue opens it then.
+            if boardSheet == nil {
+                boardTrail = []
+                boardSheet = .findSpace
+            }
+            return scanForFindSpace()
         }
     }
 

@@ -460,9 +460,11 @@ struct SmartCleanSelectedToClean: Equatable {
     }
 
     /// The same rule over what is ticked now: the Everything sheet calls it safe only then (D288).
-    @MainActor static func ticksRebuild(_ clean: CleanState) -> Bool {
-        clean.categories.allSatisfy { category in
-            category.candidates.allSatisfy { !clean.selection.contains($0.id) || rebuilds($0, group: CleanState.group(of: category), category: category.id) }
+    /// `ids` asks it of those items instead.
+    @MainActor static func ticksRebuild(_ clean: CleanState, among ids: Set<String>? = nil) -> Bool {
+        let asked = ids ?? clean.selection
+        return clean.categories.allSatisfy { category in
+            category.candidates.allSatisfy { !asked.contains($0.id) || rebuilds($0, group: CleanState.group(of: category), category: category.id) }
         }
     }
 
