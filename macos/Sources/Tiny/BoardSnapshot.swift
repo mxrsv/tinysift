@@ -27,20 +27,20 @@ import TinyEngine
 /// `board-whats-new-panel`: the panel a click on it opens, one row under the pointer.
 extension Main {
     static let boardScenes: Set<SnapshotScene> = Set<SnapshotScene>([.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
-                                                  .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory,
+                                                  .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory, .boardCPUMoment, .boardMemoryGrowth,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
                                                   .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel])
     .union(monitorPopoverScenes)
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
     private static let monitorPopoverScenes: Set<SnapshotScene> = [.boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting, .boardNetwork, .boardHeat,
-                                                                   .boardClaudeWait]
+                                                                   .boardClaudeWait, .boardBatteryUnplugged]
 
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
         case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
-             .boardNetwork, .boardHeat, .boardClaudeWait: .monitor
+             .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
         }
@@ -79,7 +79,7 @@ extension Main {
         default:
             let worst = scene == .boardWorst || scene == .boardReasonWorst
             // The window leaves room under the strips for the popover macOS draws in its own window.
-            let systemPopover = [.boardCPU, .boardMemory, .boardMemoryWorst].contains(scene)
+            let systemPopover = [.boardCPU, .boardMemory, .boardMemoryWorst, .boardCPUMoment, .boardMemoryGrowth].contains(scene)
             let content: BoardContent = switch scene {
             case .boardWorst: BoardFixture.worst()
             case .boardScanFailed: BoardFixture.scanFailed()
@@ -97,6 +97,9 @@ extension Main {
             case .boardCPU: BoardFixture.cpuPopover()
             case .boardMemory: BoardFixture.memoryPopover()
             case .boardMemoryWorst: BoardFixture.memoryPopoverWorst()
+            case .boardCPUMoment: BoardFixture.cpuMomentPopover()
+            case .boardMemoryGrowth: BoardFixture.memoryGrowthPopover()
+            case .boardBatteryUnplugged: BoardFixture.batteryUnpluggedPopover()
             case .boardAppsWorst: BoardFixture.appsWorst()
             case .boardMonitorWorst: BoardFixture.monitorWorst()
             case .boardPorts: BoardFixture.portsPopover()

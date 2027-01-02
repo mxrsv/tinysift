@@ -46,7 +46,8 @@ import TinyEngine
 /// can clean; headless Chrome's leftovers locked while it runs.
 /// `board-review-found-more` (spec 2026-12-27-found-more-unticked): the approved picture's Mac: 24.9 GB found and
 /// 2.8 GB ready to clean, in two sections; the tile behind says both. `board-review-found-more-open`: Simulators open and ticked, so the second
-/// heading no longer says nothing there is.
+/// heading no longer says nothing there is. `board-review-goal` (D371): the same Mac opened from a size typed in Search: how far the ticks reach,
+/// and Add for what would cover the rest, its group lit.
 extension Main {
     static let boardReviewScenes: Set<SnapshotScene> = [.boardReview, .boardReviewKept, .boardReviewWorst, .boardEmptyTrash, .boardEmptyTrashUnread, .boardCleanTick, .boardCleanTicked, .boardCleanTickedApps, .boardReviewItems,
                                                         .boardReviewItemsWorst, .boardReviewItemsModels, .boardReviewBuildOutput,
@@ -56,8 +57,14 @@ extension Main {
                                                         .boardReviewUnread, .boardReviewUnreadOpen,
                                                         .boardReviewHeldCaches, .boardReviewHeldQuitting, .boardReviewHeldOnly,
                                                         .boardReviewOpenApps, .boardReviewOpenAppsAdded, .boardReviewOpenAppsMany, .boardReviewOpenAppsAll, .boardReviewLocked,
-                                                        .boardReviewFoundMore, .boardReviewFoundMoreOpen,
+                                                        .boardReviewFoundMore, .boardReviewFoundMoreOpen, .boardReviewGoal,
                                                         .boardReviewAppCaches, .boardReviewNoContainers, .boardReviewOfflineApps]
+
+    /// 15 GB free and 20 GB wanted; the simulator systems stand for core's pick.
+    @MainActor private static func spaceGoal(_ clean: CleanState) -> SpaceGoalStrip {
+        let picks = clean.categories.filter { $0.id.hasPrefix("simulator-runtime") }.flatMap(\.candidates).map(\.id)
+        return .make(.make(clean: clean, target: 20_000_000_000, free: 15_000_000_000, picks: picks), answered: true)
+    }
 
     @MainActor static func renderBoardReview(_ scene: SnapshotScene, markers: URL, to url: URL) async throws {
         let worst = scene == .boardReviewWorst || scene == .boardReviewItemsWorst
@@ -91,7 +98,7 @@ extension Main {
         case .boardReviewAppCaches, .boardReviewOfflineApps: BoardFixture.sandboxAndWebCaches(readable: true)
         case .boardReviewNoContainers: BoardFixture.sandboxAndWebCaches(readable: false)
         case .boardReviewLocked: BoardFixture.lockedCaches
-        case .boardReviewFoundMore, .boardReviewFoundMoreOpen: BoardFixture.foundMore
+        case .boardReviewFoundMore, .boardReviewFoundMoreOpen, .boardReviewGoal: BoardFixture.foundMore
         case .boardReviewUnreadOpen: BoardFixture.unreadAndHeld
         case .boardReviewFolder:
             [DisplayCleanEngine.category("node-modules", "Node modules", "Sample", .safe, .appRecreates, [
@@ -223,6 +230,7 @@ extension Main {
                         BoardReviewSheetView(review: review, focus: opened.map(BoardReviewFocus.group) ?? .top,
                                              trail: scene == .boardReviewFromDisk || scene == .boardReviewFolder
                                                  ? [BoardCrumbStep(name: "Macintosh HD", steps: 1)] : [],
+                                             goal: scene == .boardReviewGoal ? spaceGoal(clean) : nil,
                                              access: [.boardReviewUnread, .boardReviewUnreadOpen, .boardEmptyTrashUnread].contains(scene) ? .blocked : .unknown,
                                              schedule: folderScope == nil ? (worst ? .monthly : .off) : nil,
                                              items: { BoardReviewItems(clean: clean, cardID: $0, home: ReviewFixture.home) }, ticked: clean.selection,

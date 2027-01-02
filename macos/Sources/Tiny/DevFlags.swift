@@ -16,6 +16,10 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
+    /// `40 GB` typed in Search, and the goal on the Smart Clean sheet (`SpaceGoalSwitch`).
+    case spaceGoal = "TinyDevSpaceGoal"
+    /// Which app was behind it, in CPU's, Memory's and Battery's popovers (`AppHistorySwitch`).
+    case appHistory = "TinyDevAppHistory"
 
     var id: String { rawValue }
 
@@ -27,6 +31,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanPutBack: "Smart Clean Put Back"
+        case .spaceGoal: "Space Goal in Search"
+        case .appHistory: "Apps Behind the Charts"
         }
     }
 }

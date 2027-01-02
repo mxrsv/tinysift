@@ -10,12 +10,19 @@ struct SearchPanel: View {
     @State private var kept: String?
 
     var body: some View {
+        let goals = Self.goals(query), free = goals.isEmpty ? nil : state.diskNow?.free
         SearchPanelKeys(state: state, query: $query, kept: $kept, results: Self.results(state, query: query, keep: kept))
+            // `40 GB`: core's answer comes a moment after the row (D371).
+            .task(id: goals.isEmpty ? nil : SpaceGoalState.key(goals, free: free, clean: state.clean)) {
+                if !goals.isEmpty { await state.spaceGoal.ask(goals, free: free, clean: state.clean) }
+            }
     }
 
     static func results(_ state: AppState, query: String, keep: String?) -> SearchResults {
-        SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date()), query: query, keep: keep)
+        SearchCommands.results(state.searchSources(locked: false), state.searchCommandSources(now: Date(), goals: goals(query)), query: query, keep: keep)
     }
+
+    private static func goals(_ query: String) -> [SpaceGoal] { SpaceGoalSwitch.isOn ? SpaceGoal.parse(query) ?? [] : [] }
 }
 
 private struct SearchPanelKeys: View {

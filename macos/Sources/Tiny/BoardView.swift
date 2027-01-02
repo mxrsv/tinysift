@@ -277,16 +277,33 @@ private struct BoardReadingPopover: View {
 private struct BoardCPUPopoverHost: View {
     let state: AppState
     let actions: BoardPopoverActions
+    @State private var range = AppHistoryRange.hour
+    /// The moment picked on the chart; nil is now.
+    @State private var picked: Date?
 
     var body: some View {
         let sessions = state.readsAgents ? state.agentSessions : []
         let rows = state.rankedCache.overviewRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion,
                                                   groups: state.groups, sessions: sessions, cores: state.logicalCores)
-        let lane = state.machine?.cpuLane(range: .hour) ?? (line: LookLine.empty, span: 0)
-        let model = BoardCPUPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, line: lane.line,
+        let ranges = state.appHistoryRanges(range)
+        let lane = state.appHistoryLane(ranges?.picked ?? .hour, of: .cpu)
+        var model = BoardCPUPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil, line: lane.line,
                                     span: lane.span, rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))),
-                                    waiting: state.unsampledWords, thermal: state.statsFacts.thermal.level)
-        BoardCPUPopoverView(model: model, actions: actions)
+                                    waiting: state.unsampledWords, thermal: state.statsFacts.thermal.level,
+                                    quarterly: ranges?.picked == .week)
+        model.ranges = ranges
+        if let ranges, let history = state.appHistory, let picked, let point = lane.line.point(at: picked) {
+            model.moment = AppHistoryMoment(point, on: lane.line, range: ranges.picked, record: history.record,
+                                            current: state.systemUsage.flatMap { $0.cpuWarmingUp ? nil : $0.cpuPercent }.map(Double.init),
+                                            running: Set(state.groups.map(\.id)), now: Date())
+        }
+        var actions = actions
+        actions.pickMoment = { picked = $0 }
+        actions.pickRange = { step in
+            range = step
+            picked = nil
+        }
+        return BoardCPUPopoverView(model: model, actions: actions)
     }
 }
 
@@ -294,14 +311,22 @@ private struct BoardCPUPopoverHost: View {
 private struct BoardMemoryPopoverHost: View {
     let state: AppState
     let actions: BoardPopoverActions
+    @State private var range = AppHistoryRange.hour
 
     var body: some View {
         let sessions = state.readsAgents ? state.agentSessions : []
         let rows = state.rankedCache.memoryRows(groupsVersion: state.groupsVersion, sessionsVersion: state.sessionsVersion,
                                                 groups: state.groups, sessions: sessions, totalBytes: state.memoryTotalBytes)
-        let model = BoardMemoryPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil,
+        var model = BoardMemoryPopover(usage: state.systemUsage, sampling: state.sampledAt == nil && state.listError == nil,
                                        rows: BoardPopoverRow.top(rows, sessions: Set(sessions.map(\.usage.id))), waiting: state.unsampledWords)
-        BoardMemoryPopoverView(model: model, actions: actions)
+        if let history = state.appHistory, let ranges = state.appHistoryRanges(range) {
+            let lane = state.appHistoryLane(ranges.picked, of: .memory)
+            model.chart = BoardMemoryPopover.Chart(line: lane.line, axis: AppHistoryWords.axis(span: lane.span, empty: lane.line.isEmpty), ranges: ranges)
+            model.growth = AppHistoryGrowth(history.record, range: ranges.picked, running: Set(state.groups.map(\.id)), now: Date())
+        }
+        var actions = actions
+        actions.pickRange = { range = $0 }
+        return BoardMemoryPopoverView(model: model, actions: actions)
     }
 }
 

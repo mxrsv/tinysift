@@ -466,6 +466,10 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/LookMemoryModel.swift"
   "$ROOT/macos/Sources/Tiny/LookCPUModel.swift"
   "$ROOT/macos/Sources/Tiny/LookAppsModel.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistory.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistoryDetail.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistoryKeeper.swift"
+  "$ROOT/macos/Sources/Tiny/AppHistorySwitch.swift"
   "$ROOT/macos/Sources/Tiny/CulpritRecord.swift"
   "$ROOT/macos/Sources/Tiny/DiskRecord.swift"
   "$ROOT/macos/Sources/Tiny/AppStateStatsRecording.swift"
@@ -503,6 +507,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/SearchIndex.swift"
   "$ROOT/macos/Sources/Tiny/SearchWords.swift"
   "$ROOT/macos/Sources/Tiny/SearchCommands.swift"
+  "$ROOT/macos/Sources/Tiny/SearchGoal.swift"
+  "$ROOT/macos/Sources/Tiny/SpaceGoal.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearchCommands.swift"
   "$ROOT/macos/Sources/Tiny/SearchSelection.swift"
   "$ROOT/macos/Sources/Tiny/AppStateSearch.swift"
@@ -861,6 +867,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookAppsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/AppHistoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskBarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LastScanLookTests.swift" \
@@ -877,6 +884,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/OverviewBoardTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SearchIndexTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SearchCommandsTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SpaceGoalTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CPUSuspectsTests.swift" \
   "$ROOT/macos/Tests/TinyTests/StatsCategoriesTests.swift" \
   "$ROOT/macos/Tests/TinyTests/RAMCardsTests.swift" \

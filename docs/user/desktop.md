@@ -114,7 +114,8 @@ smaller window sizes.
   Clean, and an app that is not running or a setting is found by name. `simulator`, `xcode` and `derived data` find what Xcode leaves, in Smart Clean
   or Projects. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
-  or updates still opens its own review or question first.
+  or updates still opens its own review or question first. In development builds only, a size such as `40 GB` says
+  [what Smart Clean would take](../../macos/Sources/Tiny/SpaceGoal.swift) to have that much free and opens its sheet, where **Add** ticks the suggestion.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
@@ -250,8 +251,8 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 ## The board
 
 - **Disk**, on Clean, and **CPU** and **Memory**, on Monitor, read live and never scan: **Disk** shows the GB free, with an orange triangle after its name once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
-  share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the last hour, the top five apps
-  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. Memory's also says macOS's memory
+  share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the top five apps
+  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. CPU's also draws the whole Mac's last hour; Memory's also says macOS's memory
   pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,

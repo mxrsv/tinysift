@@ -2,11 +2,13 @@
 import SwiftUI
 
 /// Search open on the board's field (D340), on invented apps, sessions and scans: before anything is typed, an app with what the scans hold of it,
-/// the arrow keys in its actions, an uninstall, nothing found, and more results than the list shows. Renders, not the running app; nothing
+/// the arrow keys in its actions, an uninstall, nothing found, more results than the list shows,
+/// and a size typed (D371): what Smart Clean would take to reach it, and where else to look when that is not enough. Renders, not the running app; nothing
 /// reads this Mac.
 extension Main {
     static let searchPanelScenes: Set<SnapshotScene> = [
         .searchPanel, .searchPanelApp, .searchPanelActions, .searchPanelUninstall, .searchPanelNone, .searchPanelMany,
+        .searchPanelGoal, .searchPanelGoalShort,
     ]
 
     @MainActor static func renderSearchPanel(_ scene: SnapshotScene, to url: URL) async throws {
@@ -22,24 +24,34 @@ extension Main {
 private struct SearchPanelScene: View {
     @State private var query: String
     @State private var selection = SearchSelection()
+    private let scene: Main.SnapshotScene
+
+    private static func commands(_ scene: Main.SnapshotScene) -> SearchCommandSources {
+        var held = SearchSampleData.commands
+        if scene == .searchPanelGoal || scene == .searchPanelGoalShort { held.goal = SearchSampleData.goal }
+        return held
+    }
 
     init(scene: Main.SnapshotScene) {
+        self.scene = scene
         let query = switch scene {
         case .searchPanelApp, .searchPanelActions: "chrome"
         case .searchPanelUninstall: "uninstall fig"
         case .searchPanelNone: "wifi password"
         case .searchPanelMany: "s"
+        case .searchPanelGoal: "40 GB"
+        case .searchPanelGoalShort: "100 GB"
         default: ""
         }
         _query = State(initialValue: query)
         var selection = SearchSelection()
-        let rows = SearchPanelView.rows(SearchCommands.results(SearchSampleData.sources(), SearchSampleData.commands, query: query))
+        let rows = SearchPanelView.rows(SearchCommands.results(SearchSampleData.sources(), Self.commands(scene), query: query))
         if scene == .searchPanelActions, let first = rows.first { selection.enterActions(of: first) }
         _selection = State(initialValue: selection)
     }
 
     var body: some View {
-        SearchPanelView(query: $query, results: SearchCommands.results(SearchSampleData.sources(), SearchSampleData.commands, query: query),
+        SearchPanelView(query: $query, results: SearchCommands.results(SearchSampleData.sources(), Self.commands(scene), query: query),
                         selection: $selection, run: { _, _ in }, dismiss: {})
     }
 }

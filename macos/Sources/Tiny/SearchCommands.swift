@@ -24,6 +24,8 @@ enum SearchCommand: Equatable, Sendable {
     /// The same sheet at one group, its items open.
     case reviewGroup(String)
     case scanSmartClean, stopSmartClean
+    /// The sheet with this much free space as its goal, and the scan that fills it first (D371). Neither ticks nor cleans.
+    case reviewForGoal(UInt64, more: UInt64? = nil), scanForGoal(UInt64, more: UInt64? = nil)
     /// The Trash tile's own press: its red confirmation first.
     case emptyTrash
     /// The Applications sheet's update review: every app, or one by its bundle path.
@@ -45,12 +47,25 @@ enum SearchCommand: Equatable, Sendable {
 struct SearchFact: Equatable, Sendable {
     let label: String
     let value: String
+    /// Before the label, for a cleanup group.
+    var symbol: String?
+}
+
+/// A bar of free space: shares of its width.
+struct SearchMeter: Equatable, Sendable {
+    let now: Double
+    let gain: Double
+    let goal: Double
+    /// Under its two ends.
+    let from: String
+    let to: String
 }
 
 /// What the side beside the list says of the chosen result, over its actions.
 struct SearchDetail: Equatable, Sendable {
     var title: String
     var status: String?
+    var meter: SearchMeter?
     var facts: [SearchFact] = []
     var note: String?
 }
@@ -167,6 +182,26 @@ struct SearchCommandSources: Equatable, Sendable {
         var found: String?
     }
 
+    /// What a goal in free space (`40 GB`) is answered from.
+    struct Goal: Equatable, Sendable {
+        /// Where else space is, each with what its last scan found.
+        struct Place: Equatable, Sendable {
+            let screen: AppState.Screen
+            let title: String
+            let found: String?
+        }
+
+        let free: UInt64
+        let total: UInt64
+        /// The results were dropped (a setting they depend on changed), so they say nothing until a new scan.
+        var needsScan = false
+        /// Core's answers so far.
+        var readings: [SpaceGoal: SpaceGoalReading] = [:]
+        var places: [Place] = []
+    }
+
+    /// Nil when no goal was typed, its switch is off, or the disk was not read.
+    var goal: Goal?
     var smartClean = SmartClean()
     var cleanup: [Cleanup] = []
     /// Nil when it is empty, was not read, or is being emptied.
@@ -202,6 +237,8 @@ enum SearchCommands {
         let places = placeItems(search, sources)
         guard !typed.isEmpty else { return unasked(places, sources, keep: keep) }
         let all = commandItems(sources) + places + cleanupItems(sources) + loginItems(sources) + fileItems(sources) + browserItems(sources)
+        // Before the verbs: `delete 40 GB` names no app.
+        if let goal = sources.goal, let goals = SpaceGoal.parse(typed) { return goalResults(goals, goal, sources, others: all, typed: typed) }
         guard let (verb, rest) = SearchVerb.parse(typed) else { return ranked(all, search: search, query: typed, keep: keep) }
         if verb == .open { return ranked(all, search: search, query: rest.isEmpty ? typed : rest, keep: keep) }
         let own = verbItems(verb, rest: rest, places: places, sources, keep: keep)
@@ -411,7 +448,7 @@ enum SearchCommands {
                           landing: .page(.smartClean), destination: "Smart Clean", opening: .run(.scanSmartClean, "Scan Again"))
     }
 
-    private static func trashItem(_ sources: SearchCommandSources) -> SearchItem? {
+    static func trashItem(_ sources: SearchCommandSources) -> SearchItem? {
         guard let trash = sources.trash else { return nil }
         let count = trash.items == 1 ? "1 item" : "\(ResourceFormat.count(Int(clamping: trash.items))) items"
         var item = SearchItem(id: "command:empty-trash", group: .actions, mark: .command(.symbol("trash")), title: "Empty Trash…", names: ["Empty Trash"],
