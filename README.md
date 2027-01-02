@@ -160,7 +160,7 @@ something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 | **Open ports**: which ones your network can reach | |
 | **Kept awake**: the apps that keep your Mac from sleeping | |
 | **Left by agents**: what ended agent sessions left running | |
-| **sift mcp**: Claude Code and Codex ask about this Mac, read only | |
+| **sift mcp**: coding agents ask about this Mac, read only | |
 
 </details>
 
