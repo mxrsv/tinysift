@@ -68,6 +68,8 @@ fn known_flags(program: &str) -> (&'static [&'static str], &'static [&'static st
                 "--experimental-strip-types",
                 "--expose-gc",
                 "--preserve-symlinks",
+                "--experimental-vm-modules",
+                "--openssl-legacy-provider",
             ],
             &[
                 "-r",
@@ -78,6 +80,7 @@ fn known_flags(program: &str) -> (&'static [&'static str], &'static [&'static st
                 "-C",
                 "--conditions",
                 "--watch-path",
+                "--env-file",
                 "--title",
             ],
         )
@@ -93,7 +96,7 @@ fn known_flags(program: &str) -> (&'static [&'static str], &'static [&'static st
     } else if program.starts_with("php") {
         (&["-n", "-q"], &["-d", "-c", "-t", "-S"])
     } else {
-        (&["--watch", "--hot", "--bun"], &[])
+        (&[], &[])
     }
 }
 
@@ -183,7 +186,10 @@ fn named(program: &str, launched: &str, args: &[&str]) -> Option<(String, bool)>
     let (at, path) = script_argument(&program, args)?;
     let name = script_name(path)?;
     // Yarn's own file is `yarn.js`, outside any `node_modules`.
-    let command = name.split('.').next().unwrap_or(&name);
+    let command = match name.as_str() {
+        "yarn.js" if program.starts_with("node") => "yarn",
+        name => name,
+    };
     if RUNNERS.contains(&command) {
         return runner(command, &args[at + 1..]);
     }
@@ -253,10 +259,10 @@ fn first_word(program: &str, args: &[&str]) -> Option<usize> {
     let (plain, valued) = known_flags(program);
     let mut at = 0;
     while let Some(arg) = args.get(at) {
-        // `--flag=value` takes nothing after it, unless the value is the program itself.
+        // `--flag=value` takes nothing after it, unless the value is the program or its file.
         let joined = arg.starts_with("--")
             && arg.contains('=')
-            && !["--eval", "--print", "--run", "--process-"]
+            && !["--eval", "--print", "--run", "--process-", "--file"]
                 .iter()
                 .any(|flag| arg.starts_with(flag));
         if joined || plain.contains(arg) {

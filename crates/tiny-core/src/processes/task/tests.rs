@@ -110,7 +110,7 @@ fn a_secret_in_the_command_line_never_reaches_the_output() {
 
 #[test]
 fn only_the_script_itself_is_named() {
-    let cases: [(&str, &[&str], Option<&str>); 9] = [
+    let cases: [(&str, &[&str], Option<&str>); 12] = [
         (
             "python3",
             &["-I", "server.py", "db.client.com"],
@@ -135,6 +135,13 @@ fn only_the_script_itself_is_named() {
             Some("server.js"),
         ),
         ("node", &["--unknown", "/w/client-list.csv"], None),
+        (
+            "node",
+            &["--env-file", ".env", "server.js"],
+            Some("server.js"),
+        ),
+        ("php", &["--file=/w/job.php", "client.com"], None),
+        ("python3", &["/w/bun.py", "acme-corp"], Some("bun.py")),
         ("php", &["-t", "/w/public", "-S", "localhost:80"], None),
     ];
     for (program, args, expected) in cases {
