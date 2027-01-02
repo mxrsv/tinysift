@@ -338,6 +338,60 @@ actor FakeCleanEngine: CleanEngine {
                           bytesRequested: requested, bytesNeedingAdmin: admin, bytesPruneUpTo: pruneUpTo)
     }
 
+    /// What core says a run left in the Trash, and what each Put Back asked for. A press gives every item its scripted outcome, `putBack`
+    /// when there is none, and the run then says so.
+    private(set) var putBackRun: FfiPutBackRun?
+    private(set) var putBackAsks: [[String]] = []
+    private var putBackOutcomes: [String: FfiPutBackOutcome] = [:]
+    private var putBackError: FfiError?
+    func leaveInTrash(_ run: FfiPutBackRun?, outcomes: [String: FfiPutBackOutcome] = [:], error: FfiError? = nil) {
+        putBackRun = run
+        putBackOutcomes = outcomes
+        putBackError = error
+    }
+    /// Earlier runs core kept, newest first, and whether the app asked to keep them.
+    private(set) var pastRuns: [FfiPutBackRun] = []
+    private(set) var keepsPutBack = false
+    func keepPast(_ runs: [FfiPutBackRun]) { pastRuns = runs }
+    func cleanKeepPutBack(_ on: Bool) async { keepsPutBack = on }
+    /// The next list of past runs is read now and answered only once released.
+    private var holdsPast = false
+    private var heldPast: CheckedContinuation<Void, Never>?
+    var pastHeld: Bool { heldPast != nil }
+    func holdPast() { holdsPast = true }
+    func releasePast() { heldPast?.resume(); heldPast = nil }
+    func cleanPutBackRuns() async -> [FfiPutBackRun] {
+        let read = pastRuns
+        if holdsPast {
+            holdsPast = false
+            await withCheckedContinuation { heldPast = $0 }
+        }
+        return read
+    }
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? {
+        let read = putBackRun?.runId == runId ? putBackRun : pastRuns.first { $0.runId == runId }
+        if holdsPast {
+            holdsPast = false
+            await withCheckedContinuation { heldPast = $0 }
+        }
+        return read
+    }
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        putBackAsks.append(items)
+        if let putBackError { throw putBackError }
+        guard var run = await cleanPutBackRun(runId) else { throw FfiError.InvalidInput(detail: "no such cleanup to put back from") }
+        let results = items.map { FfiPutBackResult(itemId: $0, outcome: putBackOutcomes[$0] ?? .putBack) }
+        let back = Set(results.filter { $0.outcome == .putBack }.map(\.itemId))
+        run.items = run.items.map { item in
+            var item = item
+            if back.contains(item.itemId) { item.state = .putBack }
+            return item
+        }
+        if putBackRun?.runId == runId { putBackRun = run }
+        pastRuns = pastRuns.map { $0.runId == runId ? run : $0 }
+        return FfiPutBackReport(results: results, run: run)
+    }
+
     /// What was gone by itself when the streamed run reached it.
     private var vanishedItems: Set<String> = []
     /// What core would let a scheduled Clean take; nil, as before a check sets it, is nothing.

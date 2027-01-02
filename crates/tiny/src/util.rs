@@ -47,6 +47,13 @@ pub fn shown_path(path: &Path, home: Option<&Path>) -> String {
     }
 }
 
+/// A file name can hold escape sequences or newlines; neither is printed.
+pub fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { '\u{fffd}' } else { c })
+        .collect()
+}
+
 /// `1 path`, `2 paths`.
 pub fn plural(n: usize, label: &str) -> String {
     if n == 1 {

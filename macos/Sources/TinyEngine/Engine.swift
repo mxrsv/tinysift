@@ -336,6 +336,30 @@ public actor Engine {
         }
     }
 
+    /// Whether Smart Clean's runs are also kept on disk for 30 days, so a later launch can put them back.
+    public nonisolated func cleanKeepPutBack(_ on: Bool) async {
+        let session = self.session
+        await Self.onQueue(Self.ioQueue) { session.cleanKeepPutBack(on: on) }
+    }
+
+    /// Smart Clean's runs of the last 30 days with something that may still be in the Trash, newest first. Read-only.
+    public nonisolated func cleanPutBackRuns() async -> [FfiPutBackRun] {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.cleanPutBackRuns() }
+    }
+
+    /// What a run (`FfiRemovalReport.putBackRun`) left in the Trash, looked for there now; nil for a run core does not know. Read-only.
+    public nonisolated func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? {
+        let session = self.session
+        return await Self.onQueue(Self.ioQueue) { session.cleanPutBackRun(runId: runId) }
+    }
+
+    /// Puts items of a run back where they were; core replaces nothing and says why an item stayed.
+    public nonisolated func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPutBack(runId: runId, itemIds: items) }
+    }
+
     /// Read-only size tree of one folder; drill down by scanning a child path. Off this actor
     /// so sampling continues; it takes the session gate, so an overlap gets `busy`. A cancelled
     /// scan throws `cancelled` and returns no partial tree.

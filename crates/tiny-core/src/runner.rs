@@ -116,7 +116,7 @@ pub const TOOL_ENV: &[(&str, &[(&str, &str)])] = &[
 /// `package.json` can pin another pnpm, which pnpm 10 would download, pnpm 11
 /// would too for `--version`, and Corepack would refuse, so each is told to
 /// ignore the pin.
-const PNPM_IN_HOME_ENV: &[(&str, &str)] = &[
+pub const PNPM_IN_HOME_ENV: &[(&str, &str)] = &[
     ("npm_config_manage_package_manager_versions", "false"),
     ("pnpm_config_pm_on_fail", "ignore"),
     ("COREPACK_ENABLE_PROJECT_SPEC", "0"),

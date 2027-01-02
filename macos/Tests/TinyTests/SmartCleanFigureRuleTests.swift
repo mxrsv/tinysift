@@ -3,18 +3,27 @@ import TinyEngine
 
 /// HC27, HC28 (FG4, AC-H16, AC-H17): every Smart Clean card's figure is exactly what a click on
 /// it selects, read back from the same whole-selection pass that draws the round button, so a card never promises more than its click
-/// takes. Two fixtures: traps where the consent guard and the overlap merge could tell the two apart, and the owner's Project Output of
-/// 2_026-11-07 (sizes and risks from a read-only replay of the app's discovery; the paths are made up).
+/// takes. Four fixtures: traps where the consent guard and the overlap merge could tell the two apart, the busy Mac of the scenes, browser
+/// profiles, and the owner's Project Output of 2026-11-07 (sizes and risks from a read-only replay of the app's discovery; the paths are
+/// made up).
 @MainActor enum SmartCleanFigureRuleTests {
     private typealias T = CleanTests
 
     static func run() async throws {
-        for (name, universe) in [("traps", traps()), ("busy Mac", busyMac()), ("owner's Mac", ownerMac()), ("browser profiles", browserProfiles())] {
-        }
+        try await everyCardIsWhatItsClickTakes("traps", traps(), cards: ["android-sdk", "downloads-old", "user-caches", "out", "recent"])
+        try await everyCardIsWhatItsClickTakes("busy Mac", busyMac(), cards: [
+            "trash", "pkg", "xc", "models", "user-caches", "downloads-old", "out", "xcode-previews", "browser-caches", "homebrew", "android-sdk", "ed",
+            "chat", "logs", "mail-attachments", "test-browsers", "font-quicklook-caches", "screenshots-old", "recent",
+        ])
+        try await everyCardIsWhatItsClickTakes("owner's Mac", ownerMac(), cards: ["downloads-old", "user-caches", "out", "recent"])
+        try await everyCardIsWhatItsClickTakes("browser profiles", browserProfiles(), cards: ["browser-caches", "downloads-old", "browser-offline-data", "user-caches"])
+        try await theTrapsLeaveOutWhatAnotherCardHolds()
+        try await aScanTicksEveryProfilesCachesAndNoOfflineData()
+        try await projectOutputIsIdleAndRecentProjectsTheRest()
         try await anUnclaimedCacheWaitsForItsOwnTick()
         try await reviewTicksAndTheConfirmationKeepTheSum()
         print(
-            "PASS: 8 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a cache no app claims waits for its own tick; a Review tick outside a click and the confirmation keep the button's figure)"
+            "PASS: 6 SmartCleanFigureRule checks (each card's figure = what its click selects and every card selected adds up to the round button, on traps, the busy Mac, the owner's Mac and browser profiles; a click leaves out what another card holds; a scan ticks every profile's caches and never offline site data, App Caches is its own folders; Project Output 3.5 MB whole, Recent Projects the rest, unselected; a cache no app claims waits for its own tick; a Review tick outside a click and the confirmation keep the button's figure)"
         )
     }
 
@@ -171,6 +180,83 @@ import TinyEngine
     /// partial card its part.
     private static func shownBytes(_ cards: [SmartCleanCard]) -> UInt64 {
         cards.reduce(UInt64(0)) { $0 + ($1.mark == .on ? max($1.availableBytes, $1.selectedBytes) : $1.mark == .mixed ? $1.selectedBytes : 0) }
+    }
+
+    private static func layout(_ clean: CleanState) -> SmartCleanCards.Layout { SmartCleanCards.make(clean: clean, basis: clean.headroomBasis) }
+
+    /// Clicks every card alone, then all of them: the card's figure, the sizes of the items its click selected and the round button are one
+    /// number. Beside other items, what a tool prunes is taken and not counted: the tool decides what goes. `cards` names the cards in order, so a fixture that stops making one fails instead of checking less. No fixture here has an
+    /// item that asks for its own tick, which a figure counts and a click leaves.
+    private static func everyCardIsWhatItsClickTakes(_ name: String, _ universe: [FfiCleanCategory], cards expected: [String]) async throws {
+        let (clean, cleanup) = await scanned(universe)
+        defer { cleanup() }
+        let sizes = Dictionary(uniqueKeysWithValues: universe.flatMap(\.candidates).map { ($0.id, $0.sizeBytes) })
+        let pruned = Set(universe.filter(\.prunes).flatMap(\.candidates).map(\.id))
+        let start = layout(clean)
+        try check(start.cards.map(\.id) == expected, "\(name): the cards: \(start.cards.map(\.id))")
+        try check(start.sumBytes > 0 && start.sumBytes == shownBytes(start.cards), "\(name): after the scan the cards add up to the button: \(start.sumBytes)")
+
+        let categories = Set(clean.categories.map(\.id))
+        var all: Set<String> = []
+        for card in start.cards {
+            clean.setTicks(in: categories, to: [])
+            clean.toggle(card: card.id)
+            let after = layout(clean)
+            let counted = clean.selection.isSubset(of: pruned) ? clean.selection : clean.selection.subtracting(pruned)
+            let taken = counted.reduce(UInt64(0)) { $0 + (sizes[$1] ?? 0) }
+            try check(taken == card.availableBytes && taken > 0, "\(name), \(card.id): the figure is \(card.availableBytes), its click takes \(taken)")
+            try check(after.sum == card.available && after.sumBytes == taken, "\(name), \(card.id): the button reads \(after.sum.text), the card \(card.available.text)")
+            try check(after.cards.filter(\.isSelected).map(\.id) == [card.id], "\(name), \(card.id): its click marks no other card")
+            let clicked = after.cards.first { $0.id == card.id }
+            try check(clicked?.mark == .on && clicked?.click == .done && clicked?.selectedBytes == taken && clicked?.figure == card.available.text,
+                      "\(name), \(card.id): it reads the same once ticked: \(String(describing: clicked?.figure))")
+            try check(all.isDisjoint(with: clean.selection), "\(name), \(card.id): no item is on two cards")
+            all.formUnion(clean.selection)
+            clean.toggle(card: card.id)
+            try check(clean.selection.isEmpty, "\(name), \(card.id): a second click clears it: \(clean.selection.sorted())")
+        }
+
+        for card in start.cards { clean.toggle(card: card.id) }
+        let every = layout(clean)
+        try check(clean.selection == all && every.cards.allSatisfy { $0.mark == .on }, "\(name): every card ticked holds what each click took")
+        try check(every.sumBytes == start.cards.reduce(0) { $0 + $1.availableBytes } && every.sumBytes == shownBytes(every.cards),
+                  "\(name): every card selected adds up to the button: \(every.sumBytes)")
+    }
+
+    /// The three traps, by name: a folder App Caches and Chat both hold (Review) is in neither figure, a `.next` above an active
+    /// project's `node_modules` is not in Project Output's, and a prune reads "up to".
+    private static func theTrapsLeaveOutWhatAnotherCardHolds() async throws {
+        let (clean, cleanup) = await scanned(traps())
+        defer { cleanup() }
+        let clicks = ["user-caches": ["uc-1"], "out": ["dist-idle"], "recent": ["nm-active", "nm-in-next"], "android-sdk": ["sdk-1"]]
+        for (id, items) in clicks {
+            clean.setTicks(in: Set(clean.categories.map(\.id)), to: [])
+            clean.toggle(card: id)
+            try check(clean.selection.sorted() == items, "a click on \(id) takes \(items): \(clean.selection.sorted())")
+        }
+        try check(layout(clean).cards.first { $0.id == "android-sdk" }?.available.mark == .upTo, "a prune's figure is a ceiling")
+    }
+
+    private static func aScanTicksEveryProfilesCachesAndNoOfflineData() async throws {
+        let (clean, cleanup) = await scanned(browserProfiles())
+        defer { cleanup() }
+        let cards = Dictionary(uniqueKeysWithValues: layout(clean).cards.map { ($0.id, $0) })
+        try check(clean.selection == [
+            "bc-chrome-default", "bc-chrome-default-code", "bc-chrome-work", "bc-chrome-gpu", "bc-chrome-script", "bc-brave", "bc-safari",
+            "uc-spotify", "uc-figma",
+        ], "every profile's caches and the apps' own, no offline site data and no file of the user's: \(clean.selection.sorted())")
+        try check(cards["browser-caches"]?.mark == .on && cards["browser-caches"]?.availableBytes == 2_150, "Browser Caches is every profile's")
+        try check(cards["browser-offline-data"]?.mark == .off && cards["browser-offline-data"]?.availableBytes == 780, "offline site data is found, unticked")
+        try check(cards["user-caches"]?.availableBytes == 650, "App Caches is its own folders, no browser's")
+    }
+
+    private static func projectOutputIsIdleAndRecentProjectsTheRest() async throws {
+        let (clean, cleanup) = await scanned(ownerMac())
+        defer { cleanup() }
+        let cards = Dictionary(uniqueKeysWithValues: layout(clean).cards.map { ($0.id, $0) })
+        let total = ownerProjects.reduce(UInt64(0)) { $0 + $1.2 }
+        try check(cards["out"]?.mark == .on && cards["out"]?.availableBytes == 3_469_312, "Project Output is the seven idle items, whole and ticked")
+        try check(cards["recent"]?.mark == .off && cards["recent"]?.availableBytes == total - 3_469_312, "Recent Projects is the rest, unticked")
     }
 
     /// A cache no app claims (a release script's work folder in ~/Library/Caches) may be the only copy of something: a scan never ticks it, and

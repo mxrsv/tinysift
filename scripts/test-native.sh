@@ -4,6 +4,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # --quick stops after the logic checks (lint, repo rules, debug build, native-checks, Sparkle startup), about 2 min
 # instead of 6; it skips the packaged app and the scene renders. TINY_BUILD_CONFIG=debug builds that app without optimizing.
 # --no-app, with --quick, builds only TinyEngine, all the checks link; CI's quick run compiles the app on another runner beside it.
+# --dev-app, with --quick, builds that debug app as a development build, scenes included, in the same one compile. release-app.sh passes
+# it: the distribution build of a release compiles the app without the scenes, and nothing else in a release compiles them.
 # --packaged-only runs only the part --quick skips (the release build, the packaged app check and the scene renders), so CI
 # runs the two halves side by side on two runners.
 # --no-scenes, with --packaged-only, stops before the scene renders.
@@ -12,6 +14,7 @@ QUICK=0
 PACKAGED_ONLY=0
 NO_SCENES=0
 NO_APP=0
+DEV_APP=0
 SCENE_FILTER=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -19,14 +22,16 @@ while [ $# -gt 0 ]; do
     --packaged-only) PACKAGED_ONLY=1 ;;
     --no-scenes) NO_SCENES=1 ;;
     --no-app) NO_APP=1 ;;
+    --dev-app) DEV_APP=1 ;;
     --scenes) SCENE_FILTER="${2:?--scenes needs a pattern}"; shift ;;
-    *) echo "usage: $0 [--quick [--no-app] | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--quick [--no-app | --dev-app] | --packaged-only [--no-scenes]] [--scenes REGEX]" >&2; exit 2 ;;
   esac
   shift
 done
 [ "$QUICK$PACKAGED_ONLY" != 11 ] || { echo "usage: --quick and --packaged-only are the two halves; pass one" >&2; exit 2; }
 [ "$NO_SCENES$PACKAGED_ONLY" != 10 ] || { echo "usage: --no-scenes goes with --packaged-only" >&2; exit 2; }
 [ "$NO_APP$QUICK" != 10 ] || { echo "usage: --no-app goes with --quick" >&2; exit 2; }
+[ "$DEV_APP$QUICK$NO_APP" != 100 ] && [ "$DEV_APP$NO_APP" != 11 ] || { echo "usage: --dev-app goes with --quick, without --no-app" >&2; exit 2; }
 # One gate at a time on this Mac: this waits its turn behind a gate in another worktree or the CI runner (gate-lock.sh).
 source "$ROOT/scripts/gate-lock.sh"
 gate_lock_acquire
@@ -268,6 +273,8 @@ PY
 # to `swift test` targets removes this pin.
 BUILD_TARGET=()
 [ "$NO_APP" = 0 ] || BUILD_TARGET=(--target TinyEngine)
+# The flag of build-native-app.sh's development build.
+[ "$DEV_APP" = 0 ] || BUILD_TARGET=(-Xswiftc -DTINY_SNAPSHOTS)
 swift build --build-system native --package-path "$ROOT/macos" ${BUILD_TARGET[@]+"${BUILD_TARGET[@]}"}
 BIN="$(swift build --build-system native --package-path "$ROOT/macos" --show-bin-path)"
 SPARKLE="$ROOT/macos/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64"
@@ -639,6 +646,7 @@ SOURCES=(
   # The unreleased features' switches the Develop menu turns off and on
   "$ROOT/macos/Sources/Tiny/DevFlags.swift"
   "$ROOT/macos/Sources/Tiny/EmptyTrashStep.swift"
+  "$ROOT/macos/Sources/Tiny/SmartCleanPutBack.swift"
   "$ROOT/macos/Sources/Tiny/DeleteForGood.swift"
   "$ROOT/macos/Sources/Tiny/MainWindowTab.swift"
   "$ROOT/macos/Sources/Tiny/SettingsRoute.swift"
@@ -821,6 +829,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/BoardResultTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDesignTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashStepTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/SmartCleanPutBackTests.swift" \
   "$ROOT/macos/Tests/TinyTests/DeleteForGoodTests.swift" \
   "$ROOT/macos/Tests/TinyTests/TrashTileTests.swift" \
   "$ROOT/macos/Tests/TinyTests/EmptyTrashToolsTests.swift" \
@@ -961,6 +970,7 @@ codesign --force --sign - "$CHECK_APP"
 "$CHECK_APP/Contents/MacOS/native-checks" --updater-startup-check
 if [ "$QUICK" = 1 ]; then
   [ "$NO_APP" = 0 ] || echo "NOTE: --no-app: the app itself was not compiled here"
+  [ "$DEV_APP" = 0 ] || echo "PASS: the development build compiles, scenes included"
   echo "PASS: quick run; the packaged app and scene renders were skipped, run without --quick before the merge"
   exit 0
 fi

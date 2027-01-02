@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::clean::failure_cause::Failure;
 use crate::clean::finder_trash::TrashError;
+use crate::clean::put_back::TrashedItem;
 use crate::clean::types::CleanItem;
 
 /// Why a path was not moved even though it was planned.
@@ -155,6 +156,10 @@ pub struct ItemResult {
     /// partial removal (its first entry left). `None` when it went as
     /// planned, was not attempted, or a saved rule of the user kept it.
     pub failure: Option<Failure>,
+    /// Where a moved item is in the Trash, and what putting it back needs.
+    /// `None` for every other outcome, and for a move whose route did not say
+    /// where the item went.
+    pub trashed: Option<TrashedItem>,
 }
 
 #[derive(Debug, Clone, Default)]
