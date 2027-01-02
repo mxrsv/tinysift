@@ -88,6 +88,22 @@ import TinyEngine
         state.startWelcome()
         state.firstCleanScan()
         try await until { state.firstCleanStage == .found }
+        await state.clean.scan(categoryIDs: ["user-caches"])?.value
+        let rescanned = Set(await engine.requestedIDs.last ?? [])
+        try check(rescanned.contains("user-caches") && rescanned.isDisjoint(with: FirstClean.leavesOut), "a rescan of one kind brings none it left out: \(rescanned.sorted())")
+        state.clean.scan(categoryIDs: ["user-logs"])
+        state.clean.firstLookScan()
+        try await until { await engine.requestedIDs.last?.contains("user-caches") == true && state.clean.phase == .ready }
+        let queued = Set(await engine.requestedIDs.last ?? [])
+        let looked = state.clean.firstLook
+        state.clean.firstLook = nil
+        state.clean.scan(categoryIDs: ["user-logs"])
+        state.clean.firstLookScan()
+        state.clean.cancel()
+        try check(state.clean.firstLook == nil, "a Stop before it starts leaves no first look behind")
+        try await until { state.clean.phase == .ready }
+        state.clean.firstLook = looked
+        try check(queued.isDisjoint(with: FirstClean.leavesOut), "nor does a first look that waited: \(queued.sorted())")
         state.firstCleanEnd()
         try check(SmartCleanStatus.of(state.clean).mode == .results, "the tile keeps what was found")
         try check(state.clean.lastScan == nil, "it is no scan of the whole Mac")
@@ -145,6 +161,18 @@ import TinyEngine
         state.firstCleanEnd()
         await engine.releasePreviews()
         for _ in 0..<20 { try await Task.sleep(for: .milliseconds(5)) }
+        state.startWelcome()
+        state.firstCleanScan()
+        try await until { state.firstCleanStage == .found }
+        await engine.holdPreviews()
+        state.boardRequestClean(present: { _, _, _, decide in
+            shown = true
+            decide(false)
+        })
+        state.firstCleanFindMore()
+        await engine.releasePreviews()
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(5)) }
+        try check(!shown && state.firstCleanStage == .access, "so does Find More")
         try check(!shown, "Not Now drops a Clean whose confirmation is not up yet")
         let log = await engine.callLog
         try check(!log.contains("execute"), "nothing ran: \(log)")
@@ -227,8 +255,10 @@ import TinyEngine
     }
 
     private static func theLowSpaceNoticeWorksAfterIt() async throws {
-        let (state, engine, cleanup) = await make()
+        var passed: TimeInterval = 0
+        let (state, engine, cleanup) = GuidedCleanTests.make(fullDisk: .blocked("blocked"), now: { Date().addingTimeInterval(passed) })
         defer { cleanup() }
+        await engine.useCategories(found)
         await engine.streamRemoval()
         state.settings.lowSpaceAction = .ask
         try check(state.lowSpaceWaitsForFirstScan, "before any clean it waits")
@@ -237,8 +267,14 @@ import TinyEngine
         try await until { state.firstCleanStage == .found }
         state.boardRequestClean(present: { _, _, _, decide in decide(true) })
         try await until { state.firstCleanStage == .done }
+        // A run's result holds every scan that starts by itself for a day.
+        passed = CleanState.touchHolds + 60
         try check(!state.isQuietForLowSpace, "no scan takes the report from under the card")
-        state.firstCleanEnd()
+        state.visible = false
+        try check(state.isQuietForLowSpace, "a window closed on the report holds nothing back")
+        await state.startLowSpaceScan()?.value
+        try check(state.firstCleanStage == nil, "the card goes before its report does")
+        state.visible = true
         try check(!state.lowSpaceWaitsForFirstScan, "after the card's clean Ask me works without access")
         LowSpaceCleanSwitch.override = true
         defer { LowSpaceCleanSwitch.override = nil }

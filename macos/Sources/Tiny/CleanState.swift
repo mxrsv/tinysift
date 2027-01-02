@@ -342,6 +342,8 @@ final class CleanState {
     var smartScanSet: Set<String> { Set(smartScanIDs) }
     /// What the scan before Full Disk Access read (`firstLookScan`), until the whole Smart Clean was scanned.
     var firstLook: Set<String>?
+    /// What `firstLook` was before one that still waits in the queue, which a Stop or a refusal puts back; nil once it runs.
+    @ObservationIgnored var firstLookReplaced: Set<String>??
     /// What such a scan found last, as Last scan keeps a whole one: for the low space notice alone.
     private(set) var firstLookRecord: CleanLastScan?
     private var projectsOwnBuildOutput: Bool { ProjectsPageSwitch.isOn && recordsLastScan }
@@ -630,9 +632,13 @@ final class CleanState {
         // CA2: a scheduled scan's held start that nobody has seen counts as ticked for the ticks this scan keeps, as a first open would
         // have shown it. Without it the next scan, scheduled or a page's own (Browsers), reads its categories as cleared by the user.
         let held = unshownHeldStart
+        // After a first look no kind is brought along that it left out, in its own scan or a later one of some categories, queued or not: macOS
+        // would ask. None of those lies in `~/Library/Caches`, so App Caches takes no folder of theirs.
+        let partners = firstLook == nil ? overlapPartners : overlapPartners.mapValues(FirstClean.looks(in:))
         // A scan by hand makes its own start selection: a scheduled scan's held one is gone.
         if selecting { deferredStart = nil }
-        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: overlapPartners)
+        let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: partners)
+        firstLookReplaced = nil
         let scoped = !request.isEmpty
         scanIsAsked = selecting
         let id = start(.scanning, keepingFeedback: keepingFeedback)

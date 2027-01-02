@@ -197,15 +197,18 @@ extension AppState {
     var lowSpaceWaitsForFirstScan: Bool { wholeScanWaits && !(firstClean.hasCleaned && settings.lowSpaceAction == .ask) }
 
     /// Reads only what macOS asks nothing about while the whole scan is still the person's to start.
-    func startLowSpaceScan() -> Task<Void, Never>? { wholeScanWaits ? clean.firstLookScan(selecting: false) : startScheduledCleanScan() }
+    func startLowSpaceScan() -> Task<Void, Never>? {
+        guard wholeScanWaits else { return startScheduledCleanScan() }
+        firstCleanGivesWay()
+        return clean.firstLookScan(selecting: false)
+    }
 
     private var wholeScanWaits: Bool {
         ScheduledScanRule.waitsForFirstScan(asksAccess: permissions.asksBeforeScan, lastFinished: clean.lastScan?.finishedAt)
     }
 
-    /// Quiet as for the schedule, and nobody is in the app: this scan can start at any minute, and `Clean for me` deletes after it. Nor does
-    /// it take the result from under the welcome's card.
-    var isQuietForLowSpace: Bool { isQuietForScheduledScan && !personIsHere && firstCleanStage == nil }
+    /// Quiet as for the schedule, and nobody is in the app: this scan can start at any minute, and `Clean for me` deletes after it.
+    var isQuietForLowSpace: Bool { isQuietForScheduledScan && !personIsHere }
 
     /// The startup disk's free space from the app's own record, taken about once a minute; nil before the first reading or when it is odd.
     var freeSpaceLastRead: UInt64? {

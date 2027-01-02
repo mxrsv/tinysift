@@ -90,7 +90,7 @@ import TinyEngine
         try check(state.guided.takeResume() == nil && state.permissions.openedSettingsFor == nil, "Not Now ends it for good")
     }
 
-    static func make(fullDisk: @autoclosure @escaping @Sendable () -> PermissionObservation) -> (AppState, FakeCleanEngine, () -> Void) {
+    static func make(fullDisk: @autoclosure @escaping @Sendable () -> PermissionObservation, now: @escaping () -> Date = Date.init) -> (AppState, FakeCleanEngine, () -> Void) {
         let name = "tinysift-guided-\(UUID().uuidString)"
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         let defaults = UserDefaults(suiteName: name)!
@@ -100,7 +100,7 @@ import TinyEngine
             probes: PermissionProbes(fullDiskAccess: { fullDisk() }, finderAutomation: { .observed("allowed") }),
             open: { _ in true })
         permissions.beginLaunch()
-        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults)
+        let state = AppState(cleanEngine: engine, markerDirectory: directory, permissions: permissions, cleanDefaults: defaults, now: now)
         return (state, engine, {
             try? FileManager.default.removeItem(at: directory)
             defaults.removePersistentDomain(forName: name)

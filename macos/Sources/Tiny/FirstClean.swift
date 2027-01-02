@@ -290,7 +290,10 @@ extension AppState {
         firstClean.scannedWithAccess = guidedHasAccess && !refused
     }
 
-    func firstCleanFindMore() { firstClean.go(to: .access) }
+    func firstCleanFindMore() {
+        dropCardCleans()
+        firstClean.go(to: .access)
+    }
 
     /// `Back` on the access card: what was found, or the welcome.
     func firstCleanBack() {
@@ -309,12 +312,12 @@ extension AppState {
     /// asked about, whose confirmation a scan would empty, nor after a Stop or over a clean's failure, which the card still has to say. What
     /// holds a scan back holds this one until it is over.
     var firstCleanOwesScan: Bool {
-        guard guidedHasAccess else { return false }
+        guard guidedHasAccess, !clean.isAsking, !clean.reviewing, clean.scanBlockedReason == nil else { return false }
         switch firstCleanStage {
         case .access: return true
         case .found:
-            guard !firstClean.scannedWithAccess, firstClean.run == nil, clean.error == nil, !clean.scanCancelled, clean.scanBlockedReason == nil else { return false }
-            return !clean.isAsking && !clean.reviewing && !boardCleanAsks.contains { $0.ask.isWaiting }
+            return !firstClean.scannedWithAccess && firstClean.run == nil && clean.error == nil && !clean.scanCancelled
+                && !boardCleanAsks.contains { $0.ask.isWaiting }
         default: return false
         }
     }
@@ -330,10 +333,20 @@ extension AppState {
     /// The run's end is the card's to say: what it freed, or why it threw over the result it still shows.
     func firstCleanShows(_ run: UUID) -> Bool { firstClean.step == .look && firstClean.run == run }
 
+    /// A scan starting by itself behind a closed window clears the report a finished card still shows: the card goes with it.
+    func firstCleanGivesWay() {
+        if firstCleanStage == .done { firstCleanEnd() }
+    }
+
+    /// A Clean pressed on the card, its confirmation not up yet, goes with the page it was pressed on.
+    private func dropCardCleans() {
+        for asked in boardCleanAsks where asked.sheet == nil { asked.ask.drop() }
+    }
+
     /// `Skip`, `Not Now`, `Done`, Esc. A Clean whose confirmation is not up yet goes with the card it was pressed on.
     func firstCleanEnd() {
         firstClean.end()
-        for asked in boardCleanAsks where asked.sheet == nil { asked.ask.drop() }
+        dropCardCleans()
         if permissions.sheet == nil { permissions.dismiss() }
         glowAfterSheet()
     }
@@ -345,14 +358,19 @@ extension CleanState {
     @discardableResult
     func firstLookScan(selecting: Bool = true) -> Task<Void, Never>? {
         let ids = FirstClean.looks(in: smartScanIDs)
-        let whole = smartScanSet.isSubset(of: scopeLedger.covered)
-        // App Caches brings the kinds nested in it along. Nothing left out here lies in `~/Library/Caches`, so no folder of theirs is taken.
-        let partners = overlapPartners
-        overlapPartners = partners.mapValues(FirstClean.looks(in:))
-        defer { overlapPartners = partners }
+        let before = firstLook, waits = phase == .scanning || phase == .executing
+        // Before the scan, which reads it; a queued one reads it once it starts.
+        if !smartScanSet.isSubset(of: scopeLedger.covered) { firstLook = Set(ids) }
         let task = scan(categoryIDs: ids, selecting: selecting)
-        if !whole, task != nil || phase == .scanning { firstLook = Set(ids) }
+        if task == nil, firstLookReplaced == nil { firstLookReplaced = .some(before) }
+        if !waits { forgetQueuedFirstLook() }
         return task
+    }
+
+    /// The first look that waited never ran; does nothing once it did.
+    func forgetQueuedFirstLook() {
+        if let before = firstLookReplaced { firstLook = before }
+        firstLookReplaced = nil
     }
 
     /// What Smart Clean's results stand on: its whole scan, or the first look's part of it.

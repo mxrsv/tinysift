@@ -307,7 +307,7 @@ extension AppState {
     /// (`CleanState.applyDeferredStart`, which does nothing while a scan runs or once the ticks were shown).
     func showDeferredStartIfOpen() {
         // Scan Everything takes a scan it found running as its own, and the person pressed that one; its sheet counts it also after a Stop.
-        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything
+        let shows = screen.isCleanSurface || boardSheet?.kind == .review || boardSheet?.kind == .everything || firstCleanStage != nil
         if everything.phase == .running || (windowReads && shows) { clean.applyDeferredStart() }
     }
 
@@ -340,7 +340,8 @@ extension AppState {
     /// which finds and lists, and `nil` is returned where it did not start. CA2: it ticks nothing (`selecting: false`); its figure is still what a
     /// hand scan's start selection would free, so the last scan the app shows is the same.
     func startScheduledCleanScan() -> Task<Void, Never>? {
-        clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
+        firstCleanGivesWay()
+        return clean.scan(categoryIDs: clean.smartScanIDs, selecting: false)
     }
 }
 
