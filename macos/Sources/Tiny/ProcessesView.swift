@@ -92,11 +92,11 @@ struct ProcessesView: View {
 
     /// The board's minimum width: its four columns (spec 2026-12-13-widget-board, D350).
     static var minimumWidth: CGFloat { WindowLayout.minimumWidth }
-    /// The board opens at its own size (spec 2026-12-13-widget-board, D49).
-    static var defaultWidth: CGFloat { BoardLayout.defaultWindow.width }
+    /// The size the board first opens at (spec 2026-12-13-widget-board, D49, D378).
+    static var defaultWidth: CGFloat { BoardGrowth.openingWindow.width }
     /// A window dragged shorter than the board scrolls its tiles.
     static var minimumHeight: CGFloat { WindowLayout.minimumHeight }
-    static var defaultHeight: CGFloat { BoardLayout.defaultWindow.height }
+    static var defaultHeight: CGFloat { BoardGrowth.openingWindow.height }
 }
 
 /// The window around the panel, the sidebar included. Dark: solid Charcoal, one step darker than the panel (2026-11-10).

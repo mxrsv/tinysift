@@ -99,6 +99,7 @@ extension Main {
              boardReviewBuildOutputOpen = "board-review-build-output-open", boardReviewBuildOutputClean = "board-review-build-output-clean"
         case boardEdit = "board-edit", boardEditReset = "board-edit-reset"
         case boardApps = "board-apps", boardAppsWorst = "board-apps-worst", boardMonitor = "board-monitor", boardMonitorWorst = "board-monitor-worst"
+        case boardLarge = "board-large", boardMonitorLarge = "board-monitor-large"
         case boardPorts = "board-ports", boardPortsWorst = "board-ports-worst", boardBattery = "board-battery", boardBatteryWaiting = "board-battery-waiting",
              boardNetwork = "board-network", boardHeat = "board-heat", boardClaudeWait = "board-claude-wait"
         /// The top bar's label after an update, and its panel (D369).

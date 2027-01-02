@@ -79,20 +79,20 @@ struct BoardTile: View {
     private var ready: Bool { content.emphasis == .ready }
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
-    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : size == .standard && content.captionDates ? Theme.Look.Board.label : quietInk }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : !size.onBoard && content.captionDates ? Theme.Look.Board.label : quietInk }
     /// The line under the value, quieter than it (D373); on the board, brighter on a tile two rows high with no figure, whose state it is.
-    private var quietInk: Color { size == .large && content.tall && content.figure == nil && !content.loads ? Theme.Look.Board.label : Theme.Look.Board.caption }
+    private var quietInk: Color { size.onBoard && content.tall && content.figure == nil && !content.loads ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
 
     /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap (D311).
-    private var tight: Bool { size == .large && content.lead && lane }
+    private var tight: Bool { size.onBoard && content.lead && lane }
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
         guard content.tall, content.progress == nil else { return [.micro] }
         // With no figure over it a tall tile's state is what it says; a run's words change with every place or app, so they keep one size.
         if content.figure == nil, !content.loads { return [.title, .subfigure, .body] }
         // One size under every figure on the board (D373); the first-run card's picture keeps its own.
-        return size == .large ? [.micro] : [.caption, .micro]
+        return size.onBoard ? [.micro] : [.caption, .micro]
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous) }
@@ -464,7 +464,7 @@ struct BoardTile: View {
             func small(_ words: String) -> Text {
                 let text = Text(words).font(.scaled(step.unit, .value, by: scale))
                 // On the board every unit is as quiet as Monitor's (D373), but on blue, and beside a figure already gray.
-                if size == .large { return tinted || content.dimmed ? text : text.foregroundColor(Theme.Look.Board.caption) }
+                if size.onBoard { return tinted || content.dimmed ? text : text.foregroundColor(Theme.Look.Board.caption) }
                 return content.severity == .normal && !content.lowFigure ? text : text.foregroundColor(Theme.Look.Board.label)
             }
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)

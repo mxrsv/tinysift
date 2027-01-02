@@ -23,7 +23,7 @@ struct BoardGridStrip<Popover: View>: View {
     var body: some View {
         BoardArranged(strip: strip, tiles: tiles) { tiles in
             BoardStrip(label: nil, grid: true) {
-                let placed = BoardGrid.place(tiles)
+                let placed = BoardGrid.place(tiles, unit: size.cell)
                 BoardGridTiles(placed: placed) { tile in
                     BoardTile(content: tile, open: press(tile), openFace: tile.faceTarget.map { target in { open(target) } },
                               selected: shown == tile.id || inline == tile.id)
@@ -52,7 +52,7 @@ struct BoardGridStrip<Popover: View>: View {
     /// A tab's strip is nearly as wide as the window, so a popover at its ends hangs from the tile's inner part (D362, D373).
     private func anchor(_ tile: BoardTileContent, in placed: [BoardGrid.Placed]) -> Anchor<CGRect>.Source {
         guard let place = placed.first(where: { $0.id == tile.id }) else { return .bounds }
-        return .rect(BoardGrid.popoverAnchor(place.frame, scale: size.scale))
+        return .rect(BoardGrid.popoverAnchor(place.frame, scale: size.scale, strip: BoardGrowth.strip(size)))
     }
 
     private func press(_ tile: BoardTileContent) -> (() -> Void)? {

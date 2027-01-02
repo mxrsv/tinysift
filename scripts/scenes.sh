@@ -38,7 +38,7 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board-ready-glass board-review-glass board-cpu-glass board-edit-glass agents-sheet-glass
   board-result board-result-clean board-result-trash board-result-older board-result-put-back board-put-back board-put-back-after board-put-back-many board-put-back-past board-review-past-cleans board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-review-cleaning board-disk-held board-edit board-edit-reset
-  board-apps board-apps-worst board-monitor board-monitor-worst
+  board-apps board-apps-worst board-monitor board-monitor-worst board-large board-monitor-large
   board-cpu-moment board-memory-growth board-battery-unplugged
   board-ports board-ports-worst board-battery board-battery-waiting board-network board-heat board-claude-wait board-whats-new board-whats-new-panel
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open

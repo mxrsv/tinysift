@@ -12,6 +12,7 @@ struct SearchPanelView: View {
     let run: (SearchAction, SearchItem) -> Void
     let dismiss: () -> Void
     @FocusState private var typing: Bool
+    @Environment(\.boardTileSize) private var tiles
     /// The row the last click landed on. A double click runs only the row that took both: the first may have put another list under it.
     @State private var clicked: String?
 
@@ -29,7 +30,7 @@ struct SearchPanelView: View {
 
     var body: some View {
         GeometryReader { area in
-            let size = BoardLayout.Search.results(in: area.size)
+            let size = BoardLayout.Search.results(in: area.size, over: tiles)
             ZStack(alignment: .top) {
                 // The board beside the results keeps its light; a click on it closes Search and does nothing else.
                 Color.clear.contentShape(Rectangle()).onTapGesture(perform: dismiss).accessibilityHidden(true)
@@ -91,10 +92,10 @@ struct SearchPanelView: View {
 
     private var input: some View {
         SearchFieldPill(typing: true) {
-            TextField("", text: $query, prompt: Text(verbatim: SearchBoardField.prompt).foregroundStyle(Theme.Look.ink3)).textFieldStyle(.plain).font(.scaled(.heading))
+            TextField("", text: $query, prompt: Text(verbatim: SearchBoardField.prompt).foregroundStyle(Theme.Look.ink3)).textFieldStyle(.plain).font(.scaled(.heading, by: tiles.growth))
                 .foregroundStyle(Theme.Look.ink).focused($typing).accessibilityLabel(SearchBoardField.prompt)
             if let count {
-                Text(verbatim: count).font(.scaled(.body)).foregroundStyle(Theme.Look.ink3).fixedSize()
+                Text(verbatim: count).font(.scaled(.body, by: tiles.growth)).foregroundStyle(Theme.Look.ink3).fixedSize()
             } else {
                 SearchFieldKeys().accessibilityHidden(true)
             }

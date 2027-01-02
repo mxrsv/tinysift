@@ -658,6 +658,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/WhatsNew.swift"
   # The widget board: its switch, geometry and tiles' content (spec 2026-12-13-widget-board)
   "$ROOT/macos/Sources/Tiny/BoardLayout.swift"
+  "$ROOT/macos/Sources/Tiny/BoardGrowth.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileModel.swift"
   "$ROOT/macos/Sources/Tiny/BoardTileMarks.swift"
   "$ROOT/macos/Sources/Tiny/AgentsSheetModel.swift"

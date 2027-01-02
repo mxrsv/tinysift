@@ -56,7 +56,7 @@ private struct BoardEditStrip: View {
             if shown.isEmpty {
                 emptySlot
             } else {
-                BoardGridTiles(placed: BoardGrid.place(shown)) { editTile($0) }
+                BoardGridTiles(placed: BoardGrid.place(shown, unit: size.cell)) { editTile($0) }
             }
         }
         .coordinateSpace(name: BoardEditTile.space)
@@ -73,9 +73,9 @@ private struct BoardEditStrip: View {
     private var emptySlot: some View {
         RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * size.scale, style: .continuous)
             .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
-            .frame(width: BoardLayout.Tabs.unit * size.scale, height: BoardLayout.tileHeight * size.scale)
+            .frame(width: size.cell * size.scale, height: BoardLayout.tileHeight * size.scale)
             .overlay {
-                Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                Text(BoardEditCopy.emptyStrip).font(.scaled(.caption, by: size.growth)).foregroundStyle(Theme.Look.Board.caption)
                     .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
             }
             .accessibilityElement(children: .ignore)
@@ -88,7 +88,7 @@ private struct BoardEditStrip: View {
     }
 
     @ViewBuilder private var insertionLine: some View {
-        if let line = editor.drop(in: strip, tiles: tiles)?.line {
+        if let line = editor.drop(in: strip, tiles: tiles, unit: size.cell)?.line {
             Capsule().fill(Theme.Look.Board.action)
                 .frame(width: BoardLayout.Edit.line, height: line.height * size.scale)
                 .offset(x: line.midX * size.scale - BoardLayout.Edit.line / 2, y: line.minY * size.scale)
@@ -137,7 +137,7 @@ private struct BoardEditTile: View {
                         editor.dragged(tile.id, by: CGSize(width: drag.translation.width / size.scale, height: drag.translation.height / size.scale),
                                        at: CGPoint(x: drag.location.x / size.scale, y: drag.location.y / size.scale))
                     }
-                    .onEnded { _ in editor.dropped(tile.id, in: strip, tiles: tiles) })
+                    .onEnded { _ in editor.dropped(tile.id, in: strip, tiles: tiles, unit: size.cell) })
                 .overlay(alignment: .topTrailing) {
                     BoardEditBadge(symbol: "minus", fill: Theme.Look.Board.sheet, label: "Hide \(tile.label)", editor: editor, act: hide)
                         // Hide is the tile's own accessibility action.
@@ -201,8 +201,8 @@ struct BoardTray: View {
 
     var body: some View {
         let scale = size.scale
-        let hidden = editor.arrangement.arranged(tiles, in: strip).hidden.map { $0.standing(on: BoardLayout.Tabs.unit) }
-        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points(unit: BoardLayout.Tabs.unit))
+        let hidden = editor.arrangement.arranged(tiles, in: strip).hidden.map { $0.standing(on: size.cell) }
+        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points(unit: size.cell))
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous)
         VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
             Text(verbatim: "HIDDEN")
@@ -213,8 +213,8 @@ struct BoardTray: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
                 if lines.isEmpty {
-                    Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: BoardLayout.Tabs.unit * scale, height: BoardLayout.tileHeight * scale)
+                    Text("Tiles you hide wait here").font(.scaled(.caption, by: size.growth)).foregroundStyle(Theme.Look.Board.caption)
+                        .frame(width: size.cell * scale, height: BoardLayout.tileHeight * scale)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .top, spacing: BoardLayout.gap * scale) {

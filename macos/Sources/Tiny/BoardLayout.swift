@@ -2,14 +2,22 @@ import AppKit
 import SwiftUI
 
 /// How large a tile is drawn. Every size here is a tile's own; `large` draws it all a quarter larger, its text, glyphs and marks too, so a
-/// tile keeps its proportions (D311). Only the main window's board is `large`: the menu bar popover, the sheets and the onboarding cards
-/// keep `standard`.
-enum BoardTileSize: Equatable, Sendable {
-    case standard, large
+/// tile keeps its proportions (D311). Only the main window's board is `large`, or larger in a larger window (`BoardGrowth`): the menu bar
+/// popover, the sheets and the onboarding cards keep `standard`.
+struct BoardTileSize: Equatable, Sendable {
+    let scale: CGFloat
+    /// A cell's width on a tab's grid, in the tile's own points.
+    let cell: CGFloat
+    /// Drawn on the main window's board, which has its own inks and steps (D373).
+    let onBoard: Bool
 
-    var scale: CGFloat { self == .large ? 1.25 : 1 }
+    static let standard = BoardTileSize(scale: 1, cell: BoardLayout.unit, onBoard: false)
+    static let large = BoardTileSize(scale: 1.25, cell: BoardLayout.Tabs.unit, onBoard: true)
+
+    /// How much larger than `large`, for what stands over the tiles and grows with them.
+    var growth: CGFloat { scale / Self.large.scale }
     /// Between a value and the line under it.
-    var captionGap: CGFloat { self == .large ? 2 : 0 }
+    var captionGap: CGFloat { onBoard ? 2 : 0 }
 }
 
 /// One try of a tile's caption in `ViewThatFits`: its words at a step. That view stops the app when two of its children share an id, across
@@ -340,9 +348,10 @@ enum BoardLayout {
             return ceil(topBar + Search.room(over: margin) + 2 * margin + CGFloat(rows) * row + CGFloat(rows - 1) * stripGap * scale)
         }
 
-        /// A window kept from the one board takes this size once: under the same middle and top edge, whole on its screen.
+        /// A new window, and one kept from the one board, takes the opening size once: under the same middle and top edge, whole on its screen.
         static func frame(from kept: CGRect, in visible: CGRect) -> CGRect {
-            let size = CGSize(width: min(width, visible.width), height: min(height, visible.height))
+            let opening = BoardGrowth.openingWindow
+            let size = CGSize(width: min(opening.width, visible.width), height: min(opening.height, visible.height))
             let x = min(max(kept.midX - size.width / 2, visible.minX), visible.maxX - size.width)
             let y = min(max(kept.maxY - size.height, visible.minY), visible.maxY - size.height)
             return CGRect(origin: CGPoint(x: x, y: y), size: size)
@@ -369,9 +378,10 @@ enum BoardLayout {
         /// What the field adds to a board whose strips keep `padding` clear above them.
         static func room(over padding: CGFloat) -> CGFloat { top + height + gap - padding }
 
-        /// The results in the `area` under the top bar, as wide as the field.
-        static func results(in area: CGSize) -> CGSize {
-            CGSize(width: max(0, min(width, area.width - 2 * margin)), height: max(0, min(results, area.height - 2 * top - height - drop)))
+        /// The results in the `area` under the top bar, as wide as the field over tiles of `size`.
+        static func results(in area: CGSize, over size: BoardTileSize = .large) -> CGSize {
+            CGSize(width: max(0, min(BoardGrowth.strip(size), area.width - 2 * margin)),
+                   height: max(0, min(results * size.growth, area.height - 2 * top - height * size.growth - drop)))
         }
 
         /// A window kept from before the field grows once to `needed`, from its top edge, whole on its screen; a taller one stays.
@@ -385,7 +395,7 @@ enum BoardLayout {
     /// The board's own tile size (D311).
     static let boardTileSize = BoardTileSize.large
 
-    /// The window's default size (D49, D310). Computed from the geometry, never typed; the user can still resize.
+    /// The board's own size (D49, D310), its least width too. Computed from the geometry, never typed; the user can still resize.
     static var defaultWindow: CGSize { CGSize(width: Tabs.width, height: Tabs.height) }
 
     // A sheet (DESIGN.md "Board › Interaction recipes"; the Startup disk sheet's render, D31): 760 pt wide, 85% of the window's height,

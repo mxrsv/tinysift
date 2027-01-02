@@ -273,12 +273,12 @@ enum BoardGrid {
     }
 
     /// The part of a tile its popover hangs from, in the drawn tile's own points: the whole tile, or near the strip's ends a part far enough
-    /// in that the popover stays inside the window the board opens with (D362, D373). It keeps the tile's height, so a popover with no room under it still opens over it.
-    static func popoverAnchor(_ frame: CGRect, scale: CGFloat) -> CGRect {
+    /// in that the popover stays inside the window around a strip `strip` wide (D362, D373). It keeps the tile's height, so a popover with no room under it still opens over it.
+    static func popoverAnchor(_ frame: CGRect, scale: CGFloat, strip: CGFloat = BoardLayout.Tabs.strip) -> CGRect {
         let drawn = CGRect(x: frame.minX * scale, y: 0, width: frame.width * scale, height: frame.height * scale)
         let pad = BoardLayout.stripPadding * scale
         let first = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow - BoardLayout.Tabs.sides - pad
-        let last = BoardLayout.Tabs.strip - 2 * pad - first
+        let last = strip - 2 * pad - first
         let middle = min(max(drawn.midX, first), last)
         let half = min(middle - drawn.minX, drawn.maxX - middle)
         return CGRect(x: middle - half - drawn.minX, y: 0, width: 2 * half, height: drawn.height)

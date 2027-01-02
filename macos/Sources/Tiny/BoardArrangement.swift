@@ -274,17 +274,17 @@ final class BoardEditor {
     }
 
     /// The gesture ended: the tile drops where its insertion line stood, or stays put after Esc or outside its strip.
-    func dropped(_ tileID: String, in strip: BoardStripID, tiles: [BoardTileContent]) {
+    func dropped(_ tileID: String, in strip: BoardStripID, tiles: [BoardTileContent], unit: CGFloat = BoardLayout.Tabs.unit) {
         defer { drag = nil }
-        guard let drag, drag.tileID == tileID, !drag.cancelled, let target = drop(in: strip, tiles: tiles)?.index else { return }
+        guard let drag, drag.tileID == tileID, !drag.cancelled, let target = drop(in: strip, tiles: tiles, unit: unit)?.index else { return }
         change { $0.move(tileID, to: target, in: strip, tiles: tiles) }
     }
 
     /// Where the drag under way would put its tile among the page's other tiles, with its insertion line; nil with no drag on this page, or
-    /// off its grid.
-    func drop(in strip: BoardStripID, tiles: [BoardTileContent]) -> BoardGrid.Drop? {
+    /// off its grid. `unit`: the width of the cells it is dragged over.
+    func drop(in strip: BoardStripID, tiles: [BoardTileContent], unit: CGFloat = BoardLayout.Tabs.unit) -> BoardGrid.Drop? {
         guard let drag, !drag.cancelled else { return nil }
-        return BoardGrid.drop(drag.tileID, at: drag.location, on: BoardGrid.place(arrangement.arranged(tiles, in: strip).shown))
+        return BoardGrid.drop(drag.tileID, at: drag.location, on: BoardGrid.place(arrangement.arranged(tiles, in: strip).shown, unit: unit))
     }
 
     private func save() {
