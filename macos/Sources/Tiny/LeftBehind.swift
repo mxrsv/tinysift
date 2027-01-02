@@ -119,6 +119,8 @@ enum LeftBehindFinder {
     /// The process runs from an app the person installed, which they open and quit as an app, whoever started it. Test browsers live elsewhere.
     static func isInstalledApp(_ row: FfiProcessInfo, home: String = NSHomeDirectory()) -> Bool {
         guard let path = row.executablePath, path.contains(".app/") else { return false }
+        // `make` and `python3` run from inside Xcode when it is installed: tools an agent ran, not the app.
+        if ["usr/", "Library/Frameworks/", "Toolchains/"].contains(where: { path.contains(".app/Contents/Developer/" + $0) }) { return false }
         return ["/Applications/", "/System/", home + "/Applications/"].contains { path.hasPrefix($0) }
     }
 

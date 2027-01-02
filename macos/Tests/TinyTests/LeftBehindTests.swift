@@ -110,6 +110,8 @@ enum LeftBehindTests {
     }
 
     private static func sharedServicesAreNeverListed() throws {
+        let git = [row(22, "git")]
+        try expect(trees(track([[claude, shell, row(22, "git", parent: 11)], git, git]), git).isEmpty, "Git's file monitor is not a leftover")
         let tmux = row(20, "tmux", parent: 11), pane = row(21, "vim", parent: 20)
         let list = [row(20, "tmux"), pane]
         try expect(trees(track([[claude, shell, tmux, pane], list, list]), list).isEmpty, "a terminal multiplexer and what runs in it are nobody's leftovers")
@@ -128,6 +130,9 @@ enum LeftBehindTests {
         let opened = [row(33, "Editor", path: editor), row(34, "zsh", parent: 33), row(35, "node", parent: 34)]
         let during = [claude, shell, row(33, "Editor", parent: 11, path: editor), opened[1], opened[2]]
         try expect(trees(track([during, opened, opened]), opened).isEmpty, "what a person runs in an app an agent opened is theirs")
+        let make = row(36, "make", parent: 11, path: "/Applications/Xcode.app/Contents/Developer/usr/bin/make"), web = row(37, "node", parent: 36)
+        let kept = [row(37, "node")]
+        try expect(trees(track([[claude, shell, make, web], kept, kept]), kept).count == 1, "Xcode's command line tools are not its app")
         let test = row(31, "Google Chrome for Testing", path: "/Users/me/Library/Caches/ms-playwright/Google Chrome for Testing.app/Contents/MacOS/x")
         try expect(!LeftBehindFinder.isInstalledApp(test), "a downloaded test browser is not an installed app")
     }

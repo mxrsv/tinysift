@@ -109,6 +109,48 @@ fn a_secret_in_the_command_line_never_reaches_the_output() {
 }
 
 #[test]
+fn only_the_script_itself_is_named() {
+    let cases: [(&str, &[&str], Option<&str>); 9] = [
+        (
+            "python3",
+            &["-I", "server.py", "db.client.com"],
+            Some("server.py"),
+        ),
+        (
+            "python3",
+            &["-u", "-X", "dev", "-m", "http.server"],
+            Some("http.server"),
+        ),
+        ("python3", &["-", "/w/client-list.csv"], None),
+        ("python3", &["-", "-m", "word"], None),
+        ("perl", &["-W", "x.pl", "a.b"], Some("x.pl")),
+        (
+            "node",
+            &["--watch-path", "./src", "server.js"],
+            Some("server.js"),
+        ),
+        (
+            "node",
+            &["--max-old-space-size=4096", "server.js"],
+            Some("server.js"),
+        ),
+        ("node", &["--unknown", "/w/client-list.csv"], None),
+        ("php", &["-t", "/w/public", "-S", "localhost:80"], None),
+    ];
+    for (program, args, expected) in cases {
+        assert_eq!(name(program, args).as_deref(), expected, "{args:?}");
+    }
+    let yarn = run(
+        "node",
+        &["/opt/homebrew/Cellar/yarn/1/libexec/bin/yarn.js", "dev"],
+    );
+    assert_eq!(
+        (yarn.name.as_deref(), yarn.is_runner),
+        (Some("yarn dev"), true)
+    );
+}
+
+#[test]
 fn a_program_with_a_name_of_its_own_gets_none() {
     for program in ["postgres", "zsh", "esbuild", "nodemon", "Google Chrome"] {
         assert_eq!(name(program, &["dev"]), None, "{program}");

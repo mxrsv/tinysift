@@ -51,23 +51,51 @@ const GENERIC_SCRIPTS: [&str; 9] = [
     "index", "cli", "main", "bin", "server", "run", "start", "cmd", "program",
 ];
 
-/// Flags of `node`, `python` and the like whose value is the next argument.
-const VALUE_FLAGS: [&str; 14] = [
-    "-r",
-    "--require",
-    "--import",
-    "--loader",
-    "--experimental-loader",
-    "-C",
-    "--conditions",
-    "--env-file",
-    "--title",
-    "-W",
-    "-X",
-    "-I",
-    "--config",
-    "--tsconfig",
-];
+/// An interpreter's flags that may stand before its script: those that take nothing, then those
+/// whose value is the next argument. Any other flag ends the search, because what follows it may be
+/// its value or a program given as text (`-e`, `-c`, a lone `-`).
+fn known_flags(program: &str) -> (&'static [&'static str], &'static [&'static str]) {
+    if program.starts_with("node") {
+        (
+            &[
+                "--inspect",
+                "--inspect-brk",
+                "--watch",
+                "--no-warnings",
+                "--no-deprecation",
+                "--trace-warnings",
+                "--enable-source-maps",
+                "--experimental-strip-types",
+                "--expose-gc",
+                "--preserve-symlinks",
+            ],
+            &[
+                "-r",
+                "--require",
+                "--import",
+                "--loader",
+                "--experimental-loader",
+                "-C",
+                "--conditions",
+                "--watch-path",
+                "--title",
+            ],
+        )
+    } else if program.starts_with("python") {
+        (
+            &["-u", "-B", "-I", "-E", "-s", "-S", "-O", "-OO", "-q", "-v"],
+            &["-W", "-X"],
+        )
+    } else if program.starts_with("perl") {
+        (&["-w", "-W", "-T"], &["-I"])
+    } else if program.starts_with("ruby") {
+        (&["-w", "-W"], &["-I", "-r", "-C"])
+    } else if program.starts_with("php") {
+        (&["-n", "-q"], &["-d", "-c", "-t", "-S"])
+    } else {
+        (&["--watch", "--hot", "--bun"], &[])
+    }
+}
 
 /// Flags that start a browser for a program to drive.
 const AUTOMATION_FLAGS: [&str; 4] = [
@@ -154,8 +182,10 @@ fn named(program: &str, launched: &str, args: &[&str]) -> Option<(String, bool)>
     }
     let (at, path) = script_argument(&program, args)?;
     let name = script_name(path)?;
-    if RUNNERS.contains(&name.as_str()) {
-        return runner(&name, &args[at + 1..]);
+    // Yarn's own file is `yarn.js`, outside any `node_modules`.
+    let command = name.split('.').next().unwrap_or(&name);
+    if RUNNERS.contains(&command) {
+        return runner(command, &args[at + 1..]);
     }
     Some((with_subcommand(name, &args[at + 1..]), false))
 }
@@ -207,52 +237,37 @@ fn script(program: &str, args: &[&str]) -> Option<String> {
     script_name(path).map(|name| with_subcommand(name, &args[at + 1..]))
 }
 
-/// The first argument that is no flag, which is the script. `None` when the program itself is
-/// given as text: neither that text nor anything after it is looked at. After a flag the next word
-/// may be its value, so there only a path or a file name counts.
+/// The first argument that is no flag, which is the script.
 fn script_argument<'a>(program: &str, args: &[&'a str]) -> Option<(usize, &'a str)> {
-    let mut skip = false;
-    let mut after_flag = false;
-    for (at, arg) in args.iter().enumerate() {
-        if skip {
-            skip = false;
-            continue;
-        }
-        if arg.is_empty() || holds_program(program, arg) {
-            return None;
-        }
-        if arg.starts_with('-') {
-            skip = VALUE_FLAGS.contains(arg);
-            after_flag = true;
-            continue;
-        }
-        return (!after_flag || arg.contains(['/', '.'])).then_some((at, *arg));
-    }
-    None
-}
-
-/// Whether `flag` gives the program as text: `-e`, `--eval=…`, perl's `-ne`, php's `-r`. A cluster
-/// that only might is taken to, which costs a name and leaks nothing.
-fn holds_program(program: &str, flag: &str) -> bool {
-    if let Some(long) = flag.strip_prefix("--") {
-        return ["eval", "print", "run", "process-"]
-            .iter()
-            .any(|word| long.starts_with(word));
-    }
-    let Some(cluster) = flag.strip_prefix('-') else {
-        return false;
-    };
-    if program.starts_with("php") && cluster.contains(['r', 'R', 'B']) {
-        return true;
-    }
-    !VALUE_FLAGS.contains(&flag) && cluster.contains(['c', 'e', 'E', 'p'])
+    let at = first_word(program, args)?;
+    (!args[at].starts_with('-') && !args[at].is_empty()).then(|| (at, args[at]))
 }
 
 fn python_module<'a>(args: &[&'a str]) -> Option<&'a str> {
-    let at = args
-        .iter()
-        .position(|arg| !arg.starts_with('-') || matches!(*arg, "-m" | "-c" | "-W" | "-X"))?;
+    let at = first_word("python", args)?;
     (args[at] == "-m").then(|| args.get(at + 1).copied())?
+}
+
+/// The first argument that is neither a known flag nor one's value.
+fn first_word(program: &str, args: &[&str]) -> Option<usize> {
+    let (plain, valued) = known_flags(program);
+    let mut at = 0;
+    while let Some(arg) = args.get(at) {
+        // `--flag=value` takes nothing after it, unless the value is the program itself.
+        let joined = arg.starts_with("--")
+            && arg.contains('=')
+            && !["--eval", "--print", "--run", "--process-"]
+                .iter()
+                .any(|flag| arg.starts_with(flag));
+        if joined || plain.contains(arg) {
+            at += 1;
+        } else if valued.contains(arg) {
+            at += 2;
+        } else {
+            return Some(at);
+        }
+    }
+    None
 }
 
 /// A script's name: the command a package installs under, or a project's own file as it is
