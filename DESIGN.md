@@ -748,7 +748,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   figure of a row being measured is a mini spinner. A state that will not change by itself (`Unavailable`, a Claude Code limit before its next reply) and a scan that says how far
   it is keep their words.
 - A tool's tile with no figure is a door, not a reading (spec D251): it keeps every tile's places, its name at the top and, on the caption's line, where it
-  stands (`Not scanned yet`, `Scanned 9 days ago` for a scan kept past 7 days, `Scan stopped`, or `Needs access` for Browsers, D332; Leftovers' `of removed apps` goes on from its name), with the room between them
+  stands (`Not scanned yet`, `Scanned 9 days ago` for a scan kept past 7 days, `Scan stopped`, or `Needs access` for Browsers, D332, and Leftovers), with the room between them
   empty (spec D366, in place of a large centred glyph). It has no `Scan` pill and no value; its click opens the tool's sheet, which holds Scan (D94). A scan, a
   failure and a figure keep the reading above. VoiceOver says the label and the words (`Large Files, Not scanned yet`).
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in

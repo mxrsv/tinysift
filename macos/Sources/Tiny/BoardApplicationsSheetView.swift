@@ -79,7 +79,9 @@ struct BoardApplicationsSheetView: View {
             if let freed { freed }
             if let line = sheet.line { resultLine(line) }
             bar {
-                Text(LeftoversCopy.caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                let isEmpty = leftovers.found.map { $0.apps.isEmpty && $0.unsure.isEmpty } ?? false
+                Text("\(Text(LeftoversCopy.idleRule).foregroundStyle(Theme.Look.Board.value))\(LeftoversCopy.caption(empty: isEmpty))")
+                    .font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
             BoardLeftoversView(leftovers: leftovers, reviewAccess: reviewAccess)

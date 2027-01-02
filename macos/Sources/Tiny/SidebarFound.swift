@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TinyEngine
 
 /// What a Clean page's last finished scan found, in bytes and with its bound.
 struct FoundTotal: Equatable {
@@ -183,6 +184,36 @@ extension AppState {
                 self?.trackFound()
             }
         }
+    }
+
+    /// A finished Leftovers scan: its tile keeps what a tick could take, as a page's total is kept. A scan that read no containers and
+    /// found nothing keeps no zero, since most of what apps leave is in them.
+    func recordLeftovers(_ found: FfiGoneApps, containers: Bool, at date: Date) {
+        let bytes = found.apps.filter { $0.heldBy == nil }.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+        let isWhole = containers && found.unreadPlaces.isEmpty
+        if bytes == 0, !containers {
+            leftoversListed = .needsAccess
+            keepLeftovers(nil)
+            return
+        }
+        leftoversListed = found.apps.isEmpty && found.unsure.isEmpty && isWhole ? .nothing : .apps
+        keepLeftovers(CleanLastScan(bytes: bytes, isLowerBound: !isWhole, finishedAt: date))
+    }
+
+    /// A move took `bytes` off the total, whose scan keeps its date; with an unknown result the total is no longer true.
+    func leftoversMoved(_ bytes: UInt64?) {
+        guard let kept = foundTotals[BoardApps.leftoversID] else { return }
+        guard let bytes else {
+            leftoversListed = nil
+            keepLeftovers(nil)
+            return
+        }
+        keepLeftovers(CleanLastScan(bytes: kept.bytes > bytes ? kept.bytes - bytes : 0, isLowerBound: kept.isLowerBound, finishedAt: kept.finishedAt))
+    }
+
+    private func keepLeftovers(_ total: CleanLastScan?) {
+        foundTotals[BoardApps.leftoversID] = total
+        SidebarFoundStore.save(foundTotals, to: defaults)
     }
 
     /// Storage's free space with the word `free`: always known once the disk is read, so the row never goes blank.

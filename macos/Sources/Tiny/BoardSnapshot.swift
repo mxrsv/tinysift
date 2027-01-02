@@ -262,7 +262,8 @@ extension BoardFixture {
                                                      .projects: found(8_400_000_000), .browsers: found(2_600_000_000)],
                               docker: .found(11_200_000_000, runtime: "Docker Desktop"), largeFilesFloor: "100 MB", marks: marks, now: now),
             apps: BoardApps(installed: .count(142), updates: 18, loginItemsOn: .count(9), outdated: .count(18),
-                            updateMarks: BoardTileMarks(marks: apps.prefix(BoardTileMarks.shown).map { .app($0) }, total: 18)),
+                            updateMarks: BoardTileMarks(marks: apps.prefix(BoardTileMarks.shown).map { .app($0) }, total: 18),
+                            leftovers: BoardApps.Leftovers(kept: kept(1_210_000_000), listed: .apps, now: now)),
             agents: BoardAgents(limits: limits),
             activity: activity(), cpuLine: hour, windows: limits + [BoardAgents.Limit(tool: .claudeCode, window: "Weekly", percentLeft: 81, share: 0.81, resets: "Mon 09:00")],
             monitor: monitorFacts, appIcons: apps, chip: nil)

@@ -47,7 +47,7 @@ struct BoardLeftoversView: View {
                 BoardToolNotice(text: LeftoversCopy.unidentified(found.unidentifiedApps)) { EmptyView() }
             }
             if found.apps.isEmpty, found.unsure.isEmpty {
-                message(LeftoversCopy.noneTitle)
+                message(LeftoversCopy.noneTitle, text: LeftoversCopy.noneText)
             } else {
                 BoardToolList(ids: found.apps.map(\.appId) + found.unsure.map(\.rowID), rows: found.apps.count + found.unsure.count, lazy: true,
                               focus: $focus, path: { id in path(id, in: found) }, content: {

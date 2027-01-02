@@ -523,7 +523,8 @@ extension AppState {
         case .failed: .failed
         }
         return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly,
-                         updateMarks: boardUpdateMarks(updates ?? 0))
+                         updateMarks: boardUpdateMarks(updates ?? 0),
+                         leftovers: BoardApps.Leftovers(kept: foundTotals[BoardApps.leftoversID], listed: leftoversListed, now: folderClock()))
     }
 
     /// The apps with an update, as the Updates tile's icons (D366).

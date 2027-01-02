@@ -41,6 +41,10 @@ final class LeftoversState {
     @ObservationIgnored var readsContainers: () -> Bool = { false }
     /// Another feature's running scan, in the words a held control shows; core refuses a write while any scan runs.
     @ObservationIgnored var scanElsewhere: () -> String? = { nil }
+    /// A finished scan: what it listed, whether containers were read, and when it started. The board's tile keeps its total.
+    @ObservationIgnored var onListed: (FfiGoneApps, Bool, Date) -> Void = { _, _, _ in }
+    /// A move that ran: the bytes that went to the Trash, nil when its result is unknown.
+    @ObservationIgnored var onMoved: (UInt64?) -> Void = { _ in }
     @ObservationIgnored private let engine: any LeftoversEngine
     /// Shared guard and notices for every tracked mutation.
     @ObservationIgnored private let actions: ActionState
@@ -101,6 +105,7 @@ final class LeftoversState {
                 let found = try await engine.uninstallGoneApps(withContainers: containers, token: token)
                 expiresAt = askedAt.addingTimeInterval(TimeInterval(found.expiresInSeconds))
                 phase = .loaded(found, containers: containers)
+                onListed(found, containers, askedAt)
             } catch FfiError.Cancelled {
                 phase = .stopped
             } catch {
@@ -223,6 +228,7 @@ final class LeftoversState {
             do {
                 let report = try await engine.uninstallMoveLeftovers(found.listingId, appIds: chosen.map(\.appId), token: token, progress: relay)
                 phase = .moved(report)
+                onMoved(report.bytesMovedToTrash)
                 actions.onRemoved(BoardRemoval(tile: BoardApps.applicationsID, moved: report.bytesMovedToTrash,
                                                wentWrong: report.failedCount > 0 || report.skippedCount > 0 || report.stopped != nil))
             } catch let error as FfiError {
@@ -231,6 +237,7 @@ final class LeftoversState {
                 // A Rust panic or bridge failure: items may or may not have moved. Never retried.
                 actions.post(UninstallCopy.unknownOutcome(summary))
                 phase = .moved(nil)
+                onMoved(nil)
             }
             actions.endTracked(marker)
             run = nil

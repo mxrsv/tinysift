@@ -572,7 +572,7 @@ struct BoardApps: Equatable {
     /// `partly`: a source was not asked yet or did not answer, so a count is the least there is and says so (`8+`).
     /// `updateMarks`: the apps that have one, for the Updates tile (D366).
     init(installed: Count, updates: Int?, loginItemsOn: Count, run: Run? = nil, outdated: Updates = .reading, partly: Bool = false,
-         updateMarks: BoardTileMarks? = nil) {
+         updateMarks: BoardTileMarks? = nil, leftovers: Leftovers = Leftovers()) {
         let apps = AppState.Screen.apps
         var applications = BoardTileContent(id: Self.applicationsID, label: apps.title, glyph: .symbol(apps.icon), width: .two,
                                             state: .warming, target: .screen(.apps))
@@ -617,7 +617,7 @@ struct BoardApps: Equatable {
             items.state = .value("\(count) \(BoardFigure.on)")
         }
         tiles = [applications, Self.updatesTile(outdated, partly: partly, marks: updateMarks), items]
-        manage = [Self.leftoversTile]
+        manage = [Self.leftoversTile(leftovers)]
     }
 
     /// The updates ready from any source, on the Apps tab; it opens the Applications sheet, which lists them and says why a check failed.
@@ -645,13 +645,54 @@ struct BoardApps: Equatable {
     static let upToDate = "Up to date"
     static let notCheckedYet = "Not checked yet"
 
-    /// A door: the sheet forgets its list when it closes, so there is never a figure to show.
-    private static let leftoversTile: BoardTileContent = {
-        var tile = BoardTileContent(id: "leftovers", label: "Leftovers", glyph: .symbol("shippingbox"), width: .one, state: .neverScanned,
+    /// Where the Leftovers list stands. The sheet forgets its list when it closes, so the tile reads the total kept of the last scan.
+    struct Leftovers: Equatable {
+        /// This launch's scan: no app left anything, some did, or nothing was found without Full Disk Access.
+        enum Listed: Equatable { case nothing, apps, needsAccess }
+
+        var kept: CleanLastScan?
+        var listed: Listed?
+        var now = Date()
+    }
+
+    static let leftoversID = "leftovers"
+    static let ofRemovedApps = "of removed apps"
+    static let noLeftovers = "No leftovers"
+    /// How long this launch's figure is current; after it the tile says how old it is, as for a scan from before this launch.
+    private static let currentFor: TimeInterval = 86_400
+
+    /// What the last scan found that a tick could take, for 7 days; else a door that says where the list stands (D251).
+    private static func leftoversTile(_ leftovers: Leftovers) -> BoardTileContent {
+        var tile = BoardTileContent(id: leftoversID, label: "Leftovers", glyph: .symbol("shippingbox"), width: .one, state: .neverScanned,
                                     target: .leftovers)
-        tile.caption = "of removed apps"
+        let now = leftovers.now
+        guard let kept = leftovers.kept else {
+            tile.caption = BoardTools.door(leftovers.listed == .needsAccess ? BoardTools.needsAccess : BoardTools.notScannedYet)
+            return tile
+        }
+        let age = kept.age(at: now)
+        // D353: a zero from before this launch may no longer be true.
+        if kept.standing(at: now) == .stale || (kept.bytes == 0 && leftovers.listed == nil) {
+            tile.caption = BoardTools.door("\(BoardTools.scanned) \(age)")
+            tile.shortCaption = age
+            return tile
+        }
+        if kept.bytes == 0 {
+            tile.state = .nothing
+            tile.caption = leftovers.listed == .nothing ? noLeftovers : BoardClean.nothing
+            return tile
+        }
+        tile.state = .value(BoardFigure.written(kept.bytes, mark: kept.mark, width: tile.width))
+        tile.describeSize(kept.bytes, mark: kept.mark)
+        if leftovers.listed != nil, now.timeIntervalSince(kept.finishedAt) < currentFor {
+            tile.caption = ofRemovedApps
+        } else {
+            tile.fromLastScan = true
+            tile.captionDates = true
+            tile.caption = age
+        }
         return tile
-    }()
+    }
 }
 
 // MARK: AGENTS

@@ -425,6 +425,8 @@ final class AppState {
     /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
     /// sidebar reads it for a page not scanned this session.
     var foundTotals: [String: CleanLastScan] = [:]
+    /// What this launch's last Leftovers scan said beside its total, which `foundTotals` keeps; nil before one.
+    var leftoversListed: BoardApps.Leftovers.Listed?
     /// Full Disk Access is on: a scan reads what macOS would otherwise ask the person about, with no question.
     var readsEverything: Bool { UnreadAccess(permissions.observation(.fullDiskAccess)) == .observed }
     /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
@@ -722,6 +724,8 @@ final class AppState {
         leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
         leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
         leftovers.readsContainers = { [weak self] in self?.readsEverything == true }
+        leftovers.onListed = { [weak self] found, containers, at in self?.recordLeftovers(found, containers: containers, at: at) }
+        leftovers.onMoved = { [weak self] bytes in self?.leftoversMoved(bytes) }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
