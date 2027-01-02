@@ -87,9 +87,10 @@ them alone once the list is merged:
 scripts/release-app.sh check
 ```
 
-It runs `test-native.sh --quick` (lint, repository rules, a debug build and the logic tests) on the tip of `main`, in a clean worktree
-of its own under `~/.tinysift-release/checks`, and records the result on that commit as the GitHub commit status `mac-checks`. It never
-takes the mouse and needs nobody at the Mac.
+It runs `test-native.sh --quick --dev-app` (lint, repository rules, a debug build and the logic tests) on the tip of `main`, in a clean
+worktree of its own under `~/.tinysift-release/checks`, and records the result on that commit as the GitHub commit status `mac-checks`.
+The debug build is a development build, scenes included: no other step of a release compiles one, and 0.17.8 shipped from a commit whose
+development build did not compile. It never takes the mouse and needs nobody at the Mac.
 
 - `release.yml` and `prepare` accept a `mac-checks` success on exactly the commit they build, recorded by the maintainer's own login
   ([`mac_checks`](../../scripts/release-policy.py)). A commit merged after it needs a new run. The newest record counts: a new run

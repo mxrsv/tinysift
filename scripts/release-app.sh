@@ -252,7 +252,7 @@ record_check() {
 }
 
 native_checks() { # <commit> [--full]
-  local commit="$1" src="$WORK_ROOT/checks/src" log="$WORK_ROOT/checks/check.log" state=success result=0 quick=(--quick)
+  local commit="$1" src="$WORK_ROOT/checks/src" log="$WORK_ROOT/checks/check.log" state=success result=0 quick=(--quick --dev-app)
   [ "${2:-}" != --full ] || quick=()
   # `pending` first: a run that is interrupted or cannot record its end then leaves no earlier success standing.
   record_check "$commit" pending
