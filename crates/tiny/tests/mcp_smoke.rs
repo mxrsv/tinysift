@@ -93,6 +93,8 @@ fn a_client_asks_and_nothing_on_disk_changes() {
     let logs = categories.iter().find(|c| c["id"] == "user-logs").unwrap();
     assert!(logs["bytes"].as_u64().unwrap() >= 20_000, "{logs}");
     assert!(!found.to_string().contains("fixture.log"));
+    let left_out = found["review_not_included"].as_str().unwrap();
+    assert!(left_out.contains("include_review"), "{left_out}");
 
     let top = client.call("top_processes", json!({ "sort": "memory", "limit": 3 }));
     assert!(!top["apps"].as_array().unwrap().is_empty());

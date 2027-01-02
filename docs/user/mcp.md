@@ -47,6 +47,8 @@ Sizes, categories and limits are those of the commands beside them. What differs
 
 - `largest_folders` counts the files directly in the folder together instead of naming them.
 - `cleanable_space` leaves categories `sift` only lists, such as Ollama models, out of its total.
+- `cleanable_space` scans only the safe categories unless the client asks with `include_review`; until then the answer says
+  that its total is not everything.
 - `cleanable_space` asks npm, pnpm, yarn and Bun from your home folder, never from the project you are in.
   Some versions name their cache only inside a project; the answer then says so in `notes`.
 - `top_processes` adds an app's helper processes to the app, and processes of one name together. Its

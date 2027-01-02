@@ -300,6 +300,10 @@ struct CleanArguments {
     include_review: bool,
 }
 
+/// Without it a client reads the total as all this Mac could free.
+const REVIEW_LEFT_OUT: &str = "The total is not everything: categories the user should look at \
+     before removing were not scanned. Call again with include_review: true to add them.";
+
 fn cleanable_space(arguments: CleanArguments, cancel: &AtomicBool) -> Answer {
     let opts = CleanOpts {
         dry_run: true,
@@ -326,7 +330,11 @@ fn cleanable_space(arguments: CleanArguments, cancel: &AtomicBool) -> Answer {
         })
         .map(|provider| provider.id())
         .collect();
-    Ok(clean_answer(&found, &Routes::of(&opts), &asked))
+    let mut answer = clean_answer(&found, &Routes::of(&opts), &asked);
+    if !arguments.include_review {
+        answer["review_not_included"] = json!(REVIEW_LEFT_OUT);
+    }
+    Ok(answer)
 }
 
 /// `asked` are the `ASKED_TOOLS` this scan read whose tool is on this Mac.
