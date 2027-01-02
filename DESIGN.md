@@ -271,8 +271,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   and word (`ReportOutcome.fill`). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
-  The Clean screens are one exception: their data takes a tone per screen, not Blue
-  ([Clean screens](#clean-screens)). The stats pages are the other: since
+  The board is one exception: its data follows the board's [colour roles](#colour-roles). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
   colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
   and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
@@ -585,10 +584,6 @@ keeps its own blue.
 
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
-- A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
-  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
-  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample
