@@ -73,7 +73,7 @@ private struct BoardEditStrip: View {
     private var emptySlot: some View {
         RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * size.scale, style: .continuous)
             .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
-            .frame(width: BoardLayout.Width.one.points(unit: tiles.first?.unit ?? BoardLayout.unit) * size.scale, height: BoardLayout.tileHeight * size.scale)
+            .frame(width: BoardLayout.Tabs.unit * size.scale, height: BoardLayout.tileHeight * size.scale)
             .overlay {
                 Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
                     .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
@@ -184,7 +184,7 @@ private struct BoardEditBadge: View {
             .overlay { Circle().strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1) }
             .statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2, focusShown: { editor.keyboardFocus(label, $0) }) { act() }
             .onDisappear { editor.keyboardFocus(label, false) }
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(act)
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .help(label)
@@ -201,8 +201,8 @@ struct BoardTray: View {
 
     var body: some View {
         let scale = size.scale
-        let hidden = editor.arrangement.arranged(tiles, in: strip).hidden
-        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points(unit: tiles.first?.unit ?? BoardLayout.unit))
+        let hidden = editor.arrangement.arranged(tiles, in: strip).hidden.map { $0.standing(on: BoardLayout.Tabs.unit) }
+        let lines = BoardTrayLayout.lines(hidden, room: BoardLayout.Width.four.points(unit: BoardLayout.Tabs.unit))
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.stripRadius * scale, style: .continuous)
         VStack(alignment: .leading, spacing: BoardLayout.labelGap * scale) {
             Text(verbatim: "HIDDEN")
@@ -214,7 +214,7 @@ struct BoardTray: View {
             VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
                 if lines.isEmpty {
                     Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
-                        .frame(width: BoardLayout.Width.one.points(unit: tiles.first?.unit ?? BoardLayout.unit) * scale, height: BoardLayout.tileHeight * scale)
+                        .frame(width: BoardLayout.Tabs.unit * scale, height: BoardLayout.tileHeight * scale)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .top, spacing: BoardLayout.gap * scale) {
@@ -289,7 +289,7 @@ struct BoardEditTopBar: View {
         if let off {
             face.foregroundStyle(Theme.Look.Board.caption).opacity(Theme.Look.Board.dimmed)
                 .help(off)
-                .accessibilityElement(children: .ignore)
+                .accessibilityElement(children: .ignore) // no press: held, its hint says why
                 .accessibilityLabel(title)
                 .accessibilityHint(off)
                 .accessibilityAddTraits(.isButton)

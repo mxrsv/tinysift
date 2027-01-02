@@ -92,20 +92,22 @@ struct BoardReviewItemsList: View {
             .foregroundStyle(Theme.Look.Board.value)
             .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
-            .statsActivatable(cornerRadius: Theme.Radius.small) {
-                if expanded {
-                    showFewer()
-                    expanded = false
-                } else {
-                    withAnimation(motion) { expanded = true }
-                }
-            }
+            .statsActivatable(cornerRadius: Theme.Radius.small, action: toggleMore)
             .padding(.leading, Self.lead - Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
             .boardReviewPlace(BoardReviewPlaces.moreID(items.cardID), in: places)
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(toggleMore)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private func toggleMore() {
+        if expanded {
+            showFewer()
+            expanded = false
+        } else {
+            withAnimation(motion) { expanded = true }
         }
     }
 
@@ -318,7 +320,7 @@ private struct BoardReviewTrashRow: View {
         .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id, onSpace: quickLook) {
             focus.wrappedValue = item.id
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { focus.wrappedValue = item.id }
         .accessibilityLabel([item.name, item.added, item.size].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAction(named: "Quick Look", quickLook)
         .accessibilityAction(named: "Show in Finder", reveal)

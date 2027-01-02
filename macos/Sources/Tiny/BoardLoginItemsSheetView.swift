@@ -206,7 +206,7 @@ private struct BoardLoginItemRow: View {
             // presses its switch, as a click on the switch does.
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: row.id,
                               onSpace: busy ? nil : toggle) { focus.wrappedValue = row.id }
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress { focus.wrappedValue = row.id }
             .accessibilityLabel(row.spoken)
             ZStack {
                 Color.clear.frame(height: 1)
@@ -257,7 +257,7 @@ private struct BoardLoginItemRow: View {
                 .contentShape(Rectangle())
                 .statsActivatable(cornerRadius: track.height / 2, action: toggle)
                 .help(help)
-                .accessibilityElement(children: .ignore)
+                .accessibilityPress(toggle)
                 .accessibilityLabel(row.name)
                 .accessibilityValue(row.on ? "On, locked" : "Off, locked")
                 .accessibilityHint(help)

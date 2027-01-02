@@ -257,7 +257,7 @@ struct BoardLargeFilesSheetView: View {
                 .padding(.vertical, Theme.Space.s1).padding(.horizontal, Theme.Space.s1)
                 .contentShape(Rectangle())
                 .statsActivatable(cornerRadius: Theme.Radius.small) { showsLeftOut = true }
-                .accessibilityElement(children: .ignore)
+                .accessibilityPress { showsLeftOut = true }
                 .accessibilityLabel(LargeFilesLeftOut.link)
                 .accessibilityAddTraits(.isButton)
         }

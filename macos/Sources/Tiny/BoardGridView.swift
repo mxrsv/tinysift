@@ -49,9 +49,9 @@ struct BoardGridStrip<Popover: View>: View {
         }
     }
 
-    /// The Monitor tab's strip is nearly as wide as the window, so a popover at its ends hangs from the tile's inner part (D362).
+    /// A tab's strip is nearly as wide as the window, so a popover at its ends hangs from the tile's inner part (D362, D373).
     private func anchor(_ tile: BoardTileContent, in placed: [BoardGrid.Placed]) -> Anchor<CGRect>.Source {
-        guard tile.grain != nil, let place = placed.first(where: { $0.id == tile.id }) else { return .bounds }
+        guard let place = placed.first(where: { $0.id == tile.id }) else { return .bounds }
         return .rect(BoardGrid.popoverAnchor(place.frame, scale: size.scale))
     }
 

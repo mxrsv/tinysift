@@ -362,7 +362,7 @@ import TinyEngine
         typealias Search = BoardLayout.Search
         try check(Search.room(over: BoardLayout.Tabs.margin) == Search.top + Search.height + Search.gap - BoardLayout.Tabs.margin, "the window has the field's own room")
         try check(Search.results(in: CGSize(width: 1000, height: 900)) == CGSize(width: Search.width, height: Search.results), "the results are as wide as the field")
-        try check(Search.results(in: CGSize(width: 500, height: 500)) == CGSize(width: 452, height: 410), "they give way to a small window")
+        try check(Search.results(in: CGSize(width: 500, height: 500)) == CGSize(width: 460, height: 410), "they give way to a small window")
         let window = BoardLayout.defaultWindow
         try check(Search.results(in: CGSize(width: window.width, height: window.height - BoardLayout.topBar)).height == Search.results, "whole in the window it opens with")
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)

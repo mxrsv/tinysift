@@ -40,8 +40,10 @@ import Foundation
         let copy = SupportNavigation.failureCopy(url)
         try check(copy.cancelLabel == "Done" && copy.confirmLabel == "Copy URL" && copy.detail == url.absoluteString && !copy.isDestructive,
                   "the visible recovery contains the destination and an explicit Copy URL action")
-        try check(url.absoluteString == "https://tinysift.app/docs"
-                  && SupportNavigation.privacyPolicy.absoluteString == "https://tinysift.app/privacy", "support uses existing destinations")
+        try check(url.absoluteString == "https://tinysift.app/docs?ref=tinysift-app"
+                  && SupportNavigation.privacyPolicy.absoluteString == "https://tinysift.app/privacy?ref=tinysift-app"
+                  && SupportNavigation.changelog.absoluteString == "https://tinysift.app/changelog?ref=tinysift-app",
+                  "support uses existing destinations, each saying the visit came from the app")
     }
 
     private static func reportFailureUsesTheSameRecovery() async throws {
