@@ -111,27 +111,38 @@ extension AppState {
         }
     }
 
-    /// The groups of the preview that will run, by name and with what goes of each: their items are the preview's, never the cards', and their
-    /// sizes are measured as the cards' are (a cache its tool prunes counts apart).
+    /// The groups of the preview that will run, by name and with what goes of each. Items and sizes are the preview's alone: core has settled
+    /// which of two overlapping items goes, so nothing is measured again here. A cache its tool prunes counts apart, as on the cards.
     private func findSpaceGroupRows() -> [ConfirmationCopy.Row] {
         guard let preview = clean.preview else { return [] }
         let basis = clean.cachedHeadroomBasis
+        let categories = Dictionary(clean.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let partlyRead = Set(clean.categories.flatMap(\.candidates).filter { $0.unreadableEntries > 0 }.map(\.id))
+        func row(_ id: String, _ name: String, _ items: [FfiPreviewItem]) -> ConfirmationCopy.Row {
+            var totals = CleanScopeTotals()
+            for item in items {
+                let category = categories[item.categoryId]
+                if let category, CleanState.prunes(category, mode: clean.deleteMode) {
+                    totals.pruneBytes = totals.pruneBytes.saturatingAdd(item.sizeBytes)
+                } else {
+                    totals.bytes = totals.bytes.saturatingAdd(item.sizeBytes)
+                }
+                if partlyRead.contains(item.candidateId) || category?.unreadable.isEmpty == false { totals.isFloor = true }
+                if case .appRunning? = category?.status { totals.isFloor = true }
+            }
+            let (bytes, mark) = CleanCardsAdapter.amount(totals)
+            return ConfirmationCopy.Row(id: "group:\(id)", title: name, trailing: CleanFigure.amount(bytes, mark: mark))
+        }
         var left = preview.items
-        var groups: [(id: String, name: String, ids: Set<String>)] = clean.smartCards.compactMap { entry in
+        var rows = clean.smartCards.compactMap { entry -> ConfirmationCopy.Row? in
             let members = basis.members(of: Set(entry.card.categoryIDs), part: entry.part)
-            let goes = Set(left.map(\.candidateId)).intersection(members)
+            let goes = left.filter { members.contains($0.candidateId) }
             guard !goes.isEmpty else { return nil }
-            left.removeAll { goes.contains($0.candidateId) }
-            return (entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
+            left.removeAll { members.contains($0.candidateId) }
+            return row(entry.card.id, CleanCatalog.cardNames[entry.card.id] ?? entry.card.title, goes)
         }
-        groups += left.map { ($0.candidateId, ($0.path as NSString).lastPathComponent, [$0.candidateId]) }
-        // Measured over every tick: a folder whose inner item core folded into it would read as covering something unticked.
-        let sizes = basis.selection(clean.selection, in: clean.smartScanSet,
-                                    groups: Dictionary(groups.map { ($0.id, $0.ids) }, uniquingKeysWith: { first, _ in first })).byGroup
-        return groups.map { group in
-            let (bytes, mark) = CleanCardsAdapter.amount(sizes[group.id] ?? CleanScopeTotals())
-            return ConfirmationCopy.Row(id: "group:\(group.id)", title: group.name, trailing: CleanFigure.amount(bytes, mark: mark))
-        }
+        rows += left.map { row($0.candidateId, ($0.path as NSString).lastPathComponent, [$0]) }
+        return rows
     }
 
     /// A card was clicked. A group's tick is Smart Clean's own.
