@@ -39,7 +39,10 @@ import TinyEngine
         try await aResultOffersItOnce()
         try await theOfferKeepsToWhatThePersonPicked()
         try await turningItOnAsksMacOS()
-        print("PASS: 32 low space checks")
+        try theLevelStopsAtHalfTheDisk()
+        try await aKeptLevelOverHalfTheDiskIsHeldThere()
+        try theTwoDiskNoticesNameEachOther()
+        print("PASS: 35 low space checks")
     }
 
     typealias T = CleanTests
@@ -93,6 +96,43 @@ import TinyEngine
         settings.lowSpaceAction = .clean
         settings.reset()
         try check(settings.lowSpaceAction == .off && settings.lowSpaceLevelGB == 20, "Reset turns it off")
+    }
+
+    private static func theLevelStopsAtHalfTheDisk() throws {
+        try check(LowSpaceRule.level(diskBytes: nil) == LowSpaceRule.widest, "an unread disk bounds nothing")
+        try check(LowSpaceRule.level(diskBytes: 494_384_795_648).range == 5...247, "half of 494 GB")
+        try check(LowSpaceRule.level(diskBytes: 1_995 * gigabyte).range == 5...500, "a large disk keeps the widest range")
+        let small = LowSpaceRule.level(diskBytes: 30 * gigabyte)
+        try check(small.range == 5...15 && small.standard == 15, "the standard level stays inside a small disk's range")
+        try check(LowSpaceRule.level(diskBytes: 4 * gigabyte).range == 5...5, "never an empty range")
+        let spec = LowSpaceRule.level(diskBytes: 494_384_795_648)
+        try check(LowSpaceCopy.levelNote(free: "61.2 GB", levelGB: 20, spec: spec) == "61.2 GB free now.", "below the top: the free space alone")
+        try check(LowSpaceCopy.levelNote(free: "61.2 GB", levelGB: 247, spec: spec) == "61.2 GB free now. Up to half of this disk.", "at the top: why it stops")
+        try check(LowSpaceCopy.levelNote(free: nil, levelGB: 247, spec: spec) == "Up to half of this disk.", "also before the disk was read")
+        try check(LowSpaceCopy.levelNote(free: nil, levelGB: 500, spec: LowSpaceRule.widest) == nil, "500 GB is the app's own top, not the disk's")
+    }
+
+    /// A level kept from a build without the bound: the disk is not low for ever, and a level typed over it stands at the bound.
+    private static func aKeptLevelOverHalfTheDiskIsHeldThere() async throws {
+        let (defaults, cleanup) = suite()
+        defer { cleanup() }
+        AppSettings(defaults: defaults).lowSpaceLevelGB = 500
+        let settings = AppSettings(defaults: defaults)
+        settings.startupDiskBytes = 494_384_795_648
+        try check(settings.lowSpaceLevelGB == 247, "held at half the disk")
+        try check(!LowSpaceRule.isLow(free: 300 * gigabyte, levelGB: settings.lowSpaceLevelGB), "300 of 494 GB free is not low")
+        settings.lowSpaceLevelGB = 400
+        settings.startupDiskBytes = nil
+        try check(settings.lowSpaceLevelGB == 247, "a level set over the bound is kept at it")
+    }
+
+    private static func theTwoDiskNoticesNameEachOther() throws {
+        try check(LowSpaceCopy.inAlerts(.off, levelGB: 20) == "Off" && LowSpaceCopy.inAlerts(.ask, levelGB: 20) == "Ask me below 20 GB", "Alerts names Clean's")
+        try check(LowSpaceCopy.diskAlert(notifies: true, level: "95% used", free: "24.7 GB") == "Also tells you at 95% used, under 24.7 GB free", "Clean names the alert's")
+        try check(LowSpaceCopy.diskAlert(notifies: true, level: "95% used", free: nil) == "Also tells you at 95% used", "without the disk's size, the share alone")
+        try check(LowSpaceCopy.diskAlert(notifies: false, level: "95% used", free: "24.7 GB") == "Off", "an alert that does not notify")
+        try check(DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: 500 * gigabyte) == 25 * gigabyte, "95% of 500 GB leaves 25")
+        try check(DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: nil) == nil && DiskAlertCopy.freeBytes(atPercentUsed: 95, diskBytes: 0) == nil, "no size, no figure")
     }
 
     private static func theConfirmationSaysWhatGoesForGood() throws {

@@ -42,6 +42,16 @@ enum LowSpaceRule {
 
     static let gigabyte: UInt64 = 1_000_000_000
 
+    static let widest = AlertLevel(range: 5...500, standard: 20, unit: " GB")
+
+    /// The levels a disk of this size takes: never more than half of it. At the disk's own size it would be low however much was cleaned.
+    static func level(diskBytes: UInt64?) -> AlertLevel {
+        guard let diskBytes else { return widest }
+        let half = Int(clamping: diskBytes / 2 / gigabyte)
+        let top = max(widest.range.lowerBound, min(widest.range.upperBound, half))
+        return AlertLevel(range: widest.range.lowerBound...top, standard: min(widest.standard, top), unit: widest.unit)
+    }
+
     static func isLow(free: UInt64, levelGB: Int) -> Bool { free < UInt64(max(levelGB, 0)) * gigabyte }
 
     /// `free` nil is a reading nobody has: never low. A remembered time in the future (the clock was set back) counts as none.
@@ -120,6 +130,25 @@ enum LowSpaceCopy {
     }
 
     static func freeNow(_ amount: String) -> String { "\(amount) free now." }
+    static let topOfDisk = "Up to half of this disk."
+
+    /// Under the level: what is free now, and why it goes no higher once it stands at a top the disk sets.
+    static func levelNote(free: String?, levelGB: Int, spec: AlertLevel) -> String? {
+        let stopped = levelGB == spec.range.upperBound && levelGB < LowSpaceRule.widest.range.upperBound
+        let words = [free.map(freeNow), stopped ? topOfDisk : nil].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    /// The group as Settings › Alerts tells it, beside the disk alert: `Ask me below 20 GB`.
+    static func inAlerts(_ action: LowSpaceAction, levelGB: Int) -> String {
+        action == .off ? action.title : "\(action.title) below \(LowSpaceRule.widest.text(levelGB))"
+    }
+
+    /// The disk alert as Settings › Clean tells it, beside this group. `free` is its level in free space; nil while the disk's size is unknown.
+    static func diskAlert(notifies: Bool, level: String, free: String?) -> String {
+        guard notifies else { return LowSpaceAction.off.title }
+        return "Also tells you at " + [level, free.map(DiskAlertCopy.under)].compactMap { $0 }.joined(separator: ", ")
+    }
 
     /// `Clean for me`'s question. It is the one confirmation, so it says that none follows, what is deleted for good and what never is.
     static func confirmTitle(levelGB: Int) -> String { "Clean by itself below \(levelGB) GB?" }
@@ -171,6 +200,19 @@ enum LowSpaceCopy {
     }
     static let refused = LowSpaceNotice(title: "Low space clean", fact: "Smart Clean could not start.", click: "Click to scan again.", place: .review)
     static let unknown = LowSpaceNotice(title: "Low space clean", fact: "TinySift could not confirm what it removed.", click: "Click to scan again.", place: .review)
+}
+
+/// The disk alert's level is a share used and `When space runs low` counts free GB, so each page says the first in the second's measure.
+enum DiskAlertCopy {
+    /// Mid-sentence; a row's own note starts with a capital.
+    static func under(_ free: String) -> String { "under \(free) free" }
+    static func note(_ free: String) -> String { "Under \(free) free" }
+
+    /// What is free when `percent` of the disk is used; nil when that says nothing.
+    static func freeBytes(atPercentUsed percent: Int, diskBytes: UInt64?) -> UInt64? {
+        guard let diskBytes, diskBytes > 0, (0...100).contains(percent) else { return nil }
+        return UInt64(Double(diskBytes) * Double(100 - percent) / 100)
+    }
 }
 
 /// What happens once a scan for low space has finished, over the steps the app hands it, so the order is checked without the app.

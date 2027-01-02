@@ -84,17 +84,33 @@ private struct AlertsList: View {
 
     var body: some View {
         SettingsGroup("Notify me when") {
-            ForEach(AlertKind.rows, id: \.self) { kind in row(kind) }
+            ForEach(AlertKind.rows, id: \.self) { kind in
+                row(kind)
+                // The disk's other notice, right under its alert; its choice and level sit in Settings › Clean.
+                if kind == .diskFull { lowSpace }
+            }
         }
+    }
+
+    private var lowSpace: some View {
+        SettingsRow(icon: .symbol("gauge.with.dots.needle.33percent", tone: Theme.Look.part(0, of: .storage)), title: LowSpaceCopy.title,
+                    note: LowSpaceCopy.inAlerts(settings.lowSpaceAction, levelGB: settings.lowSpaceLevelGB)) {
+            SettingsSectionButton(title: Self.setInClean, section: .clean, row: LowSpaceCopy.title)
+        }
+    }
+
+    /// The disk alert's level in free space, the measure of the row under it.
+    private func note(_ kind: AlertKind) -> String? {
+        guard kind == .diskFull, let level = alerts.level(kind) else { return nil }
+        return DiskAlertCopy.freeBytes(atPercentUsed: level, diskBytes: settings.startupDiskBytes).map { DiskAlertCopy.note(ResourceFormat.diskSize($0)) }
     }
 
     private func row(_ kind: AlertKind) -> some View {
         let title = settings.alertTuning.title(kind)
-        return SettingsRow(icon: kind.settingsIcon, title: title) {
+        return SettingsRow(icon: kind.settingsIcon, title: title, note: note(kind)) {
             if kind == .scheduledScan {
                 // The scan alert's level and switch sit with the schedule, in Settings › Clean (release 0.17 B14).
-                LookButton(title: Self.setInClean, height: Theme.LookSize.smallControl) { SettingsRoute.shared.section = .clean }
-                    .fixedSize()
+                SettingsSectionButton(title: Self.setInClean, section: .clean)
             } else {
                 HStack(spacing: Theme.Space.s3) {
                     if let spec = alerts.levelSpec(kind), let value = alerts.level(kind) {

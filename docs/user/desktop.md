@@ -120,7 +120,9 @@ smaller window sizes.
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found
   space**, whose row has no level or switch, only **Set in Clean**, which opens Settings › Clean, where they sit with the schedule
-  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). Each sends one macOS notification per episode; while macOS has notifications
+  ([row](../../macos/Sources/Tiny/AlertsSettingsView.swift)). Under **Startup disk almost full**, which also says its level in free space,
+  a **When space runs low** row tells what Settings › Clean has it do and opens it there; that group names this alert in turn, with
+  **Set in Alerts**. Each sends one macOS notification per episode; while macOS has notifications
   turned off for TinySift the page says so and opens System Settings. Every alert also
   drops a small dark toast under TinySift's menu bar item once per episode, whatever its **Notify** says, and once more if it gets
   worse (a Mac from Serious to Critical, a limit to 0%). It names the alert and its figure, goes after 6 seconds (it waits while the
@@ -158,8 +160,8 @@ smaller window sizes.
   screen, and for a day after you change a tick or clean. It only reads: nothing is removed until you clean, and your ticks come back,
   except the Trash's ([scheduler](../../macos/Sources/Tiny/ScheduledScan.swift)).
   **When space runs low** ([group](../../macos/Sources/Tiny/LowSpaceSettings.swift)) is **Off** until you pick **Ask me**: when the startup
-  disk's free space stays below the level you set (20 GB, from 5 to 500) for 5 minutes, TinySift runs the same read-only scan and sends one
-  notification with what it found and how much of that is ready to clean; a click opens Smart Clean's review, or Large Files when nothing was
+  disk's free space stays below the level you set (20 GB, from 5 to 500 and never more than half of the disk)
+  for 5 minutes, TinySift runs the same read-only scan and sends one notification with what it found and how much of that is ready to clean; a click opens Smart Clean's review, or Large Files when nothing was
   found. It cleans nothing. One
   drop is answered once, until the disk has been 10% above the level or a week has passed, and two such scans are at least a day apart;
   picking a step again starts afresh. It needs TinySift open, in the menu bar at least, and waits while you use the app, while something

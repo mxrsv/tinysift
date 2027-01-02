@@ -10,11 +10,11 @@ enum AlertsSwitch {
 }
 
 /// One row of Settings › Alerts (AL1, without "App or session above one core", FU30). Declaration order is the page's order; a new alert is a new case here.
-/// `lowSpace` has no row there: picking it in Settings › Clean is what turns its notice on (`rows`).
+/// `lowSpace` has no switch there: picking it in Settings › Clean is what turns its notice on, and its row only leads there (`rows`).
 enum AlertKind: String, CaseIterable, Sendable {
     case diskFull, limitLow, cpuMaxed, memoryCritical, hot, limitRunOut, scheduledScan, lowSpace
 
-    /// Settings › Alerts' rows.
+    /// Settings › Alerts' rows with a switch or level of their own.
     static var rows: [AlertKind] { allCases.filter { $0 != .lowSpace } }
 
     var title: String {

@@ -113,6 +113,9 @@ final class AppSettings {
     /// The look while nobody picked one. Only the running app passes the system's (`AppLook.automatic`): scenes and checks stay solid.
     @ObservationIgnored private let automaticLook: AppLook
 
+    /// The startup disk's size, which bounds `lowSpaceLevel`. The app sets it once, before anything reads a level; nil bounds nothing.
+    @ObservationIgnored var startupDiskBytes: UInt64?
+
     init(defaults: UserDefaults = .standard, automaticLook: AppLook = Default.look) {
         self.defaults = defaults
         self.automaticLook = automaticLook
@@ -573,14 +576,14 @@ final class AppSettings {
         return defaults.object(forKey: Key.lowSpaceAction) != nil
     }
 
-    /// The free space, in GB, below which the disk runs low.
-    static let lowSpaceLevel = AlertLevel(range: 5...500, standard: 20, unit: " GB")
+    /// The free space, in GB, below which the disk runs low: at most half of the startup disk, or the disk would always be low.
+    var lowSpaceLevel: AlertLevel { LowSpaceRule.level(diskBytes: startupDiskBytes) }
     var lowSpaceLevelGB: Int {
         get {
             access(keyPath: \.lowSpaceLevelGB)
-            return Self.lowSpaceLevel.clamped(defaults.object(forKey: Key.lowSpaceLevel) as? Int ?? Self.lowSpaceLevel.standard)
+            return lowSpaceLevel.clamped(defaults.object(forKey: Key.lowSpaceLevel) as? Int ?? lowSpaceLevel.standard)
         }
-        set { withMutation(keyPath: \.lowSpaceLevelGB) { defaults.set(Self.lowSpaceLevel.clamped(newValue), forKey: Key.lowSpaceLevel) } }
+        set { withMutation(keyPath: \.lowSpaceLevelGB) { defaults.set(lowSpaceLevel.clamped(newValue), forKey: Key.lowSpaceLevel) } }
     }
 
     // MARK: Reset (SW4)
