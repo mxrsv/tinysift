@@ -33,6 +33,14 @@ protocol CleanEngine: Sendable {
     /// `cleanRemove`, deleting `forGood` for good in place of moving them to the Trash. Core refuses any item that may only go there.
     func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport
+    /// Whether Smart Clean's runs are kept on disk too, for 30 days.
+    func cleanKeepPutBack(_ on: Bool) async
+    /// Smart Clean's runs with something that may still be in the Trash, newest first, earlier launches' included. Read-only.
+    func cleanPutBackRuns() async -> [FfiPutBackRun]
+    /// What a run left in the Trash and where each item is now; nil for a run core does not know. Read-only.
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun?
+    /// Puts items of that run back where they were, by ID. Core replaces nothing.
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport
     /// How many places a scan checks: the core's list of desktop-visible categories. Nil while the core does not export
     /// that list, so no screen invents a number (waiting-states spec, data truth).
     func visibleCleanPlaceCount() async -> Int?
@@ -49,6 +57,13 @@ extension CleanEngine {
     func cleanRemove(_ previewId: String, forGood: [String], token: CancellationToken,
                      progress: any ProgressListener) async throws -> FfiRemovalReport {
         throw FfiError.Unsupported(detail: "this engine does not delete your files for good")
+    }
+    func cleanKeepPutBack(_ on: Bool) async {}
+    func cleanPutBackRuns() async -> [FfiPutBackRun] { [] }
+    /// An engine that does not say puts nothing back.
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { nil }
+    func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
+        throw FfiError.Unsupported(detail: "this engine does not put items back")
     }
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
@@ -278,6 +293,8 @@ final class CleanState {
     /// CA2: what a hand scan would have ticked, held by a scheduled scan that ticked nothing, with the discovery it belongs to. The first
     /// time the user opens a Clean surface it is applied once (`applyDeferredStart`), so the figure shown equals what the control takes.
     @ObservationIgnored private var deferredStart: (discovery: Int, ids: Set<String>)?
+    /// The running scan, or the last one, is the person's own; false for one the schedule or a low disk started (CA2).
+    private(set) var scanIsAsked = true
     /// `deferredStart`'s ticks while nobody has seen them: nothing is ticked and its discovery is still the one shown
     /// (`applyDeferredStart`'s rule). A scan keeps them as ticks, so the categories that scan ticked ahead do not read as cleared.
     private var unshownHeldStart: Set<String> {
@@ -532,6 +549,8 @@ final class CleanState {
     /// The worktrees TinySift moved that are still in the Trash, read when an Empty Trash is about to ask. Set by `AppState` while agent
     /// worktrees are on; nil asks nothing. It answers nil when Clean History could not be read.
     @ObservationIgnored var trashedWorktrees: (@MainActor () async -> [TrashedWorktree]?)?
+    /// How many items of past cleans are in the Trash, looked for at the press: emptying the Trash ends their way back.
+    @ObservationIgnored var putBackOffered: (@MainActor () async -> Int)?
     /// `isBusy`, or a write elsewhere holds core's gate: what turns the scan buttons off.
     var scanBlocked: Bool { isBusy || (writeElsewhere() && !runsBesideWrite()) }
     /// Why a scan cannot start now: core's gate is held by a write on another screen or a Kept-rule write, which end on no signal this
@@ -610,6 +629,7 @@ final class CleanState {
         if selecting { deferredStart = nil }
         let request = Self.withOverlapPartners(withStaleIdleDays(asked), covered: scopeLedger.covered.subtracting(hiddenCategories), partners: overlapPartners)
         let scoped = !request.isEmpty
+        scanIsAsked = selecting
         let id = start(.scanning, keepingFeedback: keepingFeedback)
         scanFailure = nil
         scanStartedAt = now()
@@ -1233,10 +1253,7 @@ final class CleanState {
     /// Another state's run removed `paths`: this state's candidates at or inside them are gone too. They leave the ticks and every
     /// figure, as a run of this state's own would take them; nothing is scanned.
     func removedElsewhere(paths: [String]) {
-        guard !paths.isEmpty else { return }
-        let gone = Set(categories.flatMap(\.candidates).filter { candidate in
-            paths.contains { candidate.path == $0 || candidate.path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
-        }.map(\.id)).subtracting(removedElsewhereIDs)
+        let gone = candidateIDs(in: paths).subtracting(removedElsewhereIDs)
         guard !gone.isEmpty else { return }
         removedElsewhereIDs.formUnion(gone)
         safeSelection.subtract(gone)
@@ -1246,6 +1263,20 @@ final class CleanState {
         } else {
             followSelectionInLastScan()
         }
+    }
+
+    /// Another tool's Undo put `paths` back: this state's candidates at or inside them count again, with no tick.
+    func returnedElsewhere(paths: [String]) {
+        let back = candidateIDs(in: paths).intersection(removedElsewhereIDs)
+        guard !back.isEmpty else { return }
+        removedElsewhereIDs.subtract(back)
+        followSelectionInLastScan()
+    }
+
+    private func candidateIDs(in paths: [String]) -> Set<String> {
+        let taken = PathSet(paths)
+        guard !taken.isEmpty else { return [] }
+        return Set(categories.flatMap(\.candidates).filter { taken.holds($0.path) }.map(\.id))
     }
 
     // MARK: Kept paths

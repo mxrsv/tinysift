@@ -212,6 +212,58 @@ pub(crate) fn space_used(mount: &[libc::c_char]) -> Option<u64> {
     (rc == 0 && reply.length as usize >= 12 && used >= 0).then_some(used as u64)
 }
 
+/// The UUID of the volume that holds `path`, which stays the same across restarts, where a device number may not.
+#[cfg(target_os = "macos")]
+pub(crate) fn volume_uuid(path: &std::path::Path) -> Option<String> {
+    use std::os::unix::ffi::OsStrExt;
+    #[repr(C)]
+    struct Reply {
+        length: u32,
+        uuid: [u8; 16],
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a zeroed `statfs` is valid and `path` is NUL-terminated.
+    let mut stat: libc::statfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statfs(path.as_ptr(), &mut stat) } != 0 {
+        return None;
+    }
+    let mut request = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    let mut reply = Reply {
+        length: 0,
+        uuid: [0; 16],
+    };
+    // SAFETY: `f_mntonname` is the kernel's NUL-terminated mount path (volume attributes are answered for a volume's root only);
+    // `reply` outlives the call, which writes at most its size: the length, then the one `uuid_t` requested.
+    let rc = unsafe {
+        libc::getattrlist(
+            stat.f_mntonname.as_ptr(),
+            (&mut request as *mut libc::attrlist).cast(),
+            (&mut reply as *mut Reply).cast(),
+            std::mem::size_of::<Reply>(),
+            0,
+        )
+    };
+    let whole = rc == 0 && reply.length as usize >= 20 && reply.uuid != [0; 16];
+    whole.then(|| reply.uuid.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The device number stands in for the UUID where the tests run without macOS.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn volume_uuid(path: &std::path::Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path)
+        .ok()
+        .map(|meta| format!("device-{}", meta.dev()))
+}
+
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn startup_container() -> std::io::Result<Container> {
     Err(std::io::Error::new(

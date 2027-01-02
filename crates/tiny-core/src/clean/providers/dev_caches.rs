@@ -13,7 +13,8 @@ use super::{
     execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider, DesktopTool,
 };
 use crate::clean::fs_safe::{dir_size_checked, dir_size_newest_checked, is_dir_safe};
-use crate::clean::process::command_line_running;
+use crate::clean::open_files::Running;
+use crate::clean::process::{command_line_running, running_by_command_line};
 use crate::clean::scan_context::{LockReason, ScanContext};
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
 use crate::options::CleanOptions;
@@ -410,6 +411,9 @@ impl CleanProvider for PnpmStore {
             };
         }
         still_tool_path(self.runner.as_ref(), "pnpm", &["store", "path"], path)
+    }
+    fn blocks_put_back(&self, _path: &Path) -> Running {
+        running_by_command_line(self.runner.as_ref(), PNPM_COMMAND_LINE, "pnpm")
     }
 }
 
@@ -1173,6 +1177,10 @@ mod tests {
             .check_item(&store)
             .unwrap_err()
             .starts_with("running-pnpm check failed"));
+        assert!(matches!(
+            unknown.blocks_put_back(&store),
+            Running::CannotTell(_)
+        ));
         let failed = Arc::new(MockRunner::new().with_which("pnpm").with_output(
             PGREP,
             &["-a", "-f", "--", PNPM_COMMAND_LINE],

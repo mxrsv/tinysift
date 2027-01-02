@@ -183,6 +183,10 @@ pub struct FfiRemovalReport {
     /// Measured: what the failed removals left, summed.
     #[uniffi(default = 0)]
     pub bytes_left: u64,
+    /// The run's name for `clean_put_back`; `None` when it left nothing in the
+    /// Trash that TinySift can put back.
+    #[uniffi(default = None)]
+    pub put_back_run: Option<String>,
 }
 
 impl From<FfiDeleteMode> for DeleteMode {
@@ -197,6 +201,7 @@ impl From<FfiDeleteMode> for DeleteMode {
 pub(super) fn removal_report(
     items: &[(String, PlannedItem)],
     executed: CheckedExecReport,
+    put_back_run: Option<String>,
 ) -> FfiRemovalReport {
     let count = |keep: fn(&ItemOutcome) -> bool| executed.count(keep) as u64;
     let summary = FfiRemovalReport {
@@ -222,6 +227,7 @@ pub(super) fn removal_report(
         authentication_cancelled: executed.stopped == Some(StopReason::AuthenticationCancelled),
         partly_removed_count: executed.extent_count(RemovalExtent::PartlyRemoved) as u64,
         bytes_left: executed.bytes_left(),
+        put_back_run,
     };
     let results = items
         .iter()
