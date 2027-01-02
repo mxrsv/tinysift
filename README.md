@@ -268,6 +268,7 @@ prints the help as before.
 | `sift analyze` | See what takes the space in a folder; it only reads | [Seeing what takes the space](docs/user/analyze.md) |
 | `sift processes` | List, inspect and quit your processes | [Processes](docs/user/processes.md) |
 | `sift login-items` | List what starts on its own; it only reads | [Login items](docs/user/login-items.md) |
+| `sift mcp` | Let Claude Code, Codex and other AI clients ask about this Mac; it only reads | [Asking from an AI client](docs/user/mcp.md) |
 | `sift sys`, `sift focus` | System information; a focus timer | [Getting started](docs/user/getting-started.md) |
 
 ## How it compares
