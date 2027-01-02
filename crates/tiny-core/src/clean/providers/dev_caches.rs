@@ -1,8 +1,10 @@
 use super::home;
 use crate::engine_error;
 use crate::error::Result;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::never_cache::root_sparing_user_data;
 use super::pnpm_stores::SharedStores;
@@ -10,7 +12,7 @@ use super::tool_command::run_tool_command;
 use super::{
     execute_tool_command, pnpm_stores, root_as_item, run_tool, CleanProvider, DesktopTool,
 };
-use crate::clean::fs_safe::{dir_size_checked, is_dir_safe};
+use crate::clean::fs_safe::{dir_size_checked, dir_size_newest_checked, is_dir_safe};
 use crate::clean::process::command_line_running;
 use crate::clean::scan_context::{LockReason, ScanContext};
 use crate::clean::types::{CleanItem, Evidence, ExecAction, ExecReport, RiskLevel};
@@ -149,6 +151,8 @@ const NPM_LABEL: &str = "npm cache";
 /// prints. Its sibling `_npx` holds the packages `npx` runs, often servers
 /// that keep running (an agent's MCP servers), so it is never offered.
 const NPM_PACKAGES: &str = "_cacache";
+/// npm's cache when npm is not found, so the configured one is unknown.
+const NPM_DEFAULT_DIR: &str = ".npm";
 
 pub struct NpmCache {
     runner: Arc<dyn CommandRunner>,
@@ -176,8 +180,11 @@ impl CleanProvider for NpmCache {
     fn desktop_trash_paths(&self) -> bool {
         true
     }
+    /// Also true without npm when its default cache exists: an npm that was
+    /// removed leaves it behind, and one that only a version manager installed
+    /// is not found by an app opened from Finder.
     fn available(&self) -> bool {
-        self.runner.which("npm")
+        self.runner.which("npm") || home().is_some_and(|h| default_npm_packages(&h).is_some())
     }
     fn required_tool(&self) -> Option<&'static str> {
         Some("npm")
@@ -186,18 +193,34 @@ impl CleanProvider for NpmCache {
         true
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let path = match tool_path(self.runner.as_ref(), "npm", &["config", "get", "cache"])? {
-            Some(p) => p.join(NPM_PACKAGES),
-            None => return Ok(Vec::new()),
-        };
-        Ok(root_sparing_user_data(
-            ctx,
-            &path,
-            NPM_ID,
-            NPM_LABEL,
-            RiskLevel::Review,
-        ))
+        npm_cache(ctx, self.runner.as_ref(), home().as_deref())
     }
+}
+
+/// npm's packages below the cache it names, or below the default one in
+/// `home` when npm is not found. npm checks each package it takes from there
+/// and downloads a missing one again, so a hidden npm loses nothing.
+fn npm_cache(
+    ctx: &ScanContext<'_>,
+    runner: &dyn CommandRunner,
+    home: Option<&Path>,
+) -> Result<Vec<CleanItem>> {
+    let path = if runner.which("npm") {
+        tool_path(runner, "npm", &["config", "get", "cache"])?.map(|path| path.join(NPM_PACKAGES))
+    } else {
+        home.and_then(default_npm_packages)
+    };
+    Ok(path
+        .map(|path| root_sparing_user_data(ctx, &path, NPM_ID, NPM_LABEL, RiskLevel::Review))
+        .unwrap_or_default())
+}
+
+/// The packages in npm's default cache, when it and the folder around it are
+/// real folders.
+fn default_npm_packages(home: &Path) -> Option<PathBuf> {
+    let cache = home.join(NPM_DEFAULT_DIR);
+    let packages = cache.join(NPM_PACKAGES);
+    (is_dir_safe(&cache) && is_dir_safe(&packages)).then_some(packages)
 }
 
 // ---------- pnpm ----------
@@ -451,16 +474,38 @@ const UV_ID: &str = "uv";
 const UV_LABEL: &str = "uv cache";
 const UV_CACHE_DIR: &[&str] = &["cache", "dir"];
 const UV_PRUNE: &[&str] = &["cache", "prune"];
-/// uv's cache when uv is not installed, so the configured one is unknown.
+/// uv's cache when uv is not found, so the configured one is unknown.
 const UV_DEFAULT_DIR: &str = ".cache/uv";
+/// What uv writes in its cache and asks for before it clears one.
+const UV_TAG: &str = "CACHEDIR.TAG";
+const UV_TAG_SIGNATURE: &str = "Signature: 8a477f597d28d172789f06886806bc55";
+/// The folders below uv's cache that hold environments, by release:
+/// `environments-v2`.
+const UV_ENVIRONMENTS: &str = "environments-v";
+/// What makes a folder a Python environment.
+const PYTHON_ENVIRONMENT: &str = "pyvenv.cfg";
+const DAY: i64 = 24 * 60 * 60;
 
 pub struct UvCache {
     runner: Arc<dyn CommandRunner>,
+    home: Option<PathBuf>,
 }
 
 impl UvCache {
     pub fn with_runner(runner: Arc<dyn CommandRunner>) -> Self {
-        Self { runner }
+        Self {
+            runner,
+            home: home(),
+        }
+    }
+
+    /// uv's default cache, when no uv is found to prune it.
+    fn left_behind(&self) -> Option<PathBuf> {
+        let found = self.runner.which("uv");
+        self.home
+            .as_deref()
+            .filter(|_| !found)
+            .and_then(default_uv_cache)
     }
 }
 
@@ -472,7 +517,10 @@ impl CleanProvider for UvCache {
         UV_LABEL
     }
     fn inclusion_reason(&self) -> String {
-        "uv cache entries nothing uses any more; uv cache prune removes them".into()
+        if self.runner.which("uv") {
+            return "uv cache entries nothing uses any more; uv cache prune removes them".into();
+        }
+        "Package cache of a uv that is not found; uv downloads packages again if it returns".into()
     }
     /// Review although a prune removes only unreferenced entries: it is
     /// permanent whichever action is chosen, so `tiny clean` must not tick it
@@ -483,10 +531,14 @@ impl CleanProvider for UvCache {
     fn quit_apps(&self) -> Vec<&'static str> {
         vec!["uv", "uvx"]
     }
-    /// Also true without uv when its default cache exists, so it is still
-    /// reported; it cannot be pruned then.
+    /// Also true without uv when its default cache exists.
     fn available(&self) -> bool {
-        self.runner.which("uv") || home().is_some_and(|h| is_dir_safe(&h.join(UV_DEFAULT_DIR)))
+        self.runner.which("uv") || self.left_behind().is_some()
+    }
+    /// Only without uv: then nothing can prune the cache, and it goes as one
+    /// folder. A uv that is found prunes its own.
+    fn desktop_trash_paths(&self) -> bool {
+        !self.runner.which("uv")
     }
     fn required_tool(&self) -> Option<&'static str> {
         Some("uv")
@@ -495,15 +547,19 @@ impl CleanProvider for UvCache {
         true
     }
     fn discover(&self, ctx: &ScanContext<'_>) -> Result<Vec<CleanItem>> {
-        let Some(h) = home() else {
-            return Ok(Vec::new());
-        };
-        uv_cache(ctx, self.runner.as_ref(), &h)
+        if self.runner.which("uv") {
+            return uv_cache(ctx, self.runner.as_ref());
+        }
+        Ok(self
+            .left_behind()
+            .map(|cache| left_behind_uv_cache(ctx, &cache))
+            .unwrap_or_default())
     }
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_tool_command(self.runner.as_ref(), items, action, UV_ID, "uv", UV_PRUNE)
     }
-    /// Never without uv: its default cache alone stays report only.
+    /// None without uv: its default cache is a folder like any other then
+    /// (`desktop_trash_paths`).
     fn desktop_tool(&self) -> Option<DesktopTool> {
         self.runner.which("uv").then_some(DesktopTool::Prune)
     }
@@ -511,25 +567,115 @@ impl CleanProvider for UvCache {
         run_tool_command(self.runner.as_ref(), "uv", UV_PRUNE)
     }
     fn check_item(&self, path: &Path) -> std::result::Result<(), String> {
-        still_tool_path(self.runner.as_ref(), "uv", UV_CACHE_DIR, path)
+        if self.runner.which("uv") {
+            return still_tool_path(self.runner.as_ref(), "uv", UV_CACHE_DIR, path);
+        }
+        if self.left_behind().as_deref() != Some(path) {
+            return Err("not uv's default cache".into());
+        }
+        let ctx = ScanContext::worker(None);
+        let (_, newest) = dir_size_newest_checked(path, &ctx);
+        if !ctx.take_findings().unreadable.is_empty() {
+            return Err("part of it could not be read".into());
+        }
+        match left_behind_lock(path, newest) {
+            None => Ok(()),
+            Some(LockReason::UsedRecently) => Err("it changed in the last 24 hours".into()),
+            Some(LockReason::Unknown { detail }) => Err(detail),
+            Some(reason) => Err(format!("{reason:?}")),
+        }
     }
 }
 
-/// The cache `uv cache dir` names, which must be absolute, or the default
-/// cache under `home` when uv is not installed. A uv that answers anything
-/// else lists nothing: its configured cache is unknown.
-fn uv_cache(
-    ctx: &ScanContext<'_>,
-    runner: &dyn CommandRunner,
-    home: &Path,
-) -> Result<Vec<CleanItem>> {
-    let path = if runner.which("uv") {
-        match tool_path(runner, "uv", UV_CACHE_DIR)? {
-            Some(path) if path.is_absolute() => path,
-            _ => return Ok(Vec::new()),
+/// uv's default cache below `home`, when every folder to it is real and uv's
+/// own tag in it says that it is a cache.
+fn default_uv_cache(home: &Path) -> Option<PathBuf> {
+    let cache = home.join(UV_DEFAULT_DIR);
+    let real = cache
+        .ancestors()
+        .take_while(|dir| *dir != home)
+        .all(is_dir_safe);
+    let tag = cache.join(UV_TAG);
+    let tagged = real
+        && std::fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file() && meta.len() < 4096)
+        && std::fs::read(&tag).is_ok_and(|text| text.starts_with(UV_TAG_SIGNATURE.as_bytes()));
+    tagged.then_some(cache)
+}
+
+/// The whole cache a missing uv left, or why it stays. "Not found" is no proof
+/// that uv is gone (mise, conda and an app may keep one this cannot see), so a
+/// cache in use within the last day stays.
+fn left_behind_uv_cache(ctx: &ScanContext<'_>, cache: &Path) -> Vec<CleanItem> {
+    let (size, newest) = dir_size_newest_checked(cache, ctx);
+    if size == 0 {
+        return Vec::new();
+    }
+    if let Some(reason) = left_behind_lock(cache, newest) {
+        ctx.note_locked(cache, reason, size);
+        return Vec::new();
+    }
+    ctx.add_root(cache);
+    vec![CleanItem {
+        category_id: UV_ID.to_string(),
+        category_label: UV_LABEL.to_string(),
+        path: cache.to_path_buf(),
+        size,
+        risk: RiskLevel::Review,
+        evidence: Vec::new(),
+    }]
+}
+
+fn left_behind_lock(cache: &Path, newest: Option<i64>) -> Option<LockReason> {
+    match holds_environment(cache) {
+        Ok(false) => {}
+        Ok(true) => {
+            return Some(LockReason::Unknown {
+                detail: "a project may use a Python environment in it".into(),
+            })
         }
-    } else {
-        home.join(UV_DEFAULT_DIR)
+        Err(e) => {
+            return Some(LockReason::Unknown {
+                detail: format!("its environments could not be read: {e}"),
+            })
+        }
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    newest
+        .is_some_and(|at| at > now - DAY)
+        .then_some(LockReason::UsedRecently)
+}
+
+/// Whether the cache holds an environment uv made for a script or a project
+/// (`environments-v2/<name>-<hash>`). A project's `.venv` can be a link to one,
+/// and without uv nothing makes it again. The environments of `uvx` tools are
+/// links one folder deeper, and nothing outside the cache leads to them.
+fn holds_environment(cache: &Path) -> std::io::Result<bool> {
+    for entry in std::fs::read_dir(cache)? {
+        let bucket = entry?;
+        let named = bucket.file_name();
+        if !named.to_string_lossy().starts_with(UV_ENVIRONMENTS) || !is_dir_safe(&bucket.path()) {
+            continue;
+        }
+        for entry in std::fs::read_dir(bucket.path())? {
+            let environment = entry?.path();
+            match std::fs::symlink_metadata(environment.join(PYTHON_ENVIRONMENT)) {
+                Ok(_) => return Ok(true),
+                Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The cache `uv cache dir` names, which must be absolute. A uv that answers
+/// anything else lists nothing: its configured cache is unknown.
+fn uv_cache(ctx: &ScanContext<'_>, runner: &dyn CommandRunner) -> Result<Vec<CleanItem>> {
+    let path = match tool_path(runner, "uv", UV_CACHE_DIR)? {
+        Some(path) if path.is_absolute() => path,
+        _ => return Ok(Vec::new()),
     };
     Ok(prunable_cache(
         ctx,
@@ -614,6 +760,38 @@ mod tests {
         assert_eq!(paths(&items), vec![cache.join("_cacache")]);
     }
 
+    /// npm is gone or hidden: its default package cache is still offered,
+    /// with the same exception for `_npx`.
+    #[test]
+    fn without_npm_its_default_package_cache_is_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join(".npm");
+        for sub in ["_cacache/content-v2", "_npx/0123abcd/node_modules", "_logs"] {
+            std::fs::create_dir_all(cache.join(sub)).unwrap();
+        }
+        let listed = |runner: &MockRunner, home: &Path| {
+            npm_cache(&ScanContext::unchecked(), runner, Some(home)).map(|items| paths(&items))
+        };
+        let missing = MockRunner::new();
+        let offered = listed(&missing, dir.path()).unwrap();
+        assert_eq!(offered, vec![cache.join("_cacache")]);
+        assert!(missing.output_calls.lock().unwrap().is_empty());
+
+        // An npm that answers nothing may keep its cache elsewhere.
+        let silent = MockRunner::new().with_which("npm").with_exit(
+            "npm",
+            &["config", "get", "cache"],
+            0,
+            "",
+        );
+        assert!(listed(&silent, dir.path()).unwrap().is_empty());
+
+        // A link is not followed.
+        let linked = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(&cache, linked.path().join(".npm")).unwrap();
+        assert!(listed(&missing, linked.path()).unwrap().is_empty());
+    }
+
     /// RP-06: a build compiles from the registry sources.
     #[test]
     fn cargo_waits_for_cargo_and_rustc() {
@@ -632,7 +810,7 @@ mod tests {
                 .with_which("uv")
                 .with_exit("uv", UV_CACHE_DIR, 0, &printed(&cache));
         let ctx = ScanContext::unchecked();
-        let items = uv_cache(&ctx, &runner, dir.path()).unwrap();
+        let items = uv_cache(&ctx, &runner).unwrap();
         assert_eq!(paths(&items), vec![cache.clone()]);
         assert_eq!(items[0].risk, RiskLevel::Review);
         assert_eq!(
@@ -655,26 +833,127 @@ mod tests {
                 MockRunner::new()
                     .with_which("uv")
                     .with_exit("uv", UV_CACHE_DIR, status, stdout);
-            let items = uv_cache(&ScanContext::unchecked(), &runner, dir.path()).unwrap();
+            let items = uv_cache(&ScanContext::unchecked(), &runner).unwrap();
             assert!(items.is_empty(), "{status} {stdout:?}");
         }
     }
 
+    /// A cache uv left in `home`, unchanged for two days.
+    fn left_by_uv(home: &Path) -> PathBuf {
+        let cache = home.join(UV_DEFAULT_DIR);
+        std::fs::create_dir_all(cache.join("archive-v0")).unwrap();
+        std::fs::write(cache.join(UV_TAG), UV_TAG_SIGNATURE).unwrap();
+        std::fs::write(cache.join("archive-v0/blob"), vec![1u8; 8192]).unwrap();
+        for file in [UV_TAG, "archive-v0/blob"] {
+            set_age(&cache.join(file), 2 * DAY);
+        }
+        cache
+    }
+
+    fn set_age(file: &Path, seconds: i64) {
+        let at = SystemTime::now() - std::time::Duration::from_secs(seconds as u64);
+        let file = std::fs::File::options().write(true).open(file).unwrap();
+        file.set_modified(at).unwrap();
+    }
+
+    fn without_uv(home: &Path) -> UvCache {
+        UvCache {
+            runner: Arc::new(MockRunner::new()),
+            home: Some(home.to_path_buf()),
+        }
+    }
+
+    /// What a scan without uv offers, and why what it does not offer stays.
+    fn scanned(home: &Path) -> (Vec<PathBuf>, Vec<LockReason>) {
+        let ctx = ScanContext::unchecked();
+        let items = without_uv(home).discover(&ctx).unwrap();
+        let locked = ctx.take_findings().locked;
+        let reasons = locked.into_iter().map(|locked| locked.reason).collect();
+        (paths(&items), reasons)
+    }
+
     #[test]
-    fn without_uv_its_default_cache_is_reported_but_never_pruned() {
+    fn without_uv_its_default_cache_goes_as_a_folder() {
+        use crate::clean::trash_plan::{removal_for, DeleteMode, Removal};
         let dir = tempfile::tempdir().unwrap();
-        let default = dir.path().join(UV_DEFAULT_DIR);
-        std::fs::create_dir_all(&default).unwrap();
-        let runner = Arc::new(MockRunner::new());
-        let items = uv_cache(&ScanContext::unchecked(), runner.as_ref(), dir.path()).unwrap();
-        assert_eq!(paths(&items), vec![default.clone()]);
-        let uv = UvCache::with_runner(runner.clone());
-        assert!(uv.check_item(&default).is_err());
+        let cache = left_by_uv(dir.path());
+        let uv = without_uv(dir.path());
+        assert!(uv.available());
+        assert!(uv.desktop_trash_paths());
+        assert_eq!(uv.desktop_tool(), None);
+        let items = uv.discover(&ScanContext::unchecked()).unwrap();
+        assert_eq!(paths(&items), vec![cache.clone()]);
+        assert_eq!(uv.check_item(&cache), Ok(()));
+        assert!(uv.check_item(&dir.path().join("elsewhere")).is_err());
+        assert_eq!(
+            removal_for(&items[0], &[], DeleteMode::Trash, None),
+            Removal::MoveToTrash
+        );
+        // uv's own command never runs, and nothing stands in for it.
         let report = uv.execute(&items, ExecAction::HardDelete).unwrap();
         assert!(report.removed_paths.is_empty());
-        assert_eq!(report.failed[0].1, "uv was not found; nothing was removed");
-        assert!(calls(&runner).is_empty());
-        assert!(default.exists());
+        assert!(cache.exists());
+    }
+
+    #[test]
+    fn a_found_uv_keeps_its_cache_from_going_as_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = left_by_uv(dir.path());
+        let uv = UvCache {
+            runner: Arc::new(MockRunner::new().with_which("uv")),
+            ..without_uv(dir.path())
+        };
+        assert!(!uv.desktop_trash_paths());
+        assert!(uv.check_item(&cache).is_err(), "uv names no cache");
+    }
+
+    #[test]
+    fn a_cache_used_within_the_last_day_stays_without_uv() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = left_by_uv(dir.path());
+        set_age(&cache.join("archive-v0/blob"), 60);
+        assert_eq!(
+            scanned(dir.path()),
+            (vec![], vec![LockReason::UsedRecently])
+        );
+        assert!(without_uv(dir.path()).check_item(&cache).is_err());
+    }
+
+    /// As uv 0.14 lays them out: a script's or project's environment is a
+    /// folder, a `uvx` tool's is a link one folder deeper.
+    #[test]
+    fn a_cache_with_a_projects_environment_stays_without_uv() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = left_by_uv(dir.path());
+        let tool = cache.join("environments-v2/62d60e549a3c48c9");
+        std::fs::create_dir_all(&tool).unwrap();
+        std::os::unix::fs::symlink("../../archive-v0/x", tool.join("f9f1a148b2a4282b")).unwrap();
+        assert_eq!(scanned(dir.path()), (vec![cache.clone()], vec![]));
+
+        let project = cache.join("environments-v2/app-0cccf39194affe07");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join(PYTHON_ENVIRONMENT), "home = /usr").unwrap();
+        set_age(&project.join(PYTHON_ENVIRONMENT), 2 * DAY);
+        let (items, reasons) = scanned(dir.path());
+        assert!(items.is_empty());
+        assert!(matches!(&reasons[..], [LockReason::Unknown { .. }]));
+        assert!(without_uv(dir.path()).check_item(&cache).is_err());
+    }
+
+    #[test]
+    fn only_a_real_folder_with_uvs_tag_counts_as_its_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = left_by_uv(dir.path());
+        std::fs::write(cache.join(UV_TAG), "mine").unwrap();
+        assert!(!without_uv(dir.path()).available(), "not uv's tag");
+        assert_eq!(scanned(dir.path()), (vec![], vec![]));
+
+        let real = tempfile::tempdir().unwrap();
+        left_by_uv(real.path());
+        let linked = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(real.path().join(".cache"), linked.path().join(".cache"))
+            .unwrap();
+        assert_eq!(scanned(linked.path()), (vec![], vec![]));
     }
 
     #[test]

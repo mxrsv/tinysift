@@ -69,6 +69,11 @@ Things that are not obvious from reading one file.
   shell's folder.
 - **uv in Trash mode moves the whole cache folder** to the Trash, since a prune has no Trash
   route; only Permanent mode runs `uv cache prune`.
+- **A tool that is not found is not proof that it is gone.** An app opened from Finder sees no npm of nvm, and no uv of mise
+  or conda. npm's `_cacache` is offered anyway: npm checks what it reads there and downloads the rest. uv's default cache goes only
+  when nothing in it changed for a day and no folder in `environments-v*` holds a `pyvenv.cfg`: a project's `.venv` can be a
+  link to one, and without uv nothing makes it again. A `uvx` tool's environment is a link one folder deeper and does not count
+  ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - **Homebrew's list outlives the provider.** `brew cleanup --prune=30 --dry-run` (about 5 s) runs
   at the scan; a Clean within a preview's lifetime (15 minutes) sizes that same list right before
   and right after the cleanup, so it spawns `brew` once, for the cleanup. The list lives in a

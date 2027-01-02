@@ -144,6 +144,10 @@ along. Those overlapping selections are retained and explained in the final repo
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live. `npx-packages` lists those, one
   folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
   package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
+- `npm` and `uv` also list the cache a tool left at its default place when `sift` does not find the tool: `~/.npm/_cacache`
+  and `~/.cache/uv`. Without uv nothing can prune its cache, so the whole folder goes, to the Trash or for good as you choose. It
+  stays when it changed in the last day, when it holds an environment uv made for a script or a project, and when
+  uv's own tag file is not in it ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
@@ -279,7 +283,7 @@ private-looking downloads and never ticks them for you.
   `time-machine-local` deletes local snapshots; `simulator-devices` deletes, one by one with
   `xcrun simctl delete`, the simulators that Xcode reports unavailable; `simulator-runtimes` deletes runtimes no simulator uses (`simctl`
   finishes the removal in the background); `conda-cache` runs `conda clean --all --yes`; `rustup-toolchains` runs
-  `rustup toolchain uninstall`; `uv` runs `uv cache prune` and `pnpm` runs
+  `rustup toolchain uninstall`; `uv` runs `uv cache prune` (when uv is found) and `pnpm` runs
   `pnpm store prune`, which remove only entries nothing references; `bun-cache` runs
   `bun pm cache rm` and `pip-cache` runs `pip3 cache purge`, which empty the whole cache
   (`pip-cache` only through a Homebrew or Command Line Tools `pip3`, and only when

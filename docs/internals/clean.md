@@ -571,7 +571,8 @@ real `pnpm-native` as a child that a plain kill would leave pruning; the CLI's r
 terminal's group so Ctrl-C reaches the tool. A prune is measured among the
 slow checks like every removal that frees space, and once more afterwards. A prune walks the
 cache twice. A tool that cannot be found keeps the row report only; the app never deletes a tool's store
-by hand. `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm, then
+by hand. uv is the exception: without it `desktop_trash_paths()` is true and its default cache goes as a folder
+([traps](traps.md#deletion)). `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm, then
 `/opt/homebrew/bin` and `/usr/local/bin`, then per-user folders (uv in `~/.local/bin` and
 `~/.cargo/bin`; pnpm in `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.volta/bin`), because a
 Finder-launched app has a minimal `PATH`. `pip-cache` names its `pip3` by absolute path instead
