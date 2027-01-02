@@ -104,7 +104,8 @@ import TinyEngine
         for end in ["slow ports", "failed", "hidden"] {
             let engine = ScriptedProcessEngine()
             let state = AppState(processEngine: engine)
-            await engine.next(.success(FfiProcessSnapshot(processes: [], sampledAt: 10, cpuMeasured: false, systemUsage: usage)))
+            state.readsAgents = true
+            await engine.next(.success(FfiProcessSnapshot(processes: [agent], sampledAt: 10, cpuMeasured: false, systemUsage: usage)))
             if end == "slow ports" { await engine.delayProbe(detail: false, fails: false, process: agent) }
             await engine.hold(call: 1)
             await engine.hold(call: 2)
@@ -113,8 +114,11 @@ import TinyEngine
             if end == "failed" { await engine.next(.failure(CocoaError(.fileReadUnknown))) }
             await engine.release(call: 1)
             await engine.waitForCall(2)
-            try check(state.systemUsage != nil, "\(end): memory shows first")
-            if end == "hidden" { state.visible = false }
+            try check(state.systemUsage != nil && state.openingSessions?.count == 1, "\(end): memory and the open sessions show first")
+            if end == "hidden" {
+                state.visible = false
+                try check(state.openingSessions == nil, "the count leaves with the window")
+            }
             await engine.release(call: 2)
             if end == "slow ports" {
                 for _ in 0..<200 where state.sampledAt == nil { try await Task.sleep(for: .milliseconds(5)) }

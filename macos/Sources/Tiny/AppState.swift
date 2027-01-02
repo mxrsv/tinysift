@@ -1116,6 +1116,8 @@ final class AppState {
         if windowChanged || next.any != previous.any {
             visibleInterval += 1
             popoverFresh = false
+            // A launch hidden between its sample and its sessions' folders would show this count again, hours old.
+            openingSessions = nil
         }
         if windowChanged {
             snapshotIsCurrent = false
