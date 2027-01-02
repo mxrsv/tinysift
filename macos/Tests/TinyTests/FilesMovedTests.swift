@@ -16,11 +16,12 @@ import TinyEngine
         try await clonesWaitForTheNextScan()
         try await aFolderThatLostAFileIsNoCopy()
         try await aCopyLeavesWithItsOriginal()
+        try await aCopyLeavesWithAnOriginalThisPageMoves()
         try await twoUndosKeepEachOthersCopiesOut()
         try await aNewScanForgetsWhatWasTaken()
-        print("PASS: 11 files moved checks (paths inside a folder, a Large Files move leaves Duplicates and the total and Undo brings it back, a "
+        print("PASS: 12 files moved checks (paths inside a folder, a Large Files move leaves Duplicates and the total and Undo brings it back, a "
               + "Duplicates move leaves Large Files, a folder's move leaves the home's lists, another copy stays when the keeper is gone, clones wait, "
-              + "a folder that lost a file, a copy whose original is gone, two Undos, a new scan)")
+              + "a folder that lost a file, a copy whose original is gone, moved elsewhere or here, two Undos, a new scan)")
     }
 
     private static func pathsHoldWhatIsInside() throws {
@@ -239,6 +240,18 @@ import TinyEngine
         try check(files.found.isEmpty, "it waits for the other Undo: \(files.found)")
         files.returnedElsewhere(paths: [folder("Downloads/set/a.txt"), original])
         try check(files.found.map(\.path) == [copy, zip] && files.picked.isEmpty, "then both are listed once: \(files.found)")
+    }
+
+    private static func aCopyLeavesWithAnOriginalThisPageMoves() async throws {
+        let original = folder("Movies/film.mp4"), copy = folder("Movies/film.mov")
+        let rig = await make(files: [file(original, 4 * gb), file(copy, 3 * gb, keeper: original)], copies: [])
+        let files = rig.state.largeFiles
+        defer { rig.end() }
+        await files.scan(in: nil)?.value
+        try await move(original, in: files)
+        try check(files.found.isEmpty && files.lastMove?.moved == 1, "the copy is the last one now, and only the original moved: \(files.found)")
+        await files.undo()?.value
+        try check(files.found.map(\.path) == [original, copy] && files.picked.isEmpty, "Undo lists both again, once: \(files.found)")
     }
 
     private static func twoUndosKeepEachOthersCopiesOut() async throws {
