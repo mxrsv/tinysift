@@ -906,7 +906,7 @@ struct BoardReviewSheetHost: View {
 
     /// The free space asked for in Search, while the sheet is the one it opened (D371).
     private var goalTarget: UInt64? {
-        guard SpaceGoalSwitch.isOn, case .goal(let target, _) = focus else { return nil }
+        guard case .goal(let target, _) = focus else { return nil }
         return target
     }
 

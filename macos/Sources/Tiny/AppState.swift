@@ -9,6 +9,8 @@ protocol ProcessEngine: Sendable {
     func listeners() async throws -> FfiListeners
     /// The folders agent sessions run from, for naming them; a PID that cannot be read has no entry.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String]
+    /// The same for exact processes: one whose PID now belongs to another process has no entry.
+    func workingDirectories(of identities: [ProcessIdentity]) async -> [UInt32: String]
     /// The machine's totals without walking processes, read between process reads (SP96); `nil` when the engine has none.
     func totals() async -> FfiSystemUsage?
     /// Only these processes, read for the open detail panel at the totals' pace (DA-core3, SP96); a PID not yet measured says so
@@ -19,6 +21,8 @@ protocol ProcessEngine: Sendable {
 extension ProcessEngine {
     /// An engine that cannot read folders leaves every session's folder unknown.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String] { [:] }
+    /// An engine that cannot check identities trusts the PIDs.
+    func workingDirectories(of identities: [ProcessIdentity]) async -> [UInt32: String] { await workingDirectories(identities.map(\.pid)) }
     /// An engine without a totals read leaves the totals at the last process read's.
     func totals() async -> FfiSystemUsage? { nil }
     /// An engine without a PID read leaves the open panel on the last list read's figures.
@@ -396,7 +400,7 @@ final class AppState {
     var machine: MachineRecorder? {
         didSet { machine?.onDisk = { [weak self] in self?.storage.adopt(capacity: $0) } }
     }
-    /// What each app used over the week (D372); nil while `AppHistorySwitch` is off, and in the checks and scenes.
+    /// What each app used over the week (D372); nil before the first background reading, and in the checks and scenes.
     var appHistory: AppHistoryKeeper?
     /// Its file; a check passes its own or none.
     @ObservationIgnored var appHistoryStore = AppHistoryStore.standard()
@@ -729,9 +733,9 @@ final class AppState {
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
         worktrees.scanElsewhere = { [weak self] in self?.runningScans.first?.holdsUp }
         // A worktree takes its build output with it, which Smart Clean and Projects both list.
-        worktrees.movedPaths = { [weak self] paths in
-            for state in self?.everyCleanState ?? [] { state.removedElsewhere(paths: paths) }
-        }
+        worktrees.movedPaths = { [weak self] in self?.filesMoved($0, by: nil) }
+        shareMoves(of: largeFiles)
+        shareMoves(of: duplicates)
         projects.sessions = { [weak self] in self?.agentSessions ?? [] }
         projects.readsWorktrees = { [weak self] in self?.projectsReadWorktrees == true }
         nameTrashedWorktrees(in: clean)
@@ -1372,7 +1376,7 @@ final class AppState {
                 resumed = false
                 let (discarded, over) = try await listForHistory()
                 // The history alone keeps it: it covers the time nothing was open.
-                if AppHistorySwitch.isOn, appHistory != nil { await keepInAppHistory(discarded, over: over) }
+                if appHistory != nil { await keepInAppHistory(discarded, over: over) }
                 try Task.checkCancellation()
                 guard interval == visibleInterval else { return }
             }
@@ -1412,8 +1416,8 @@ final class AppState {
         lastPortsProbe = now
         do {
             let result = try await processEngine.listeners()
-            let holders = PortReachSwitch.isOn ? Set(result.listeners.filter { $0.process != nil }.map(\.pid)).sorted() : []
-            let folders = holders.isEmpty ? [:] : await processEngine.workingDirectories(holders)
+            let holders = PortReachSwitch.isOn ? Array(Set(result.listeners.compactMap { $0.process?.identity })) : []
+            let folders = holders.isEmpty ? [:] : await processEngine.workingDirectories(of: holders)
             try Task.checkCancellation()
             guard interval == visibleInterval else { return }
             applyListeners(result, folders: folders)

@@ -79,6 +79,10 @@ struct EngineTests {
         } catch is EngineError {
             // Expected identity mismatch.
         }
+        let folders = await engine.workingDirectories(of: [own.identity])
+        try check(folders[own.pid] != nil, "a process still running keeps its folder")
+        let reused = await engine.workingDirectories(of: [wrong])
+        try check(reused.isEmpty, "a reused PID names no folder")
     }
 
     /// Signals only a child spawned here. SIGTERM is ignored and survives `exec`,

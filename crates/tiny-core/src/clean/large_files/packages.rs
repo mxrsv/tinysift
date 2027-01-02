@@ -5,9 +5,11 @@
 use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
+
+use crate::clean::fs_safe::{FileIdentity, PathFingerprint};
 
 use super::discovery::is_dataless;
 
@@ -123,19 +125,21 @@ pub fn stamp(dir: &Path, cancel: Option<&AtomicBool>) -> Result<PackageStamp, Un
 
 /// True when every regular file in `dir` is one `known` holds; false when
 /// that cannot be told.
-pub(super) fn holds_only(dir: &Path, known: &HashSet<PathBuf>) -> bool {
+pub(super) fn holds_only(dir: &Path, known: &HashSet<FileIdentity>) -> bool {
     let mut pending = vec![dir.to_path_buf()];
     while let Some(folder) = pending.pop() {
         let Ok(entries) = fs::read_dir(&folder) else {
             return false;
         };
         for entry in entries {
-            let Ok((path, kind)) = entry.and_then(|e| Ok((e.path(), e.file_type()?))) else {
+            let Ok((path, meta)) = entry.and_then(|e| Ok((e.path(), e.metadata()?))) else {
                 return false;
             };
-            if kind.is_dir() {
+            if meta.is_dir() {
                 pending.push(path);
-            } else if !known.contains(&path) && path.file_name() != Some(".DS_Store".as_ref()) {
+            } else if !known.contains(&PathFingerprint::of(&meta).identity())
+                && path.file_name() != Some(".DS_Store".as_ref())
+            {
                 return false;
             }
         }
