@@ -614,7 +614,7 @@ struct BoardToolRow<Picture: View, Hover: View, Details: View>: View {
                     // Focus is `statsActivatable`'s tint, never a ring; Space is Quick Look (or the tool's own), Return and a click open the details.
                     .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover, focus: focus, id: id,
                                       focusShown: { focused = $0 }, onSpace: quickLook ?? onSpace, onDoubleClick: {}, action: disclose)
-                    .accessibilityElement(children: .ignore)
+                    .accessibilityPress(disclose)
                     .accessibilityLabel(spoken)
                     .accessibilityValue(open ? "expanded" : "collapsed")
                     .accessibilityAddTraits(.isButton)
@@ -807,7 +807,7 @@ struct BoardToolMoreLine: View {
             .padding(.vertical, Theme.Space.s1 / 2).padding(.horizontal, Theme.Space.s1)
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.small, action: action)
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(action)
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
             if let selected {

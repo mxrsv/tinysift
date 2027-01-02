@@ -531,7 +531,7 @@ private struct BoardStayedRowView<Action: View>: View {
             .statsActivatable(cornerRadius: Theme.Radius.small) { expanded.toggle() }
             .padding(.leading, Self.lead - Theme.Space.s1)
             .frame(minHeight: BoardLayout.sheetItemMore, alignment: .leading)
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress { expanded.toggle() }
             .accessibilityLabel(title)
             .accessibilityAddTraits(.isButton)
         }
@@ -571,7 +571,7 @@ private struct BoardStayedItemRow: View {
         .statsActivatable(cornerRadius: 0, focusTint: Theme.Look.Board.rowHover, focus: focus, id: item.id) {
             focus.wrappedValue = item.id
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { focus.wrappedValue = item.id }
         .accessibilityLabel([item.name, caption, item.size].compactMap { $0 }.joined(separator: ", "))
         .modifier(BoardRevealAction(title: CleanFailureGroup.Action.reveal(item.path).title, shown: !gone, reveal: reveal))
     }

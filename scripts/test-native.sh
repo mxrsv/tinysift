@@ -150,6 +150,9 @@ python3 "$ROOT/scripts/check-token-values.py"
 # reason, and a scene per table in scripts/table-scenes.txt (the render below holds each to 60 rows).
 python3 "$ROOT/scripts/check-scroll-views.py" --self-test
 python3 "$ROOT/scripts/check-scroll-views.py"
+# A control whose VoiceOver element is made anew keeps its press: `.accessibilityPress`, never a bare `children: .ignore` after the click.
+python3 "$ROOT/scripts/check-voiceover-press.py" --self-test
+python3 "$ROOT/scripts/check-voiceover-press.py"
 # Each scene's `.view`/`.specimen` type is one the app reaches outside snapshot code (R3 of spec 2026-12-05-snapshot-scenes-follow-app);
 # its pages, the popover and Settings sections are `SceneSurfaceTests` in native-checks.
 python3 "$ROOT/scripts/check-scene-views.py" --self-test
