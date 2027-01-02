@@ -106,7 +106,7 @@ What starts by itself, the app behind it, and a switch to turn it off.
 <td width="50%" valign="top">
 <img src=".github/readme/features/cpu-memory.webp" width="100%" alt="CPU and Memory, illustration with sample data: CPU at 36 percent, 14.9 GB of memory, an hour's chart and the busiest apps"><br>
 <b>CPU and Memory</b><br>
-The apps and agents using the most now, with Quit on each app, and which one was behind a busy hour, day or week. Battery, Network, Heat and Ports open too.
+The apps and agents using the most now, with Quit on each app, and which one was behind a busy moment in the last hour, day or week. Battery, Network, Heat and Ports open too.
 </td>
 <td width="50%" valign="top">
 <img src=".github/readme/features/agent-limits.webp" width="100%" alt="Agent limits, illustration with sample data: Claude Code with 82 percent of its weekly limit left, Codex with 50 percent of its 5-hour limit left"><br>
