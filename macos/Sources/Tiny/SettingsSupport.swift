@@ -24,10 +24,11 @@ struct AppMetadata: Equatable {
 }
 
 /// Explicit browser navigation, shared by Settings and Help. Nothing is opened while constructing a view.
+/// `ref` tells the website that the visit came from the app; it is the same for everyone and names nothing else.
 @MainActor enum SupportNavigation {
-    static let userGuide = URL(string: "https://tinysift.app/docs")!
-    static let privacyPolicy = URL(string: "https://tinysift.app/privacy")!
-    static let changelog = URL(string: "https://tinysift.app/changelog")!
+    static let userGuide = URL(string: "https://tinysift.app/docs?ref=tinysift-app")!
+    static let privacyPolicy = URL(string: "https://tinysift.app/privacy?ref=tinysift-app")!
+    static let changelog = URL(string: "https://tinysift.app/changelog?ref=tinysift-app")!
 
     @discardableResult
     static func open(_ url: URL,
