@@ -46,6 +46,14 @@ import TinyEngine
         let opening = BoardGrowth.size(in: room(BoardGrowth.opening.width, BoardGrowth.opening.height))
         try check(opening.growth > 1.19 && opening.growth < 1.22, "a fifth larger as the window first opens: \(opening.growth)")
         try check(BoardGrowth.size(in: room(5000, 5000)).growth <= BoardGrowth.most + 0.001, "a wall of a screen stops at the most")
+        // A drag point by point, across and then down: most of its points lay out nothing.
+        var drag: [BoardTileSize] = []
+        for point in stride(from: CGFloat(0), to: 200, by: 1) {
+            drag.append(BoardGrowth.size(in: room(960 + point, 880)))
+            drag.append(BoardGrowth.size(in: room(1512, 780 + point)))
+        }
+        let across = stride(from: 2, to: drag.count, by: 1).filter { drag[$0] != drag[$0 - 2] }.count
+        try check(across < drag.count / 4, "a drag of \(drag.count) points lays the tiles out \(across) times")
         for width in stride(from: CGFloat(800), through: 2600, by: 37) {
             for height in stride(from: CGFloat(600), through: 1500, by: 41) {
                 let area = room(width, height), size = BoardGrowth.size(in: area), strip = BoardGrowth.strip(size)

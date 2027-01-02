@@ -41,9 +41,10 @@ enum BoardGrowth {
         let growth = max(1, min(wide, tall, most))
         let whole = (growth / step).rounded(.down) * step
         let scale = least.scale * max(1, whole)
-        let strip = max(strip(BoardTileSize(scale: scale, cell: least.cell, onBoard: true)), min(room, BoardLayout.Tabs.strip * growth * widest))
+        // From the stepped scale and to a whole point, or the cell would change with every point of the drag.
+        let strip = min(room, BoardLayout.Tabs.strip * max(1, whole) * widest)
         let cell = (strip / scale - 2 * BoardLayout.stripPadding - CGFloat(BoardGrid.columns - 1) * BoardLayout.gap) / CGFloat(BoardGrid.columns)
-        return BoardTileSize(scale: scale, cell: max(least.cell, cell), onBoard: true)
+        return BoardTileSize(scale: scale, cell: least.cell + max(0, (cell - least.cell).rounded(.down)), onBoard: true)
     }
 
     /// A tab's strip at `size`, in the window's points.

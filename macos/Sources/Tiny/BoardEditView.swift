@@ -75,7 +75,7 @@ private struct BoardEditStrip: View {
             .strokeBorder(Theme.Look.Board.tileRim, style: BoardLayout.Edit.dash)
             .frame(width: size.cell * size.scale, height: BoardLayout.tileHeight * size.scale)
             .overlay {
-                Text(BoardEditCopy.emptyStrip).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                Text(BoardEditCopy.emptyStrip).font(.scaled(.caption, by: size.growth)).foregroundStyle(Theme.Look.Board.caption)
                     .multilineTextAlignment(.center).padding(.horizontal, Theme.Space.s3)
             }
             .accessibilityElement(children: .ignore)
@@ -213,7 +213,7 @@ struct BoardTray: View {
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: BoardLayout.gap * scale) {
                 if lines.isEmpty {
-                    Text("Tiles you hide wait here").font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption)
+                    Text("Tiles you hide wait here").font(.scaled(.caption, by: size.growth)).foregroundStyle(Theme.Look.Board.caption)
                         .frame(width: size.cell * scale, height: BoardLayout.tileHeight * scale)
                 }
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
