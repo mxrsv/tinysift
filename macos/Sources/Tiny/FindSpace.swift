@@ -40,6 +40,8 @@ struct FindSpaceItem: Equatable, Identifiable {
     var isPicked = false
     /// Only part of a group is ticked, in Smart Clean's own sheet.
     var isPartly = false
+    /// What a group partly ticked could give in all; nil where that is `bytes`.
+    var available: UInt64?
     /// The file Quick Look opens; nil for a group.
     var path: String?
     /// A group's symbol.
@@ -73,7 +75,7 @@ enum FindSpaceList {
             // The keeper is part of the name: another keeper is another question.
             let id = FindSpaceItem.copiesID([group.keeperMember?.path ?? ""] + paths)
             return FindSpaceItem(id: id, source: .copies(group: group.id), name: group.name,
-                                 caption: paths.count == 1 ? "An extra copy, one stays" : "\(paths.count) extra copies, one stays",
+                                 caption: paths.count == 1 ? "An extra copy, one stays" : "\(ResourceFormat.count(paths.count)) extra copies, one stays",
                                  bytes: group.extra, mark: group.figures.exact ? .exact : .upTo, isPicked: picked.contains(id), path: first)
         }
     }
@@ -104,9 +106,11 @@ struct FindSpaceResult: Equatable {
     var trashedMark: CleanSizeMark = .exact
     /// What macOS removes by itself after the run (simulator systems).
     var requested: UInt64 = 0
+    /// Items Smart Clean took, those with no bytes too.
+    var removed: UInt64 = 0
     var problems: [String] = []
 
-    var didNothing: Bool { freed == 0 && trashed == 0 && requested == 0 }
+    var didNothing: Bool { freed == 0 && trashed == 0 && requested == 0 && removed == 0 }
 }
 
 @MainActor @Observable
@@ -190,6 +194,7 @@ final class FindSpaceState {
     /// Cancelled, or no confirmation came: the picks stand.
     func backToPicking(_ problem: String? = nil) {
         phase = .picking
+        stopping = false
         self.problem = problem
     }
 
@@ -202,6 +207,7 @@ final class FindSpaceState {
             backToPicking(result.problems.isEmpty ? FindSpaceSheet.nothingCleaned : result.problems.joined(separator: " "))
         } else {
             picked = []
+            stopping = false
             defaults.removeObject(forKey: Self.goalKey)
             phase = .done(result)
         }
@@ -223,6 +229,8 @@ struct FindSpaceSheet: Equatable {
         let share: Double
         let isSafe: Bool
         let symbol: String
+        /// The file whose picture stands on it; nil for a group.
+        let path: String?
     }
 
     let goal: UInt64
@@ -239,7 +247,8 @@ struct FindSpaceSheet: Equatable {
     var pickedItems: [FindSpaceItem] { items.filter(\.isPicked) }
     var picked: UInt64 { Self.sum(pickedItems) }
     var pickedMark: CleanSizeMark { CleanSizeMark.combined(pickedItems.map(\.mark)) }
-    var found: UInt64 { Self.sum(items) }
+    /// What everything would give, a group partly ticked in full.
+    var found: UInt64 { items.reduce(UInt64(0)) { $0.saturatingAdd(max($1.bytes, $1.available ?? 0)) } }
     var isReached: Bool { picked >= goal }
     /// Everything together stays under the goal.
     var isShort: Bool { found < goal }
@@ -253,7 +262,7 @@ struct FindSpaceSheet: Equatable {
     /// Where the goal stands on the bar, 0 to 1.
     var goalShare: Double { min(1, Double(goal) / whole) }
     var segments: [Segment] {
-        (safe + yours).filter { $0.isPicked && $0.bytes > 0 }.map { .init(id: $0.id, share: Double($0.bytes) / whole, isSafe: $0.isSafe, symbol: $0.symbol) }
+        (safe + yours).filter { $0.isPicked && $0.bytes > 0 }.map { .init(id: $0.id, share: Double($0.bytes) / whole, isSafe: $0.isSafe, symbol: $0.symbol, path: $0.path) }
     }
 
     // MARK: Words
@@ -306,7 +315,7 @@ struct FindSpaceSheet: Equatable {
     private static func headline(_ result: FindSpaceResult) -> String {
         if result.freed > 0 { return "\(CleanFigure.amount(result.freed, mark: result.freedMark)) freed" }
         if result.trashed > 0 { return "\(CleanFigure.amount(result.trashed, mark: result.trashedMark)) moved to the Trash" }
-        return "macOS is removing \(CleanFigure.sizeText(result.requested))"
+        return result.requested > 0 ? "macOS is removing \(CleanFigure.sizeText(result.requested))" : "Cleaned"
     }
 
     private func resultLine(_ result: FindSpaceResult) -> String {
@@ -341,7 +350,7 @@ struct FindSpaceSheet: Equatable {
         let count = files.count + Set((copies?.items ?? []).map { "\($0.groupId)/\($0.memberId)" }).count
         guard smart != nil || count > 0 else { return ConfirmationCopy(title: "", message: "", confirmLabel: clean, isDestructive: false) }
         let exact = files.allSatisfy(\.freesIsExact) && copies?.freesIsExact != false
-        let size = CleanFigure.amount(moving, mark: exact ? .exact : .upTo), items = count == 1 ? "1 file" : "\(count) files"
+        let size = CleanFigure.amount(moving, mark: exact ? .exact : .upTo), items = count == 1 ? "1 file" : "\(ResourceFormat.count(count)) files"
         let trash = count == 0 ? "" : "\(items), \(size), \(count == 1 ? "goes" : "go") to the Trash. The space is free once you empty it."
         let rows = files.sorted { $0.freesBytes > $1.freesBytes }.map { file in
             ConfirmationCopy.Row(id: file.path, title: file.title, caption: FolderScopePath.display((file.path as NSString).deletingLastPathComponent),

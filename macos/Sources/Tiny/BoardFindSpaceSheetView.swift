@@ -76,7 +76,7 @@ struct BoardFindSpaceSheetView: View {
                 if !sheet.safe.isEmpty { section(FindSpaceSheet.safeTitle, FindSpaceSheet.safeLine, sheet.safe) }
                 if !sheet.yours.isEmpty { section(FindSpaceSheet.yoursTitle, FindSpaceSheet.yoursLine, shownYours) }
                 if shownYours.count < sheet.yours.count {
-                    BoardSheetButton(title: "Show \(sheet.yours.count - shownYours.count) more") { showsAll = true }
+                    BoardSheetButton(title: "Show \(ResourceFormat.count(sheet.yours.count - shownYours.count)) more") { showsAll = true }
                 }
                 ForEach(sheet.notes, id: \.self) { note in
                     Text(note).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
@@ -120,49 +120,67 @@ struct BoardFindSpaceSheetView: View {
     }
 }
 
-/// The tall bar: one part per pick, green for what the Mac makes again and blue for the person's own, up to the goal's line.
+/// The tall bar: one part per pick with its picture, green for what the Mac makes again and blue for the person's own. The line is the goal;
+/// once the picks reach it the bar has a green rim.
 private struct FindSpaceBar: View {
     let sheet: FindSpaceSheet
+    private typealias Size = BoardLayout.FindSpace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s1) {
+        let shape = RoundedRectangle(cornerRadius: Size.barRadius)
+        VStack(alignment: .leading, spacing: Theme.Space.s2) {
             GeometryReader { box in
-                let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius)
+                let room = max(0, box.size.width - 2 * Size.barInset)
                 ZStack(alignment: .leading) {
-                    Theme.Look.Board.barTrack
+                    shape.fill(Theme.Look.Board.barTrack)
                     HStack(spacing: 0) {
                         ForEach(sheet.segments) { part in
-                            let width = part.share * box.size.width
-                            Rectangle().fill(part.isSafe ? Theme.Look.Board.cleanable : Theme.Look.Board.action)
-                                .overlay {
-                                    if width > BoardLayout.FindSpace.symbolRoom {
-                                        Image(systemName: part.symbol).font(.icon(.small)).foregroundStyle(Theme.Look.Board.onAction)
-                                    }
-                                }
-                                .overlay(alignment: .trailing) { Theme.Look.Board.sheet.frame(width: min(1, width)) }
-                                .frame(width: width)
+                            let width = part.share * room
+                            piece(part, width: max(1, width - Size.barGap)).frame(width: width, alignment: .leading)
                         }
                     }
+                    .padding(Size.barInset)
+                    if sheet.isReached {
+                        shape.strokeBorder(Theme.Look.Board.cleanable, lineWidth: BoardLayout.selectedRing)
+                            .shadow(color: Theme.Look.Board.cleanable, radius: Theme.Space.s2)
+                    }
                     if sheet.goalShare < 1 {
-                        Theme.Look.Board.value.frame(width: BoardLayout.FindSpace.goalLine).offset(x: sheet.goalShare * box.size.width)
+                        Capsule().fill(Theme.Look.Board.value).frame(width: Size.goalLine, height: box.size.height + 2 * Size.goalOut)
+                            .offset(x: Size.barInset + sheet.goalShare * room - Size.goalLine / 2)
                     }
                 }
-                .clipShape(shape)
             }
-            .frame(height: BoardLayout.FindSpace.bar)
-            HStack {
-                Text(sheet.pickedText)
-                Spacer(minLength: Theme.Space.s3)
-                Text(sheet.goalText)
-            }
-            .font(.scaled(.body)).numerals().foregroundStyle(Theme.Look.Board.caption)
+            .frame(height: Size.bar)
+            Text(sheet.pickedText).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    GeometryReader { box in
+                        let end = sheet.goalShare * box.size.width + Size.goalWords
+                        Text(sheet.goalText).fixedSize().frame(width: min(box.size.width, max(end, Size.goalWordsFrom)), alignment: .trailing)
+                    }
+                }
+                .font(.scaled(.body, .title)).numerals().foregroundStyle(Theme.Look.Board.label)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(sheet.spokenBar)
     }
+
+    private func piece(_ part: FindSpaceSheet.Segment, width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: min(Size.barRadius - Size.barInset, width / 2)).fill(part.isSafe ? Theme.Look.Board.cleanable : Theme.Look.Board.action)
+            .overlay {
+                if width >= Size.mark + Theme.Space.s2 {
+                    if let path = part.path {
+                        ItemIcon(source: FilePicture.source(path), size: CGSize(width: Size.mark, height: Size.mark))
+                    } else {
+                        Image(systemName: part.symbol).font(.icon(.medium)).foregroundStyle(Theme.Look.Board.onAction)
+                    }
+                }
+            }
+            .frame(width: width)
+    }
 }
 
-/// One thing to pick: its picture, size and name. A click anywhere picks it; the eye opens Quick Look.
+/// One thing to pick: its picture, size and name. A click anywhere picks it; the eye opens Quick Look. What the Mac makes again has no picture
+/// to check, so it is a low card.
 private struct FindSpaceCard: View {
     let item: FindSpaceItem
     let pick: () -> Void
@@ -172,19 +190,16 @@ private struct FindSpaceCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Look.Board.rowRadius)
         Button(action: pick) {
-            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
-                picture.frame(maxWidth: .infinity).frame(height: BoardLayout.FindSpace.picture.height).padding(.bottom, Theme.Space.s2)
-                Text(CleanFigure.amount(item.bytes, mark: item.mark)).font(.scaled(.lead, .title)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1)
-                Text(item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).truncationMode(.middle).mayCutOff()
-                // A line of its own also where there is nothing to say, so the cards of a row keep one height.
-                Text(item.caption.isEmpty ? " " : item.caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
-            }
-            .padding(Theme.Space.s3)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.row, in: shape)
-            .overlay { if item.isPicked { shape.strokeBorder(Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing) } }
-            .overlay(alignment: .topLeading) { LookTickBox(mark: item.isPartly ? .mixed : item.isPicked ? .on : .off, round: true).padding(Theme.Space.s2) }
-            .contentShape(shape)
+            Group { if item.isSafe { low } else { tall } }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(hovering ? Theme.Look.Board.buttonHover : Theme.Look.Board.row)
+                .clipShape(shape)
+                .overlay {
+                    if item.isPicked {
+                        shape.strokeBorder(item.isSafe ? Theme.Look.Board.cleanable : Theme.Look.Board.action, lineWidth: BoardLayout.selectedRing)
+                    }
+                }
+                .contentShape(shape)
         }
         .buttonStyle(.handPlain)
         .onHover { hovering = $0 }
@@ -192,18 +207,66 @@ private struct FindSpaceCard: View {
         .accessibilityLabel([item.name, CleanSizeMark.spoken(written: CleanFigure.amount(item.bytes, mark: item.mark)), item.caption]
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(item.isPicked ? .isSelected : [])
-        .overlay(alignment: .topTrailing) {
-            if let look { BoardSheetButton(symbol: "eye", label: "Look at \(item.name)", action: look).help("Quick Look").padding(Theme.Space.s1) }
+        .overlay(alignment: .topLeading) {
+            if let look {
+                BoardSheetButton(symbol: "eye", label: "Look at \(item.name)", action: look).background(Theme.scrim, in: Circle())
+                    .help("Quick Look").padding(Theme.Space.s2)
+            }
         }
+    }
+
+    private var low: some View {
+        HStack(spacing: Theme.Space.s2) {
+            Image(systemName: item.symbol).font(.icon(.large)).foregroundStyle(Theme.Look.Board.cleanable)
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                size
+                name
+            }
+            Spacer(minLength: 0)
+            tick
+        }
+        .padding(Theme.Space.s3)
+    }
+
+    private var tall: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            picture.frame(maxWidth: .infinity).frame(height: BoardLayout.FindSpace.picture).background(Theme.Look.Board.barTrack)
+                // On a picture of any colour the tick stands on its own dark.
+                .overlay(alignment: .topTrailing) { tick.background(Theme.scrim, in: Circle()).padding(Theme.Space.s2) }
+            VStack(alignment: .leading, spacing: BoardLayout.sheetRowLine) {
+                size
+                name
+                // A line of its own also where there is nothing to say, so the cards of a row keep one height.
+                Text(item.caption.isEmpty ? " " : item.caption).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1).mayCutOff()
+            }
+            .padding(Theme.Space.s3)
+        }
+    }
+
+    private var size: some View {
+        Text(CleanFigure.amount(item.bytes, mark: item.mark)).font(.scaled(.lead, .title)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+    }
+
+    private var name: some View {
+        Text(item.name).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.label).lineLimit(1).truncationMode(.middle).mayCutOff()
+    }
+
+    private var tick: some View {
+        LookTickBox(mark: item.isPartly ? .mixed : item.isPicked ? .on : .off, round: true, size: BoardLayout.FindSpace.tick)
     }
 
     @ViewBuilder private var picture: some View {
         if let path = item.path {
             let source = FilePicture.source(path), side = BoardLayout.FindSpace.icon
-            let size = if case .thumbnail = source { BoardLayout.FindSpace.picture } else { CGSize(width: side, height: side) }
-            ItemIcon(source: source, size: size, whole: true)
+            if case .thumbnail = source {
+                GeometryReader { box in
+                    ItemIcon(source: source, size: CGSize(width: box.size.width.rounded(.up), height: box.size.height), flush: true)
+                }
+            } else {
+                ItemIcon(source: source, size: CGSize(width: side, height: side))
+            }
         } else {
-            Image(systemName: item.symbol).font(.icon(.large)).foregroundStyle(item.isSafe ? Theme.Look.Board.cleanable : Theme.Look.Board.label)
+            Image(systemName: item.symbol).font(.icon(.large)).foregroundStyle(Theme.Look.Board.label)
         }
     }
 }

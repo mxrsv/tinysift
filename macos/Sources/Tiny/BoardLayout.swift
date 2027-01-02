@@ -447,13 +447,22 @@ enum BoardLayout {
     static let sheetFilePicture = CGSize(width: 30, height: 22)
     /// Find space (D377): the bar that fills to the goal, a card and its picture, and the small bar on the board's Continue.
     enum FindSpace {
-        static let bar: CGFloat = 40
-        /// A narrower part of the bar shows no symbol.
-        static let symbolRoom: CGFloat = 26
-        static let goalLine: CGFloat = 2
+        static let bar: CGFloat = 56
+        /// The room around the bar's parts and between them, and the corners of both.
+        static let barInset: CGFloat = 4, barGap: CGFloat = 3
+        static let barRadius: CGFloat = 16
+        /// The picture on a part of the bar; a part with no room for it shows none.
+        static let mark: CGFloat = 28
+        static let goalLine: CGFloat = 3
+        /// The goal's line stands out of the bar by this much, at both ends.
+        static let goalOut: CGFloat = 5
+        /// The goal's words end this far past its line, and never start over the picked size.
+        static let goalWords: CGFloat = 20, goalWordsFrom: CGFloat = 200
         static let card: CGFloat = 156
-        static let picture = CGSize(width: 132, height: 72)
-        static let icon: CGFloat = 48
+        /// A card's picture fills it from edge to edge.
+        static let picture: CGFloat = 96
+        static let icon: CGFloat = 56
+        static let tick: CGFloat = 20
         static let small = CGSize(width: 96, height: 6)
         /// Cards of yours drawn before Show more.
         static let firstCards = 24

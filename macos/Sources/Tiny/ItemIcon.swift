@@ -124,6 +124,8 @@ struct ItemIcon: View {
     var rowMark = false
     /// A preview shows whole, in its own shape inside the box (`FilePictureView`); otherwise it fills the box and is cut to it.
     var whole = false
+    /// A preview fills the box to its edges, with no corners or rim of its own: what it stands on cuts it.
+    var flush = false
     @Environment(\.displayScale) private var scale
     @State private var image: NSImage?
     @State private var darkTile = false
@@ -132,7 +134,7 @@ struct ItemIcon: View {
     @State private var missing = false
 
     private var points: CGSize { size ?? source.size }
-    private var corner: CGFloat { min(points.height / 4, 5) }
+    private var corner: CGFloat { flush ? 0 : min(points.height / 4, 5) }
     private var art: CGFloat { points.height * IconArtwork.share }
 
     var body: some View {
@@ -168,7 +170,7 @@ struct ItemIcon: View {
                     .clipShape(edge).overlay(edge.strokeBorder(Theme.Hairline.border))
             } else if let image {
                 Image(nsImage: image).resizable().scaledToFill().frame(width: points.width, height: points.height)
-                    .clipShape(shape).overlay(shape.strokeBorder(Theme.Hairline.border))
+                    .clipShape(shape).overlay { if !flush { shape.strokeBorder(Theme.Hairline.border) } }
             } else {
                 shape.fill(Theme.Soft.quiet).frame(width: whole ? points.height : nil)
             }

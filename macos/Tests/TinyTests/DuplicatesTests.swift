@@ -399,6 +399,9 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
     /// The keeper of `group` changes before the move: every copy of it is skipped as core's must_remain check does.
     func keeperChanges(in group: String) { keeperChangedGroups.insert(group) }
     func movesOnlyOneLink(in group: String) { partlyMoved.insert(group) }
+    private var stopsAfter: Int?
+    /// The next move ends by itself after `count` copies, as core ends one whose saved rules changed.
+    func stopMove(after count: Int) { stopsAfter = count }
 
     private func bytes(_ spec: DuplicatesTests.Spec) -> UInt64 { spec.megabytes * 1_000_000 }
 
@@ -508,7 +511,10 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         var bytes: UInt64 = 0
         for item in preview.items {
             let size = specs.first { $0.id == item.groupId }.map { $0.megabytes * 1_000_000 } ?? 0
-            if keeperChangedGroups.contains(item.groupId) {
+            if let stopsAfter, moved.count >= stopsAfter {
+                results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path, outcome: .notAttempted, cause: nil,
+                                                      rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
+            } else if keeperChangedGroups.contains(item.groupId) {
                 results.append(FfiDuplicateMoveResult(groupId: item.groupId, memberId: item.memberId, path: item.path,
                                                       outcome: .skipped(reason: .keeperChanged, detail: nil), cause: .changedSinceScan,
                                                       rawError: nil, bytesMoved: 0, bytesMovedIsUpperBound: false, trashedPath: nil))
@@ -528,10 +534,11 @@ actor FakeDuplicatesEngine: DuplicatesEngine {
         }
         // Core replaces its Undo only with a move that left something in the Trash.
         if !moved.isEmpty { lastMove = moved }
-        let skipped = UInt64(results.count - moved.count)
+        let left = UInt64(results.filter { $0.outcome == .notAttempted }.count)
+        let skipped = UInt64(results.count - moved.count) - left
         return FfiDuplicatesMoveReport(moveId: moved.isEmpty ? nil : "dm1", results: results, bytesMovedToTrash: bytes,
                                        bytesMovedIsUpperBound: false, movedCount: UInt64(moved.count), failedCount: 0, skippedCount: skipped,
-                                       notAttemptedCount: 0, stopped: nil)
+                                       notAttemptedCount: left, stopped: left > 0 ? .protectionChanged : nil)
     }
 
     /// An Undo leaves this group's copies in the Trash.

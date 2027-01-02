@@ -62,7 +62,9 @@ extension AppState {
     func findSpaceItems() -> [FindSpaceItem] {
         let groups = findSpaceReads(.smartClean) && clean.phase != .scanning ? findSpaceGroups() : []
         // What Smart Clean lists in any group is its own, ticked there or not: no file is offered twice, nor one a group's item holds.
-        let held = PathSet(clean.categories.flatMap(\.candidates).map(\.path))
+        // A group turned off in Settings has no card, so it holds nothing back.
+        let hidden = clean.hiddenCategories
+        let held = PathSet(clean.categories.filter { !hidden.contains($0.id) }.flatMap(\.candidates).map(\.path))
         let copies = findSpaceReads(.duplicates) && !duplicates.isScanning ? duplicates.groups : []
         let files = findSpaceReads(.largeFiles) && largeFiles.phase == .found ? largeFiles.found : []
         return FindSpaceList.ordered(groups)
@@ -96,7 +98,7 @@ extension AppState {
             let safe = takes.isSubset(of: ahead) && SmartCleanSelectedToClean.ticksRebuild(clean, among: takes)
             return FindSpaceItem(id: "card:\(card.id)", source: .group(card.id), name: card.name, caption: safe ? "" : entry.card.pill, bytes: bytes,
                                  mark: card.isSelected ? card.selected.mark : card.available.mark, isSafe: safe, isPicked: card.isSelected,
-                                 isPartly: card.mark == .mixed, symbol: SmartCleanGroupSymbol.of(card.id))
+                                 isPartly: card.mark == .mixed, available: max(bytes, card.foundBytes), symbol: SmartCleanGroupSymbol.of(card.id))
         }
         // A group with no card of its own can still hold a tick (a private-looking file ticked in Review, the rest of its group gone). Clean
         // takes it, so it is shown and counted.
@@ -327,8 +329,10 @@ extension AppState {
                 result.trashed = result.trashed.saturatingAdd(move.freed.bytes)
                 result.trashedMark = CleanSizeMark.combined([result.trashedMark, move.freed.mark])
             }
-            if goesOn, !findSpace.stopping, run == nil || duplicates.problem != nil {
-                result.problems.append(duplicates.problem ?? LargeFilesCopy.moveFailed)
+            if goesOn, !findSpace.stopping {
+                if run == nil || duplicates.problem != nil { result.problems.append(duplicates.problem ?? LargeFilesCopy.moveFailed) }
+                // Core ended the move itself (its saved rules changed): the copies it did not reach are in its notice alone.
+                if run != nil, duplicates.stoppedEarly, let notice = duplicates.notice { result.problems.append(notice) }
             }
         }
         if findSpace.stopping { result.problems.append(FindSpaceSheet.stoppedLine) }
@@ -346,8 +350,9 @@ extension AppState {
         result.freedMark = report.bytesFreedIsUpperBound ? .upTo : .exact
         result.trashed = report.bytesMovedToTrash
         result.requested = report.bytesRequested
+        result.removed = report.deletedCount + report.movedCount + report.partlyRemovedCount
         let stayed = report.failedCount + report.skippedCount
-        if stayed > 0 { result.problems.append("\(stayed) \(stayed == 1 ? "item" : "items") could not be cleaned. Smart Clean says why.") }
+        if stayed > 0 { result.problems.append("\(ResourceFormat.count(Int(clamping: stayed))) \(stayed == 1 ? "item" : "items") could not be cleaned. Smart Clean says why.") }
         // Finder's part was refused: the reason and where to change it, never "stopped", which is the person's own word.
         if LargeFilesTrash.finderRefused(report) {
             permissions.noteAutomationDenied()

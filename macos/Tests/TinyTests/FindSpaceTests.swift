@@ -14,6 +14,9 @@ import TinyEngine
         try await aSecondOpenKeepsTheLists()
         try await picksStayWhenTheSheetCloses()
         try await nothingPickedLeavesNoLine()
+        try await aHiddenGroupHoldsNothingBack()
+        try await aMoveThatEndsByItselfIsTold()
+        try whatCountsAsDone()
         try await cancelMovesNothing()
         try await aRefusedPreviewAsksNothing()
         try await aClosedSheetAsksNothing()
@@ -29,8 +32,8 @@ import TinyEngine
         try await theRowsReadAsTheCards()
         try await stopHoldsWhileAFolderScanEnds()
         try await aRefusedFinderIsNamed()
-        print("PASS: 22 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
-              + "lists kept on a second open, picks kept on close, no line with nothing picked, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
+        print("PASS: 25 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
+              + "lists kept on a second open, picks kept on close, no line with nothing picked, a hidden group, a move that ends by itself, what counts as done, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
               + "other ticks left out, Stop, a Trash not emptied, a changed file, "
               + "a result after the sheet closed, a list of the Trash alone, a hidden tick, groups named with the box ticked, one figure for a group, Stop while a folder's scan ends, "
               + "Finder refused)")
@@ -159,6 +162,51 @@ import TinyEngine
         try check(rig.state.findSpaceLine() != nil, "the line says so")
         for _ in 0..<600 where rig.state.findSpace.isFinding { try await Task.sleep(for: .milliseconds(5)) }
         try check(rig.state.findSpaceLine() == nil, "and is gone once there is nothing picked to go on with")
+    }
+
+    private static func aHiddenGroupHoldsNothingBack() async throws {
+        let folder = NSHomeDirectory() + "/Library/Caches/uc"
+        let rig = await make(categories: [T.category("user-caches", candidates: [T.candidate("uc-1", size: 20 * gb, path: folder)])],
+                             files: [file(folder + "/big.bin", 9)], copies: [])
+        defer { rig.end() }
+        try await open(rig)
+        guard let group = rig.state.findSpaceItems().first, case .group(let card) = group.source else { throw CheckFailure("its group is a card") }
+        try check(rig.state.findSpaceItems().count == 1, "and speaks for the file in it")
+        let off = SmartCleanGroups.hiddenCards([card])
+        rig.state.clean.hiddenCards = { off }
+        rig.state.clean.hiddenCardsChanged(turnedOff: off)
+        try check(rig.state.findSpaceItems().map(\.name) == ["big.bin"], "turned off, the file has a card of its own: \(rig.state.findSpaceItems().map(\.name))")
+    }
+
+    private static func aMoveThatEndsByItselfIsTold() async throws {
+        let rig = await make(categories: [], files: [], copies: [spec("one", ["/Music/one.zip", "/Downloads/one.zip"]), spec("two", ["/Music/two.zip", "/Downloads/two.zip"])])
+        defer { rig.end() }
+        await rig.duplicates.stopMove(after: 1)
+        try await open(rig)
+        try pick("one.zip", rig)
+        try pick("two.zip", rig)
+        await rig.state.cleanFindSpace { _, _, decide in decide(true); return true }?.value
+        guard case .done(let result) = rig.state.findSpace.phase else { throw CheckFailure("done: \(rig.state.findSpace.phase)") }
+        try check(result.trashed > 0 && result.problems == [DuplicatesCopy.stoppedRun(moved: 1, of: 2)], "the copy that was not reached is named: \(result)")
+    }
+
+    private static func whatCountsAsDone() throws {
+        var partly = item("group", 5, picked: true)
+        partly.available = 20 * gb
+        let some = sheet([partly], goal: 15)
+        try check(some.picked == 5 * gb && !some.isShort && some.headline.hasPrefix("Pick"), "a group partly ticked has more to give: \(some.headline)")
+        let name = "tinysift-find-space-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let state = FindSpaceState(defaults: defaults)
+        state.begin(5 * gb)
+        state.clean()
+        state.stop()
+        state.finish(FindSpaceResult())
+        try check(state.phase == .picking && !state.stopping, "a Stop ends with its run")
+        state.clean()
+        state.finish(FindSpaceResult(removed: 1))
+        try check(state.phase == .done(FindSpaceResult(removed: 1)) && sheet([], .done(FindSpaceResult(removed: 1))).headline == "Cleaned",
+                  "an item with no bytes was still cleaned")
     }
 
     private static func aNewScanDropsAPickWhoseFileChanged() async throws {

@@ -792,6 +792,9 @@ final class DuplicatesState {
         token?.cancel()
     }
 
+    /// The last move ended before its last copy.
+    private(set) var stoppedEarly = false
+
     private func apply(_ report: FfiDuplicatesMoveReport) {
         let before = listed
         // Core lists a copy no more once any one of its links reached the Trash and refuses a selection that names it, so a partly moved
@@ -851,6 +854,7 @@ final class DuplicatesState {
         phase = .done
         notice = movedCopies > 0
             ? DuplicatesCopy.moved(figure: summary.freed.text, copies: movedCopies, groups: gone.count) : DuplicatesCopy.nothingMoved
+        stoppedEarly = summary.stopped
         if summary.stopped { notice = DuplicatesCopy.stoppedRun(moved: movedCopies, of: moved.total) }
         problem = skipped.isEmpty ? nil : skipped.map(\.line).joined(separator: "\n")
     }
