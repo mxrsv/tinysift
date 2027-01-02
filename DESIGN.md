@@ -745,6 +745,8 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   narrower cells, a 1x tile's words may run on to 6 pt from its trailing edge, where nothing else stands.
 - A figure from a scan before this launch is gray, its caption the scan's age alone (`2 days ago`) after a clock, and Smart Clean's round button scans
   again; a sheet's gray list stands under a banner with the age and Scan Again (owner, 2026-12-29, spec D353).
+- With the `readyAtLaunch` switch on, a tile whose reading is on its way shows its last figure the same gray, with no clock, and offers nothing that acts on it
+  (spec D376). Without a last figure it is a shape, as below.
 - A figure not read yet is a gray shape in its place and at its size, never `Collecting…` (owner, 2026-12-30, spec D356): `LoadingFigure` for a value and its caption, a large tile's icons or chart line along its foot, `LoadingRow`
   for a list. The shapes (`Board.loading`, 17% white) breathe for half a minute, then stand still, as they do under Reduce Motion; VoiceOver keeps the words. One
   figure of a row being measured is a mini spinner. A state that will not change by itself (`Unavailable`, a Claude Code limit before its next reply) and a scan that says how far

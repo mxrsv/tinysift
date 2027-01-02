@@ -213,7 +213,7 @@ struct BoardReviewSheetView: View {
     }
 
     /// The list is of an earlier scan: one runs over it, or none ran since this launch (D353).
-    private var past: Bool { review.rescan != nil || review.lastScanAge != nil }
+    private var past: Bool { review.rescan != nil || review.body == .kept }
 
     /// The figure and what the sheet has to say, over the list.
     @ViewBuilder private var aboveList: some View {
@@ -708,6 +708,8 @@ struct BoardReviewSheetView: View {
                 BoardActionButton(title: review.cleanTitle, action: actions.clean)
                     .disabled(!review.canClean || review.cleanHeld != nil)
                     .help(review.cleanHeld ?? (review.canClean ? "Review what Clean takes before anything moves" : "Select a group to clean it"))
+            case .kept where review.scanning:
+                EmptyView()
             case .kept:
                 BoardActionButton(title: BoardReview.scanAgain, action: actions.scanAgain).disabled(review.locked != nil)
                     .keyboardShortcut("r", modifiers: .command)
@@ -927,6 +929,7 @@ struct BoardReviewSheetHost: View {
                 }
             }
         }
+        .rescansOnOpen(.clean, state)
     }
 
     /// A group's items from the panel's model, kept until the scan, the Kept rules or what a run removed changes.

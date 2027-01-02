@@ -357,6 +357,7 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/AppStateSidebar.swift"
   "$ROOT/macos/Sources/Tiny/SidebarFound.swift"
   "$ROOT/macos/Sources/Tiny/KeptList.swift"
+  "$ROOT/macos/Sources/Tiny/LaunchMemory.swift"
   "$ROOT/macos/Sources/Tiny/FilesMoved.swift"
   "$ROOT/macos/Sources/Tiny/LastScanLook.swift"
   "$ROOT/macos/Sources/Tiny/AppStateBattery.swift"
@@ -769,6 +770,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/CleanNavigationTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SidebarFoundTests.swift" \
   "$ROOT/macos/Tests/TinyTests/KeptListTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/LaunchMemoryTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanRefreshTests.swift" \
   "$ROOT/macos/Tests/TinyTests/SmartCleanCardsTests.swift" \

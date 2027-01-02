@@ -445,6 +445,7 @@ struct BoardDuplicatesSheetHost: View {
             }
         }
         .scanEndsTrashFreed(state, scanning: page.isScanning)
+        .rescansOnOpen(.duplicates, state)
         // The Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: page.lastRun?.moveID) { if page.lastRun != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }

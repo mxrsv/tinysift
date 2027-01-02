@@ -438,6 +438,10 @@ final class AppState {
     /// When the list was scanned that `Reset all settings` deleted while its page still shows it: that scan is never stored again.
     @ObservationIgnored var foundForgotten: [String: Date] = [:]
     @ObservationIgnored var keptListExpiry: Task<Void, Never>?
+    /// What the board's other tiles said last, kept across launches beside the lists (`LaunchMemory.swift`).
+    var launchMemory: LaunchMemory?
+    /// The tools whose sheet already scanned again by itself in this launch.
+    @ObservationIgnored var rescannedOnOpen: Set<RunningScan> = []
     private static let claudeOfferKey = "claudeLimitsOfferCollapsed"
     /// Where the Agents screen should open when something outside it sends the user there; the screen consumes and clears it.
     var agentsOpening: AgentsOpening?

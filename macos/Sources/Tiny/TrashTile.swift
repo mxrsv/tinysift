@@ -94,12 +94,17 @@ enum BoardTrash {
     static let needsAccess = "Needs access"
 
     /// Its size over `click to empty`, or a count where nothing in it takes space. Empty and refused are doors (D251): no figure, never `0 KB`.
-    static func tile(_ phase: TrashTileState.Phase, press: TrashTileState.Press = .none) -> BoardTileContent {
+    /// `last`: what it held when last read, gray until this launch's first reading is in; an empty one is read again at once.
+    static func tile(_ phase: TrashTileState.Phase, press: TrashTileState.Press = .none, last: LaunchMemory.Trash? = nil) -> BoardTileContent {
         var tile = BoardTileContent(id: id, label: label, glyph: .symbol("trash"), width: .one, state: .neverScanned)
         switch phase {
         case .reading:
             tile.state = .scanning
             tile.caption = reading
+            if let last, last.bytes > 0 {
+                tile.describeSize(last.bytes, mark: last.mark)
+                tile.state = .rescanning(BoardFigure.written(last.bytes, mark: last.mark, width: tile.width))
+            }
         case .holds(_, 0, _):
             tile.caption = empty
         case let .holds(bytes, items, mark):

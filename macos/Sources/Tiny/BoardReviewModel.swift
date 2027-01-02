@@ -369,6 +369,14 @@ struct BoardReview: Equatable {
             let results = SmartCleanRefreshResults.make(clean: clean, appName: appName)
             let scanning = status.mode == .scanning
             if results.rows.isEmpty, locked.isEmpty, scanning || sandboxed == nil {
+                // Nothing of this launch to show yet: the last scan's groups stand, gray, until the new ones are in.
+                if scanning, folder == nil, ReadyAtLaunchSwitch.isOn, clean.discovery == nil, let saved = clean.lastScan?.freshCards(at: now), !saved.isEmpty {
+                    var review = kept(saved, age: age, held: clean.lastScan?.held ?? 0)
+                    review.scanning = true
+                    review.footer = KeptList.scanningNote
+                    if clean.progress != nil { review.rescan = clean.scanTracker.line }
+                    return review
+                }
                 let emptyLead = folder != nil ? FolderScopeCopy.emptyTitle : BoardClean.nothing
                 var review = BoardReview(body: scanning ? .scanning : .nothing,
                                          subtitle: scanning ? BoardTileContent.scanning : [emptyLead, age].compactMap { $0 }.joined(separator: " · "),

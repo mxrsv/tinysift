@@ -227,6 +227,7 @@ import TinyEngine
 #if !TINY_LOGIC_CHECKS
         // Never from the checks' binary: it would read and write the person's own lists.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
+        state.keepMemory()
 #endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })
