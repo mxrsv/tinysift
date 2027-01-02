@@ -701,13 +701,12 @@ private struct BoardDiskRowView: View {
         .contentShape(Rectangle())
 
         if row.opens != nil || row.reveal != nil {
+            let press = { if let level = row.opens { open(level) } else { focus.wrappedValue = row.id } }
             let activatable = label.statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, focusTint: Theme.Look.Board.rowHover,
                                                      focus: focus, id: row.id, focusShown: { focused = $0 },
                                                      onSpace: row.reveal.map { path in { quickLook(path) } },
                                                      // A double-click opens one level: its second click lands on the new level's row.
-                                                     onDoubleClick: row.opens.map { _ in {} }, action: {
-                if let level = row.opens { open(level) } else { focus.wrappedValue = row.id }
-            })
+                                                     onDoubleClick: row.opens.map { _ in {} }, action: press)
             Group {
                 if row.opens != nil {
                     activatable.handCursor()
@@ -717,7 +716,7 @@ private struct BoardDiskRowView: View {
                     activatable
                 }
             }
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(press)
             .accessibilityLabel([row.name, row.detail, row.size, row.change?.spoken, row.uninstall?.held].compactMap { $0 }.joined(separator: ", "))
             .accessibilityActions {
                 if let path = row.reveal {
