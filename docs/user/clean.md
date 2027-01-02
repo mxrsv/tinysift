@@ -137,13 +137,17 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)). `gradle-maven` lists only
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
 - `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
-  finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
+  finds, an installed app whose own files name the folder for its downloaded updates (`<app>-updater`, electron-updater's), or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
   …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
   and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
 - `npm` offers only npm's package cache (`_cacache`), never `_npx`, where the packages `npx` runs live. `npx-packages` lists those, one
   folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
   package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
+- `npm` and `uv` also list the cache a tool left at its default place when `sift` does not find the tool: `~/.npm/_cacache`
+  and `~/.cache/uv`. Without uv nothing can prune its cache, so the whole folder goes, only ever to the Trash, and `sift` refuses `--hard` for it: a virtualenv
+  installed with `link-mode = "symlink"` links into it. It stays when it changed in the last day, when it holds an environment uv made for a script or a project, and when
+  uv's own tag file is not in it ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,
   and `Cache` or `CachedData` beside one of the first), never its storage, cookies or settings, and never while the
@@ -279,7 +283,7 @@ private-looking downloads and never ticks them for you.
   `time-machine-local` deletes local snapshots; `simulator-devices` deletes, one by one with
   `xcrun simctl delete`, the simulators that Xcode reports unavailable; `simulator-runtimes` deletes runtimes no simulator uses (`simctl`
   finishes the removal in the background); `conda-cache` runs `conda clean --all --yes`; `rustup-toolchains` runs
-  `rustup toolchain uninstall`; `uv` runs `uv cache prune` and `pnpm` runs
+  `rustup toolchain uninstall`; `uv` runs `uv cache prune` (when uv is found) and `pnpm` runs
   `pnpm store prune`, which remove only entries nothing references; `bun-cache` runs
   `bun pm cache rm` and `pip-cache` runs `pip3 cache purge`, which empty the whole cache
   (`pip-cache` only through a Homebrew or Command Line Tools `pip3`, and only when
