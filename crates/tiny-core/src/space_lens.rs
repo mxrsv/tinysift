@@ -106,6 +106,21 @@ pub fn scan(
     scan_with(root, cancel, progress, MAX_DEPTH, WALK_THREADS)
 }
 
+/// `scan` whose root keeps every entry directly in it, largest first, instead of the largest
+/// `MAX_CHILDREN`: for a caller that ranks the folders alone, which many large files would push out.
+pub fn scan_every_entry(root: &Path, cancel: Option<&AtomicBool>) -> Result<SpaceReport> {
+    let keep_all = |node: &mut SpaceNode| sort_by_size(node);
+    scan_keeping(
+        root,
+        cancel,
+        None,
+        MAX_DEPTH,
+        WALK_THREADS,
+        sharing_of,
+        keep_all,
+    )
+}
+
 /// `scan` with its limits as arguments.
 fn scan_with(
     root: &Path,
@@ -117,8 +132,7 @@ fn scan_with(
     scan_sharing(root, cancel, progress, max_depth, threads, sharing_of)
 }
 
-/// Runs the scan on its own `threads`-wide pool, so it never occupies Rayon's global pool.
-/// `sharing` tells how a file's blocks are shared; tests replace it.
+/// `scan_with` with how a file's blocks are shared; tests replace it.
 fn scan_sharing(
     root: &Path,
     cancel: Option<&AtomicBool>,
@@ -126,6 +140,20 @@ fn scan_sharing(
     max_depth: usize,
     threads: usize,
     sharing: fn(&Path) -> Sharing,
+) -> Result<SpaceReport> {
+    scan_keeping(root, cancel, progress, max_depth, threads, sharing, trim)
+}
+
+/// Runs the scan on its own `threads`-wide pool, so it never occupies Rayon's global pool.
+/// `keep` picks which of the root's own entries stay listed.
+fn scan_keeping(
+    root: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: ProgressCallback<'_>,
+    max_depth: usize,
+    threads: usize,
+    sharing: fn(&Path) -> Sharing,
+    keep: fn(&mut SpaceNode),
 ) -> Result<SpaceReport> {
     validate_path(root)?;
     let root_meta = fs::symlink_metadata(root)?;
@@ -202,7 +230,7 @@ fn scan_sharing(
         top.merge(walker);
     }
     root_node.unreadable |= top.skipped_count > 0;
-    trim(&mut root_node);
+    keep(&mut root_node);
     Ok(SpaceReport {
         incomplete: root_node.unreadable || root_node.depth_limited || top.incomplete,
         root: root_node,
@@ -662,9 +690,13 @@ fn absorb(node: &mut SpaceNode, child: SpaceNode, retain: bool) {
     }
 }
 
+fn sort_by_size(node: &mut SpaceNode) {
+    node.children.sort_by_key(|child| Reverse(child.bytes));
+}
+
 /// Keeps the largest `MAX_CHILDREN` children and moves the rest into the omitted summary.
 fn trim(node: &mut SpaceNode) {
-    node.children.sort_by_key(|child| Reverse(child.bytes));
+    sort_by_size(node);
     if node.children.len() > MAX_CHILDREN {
         for child in node.children.drain(MAX_CHILDREN..) {
             node.omitted_count += 1;

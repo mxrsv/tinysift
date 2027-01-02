@@ -16,8 +16,10 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
+use tiny_core::clean::trash_plan::account_home;
+use tiny_core::runner::{APP_TOOL_ENV, PNPM_IN_HOME_ENV};
 
 /// The version whose requests each carry their own metadata.
 const MODERN: &str = "2026-07-28";
@@ -52,7 +54,31 @@ instructions.";
 /// Runs one tool. `Err` is a message for the model, not a protocol error.
 type Call = dyn Fn(&str, &Value, &AtomicBool) -> std::result::Result<Value, String> + Send + Sync;
 
+/// Set for the tools a cleanup scan asks where their cache is: none may
+/// download a toolchain, look for updates or report usage meanwhile.
+const QUIET_TOOLS: &[(&str, &str)] = &[
+    ("GOTOOLCHAIN", "local"),
+    ("HOMEBREW_NO_ANALYTICS", "1"),
+    ("HOMEBREW_NO_AUTO_UPDATE", "1"),
+    ("NPM_CONFIG_UPDATE_NOTIFIER", "false"),
+];
+
+/// Leaves the project the client started this in. npm, pnpm, yarn and go read
+/// the settings of the folder they run in, and a repository's own can name a
+/// script to run (`yarn-path`) or a version to download.
+fn leave_the_project() -> Result<()> {
+    let home = account_home().context("could not find your home folder")?;
+    std::env::set_current_dir(&home)
+        .with_context(|| format!("could not open {}", home.display()))?;
+    for (key, value) in [APP_TOOL_ENV, PNPM_IN_HOME_ENV, QUIET_TOOLS].concat() {
+        std::env::set_var(key, value);
+    }
+    Ok(())
+}
+
 pub fn run() -> Result<()> {
+    // Before any thread starts: both are the whole process's.
+    leave_the_project()?;
     if std::io::stdin().is_terminal() {
         eprintln!(
             "sift mcp waits for an AI client on stdin. Add it to one instead, for example: \

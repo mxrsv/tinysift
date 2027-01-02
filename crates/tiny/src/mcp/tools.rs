@@ -19,7 +19,7 @@ use tiny_core::processes::{
     self, Listeners, PidSampler, ProcessInfo, ProcessSnapshot, Refusal, Sampler,
 };
 use tiny_core::runner::RealRunner;
-use tiny_core::space_lens::{self, SpaceReport};
+use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 use tiny_core::sys::{startup_capacity_live, DiskCapacity};
 
 use crate::cli::CleanOpts;
@@ -111,7 +111,7 @@ pub fn list() -> Value {
             TOP_PROCESSES,
             "Top processes",
             "The apps and processes using the most CPU or memory now. An app's helper processes \
-             are added to it. Takes about a second.",
+             are added to it, and processes of one name are one entry. Takes about a second.",
             json!({
                 "sort": { "type": "string", "enum": ["cpu", "memory"], "default": "cpu" },
                 "limit": limit("apps"),
@@ -210,7 +210,7 @@ fn largest_folders(arguments: FoldersArguments, cancel: &AtomicBool) -> Answer {
     let home = account_home();
     let root = folder(arguments.path.as_deref(), home.as_deref())?;
     let report = alone(cancel, || {
-        space_lens::scan(&root, Some(cancel), None)
+        space_lens::scan_every_entry(&root, Some(cancel))
             .map_err(|error| format!("Could not measure this folder: {error}"))
     })?;
     Ok(folders_answer(&report, limit, home.as_deref()))
@@ -237,6 +237,11 @@ fn folder(path: Option<&str>, home: Option<&Path>) -> Result<PathBuf, String> {
     Ok(path.components().collect())
 }
 
+fn lower_bound(node: &SpaceNode) -> bool {
+    node.unreadable || node.depth_limited
+}
+
+/// `report` must hold every entry of its root (`scan_every_entry`).
 fn folders_answer(report: &SpaceReport, limit: usize, home: Option<&Path>) -> Value {
     let root = &report.root;
     let (folders, files): (Vec<_>, Vec<_>) =
@@ -244,8 +249,7 @@ fn folders_answer(report: &SpaceReport, limit: usize, home: Option<&Path>) -> Va
     let (shown, hidden) = folders.split_at(folders.len().min(limit));
     let sum = |nodes: &mut dyn Iterator<Item = u64>| nodes.fold(0u64, u64::saturating_add);
     let file_bytes = sum(&mut files.iter().map(|node| node.bytes));
-    let rest_bytes =
-        sum(&mut hidden.iter().map(|node| node.bytes)).saturating_add(root.omitted_bytes);
+    let hidden_bytes = sum(&mut hidden.iter().map(|node| node.bytes));
     let listed: Vec<Value> = shown
         .iter()
         .map(|node| {
@@ -253,7 +257,7 @@ fn folders_answer(report: &SpaceReport, limit: usize, home: Option<&Path>) -> Va
                 "path": printable(&shown_path(Path::new(&node.path), home)),
                 "bytes": node.bytes,
                 "size": format_bytes(node.bytes),
-                "at_least": node.unreadable || node.depth_limited,
+                "at_least": lower_bound(node),
             })
         })
         .collect();
@@ -268,10 +272,11 @@ fn folders_answer(report: &SpaceReport, limit: usize, home: Option<&Path>) -> Va
             "bytes": file_bytes,
             "size": format_bytes(file_bytes),
         },
-        "smaller_items_not_listed": {
-            "count": root.omitted_count.saturating_add(hidden.len() as u64),
-            "bytes": rest_bytes,
-            "size": format_bytes(rest_bytes),
+        "smaller_folders_not_listed": {
+            "count": hidden.len(),
+            "bytes": hidden_bytes,
+            "size": format_bytes(hidden_bytes),
+            "at_least": hidden.iter().any(|node| lower_bound(node)),
         },
         "unreadable_count": report.skipped_count,
         "other_volumes_not_counted": report.other_volume_count,
@@ -378,7 +383,11 @@ fn clean_notes(found: &CliDiscovery) -> Vec<String> {
             .failed_categories
             .iter()
             .filter(|(_, text)| !text.ends_with(READ_IN_PART))
-            .map(|(id, _)| format!("{id}: could not be scanned; `sift clean --dry-run` says why")),
+            .map(|(id, _)| {
+                format!(
+                    "{id}: could not be scanned; `sift clean --dry-run --include-review` says why"
+                )
+            }),
     );
     notes
 }

@@ -1,6 +1,5 @@
 use tiny_core::clean::discover::{CategoryGroup, DiscoveryReport};
 use tiny_core::processes::{Listener, SystemUsage};
-use tiny_core::space_lens::SpaceNode;
 
 use super::*;
 use crate::render::clean::destination_tests;
@@ -93,15 +92,16 @@ fn node(name: &str, bytes: u64, is_directory: bool) -> SpaceNode {
 fn folders_are_named_and_files_only_counted() {
     let mut root = node("", 1_000, true);
     root.path = "/Users/me".into();
-    root.omitted_count = 2;
-    root.omitted_bytes = 50;
     let mut locked = node("Library", 500, true);
     locked.unreadable = true;
+    let mut empty_locked = node("Photos", 40, true);
+    empty_locked.unreadable = true;
     root.children = vec![
         locked,
         node("tax-return.pdf", 250, false),
         node("code\n", 150, true),
-        node("music", 50, true),
+        node("music", 60, true),
+        empty_locked,
     ];
     let report = SpaceReport {
         root,
@@ -121,8 +121,10 @@ fn folders_are_named_and_files_only_counted() {
     assert_eq!(answer["folders"][1]["path"], "~/code\u{fffd}");
     assert_eq!(answer["folders"].as_array().unwrap().len(), 2);
     assert_eq!(answer["loose_files"]["bytes"], 250);
-    assert_eq!(answer["smaller_items_not_listed"]["count"], 3);
-    assert_eq!(answer["smaller_items_not_listed"]["bytes"], 100);
+    let rest = &answer["smaller_folders_not_listed"];
+    assert_eq!(rest["count"], 2);
+    assert_eq!(rest["bytes"], 100);
+    assert_eq!(rest["at_least"], true);
     // Everything listed or folded adds up to the folder.
     assert_eq!(500 + 150 + 250 + 100, report.root.bytes);
     let text = answer.to_string();
@@ -179,7 +181,7 @@ fn cleanable_space_totals_what_sift_removes_and_names_no_path() {
         json!([
             "user-logs: 2 paths could not be fully read",
             "chat-caches: left out while Slack is running",
-            "docker: could not be scanned; `sift clean --dry-run` says why",
+            "docker: could not be scanned; `sift clean --dry-run --include-review` says why",
         ])
     );
     let text = answer.to_string();

@@ -14,13 +14,14 @@ codex mcp add tinysift -- tinysift mcp                   # Codex
 ```
 
 Any other client takes the command `tinysift` with the argument `mcp`. The client starts the program,
-talks to it over stdin and stdout, and ends it when it closes. It opens no network port.
+talks to it over stdin and stdout, and ends it when it closes. It opens no network port, and it works from your home folder, so the
+settings of the project you are in do not change what it runs.
 
 To remove it: `claude mcp remove tinysift` or `codex mcp remove tinysift`.
 
 ## What leaves your Mac
 
-`sift` sends nothing anywhere itself, but the client passes each answer to the AI provider it uses, such
+`sift` sends nothing about your Mac anywhere itself, but the client passes each answer to the AI provider it uses, such
 as Anthropic or OpenAI. An answer holds:
 
 - sizes, counts and percentages;
@@ -46,8 +47,9 @@ Sizes, categories and limits are those of the commands beside them. What differs
 
 - `largest_folders` counts the files directly in the folder together instead of naming them.
 - `cleanable_space` leaves categories `sift` only lists, such as Ollama models, out of its total.
-- `top_processes` adds an app's helper processes to the app. Its memory figure leaves out what processes
-  share, so it is lower than the one `sift processes` prints.
+- `top_processes` adds an app's helper processes to the app, and processes of one name together. Its
+  memory figure is what macOS charges each process, compressed memory included; `sift processes` prints
+  resident memory, so the two differ.
 
 `at_least: true` marks a size with something unread below it. To clean, open TinySift or run `sift clean`
 yourself.

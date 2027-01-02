@@ -17,6 +17,7 @@ impl Client {
             .arg("mcp")
             .env("HOME", home)
             .env("API_TOKEN", "hunter2")
+            .current_dir(home)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -47,6 +48,16 @@ impl Client {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn folder_of(pid: u32) -> std::path::PathBuf {
+    tiny_core::processes::working_directory(pid).unwrap().into()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn folder_of(pid: u32) -> std::path::PathBuf {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).unwrap()
+}
+
 #[test]
 fn a_client_asks_and_nothing_on_disk_changes() {
     let home = tempfile::tempdir().unwrap();
@@ -63,13 +74,19 @@ fn a_client_asks_and_nothing_on_disk_changes() {
         json!({ "protocolVersion": "2025-06-18", "capabilities": {} }),
     );
     assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+    // A repository's own npm or yarn settings must not reach the tools it runs.
+    let account = tiny_core::clean::trash_plan::account_home().unwrap();
+    assert_eq!(
+        folder_of(client.child.id()),
+        account.canonicalize().unwrap()
+    );
     let tools = client.ask("tools/list", json!({}));
     assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
 
     let folders = client.call("largest_folders", json!({ "path": home }));
     assert_eq!(folders["folders"].as_array().unwrap().len(), 1);
     assert_eq!(folders["loose_files"]["count"], 1);
-    assert!(!folders.to_string().contains("private"));
+    assert!(!folders.to_string().contains("private-name"));
 
     let found = client.call("cleanable_space", json!({}));
     let categories = found["categories"].as_array().unwrap();
