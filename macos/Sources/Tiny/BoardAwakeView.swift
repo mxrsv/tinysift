@@ -37,12 +37,22 @@ struct BoardAwakeView: View {
 }
 
 extension View {
-    /// Asks macOS as the popover opens and again with each of the window's samples, which stop while it is hidden or the Mac sleeps.
-    func followsPowerHolds(_ holds: Binding<[PowerHold]>, sampledAt: Date?) -> some View {
-        task(id: sampledAt) {
-            guard KeptAwakeSwitch.isOn else { return }
-            let read = await Task.detached { PowerHoldReader.read() }.value
-            if !Task.isCancelled { holds.wrappedValue = read }
+    /// Asks macOS as the popover opens and every few seconds while it stays open, except while the window is hidden or the Mac sleeps. The
+    /// process list is read less often, so a hold whose process it lacks asks for a new one, once for each process.
+    func followsPowerHolds(_ holds: Binding<[PowerHold]>, state: AppState) -> some View {
+        task {
+            var asked: Set<UInt32> = []
+            while KeptAwakeSwitch.isOn, !Task.isCancelled {
+                if state.windowReads, let read = await Task.detached(operation: { PowerHoldReader.read() }).value, !Task.isCancelled {
+                    if holds.wrappedValue != read { holds.wrappedValue = read }
+                    let new = KeptAwake.unlisted(read, groups: state.groups).subtracting(asked)
+                    if !new.isEmpty {
+                        asked.formUnion(new)
+                        state.requestRefresh()
+                    }
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
         }
     }
 }

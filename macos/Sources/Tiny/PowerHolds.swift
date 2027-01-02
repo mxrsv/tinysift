@@ -45,9 +45,10 @@ struct PowerHold: Equatable, Sendable {
 
 /// The only place that asks macOS for the holds. One call to `powerd`: made off the main actor, and only while Battery's popover is open.
 enum PowerHoldReader {
-    static func read() -> [PowerHold] {
+    /// Nil when macOS did not answer, which is not nobody holding.
+    static func read() -> [PowerHold]? {
         var answer: Unmanaged<CFDictionary>?
-        guard IOPMCopyAssertionsByProcess(&answer) == kIOReturnSuccess, let holds = answer?.takeRetainedValue() as? [Int: [[String: Any]]] else { return [] }
+        guard IOPMCopyAssertionsByProcess(&answer) == kIOReturnSuccess, let holds = answer?.takeRetainedValue() as? [Int: [[String: Any]]] else { return nil }
         return PowerHold.parse(holds)
     }
 }

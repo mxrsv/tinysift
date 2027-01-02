@@ -411,7 +411,7 @@ struct BoardMonitorDetailHost: View {
                                            line: lane.line, span: lane.span, health: state.statsFacts.batteryHealth, apps: state.batteryWindowApps, charge: charge,
                                            awake: awake)
             BoardBatteryPopoverView(detail: model, close: close, quit: quitApp, showAll: showAll) { open(BoardMonitor.batterySettings) }
-                .followsPowerHolds($holds, sampledAt: state.sampledAt)
+                .followsPowerHolds($holds, state: state)
                 // Energy is read only while someone looks at it (R9): `ProcessesView` follows `batteryWindowWanted`.
                 .onAppear {
                     // Ranked from this opening on, never the order of an earlier one.

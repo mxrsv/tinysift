@@ -46,7 +46,7 @@ extension KeptAwake {
         let quits: Bool
     }
 
-    /// One row for each app or agent session with a hold. macOS's own services are left out, since nobody can quit them and one of them
+    /// One row for each app or agent session with a hold. macOS's own parts are left out, since nobody can quit them and one of them
     /// always holds while the display is on; so is TinySift, which holds only while it scans or cleans and shows that on its own tiles.
     init?(_ holds: [PowerHold], groups: [AppGroup], sessions: [AgentSession], now: Date, own: String = BoardPopoverRow.ownBundle,
           ownPID: UInt32 = UInt32(ProcessInfo.processInfo.processIdentifier)) {
@@ -72,23 +72,33 @@ extension KeptAwake {
             return Holder(id: session.id, name: session.label, icon: .tool(session.tool), quits: false)
         }
         guard let group = groups.first(where: { $0.members.contains { $0.pid == pid } }), lists(group, own: own) else { return nil }
-        return Holder(id: group.id, name: group.name, icon: group.mark, quits: group.bundlePath.map { !$0.hasPrefix(services) } ?? false)
+        return Holder(id: group.id, name: group.name, icon: group.mark, quits: group.bundlePath != nil)
     }
 
     /// Where macOS keeps the apps that are parts of it (Control Center, the Dock).
     private static let services = "/System/Library/CoreServices/"
+    private static let together: TimeInterval = 60
     private static let caffeinate = "caffeinate"
 
     private static func lists(_ group: AppGroup, own: String) -> Bool {
-        if let bundle = group.bundlePath { return bundle != own }
+        if let bundle = group.bundlePath { return bundle != own && !bundle.hasPrefix(services) }
         // macOS's own command whose whole purpose is this, run by a person with no app above it (tmux, a login item).
         return StatsCategory.of(group) != .macOS || group.name == caffeinate
     }
 
+    /// A hold belongs to a process the last list does not have yet: it started since, and the next list names its app.
+    static func unlisted(_ holds: [PowerHold], groups: [AppGroup]) -> Set<UInt32> {
+        guard !holds.isEmpty, !groups.isEmpty else { return [] }
+        return Set(holds.map(\.pid)).subtracting(groups.flatMap { $0.members.map(\.pid) })
+    }
+
     // MARK: Words
 
-    /// What an app's holds are for, in one word where they say it, the most telling first: a call also plays sound.
-    static func reason(_ holds: [PowerHold], name: String) -> String? {
+    /// What an app's holds are for, in one word where they say it, the most telling first: a call also plays sound. Only the oldest and those
+    /// taken within a minute of it speak, since the row's time is theirs: a call after an hour of music is not an hour's call.
+    static func reason(_ all: [PowerHold], name: String) -> String? {
+        let oldest = all.compactMap(\.since).min()
+        let holds = all.filter { hold in oldest.map { oldest in hold.since.map { $0.timeIntervalSince(oldest) < together } ?? false } ?? true }
         let words = Set(holds.compactMap(\.name).flatMap { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) })
         let uses = Set(holds.flatMap(\.resources).map { $0.lowercased() })
         if !words.isDisjoint(with: ["call", "webrtc", "conference", "meeting"]) { return "Call" }

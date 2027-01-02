@@ -12,8 +12,9 @@ import TinyEngine
         try theRestAreNamed()
         try reasonsAreWords()
         try timesAreShort()
+        try aNewProcessIsAskedFor()
         try aReleaseIsOff()
-        print("PASS: 9 kept awake checks (what counts, sound's owner, one row an app, sessions, who is left out, the rest, reasons, times, the switch)")
+        print("PASS: 10 kept awake checks (what counts, sound's owner, one row an app, sessions, who is left out, the rest, reasons, times, a new process, the switch)")
     }
 
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -57,10 +58,12 @@ import TinyEngine
     }
 
     private static func anAppIsOneRow() throws {
-        let holds = [hold(2, "Playing audio", minutes: 72), hold(1, "Video Wake Lock", minutes: 3), hold(3, "Voice call", minutes: 8), hold(4, minutes: nil)]
+        let holds = [hold(2, "Playing audio", minutes: 72), hold(1, "Video Wake Lock", minutes: 71.5), hold(3, "Voice call", minutes: 8), hold(4, minutes: nil)]
         let rows = awake(holds, [app("Chrome", 1, 2), app("Telegram", 3), app("Old", 4)])?.rows
         try check(rows?.map(\.spoken) == ["Chrome, Video, for 1h 12m", "Telegram, Call, for 8m", "Old"], "longest first, an unread time last: \(String(describing: rows))")
         try check(rows?.allSatisfy(\.quits) == true && rows?.first?.id == "Chrome", "each can quit by its group")
+        try check(awake([hold(1, "Playing audio", minutes: 72), hold(1, "Voice call", minutes: 3)], [app("Chrome", 1)])?.rows.first?.spoken == "Chrome, Audio, for 1h 12m",
+                  "a young call takes no old time")
         try check(awake([], [app("Chrome", 1)]) == nil && awake([hold(7)], [app("Chrome", 1)]) == nil, "nobody, no group")
     }
 
@@ -81,10 +84,10 @@ import TinyEngine
         }
         let groups = [bare(1, "/System/Library/CoreServices/powerd.bundle/powerd"), app("TinySift", 99, 98), bare(3, "/usr/bin/caffeinate"),
                       bare(4, "/opt/homebrew/bin/ffmpeg"), app("ControlCenter", 5, folder: "/System/Library/CoreServices")]
-        try check(awake([hold(1, "Powerd - Prevent sleep while display is on"), hold(99, "Scanning or cleaning"), hold(98)], groups) == nil, "neither is an app to quit")
-        let rows = awake([hold(3, "caffeinate command-line tool"), hold(4), hold(5)], groups)?.rows
-        try check(rows?.map(\.name) == ["ControlCenter", "caffeinate", "ffmpeg"] && rows?.contains(where: \.quits) == false, "\(String(describing: rows))")
-        try check(rows?[1].reason == nil, "its name is its reason")
+        try check(awake([hold(1, "Powerd - Prevent sleep while display is on"), hold(99, "Scanning or cleaning"), hold(98), hold(5)], groups) == nil, "neither is an app to quit")
+        let rows = awake([hold(3, "caffeinate command-line tool"), hold(4)], groups)?.rows
+        try check(rows?.map(\.name) == ["caffeinate", "ffmpeg"] && rows?.contains(where: \.quits) == false, "\(String(describing: rows))")
+        try check(rows?[0].reason == nil, "its name is its reason")
     }
 
     private static func theRestAreNamed() throws {
@@ -110,6 +113,12 @@ import TinyEngine
     private static func timesAreShort() throws {
         let words = [-3.0, 0.5, 8, 72, 1505, 69_240].map { KeptAwake.held(since: ago($0), now: now) }
         try check(words == ["<1m", "<1m", "8m", "1h 12m", "1d 1h", "48d 2h"], "\(words)")
+    }
+
+    private static func aNewProcessIsAskedFor() throws {
+        let groups = [app("Chrome", 1, 2)]
+        try check(KeptAwake.unlisted([hold(1), hold(7)], groups: groups) == [7] && KeptAwake.unlisted([hold(2)], groups: groups).isEmpty, "only a process the list lacks")
+        try check(KeptAwake.unlisted([hold(7)], groups: []).isEmpty, "before the first list there is nothing to lack")
     }
 
     private static func aReleaseIsOff() throws {
