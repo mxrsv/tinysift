@@ -36,6 +36,8 @@ final class PutBackState {
     private(set) var hidden: [String: Set<String>] = [:]
     /// A press holds core's gate and the shared action guard.
     private(set) var isWorking = false
+    /// Goes up when the open list should look for its items again.
+    private(set) var looks = 0
 
     @ObservationIgnored private let engine: any CleanEngine
     @ObservationIgnored private let actions: ActionState
@@ -45,6 +47,15 @@ final class PutBackState {
     @ObservationIgnored private var reads = 0
     @ObservationIgnored private var newest: [String: Int] = [:]
     @ObservationIgnored private var newestPast = 0
+    /// TinySift is the app in front.
+    @ObservationIgnored var isFront: @MainActor () -> Bool = { true }
+    /// The next look comes right after a press: what macOS refused in it stays said.
+    @ObservationIgnored private var keepsRefusals = false
+    /// The last press ended behind another app, so the person has not seen its answer.
+    @ObservationIgnored private var endedAway = false
+    /// A press dropped a look, or the person came back while it ran: looked for once it ends.
+    @ObservationIgnored private var isLookDue = false
+    @ObservationIgnored private var looking = 0
     /// What core was last told about keeping runs on disk.
     @ObservationIgnored private var keeps = false
     @ObservationIgnored private var isTelling = false
@@ -52,6 +63,33 @@ final class PutBackState {
     init(engine: any CleanEngine, actions: ActionState) {
         self.engine = engine
         self.actions = actions
+    }
+
+    /// The person is back in TinySift, from Finder with its Trash window perhaps: the open list looks for its items again.
+    func cameBack() {
+        guard !isWorking else {
+            isLookDue = true
+            return
+        }
+        lookAgain(keepsRefusals: endedAway)
+        endedAway = false
+    }
+
+    private func lookAgain(keepsRefusals: Bool) {
+        self.keepsRefusals = keepsRefusals
+        looks += 1
+    }
+
+    /// The open list's look: its run's items, or with nil every past clean it shows. False when core does not know the run.
+    func look(at runID: String?) async -> Bool {
+        let retries = !keepsRefusals
+        looking += 1
+        defer { looking -= 1 }
+        guard let runID else {
+            for run in shown { await read(run, retries: retries) }
+            return true
+        }
+        return await read(runID, retries: retries)
     }
 
     /// Looks for the run's items in the Trash again. False when core does not know the run. `retries` false: right after a press, whose
@@ -127,12 +165,18 @@ final class PutBackState {
         let marker = UUID()
         guard actions.beginTracked(marker, summary: "Put \(CleanCopy.items(itemIDs.count)) back from the Trash") else { return nil }
         isWorking = true
+        if looking > 0 { isLookDue = true }
         let engine = engine
         return Task {
             defer {
                 presses += 1
                 isWorking = false
                 actions.endTracked(marker)
+                endedAway = !isFront()
+                if isLookDue {
+                    isLookDue = false
+                    lookAgain(keepsRefusals: true)
+                }
             }
             do {
                 let report = try await engine.cleanPutBack(runID, items: itemIDs)

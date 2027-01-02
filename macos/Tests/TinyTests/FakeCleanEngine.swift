@@ -368,7 +368,14 @@ actor FakeCleanEngine: CleanEngine {
         }
         return read
     }
-    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? { putBackRun?.runId == runId ? putBackRun : pastRuns.first { $0.runId == runId } }
+    func cleanPutBackRun(_ runId: String) async -> FfiPutBackRun? {
+        let read = putBackRun?.runId == runId ? putBackRun : pastRuns.first { $0.runId == runId }
+        if holdsPast {
+            holdsPast = false
+            await withCheckedContinuation { heldPast = $0 }
+        }
+        return read
+    }
     func cleanPutBack(_ runId: String, items: [String]) async throws -> FfiPutBackReport {
         putBackAsks.append(items)
         if let putBackError { throw putBackError }

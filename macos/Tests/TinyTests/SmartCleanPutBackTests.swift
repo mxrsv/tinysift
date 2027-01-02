@@ -15,11 +15,14 @@ import TinyEngine
         try pastCleansAreListedRunByRun()
         try await pastCleansGoBackFromTheReviewSheet()
         try await aRefusalByMacosIsTriedAgainOnReturn()
+        try await aRefusalBehindAnotherAppIsSeenOnce()
+        try await aReturnDuringAPressLooksOnceItEnds()
+        try await aPressDuringALookLooksAgain()
         try await aRefusedPressMovesNothingAndSaysSo()
         try await aListReadBeforeAPressIsNotKept()
         try await anOlderReadNeverWins()
         try await withTheSwitchOffNothingIsOffered()
-        print("PASS: 13 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS, a refused "
+        print("PASS: 16 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS and when it goes, a look a press dropped, a refused "
               + "press, a late reading, two readings out of order, and the switch off)")
     }
 
@@ -174,11 +177,58 @@ import TinyEngine
         await state.putBack.read("b1")
         await state.putBack.putBack(["a"], of: "b1")?.value
         try check(state.boardPutBack("b1")?.needsAccess == true, "macOS refused")
-        await state.putBack.read("b1", retries: false)
-        try check(state.boardPutBack("b1")?.needsAccess == true, "the look right after the press keeps what it said")
-        await state.putBack.read("b1")
+        state.putBack.cameBack()
+        _ = await state.putBack.look(at: "b1")
         let sheet = state.boardPutBack("b1")
         try check(sheet?.needsAccess == false && sheet?.rows.map(\.standing) == [.inTrash], "offered again: \(String(describing: sheet))")
+    }
+
+    /// The press ended while another app was in front: the first look on return keeps what it said, the next one offers it again.
+    private static func aRefusalBehindAnotherAppIsSeenOnce() async throws {
+        let (state, _, cleanup) = try await cleaned([item("a", gb)], outcomes: ["a": .noPermission(detail: "x")])
+        defer { cleanup() }
+        _ = await state.putBack.look(at: "b1")
+        state.isFront = { false }
+        await state.putBack.putBack(["a"], of: "b1")?.value
+        state.isFront = { true }
+        state.putBack.cameBack()
+        _ = await state.putBack.look(at: "b1")
+        try check(state.boardPutBack("b1")?.needsAccess == true, "nobody had seen it yet")
+        state.putBack.cameBack()
+        _ = await state.putBack.look(at: "b1")
+        try check(state.boardPutBack("b1")?.needsAccess == false, "offered again")
+    }
+
+    private static func aReturnDuringAPressLooksOnceItEnds() async throws {
+        let (state, _, cleanup) = try await cleaned([item("a", gb)], outcomes: ["a": .noPermission(detail: "x")])
+        defer { cleanup() }
+        _ = await state.putBack.look(at: "b1")
+        let looks = state.putBack.looks
+        let press = state.putBack.putBack(["a"], of: "b1")
+        state.putBack.cameBack()
+        try check(state.putBack.isWorking && state.putBack.looks == looks, "a look now would be dropped")
+        await press?.value
+        try check(state.putBack.looks == looks + 1, "the list looks again")
+        _ = await state.putBack.look(at: "b1")
+        try check(state.boardPutBack("b1")?.needsAccess == true, "and keeps what the press said")
+    }
+
+    private static func aPressDuringALookLooksAgain() async throws {
+        let (state, engine, cleanup) = try await cleaned([item("a", gb), item("b", gb)])
+        defer { cleanup() }
+        _ = await state.putBack.look(at: "b1")
+        let looks = state.putBack.looks
+        await engine.holdPast()
+        let look = Task { await state.putBack.look(at: "b1") }
+        try await EmptyTrashStepTests.until { await engine.pastHeld }
+        let press = state.putBack.putBack(["a"], of: "b1")
+        await engine.releasePast()
+        _ = await look.value
+        await press?.value
+        try check(state.putBack.looks == looks + 1, "what the press dropped is looked for again")
+        try check(state.boardPutBack("b1")?.rows.map(\.standing) == [.putBack, .inTrash], "the press's answer stands")
+        await state.putBack.putBack(["b"], of: "b1")?.value
+        try check(state.putBack.looks == looks + 1, "a press alone asks for no look")
     }
 
     private static func past(_ id: String, at: Date, _ items: [FfiPutBackItem]) -> FfiPutBackRun {
