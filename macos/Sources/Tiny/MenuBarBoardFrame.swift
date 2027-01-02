@@ -248,7 +248,7 @@ private struct MenuBarBoardFooter: View {
                 .frame(height: MenuBarBoardSize.footer)
                 .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { open() }
                 .handCursor()
-                .accessibilityElement(children: .ignore).accessibilityLabel("Open TinySift").accessibilityAddTraits(.isButton)
+                .accessibilityPress(open).accessibilityLabel("Open TinySift").accessibilityAddTraits(.isButton)
         }
         .frame(height: MenuBarBoardSize.footer)
     }

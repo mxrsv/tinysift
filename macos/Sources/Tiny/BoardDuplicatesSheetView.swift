@@ -172,7 +172,7 @@ struct BoardDuplicatesSheetView: View {
         .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { page.toggleSelectAll() }
         .disabled(!page.canEdit)
         .help(page.canEdit ? "" : BoardDuplicatesSheet.lockedReason(page))
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { page.toggleSelectAll() }
         .accessibilityLabel(label)
         .accessibilityValue(tick == .on ? "ticked" : tick == .mixed ? "partly ticked" : "not ticked")
         .accessibilityAddTraits(.isButton)
@@ -339,7 +339,7 @@ private struct BoardDuplicatesCopyLine: View {
                 .statsActivatable(cornerRadius: Theme.Radius.small, focusTint: Theme.Look.Board.rowHover, focus: focus, id: copy.id,
                                   focusShown: { focused = $0 }, action: look)
                 .help(copy.help)
-                .accessibilityElement(children: .ignore)
+                .accessibilityPress(look)
                 .accessibilityLabel([copy.shown, copy.caption, copy.figure].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(.isButton)
                 .accessibilityActions {
@@ -385,7 +385,7 @@ private struct BoardDuplicatesCopyLine: View {
                 .statsActivatable(cornerRadius: Theme.Radius.small) { if enabled { tick() } }
                 .disabled(!enabled)
                 .help(copy.locked ?? (editable ? "" : lockedReason))
-                .accessibilityElement(children: .ignore)
+                .accessibilityPress { if enabled { tick() } }
                 .accessibilityLabel(copy.shown)
                 .accessibilityValue(copy.ticked ? "ticked" : "not ticked")
                 .accessibilityHint(copy.locked ?? "")
@@ -411,7 +411,7 @@ private struct BoardDuplicatesCopyLine: View {
         .statsActivatable(cornerRadius: Theme.Radius.small) { if editable, !copy.isKeeper { keep() } }
         .disabled(!editable || copy.isKeeper)
         .help(DuplicatesCopy.keepThis)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { if editable, !copy.isKeeper { keep() } }
         .accessibilityLabel("\(DuplicatesCopy.keepThis), \(copy.shown)")
         .accessibilityValue(copy.isKeeper ? "On" : "Off")
         .accessibilityAddTraits(.isButton)

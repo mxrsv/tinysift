@@ -308,7 +308,7 @@ private struct AgentsRepoRow: View {
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, onDoubleClick: {}, action: toggle)
             .handCursor()
-            .accessibilityElement(children: .combine)
+            .accessibilityPress(children: .combine, toggle)
             .accessibilityLabel(AgentsSheetModel.spoken(row))
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityAddTraits(.isButton)
@@ -406,11 +406,12 @@ private struct AgentsSessionLineView<Info: View, Controls: View>: View {
 
     @ViewBuilder private func clickable(_ content: some View) -> some View {
         if popover != nil {
+            let open = { shown = shown == session.id ? nil : session.id }
             content
                 .contentShape(Rectangle())
-                .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius) { shown = shown == session.id ? nil : session.id }
+                .statsActivatable(cornerRadius: Theme.Look.Board.rowRadius, action: open)
                 .handCursor()
-                .accessibilityElement(children: .combine)
+                .accessibilityPress(children: .combine, open)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Shows the session's details")
         } else {

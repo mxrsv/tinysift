@@ -27,6 +27,14 @@ extension View {
         modifier(StatsActivatable(cornerRadius: cornerRadius, focusTint: focusTint, focusShown: focusShown, action: action, keyed: (focus, id),
                                   onSpace: onSpace, onReturn: onReturn, onDoubleClick: onDoubleClick, clickArea: clickArea))
     }
+
+    /// One VoiceOver element that `press` works, for a control whose label says more, or less, than its texts do. An
+    /// `accessibilityElement(children: .ignore)` after `statsActivatable` makes a new element and drops the control's own press, so
+    /// VO+Space and Voice Control had nothing to run; `check-voiceover-press.py` fails that spelling. Pass what a click does, with the
+    /// guards it has; a control disabled from outside is never pressed.
+    func accessibilityPress(children: AccessibilityChildBehavior = .ignore, _ press: @escaping () -> Void) -> some View {
+        modifier(AccessibilityPress(children: children, press: press))
+    }
 }
 
 /// The click under way is the second of a double click. It is read from the event, so a single click acts at once: a
@@ -88,6 +96,16 @@ private struct StatsActivatable<ID: Hashable>: ViewModifier {
             .onChange(of: focused && !hovering && !click.fromClick) { _, shown in focusShown?(shown) }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, action)
+    }
+}
+
+private struct AccessibilityPress: ViewModifier {
+    let children: AccessibilityChildBehavior
+    let press: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content.accessibilityElement(children: children).accessibilityAction(.default) { if enabled { press() } }
     }
 }
 
