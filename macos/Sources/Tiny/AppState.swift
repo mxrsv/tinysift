@@ -817,6 +817,13 @@ final class AppState {
         return appUpdates.start(tick: tick)
     }
 
+    /// The Apps tab came up: what its tiles show is read now, not when the launch check starts (15 s in). The app list joins a read under
+    /// way and is read once; Homebrew busy elsewhere leaves the updates for the next time the tab comes up.
+    func readAppsTab() {
+        _ = uninstall.loadAutomatically()
+        if cask.outdated == .idle { cask.loadOutdated(quietBusy: true) }
+    }
+
     /// Applications is on screen in a visible window: what its row says now counts as seen.
     func acknowledgeAppsIfShown() {
         if appUpdatesOn, showsApplications { markSeen(.apps) }
