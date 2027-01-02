@@ -9,7 +9,11 @@ enum LeftoversCopy {
     static let failedTitle = "The scan couldn’t finish"
     static let stoppedTitle = "Scan stopped"
     static let noneTitle = "No leftovers found"
-    static let caption = "Left by apps no longer on this Mac. Nothing is selected for you."
+    /// What core asks of a listed app's files (`IDLE_DAYS`), drawn brighter than the rest of the caption.
+    static let idleRule = "Unchanged for 14 days"
+    /// Goes on from `idleRule`; an empty list has nothing to select.
+    static func caption(empty: Bool) -> String { ", from apps no longer on this Mac." + (empty ? "" : " Nothing is selected for you.") }
+    static let noneText = "Files of an app you just removed show here once they stay unchanged for 14 days."
     static let containersUnread = "App containers were not checked, so nothing can be moved. They need Full Disk Access."
     static let placesUnread = "Some folders could not be read, so apps may be missing."
     /// A folder that is a link, or that macOS does not open, may hide a recent change in a listed app's data.

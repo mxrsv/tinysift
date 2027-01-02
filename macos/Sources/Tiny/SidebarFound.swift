@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TinyEngine
 
 /// What a Clean page's last finished scan found, in bytes and with its bound.
 struct FoundTotal: Equatable {
@@ -183,6 +184,45 @@ extension AppState {
                 self?.trackFound()
             }
         }
+    }
+
+    /// A finished Leftovers scan: its tile keeps the size of what the list holds for a tick, also when something the sheet names keeps
+    /// every tick off. Places left unread make it a floor; an installed app core could not identify may own some of it, so a ceiling. A scan
+    /// that read no containers and found nothing keeps no zero, since most of what apps leave is in them.
+    func recordLeftovers(_ found: FfiGoneApps, containers: Bool, at date: Date) {
+        let bytes = found.apps.filter { $0.heldBy == nil }.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+        if bytes == 0, !containers {
+            leftoversListed = .needsAccess
+            keepLeftovers(nil)
+            return
+        }
+        leftoversListed = found.apps.isEmpty && found.unsure.isEmpty ? .nothing : .apps
+        keepLeftovers(CleanLastScan(bytes: bytes, isLowerBound: !containers || !found.unreadPlaces.isEmpty, finishedAt: date,
+                                    isUpperBound: bytes > 0 && !found.unidentifiedApps.isEmpty ? true : nil))
+    }
+
+    /// A move took its bytes off the total, whose scan keeps its date. An item core skipped belongs to an app that is back or was used, so
+    /// the rest is a ceiling; with an unknown result the total is no longer true.
+    func leftoversMoved(_ report: FfiUninstallReport?) {
+        guard let kept = foundTotals[BoardApps.leftoversID] else { return }
+        guard let report else {
+            forgetLeftovers()
+            return
+        }
+        let moved = report.bytesMovedToTrash, left = kept.bytes > moved ? kept.bytes - moved : 0
+        keepLeftovers(CleanLastScan(bytes: left, isLowerBound: kept.isLowerBound, finishedAt: kept.finishedAt,
+                                    isUpperBound: left > 0 && report.skippedCount > 0 ? true : kept.isUpperBound))
+    }
+
+    /// `Reset all settings`, and a move whose result is unknown.
+    func forgetLeftovers() {
+        leftoversListed = nil
+        keepLeftovers(nil)
+    }
+
+    private func keepLeftovers(_ total: CleanLastScan?) {
+        foundTotals[BoardApps.leftoversID] = total
+        SidebarFoundStore.save(foundTotals, to: defaults)
     }
 
     /// Storage's free space with the word `free`: always known once the disk is read, so the row never goes blank.
