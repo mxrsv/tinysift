@@ -170,13 +170,7 @@ pub(super) fn declared_folders(app: &AppEntry) -> Vec<(&'static str, PathBuf)> {
             }
         }
     }
-    if let Some(text) = read_text(&app.path, "Contents/Resources/app-update.yml") {
-        let folder = text
-            .lines()
-            .find_map(|line| line.strip_prefix("updaterCacheDirName:"))
-            .map(|value| value.trim().trim_matches(['"', '\'']));
-        found.extend(folder.map(|folder| ("Caches", PathBuf::from(folder))));
-    }
+    found.extend(updater_folder(&app.path).map(|folder| ("Caches", PathBuf::from(folder))));
     found.retain(|(_, below)| {
         let parts: Vec<_> = below.components().collect();
         // `Google/Chrome` is the deepest an app is known to declare.
@@ -186,6 +180,17 @@ pub(super) fn declared_folders(app: &AppEntry) -> Vec<(&'static str, PathBuf)> {
             )
     });
     found
+}
+
+/// The folder of `~/Library/Caches` that electron-updater fills with the app's
+/// downloaded updates, as the app's own `app-update.yml` names it. Only a name
+/// a folder may be looked up under, never a path.
+pub(crate) fn updater_folder(app: &Path) -> Option<String> {
+    read_text(app, "Contents/Resources/app-update.yml")?
+        .lines()
+        .find_map(|line| line.strip_prefix("updaterCacheDirName:"))
+        .map(|value| value.trim().trim_matches(['"', '\'']).to_string())
+        .filter(|name| usable(name))
 }
 
 /// The other installed apps that may own a leftover of the app `id` at

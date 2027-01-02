@@ -590,7 +590,10 @@ one is not offered whole (`npm` offers its other children). A category that name
 (`puppeteer`, `playwright`, `cypress`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
 folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, Electron, …)
-without asking Spotlight, and gates it on the tool's processes. Each `user-caches` item also carries `Evidence::Modified` with the newest
+without asking Spotlight, and gates it on the tool's processes. A folder that the `app-update.yml` of an installed app names
+(`updaterCacheDirName`, electron-updater's downloads) is that app's too (`updater_folder` in
+[`named.rs`](../../crates/tiny-core/src/uninstall/named.rs), read from the apps in `/Applications`, `~/Applications` and one folder below):
+the whole name must match, never a `-updater` ending, and every app that names the folder holds it while it runs. Each `user-caches` item also carries `Evidence::Modified` with the newest
 modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 

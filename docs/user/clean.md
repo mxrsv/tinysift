@@ -137,7 +137,7 @@ along. Those overlapping selections are retained and explained in the final repo
   ([`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs)). `gradle-maven` lists only
   Gradle's caches: Maven's `~/.m2/repository` also holds what `mvn install` put there, so it is not offered.
 - `user-caches` deletes a folder for good in Permanent mode only when it knows the owner: an app Spotlight
-  finds, or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
+  finds, an installed app whose own files name the folder for its downloaded updates (`<app>-updater`, electron-updater's), or a tool that fills the folder with downloads and builds only (Homebrew, Yarn, SwiftPM, pip, Deno,
   …). Any other folder goes to the Trash in every mode. Go's `go-build` and Yarn's cache are left to `go-cache`
   and `yarn` when those tools are installed, so one folder is never listed twice. It never offers `ms-playwright-mcp`, where Playwright
   MCP keeps browser profiles with their cookies and logins.
