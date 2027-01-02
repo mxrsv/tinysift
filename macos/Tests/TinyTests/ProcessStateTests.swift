@@ -236,6 +236,7 @@ import TinyEngine
             try await OverviewBoardTests.run()
             try await SearchIndexTests.run()
             try await SearchCommandsTests.run()
+            try await SpaceGoalTests.run()
             try CPUSuspectsTests.run()
             try StatsCategoriesTests.run()
             try await RAMCardsTests.run()

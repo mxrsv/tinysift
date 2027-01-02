@@ -12,8 +12,9 @@ extension AppState {
     /// Search stands on the board alone: over a sheet, a card or Settings it would cover what the person is doing.
     var searchFits: Bool { shows(.search) && boardSheet == nil && guidedCard == nil && !settingsShowing && !boardEditor.editing }
 
-    func searchCommandSources(now: Date) -> SearchCommandSources {
+    func searchCommandSources(now: Date, goals: [SpaceGoal] = []) -> SearchCommandSources {
         var sources = SearchCommandSources()
+        if !goals.isEmpty { sources.goal = searchSpaceGoal(now: now, goals: goals) }
         let source = OverviewCleanLists.source(clean: clean, now: now)
         sources.smartClean = searchSmartClean(source, now: now)
         sources.cleanup = source.catalogue.map { entry in
@@ -124,6 +125,8 @@ extension AppState {
         case .reviewSmartClean: openReviewSheet(.top)
         case .reviewGroup(let id): openReviewSheet(.group(id))
         case .scanSmartClean: boardScanSmartClean()
+        case .reviewForGoal(let target, let more): openReviewSheet(.goal(target, more: more))
+        case .scanForGoal(let target, let more): scanForSpaceGoal(target: target, more: more)
         case .emptyTrash: boardEmptyTrashTile()
         case .updateApps: review(.all)
         case .updateApp(let path): review(.app(path: path))
