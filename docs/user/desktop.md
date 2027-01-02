@@ -381,9 +381,10 @@ out, and it is never sent anywhere. **Reset all settings** deletes it.
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
 A file can be in more than one list. What Smart Clean, Projects, Large Files or Duplicates removes leaves the other lists, their sizes and
-the **Scan Everything** total at once, with no new scan; the **Undo** of Large Files or Duplicates brings it back there, not ticked. When the
-copy Duplicates was keeping is the one you moved, the first copy left is kept instead and you tick the group again; copies that share their
-space wait for the next scan ([rule](../../macos/Sources/Tiny/FilesMoved.swift)).
+the **Scan Everything** total at once, with no new scan; the **Undo** of Large Files or Duplicates brings it back there, not ticked, unless
+that list was scanned again in between. When the copy Duplicates was keeping is the one you moved, the copy TinySift suggested, or else the
+first one left, is kept instead and you tick the group again. Copies that share their space and folders that lost a file wait for the next
+scan, and a copy leaves Large Files with its original ([rule](../../macos/Sources/Tiny/FilesMoved.swift)).
 
 A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
 **Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in

@@ -102,8 +102,8 @@ final class LargeFilesState {
     /// Told the files a move of this page took and the ones its Undo put back, so every other list follows. Set by `AppState`.
     @ObservationIgnored var movedPaths: ([String]) -> Void = { _ in }
     @ObservationIgnored var returnedPaths: ([String]) -> Void = { _ in }
-    /// The rows another tool took out of the list of `list`'s date, for its Undo.
-    @ObservationIgnored private var takenElsewhere: (list: Date?, files: [FfiLargeFile]) = (nil, [])
+    /// What other tools took since the list of `list`'s date, and the rows that left with it, for their Undo.
+    @ObservationIgnored private var takenElsewhere: (list: Date?, paths: PathSet, files: [FfiLargeFile]) = (nil, PathSet(), [])
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var token: CancellationToken?
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -559,17 +559,22 @@ final class LargeFilesState {
         if let detailsID, gone.contains(detailsID) { self.detailsID = nil }
     }
 
-    /// Back in the list in core's order: what each frees, largest first.
-    private func relist(_ files: [FfiLargeFile]) { found = (found + files).sorted { $0.freesBytes > $1.freesBytes } }
+    /// Back in the list in core's order: what each frees, largest first. A row another tool took meanwhile waits for that tool's Undo.
+    private func relist(_ files: [FfiLargeFile]) {
+        let away = takenElsewhere.list == listDate ? takenElsewhere.paths : PathSet()
+        takenElsewhere.files += files.filter { $0.isGone(with: away) }
+        found = (found + files.filter { !$0.isGone(with: away) }).sorted { $0.freesBytes > $1.freesBytes }
+    }
 
     // MARK: Other tools' moves
 
-    /// Another tool took `paths`: the files at or inside them leave the list, the picks and every figure. Nothing is scanned.
+    /// Another tool took `paths`: the files at or inside them, and the copies whose original was there, leave the list, the picks and
+    /// every figure. Nothing is scanned.
     func removedElsewhere(paths: [String]) {
+        if takenElsewhere.list != listDate { takenElsewhere = (listDate, PathSet(), []) }
+        takenElsewhere.paths.insert(paths)
         let taken = PathSet(paths)
-        let gone = found.filter { taken.holds($0.path) }
-        guard !gone.isEmpty else { return }
-        if takenElsewhere.list != listDate { takenElsewhere = (listDate, []) }
+        let gone = found.filter { $0.isGone(with: taken) }
         takenElsewhere.files += gone
         drop(Set(gone.map(\.id)))
     }
@@ -577,11 +582,10 @@ final class LargeFilesState {
     /// Another tool's Undo put `paths` back: their files are listed again, not picked. A list scanned since already says what is there.
     func returnedElsewhere(paths: [String]) {
         guard phase != .idle, takenElsewhere.list == listDate else { return }
-        let returned = PathSet(paths)
-        let back = takenElsewhere.files.filter { returned.holds($0.path) }
-        guard !back.isEmpty else { return }
-        takenElsewhere.files.removeAll { returned.holds($0.path) }
-        relist(back)
+        takenElsewhere.paths.remove(paths)
+        let waiting = takenElsewhere.files
+        takenElsewhere.files = []
+        relist(waiting)
     }
 
     /// Whether the last move can be put back: core still holds it, and something moved.

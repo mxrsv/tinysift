@@ -1247,7 +1247,10 @@ final class CleanState {
 
     /// Another tool's Undo put `paths` back: this state's candidates at or inside them count again, with no tick.
     func returnedElsewhere(paths: [String]) {
-        removedElsewhereIDs.subtract(candidateIDs(in: paths))
+        let back = candidateIDs(in: paths).intersection(removedElsewhereIDs)
+        guard !back.isEmpty else { return }
+        removedElsewhereIDs.subtract(back)
+        followSelectionInLastScan()
     }
 
     private func candidateIDs(in paths: [String]) -> Set<String> {

@@ -121,19 +121,23 @@ struct DuplicatesGroup: Identifiable, Equatable, Sendable {
     /// The file name the row shows: the keeper's.
     var name: String { ((keeperMember?.path ?? members.first?.path ?? "") as NSString).lastPathComponent }
 
-    /// The group without the copies another tool took (`away`); nil when what is left frees nothing. With the keeper taken, the first
-    /// copy left by path stays. Where core alone can say what the others then free (`asksCore`), the group waits for the next scan.
+    /// The group without the copies another tool took (`away`); nil when what is left frees nothing. With the keeper taken, core's own
+    /// suggestion stays while it is listed, else the first copy left by path. Where core alone can say what the rest then frees (the
+    /// keeper gone from a group that `asksCore`, or one clone of a family gone), the group waits for the next scan.
     func without(away: PathSet) -> DuplicatesGroup? {
         let gone = Set(members.filter { $0.isAway(away) }.map(\.id))
         guard !gone.isEmpty else { return self }
         var group = self
         group.members.removeAll { gone.contains($0.id) }
         guard group.members.count > 1, let first = group.members.first else { return nil }
+        guard figures.together.isDisjoint(with: gone) || figures.together.isSubset(of: gone) else { return nil }
         if gone.contains(keeper) {
             guard !asksCore else { return nil }
-            group.figures = figures.keeping(first.id, without: gone)
-            group.suggested = first.id
-            group.suggestedReason = "first_by_path"
+            if gone.contains(suggested) {
+                group.suggested = first.id
+                group.suggestedReason = "first_by_path"
+            }
+            group.figures = figures.keeping(group.suggested, without: gone)
         } else {
             group.figures = figures.without(gone)
         }
@@ -143,8 +147,9 @@ struct DuplicatesGroup: Identifiable, Equatable, Sendable {
 }
 
 extension FfiDuplicateMember {
-    /// Another tool took a link of it. A copy with any link gone is no longer listed, as after a move from here.
-    func isAway(_ away: PathSet) -> Bool { ([path] + otherLinks).contains(where: away.holds) }
+    /// Another tool took a link of it, or something inside it where it is a folder. A copy with any link gone is no longer listed, as
+    /// after a move from here.
+    func isAway(_ away: PathSet) -> Bool { ([path] + otherLinks).contains(where: away.touches) }
 }
 
 /// Core's figure for one group's ticks with one keeper (`duplicates_evaluate`).

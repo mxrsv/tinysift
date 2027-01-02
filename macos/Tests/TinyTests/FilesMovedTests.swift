@@ -12,12 +12,15 @@ import TinyEngine
         try await aDuplicatesMoveReachesLargeFiles()
         try await aFoldersMoveReachesTheHomesLists()
         try await aKeeperThatIsGoneHandsOver()
+        try await theSuggestionIsBackWhenAPickIsGone()
         try await clonesWaitForTheNextScan()
+        try await aFolderThatLostAFileIsNoCopy()
+        try await aCopyLeavesWithItsOriginal()
         try await twoUndosKeepEachOthersCopiesOut()
         try await aNewScanForgetsWhatWasTaken()
-        print("PASS: 8 files moved checks (paths inside a folder, a Large Files move leaves Duplicates and the total and Undo brings it back, a "
+        print("PASS: 11 files moved checks (paths inside a folder, a Large Files move leaves Duplicates and the total and Undo brings it back, a "
               + "Duplicates move leaves Large Files, a folder's move leaves the home's lists, another copy stays when the keeper is gone, clones wait, "
-              + "two Undos, a new scan)")
+              + "a folder that lost a file, a copy whose original is gone, two Undos, a new scan)")
     }
 
     private static func pathsHoldWhatIsInside() throws {
@@ -60,9 +63,10 @@ import TinyEngine
         })
     }
 
-    private static func file(_ path: String, _ bytes: UInt64) -> FfiLargeFile {
-        FfiLargeFile(id: path, path: path, name: (path as NSString).lastPathComponent, group: "other_large", reason: "not changed for 90 days",
-                     freesBytes: bytes, freesIsExact: true, matchedAppPath: nil)
+    private static func file(_ path: String, _ bytes: UInt64, keeper: String? = nil, unpacked: String? = nil) -> FfiLargeFile {
+        FfiLargeFile(id: path, path: path, name: (path as NSString).lastPathComponent,
+                     group: keeper == nil && unpacked == nil ? "other_large" : "copies", reason: "not changed for 90 days",
+                     freesBytes: bytes, freesIsExact: true, matchedAppPath: nil, keeperPath: keeper, extractedPath: unpacked)
     }
 
     private static func folder(_ name: String) -> String { NSHomeDirectory() + "/" + name }
@@ -179,6 +183,62 @@ import TinyEngine
         try check(state.duplicates.groups.isEmpty, "no figure is made up for clones: \(state.duplicates.groups)")
         await state.largeFiles.undo()?.value
         try check(state.duplicates.foundFigure.bytes == 4 * gb, "and Undo gives core's back")
+        // One clone gone beside a keeper that stays: the other alone frees what only core knows.
+        state.duplicates.toggleGroup("film")
+        state.duplicates.removedElsewhere(paths: [paths[1]])
+        try check(state.duplicates.groups.isEmpty && state.duplicates.tickedFigure.bytes == 0, "half a family waits too: \(state.duplicates.groups)")
+        state.duplicates.returnedElsewhere(paths: [paths[1]])
+        try check(state.duplicates.group("film")?.tick == .off, "and no half of it comes back ticked: \(state.duplicates.groups)")
+        state.duplicates.removedElsewhere(paths: [paths[1], paths[2]])
+        try check(state.duplicates.groups.isEmpty, "the whole family gone leaves one copy")
+    }
+
+    private static func theSuggestionIsBackWhenAPickIsGone() async throws {
+        let paths = ["A", "B", "C"].map { folder("Movies/\($0)/film.mov") }
+        let film = DuplicatesTests.Spec(id: "film", kind: "video", megabytes: 4_000, paths: paths, keeper: 1)
+        let rig = await make(files: [], copies: [film]), state = rig.state
+        defer { rig.end() }
+        await state.duplicates.scan(in: nil)?.value
+        await state.duplicates.makeKeeper(DuplicatesTests.member(film, 2), in: "film")?.value
+        state.duplicates.removedElsewhere(paths: [paths[2]])
+        let group = try unwrap(state.duplicates.group("film"))
+        try check(group.keeper == DuplicatesTests.member(film, 1) && group.reason == DuplicatesKeepReason.words("oldest_copy"),
+                  "core's own pick stays, not the first by path: \(group)")
+    }
+
+    private static func aFolderThatLostAFileIsNoCopy() async throws {
+        let paths = [folder("Trips"), folder("Backup/Trips")]
+        let rig = await make(files: [], copies: [spec(paths)]), state = rig.state
+        defer { rig.end() }
+        await state.duplicates.scan(in: nil)?.value
+        state.duplicates.removedElsewhere(paths: [folder("Trips 2/a.mov")])
+        try check(state.duplicates.groups.count == 1, "a neighbour's file is not its own")
+        state.duplicates.removedElsewhere(paths: [folder("Trips/a.mov")])
+        try check(state.duplicates.groups.isEmpty, "the two folders no longer hold the same")
+        state.duplicates.returnedElsewhere(paths: [folder("Trips/a.mov")])
+        try check(state.duplicates.groups.count == 1, "and do again after the Undo")
+    }
+
+    private static func aCopyLeavesWithItsOriginal() async throws {
+        let original = folder("Movies/film.mp4"), copy = folder("Movies/film.mov"), zip = folder("Downloads/set.zip")
+        let rig = await make(files: [file(copy, 4 * gb, keeper: original), file(zip, 2 * gb, unpacked: folder("Downloads/set"))], copies: [])
+        let files = rig.state.largeFiles
+        defer { rig.end() }
+        await files.scan(in: nil)?.value
+        files.toggle(copy)
+        files.removedElsewhere(paths: [original])
+        try check(files.found.map(\.path) == [zip] && files.picked.isEmpty, "the last copy is not offered as one: \(files.found)")
+        files.removedElsewhere(paths: [folder("Downloads/set/a.txt")])
+        try check(files.found.isEmpty, "nor an archive whose folder lost a file")
+        files.returnedElsewhere(paths: [folder("Downloads/set/a.txt")])
+        try check(files.found.map(\.path) == [zip], "each comes back with its own original: \(files.found)")
+        // This page moves the archive, then its folder loses a file: its own Undo does not list the archive beside a folder that is not whole.
+        try await move(zip, in: files)
+        files.removedElsewhere(paths: [folder("Downloads/set/a.txt")])
+        await files.undo()?.value
+        try check(files.found.isEmpty, "it waits for the other Undo: \(files.found)")
+        files.returnedElsewhere(paths: [folder("Downloads/set/a.txt"), original])
+        try check(files.found.map(\.path) == [copy, zip] && files.picked.isEmpty, "then both are listed once: \(files.found)")
     }
 
     private static func twoUndosKeepEachOthersCopiesOut() async throws {
