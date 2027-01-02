@@ -11,6 +11,9 @@ protocol CleanEngine: Sendable {
     /// What a scheduled Clean may take, picked by core; nil when that is nothing.
     /// `skipping`: the categories of the groups the person turned off, which the last scan may still hold.
     func cleanPreviewUnattended(mode: FfiDeleteMode, skipping: [String]) async throws -> FfiPreview?
+    /// What reaches `gapBytes` more free space (the space goal), picked by core among what is `ticked` and what the sheet offers; nil when
+    /// the engine does not say. Ticks nothing.
+    func cleanGoal(gapBytes: UInt64, ticked: [String], among: [String], mode: FfiDeleteMode) async throws -> FfiGoalSelection?
     /// The folders every later scan leaves alone (`Folders to leave alone`). Throws while core is busy, and changes nothing then.
     func setLeftOutFolders(_ folders: [String]) throws
     /// What the next scan does with each folder added to where projects are looked for. Read-only; it can list the home.
@@ -50,6 +53,7 @@ extension CleanEngine {
     func visibleCleanPlaceCount() async -> Int? { nil }
     /// An engine that does not say takes nothing unattended.
     func cleanPreviewUnattended(mode _: FfiDeleteMode, skipping _: [String]) async throws -> FfiPreview? { nil }
+    func cleanGoal(gapBytes _: UInt64, ticked _: [String], among _: [String], mode _: FfiDeleteMode) async throws -> FfiGoalSelection? { nil }
     func setLeftOutFolders(_: [String]) throws {}
     func checkProjectFolders(_ folders: [String]) -> [FfiProjectFolder] { folders.map { _ in .searched } }
     func cleanKeepPath(_: String, expectedRevision _: UInt64) async throws -> FfiProtection {
@@ -280,6 +284,8 @@ final class CleanState {
         guard let held = deferredStart, selection.isEmpty, discoveryVersion == held.discovery else { return [] }
         return held.ids
     }
+    /// The ticks as opening Smart Clean shows them: a scheduled scan's are applied then (`applyDeferredStart`).
+    var ticksAsShown: Set<String> { selection.union(unshownHeldStart) }
     /// A scheduled scan found something to tick that nobody has seen yet, so nothing is ticked though opening Smart Clean will tick it.
     /// What another page removed or a Kept rule holds since then does not count.
     var holdsUnshownStart: Bool { !unshownHeldStart.subtracting(protection.heldIDs).subtracting(cleanedIDs).isEmpty }
@@ -1070,6 +1076,11 @@ final class CleanState {
     }
 
     // MARK: Execute
+
+    /// The space goal's question to core, over what the person chose to count (`goalPicks`). Read-only.
+    func goalAnswer(gap: UInt64, ticked: [String], among: [String]) async throws -> FfiGoalSelection? {
+        try await engine.cleanGoal(gapBytes: gap, ticked: ticked, among: among, mode: deleteMode)
+    }
 
     /// The schedule's own Clean, or a low disk's, with nobody to confirm it: the person did when they turned it on. Core picks the items, the ticks are
     /// neither read nor sent, and the run is `execute`'s, with every guard a confirmed one has. `stillWanted` is asked after the wait

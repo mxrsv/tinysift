@@ -3,7 +3,7 @@
 # macos/Sources/Tiny/Snapshot.swift, plus `-light` (light appearance), `-glass` (Liquid Glass), `-1024` (the smallest window) or `-min`.
 # Scenes are named by the screen they show, never by a redesign; the scene check (`--check-scenes`) fails on one the app cannot reach.
 # Search on the board's field.
-SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many)
+SEARCH_SCENES=(search-panel search-panel-app search-panel-actions search-panel-uninstall search-panel-none search-panel-many search-panel-goal search-panel-goal-short)
 # Settings.
 SETTINGS_SCENES=(permissions-fda permissions-fda-observed permissions-fda-reopen permissions-finder permissions-settings
   settings-clean-trash settings-clean-busy settings-clean-schedule settings-clean-schedule-denied settings-clean-low-space settings-updates-ready settings-updates-checking settings-kept-empty settings-general-keypad
@@ -32,13 +32,14 @@ BOARD_SCENES=(agents-sheet agents-sheet-empty agents-sheet-off agents-sheet-wait
   board board-first-scan board-scanning board-cleaning board-last-scan board-running board-ready board-freed board-trash-empty board-trash-access board-flight board-worst board-cpu board-memory board-memory-worst board-disk board-disk-never
   board-disk-group board-disk-system board-disk-applications board-disk-macos board-disk-changed board-disk-changed-first board-disk-folder board-disk-not-measured board-disk-worst board-disk-measuring board-disk-failed board-review board-review-kept board-review-worst
   board-review-never board-review-nothing board-review-unread board-review-unread-open board-review-held-caches board-review-held-quitting
-  board-review-held-only board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-result-low-space board-result-low-space-on board-result-low-space-off board-empty-trash board-empty-trash-unread
+  board-review-held-only board-review-goal board-review-open-apps board-review-open-apps-added board-review-open-apps-many board-review-open-apps-all board-review-locked board-review-found-more board-review-found-more-open board-review-app-caches board-review-no-containers board-review-offline-apps board-result-unread board-result-low-space board-result-low-space-on board-result-low-space-off board-empty-trash board-empty-trash-unread
   board-clean-tick board-clean-ticked board-clean-ticked-apps
   board-review-items board-review-items-worst board-review-items-models board-review-build-output board-review-build-output-open board-review-build-output-clean
   board-ready-glass board-review-glass board-cpu-glass board-edit-glass agents-sheet-glass
   board-result board-result-clean board-result-trash board-result-older board-result-worst board-review-after-clean
   board-scan-failed board-reason-worst board-review-held board-review-scanning board-review-rescanning board-review-cleaning board-disk-held board-edit board-edit-reset
   board-apps board-apps-worst board-monitor board-monitor-worst
+  board-cpu-moment board-memory-growth board-battery-unplugged
   board-ports board-ports-worst board-battery board-battery-waiting board-network board-heat board-claude-wait board-whats-new board-whats-new-panel
   board-review-from-disk board-review-ask board-review-folder board-disk-after-clean board-result-stayed-open
   board-everything board-everything-scanning board-everything-stopped board-everything-ask

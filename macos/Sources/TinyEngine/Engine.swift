@@ -271,6 +271,16 @@ public actor Engine {
         return try await Self.onQueueThrowing(Self.ioQueue) { try session.cleanPreviewUnattended(mode: mode, skipping: skipping) }
     }
 
+    /// What of the home's last scan reaches `gapBytes` of free space at the lowest price, picked by core among what is `ticked` and what
+    /// the sheet offers (`among`). Read-only and ungated: it ticks and removes nothing.
+    public nonisolated func cleanGoal(gapBytes: UInt64, ticked: [String], among: [String], mode: FfiDeleteMode) async throws -> FfiGoalSelection? {
+        let session = self.session
+        return try await Self.onQueueThrowing(Self.ioQueue) {
+            // Build output counts when it is ticked already, whatever the Projects page knows; core never adds any.
+            try session.cleanGoal(gapBytes: gapBytes, startsTicked: ticked, among: among, mode: mode, projects: [])
+        }
+    }
+
     /// Saved "always keep" rules, their revision and what they say about each discovered
     /// candidate. Read-only and ungated: an unreadable store is a status, contention is `busy`.
     public nonisolated func cleanProtection() async throws -> FfiProtection {
