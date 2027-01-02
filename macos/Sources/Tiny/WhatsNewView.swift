@@ -73,7 +73,7 @@ struct WhatsNewLabel: View {
         .overlay { if focusShown { Capsule().strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1).allowsHitTesting(false) } }
         .handCursor()
         .help(release.title)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { shown = true }
         .accessibilityLabel(release.title)
         .accessibilityAddTraits(.isButton)
         .modifier(WhatsNewPopover(release: release, actions: actions, shown: $shown))
@@ -119,7 +119,7 @@ struct WhatsNewPanelView: View {
             .contentShape(Rectangle())
             .statsActivatable(cornerRadius: Theme.Radius.control, action: allChanges)
             .handCursor()
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(allChanges)
             .accessibilityLabel("All changes, opens in your browser")
             .accessibilityAddTraits(.isLink)
         }
@@ -158,7 +158,7 @@ private struct WhatsNewRow: View {
         .handCursor()
         // The hover fill reaches into the panel's inset, so the tile stands under the title's icon.
         .padding(.horizontal, -Theme.Space.s2)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress(open)
         .accessibilityLabel("\(item.title). \(item.caption)")
         .accessibilityAddTraits(.isButton)
     }

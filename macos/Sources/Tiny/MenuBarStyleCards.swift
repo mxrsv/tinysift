@@ -48,7 +48,7 @@ struct MenuBarStyleCards: View {
         .overlay { if isPicked { shape.strokeBorder(Theme.Look.action, lineWidth: SettingsStyle.pickedRing) } }
         .contentShape(shape)
         .modifier(LookActivation<Int>(enabled: true, cornerRadius: Theme.Radius.group) { choose(style) })
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress { choose(style) }
         .accessibilityLabel(style.title).accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
     }
 }

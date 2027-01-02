@@ -187,7 +187,7 @@ struct SettingsActionRow: View {
         }
         .contentShape(Rectangle())
         .modifier(LookActivation<Int>(enabled: enabled, cornerRadius: Theme.Radius.group) { action() })
-        .accessibilityElement(children: .ignore).accessibilityLabel(label ?? title).accessibilityAddTraits(.isButton)
+        .accessibilityPress { if enabled { action() } }.accessibilityLabel(label ?? title).accessibilityAddTraits(.isButton)
     }
 }
 
