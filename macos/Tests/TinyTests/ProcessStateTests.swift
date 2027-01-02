@@ -220,6 +220,7 @@ import TinyEngine
             try await LookInteractionTests.run()
             try await CulpritRecordTests.run()
             try await AppHistoryTests.run()
+            try KeptAwakeTests.run()
             try DiskRecordTests.run()
             try BoardDiskBarTests.run()
             try LastScanLookTests.run()

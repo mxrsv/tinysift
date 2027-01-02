@@ -5,7 +5,8 @@ import TinyEngine
 /// The Monitor tab in grains (spec 2026-12-13-widget-board, D362, D363) over fixture readings; nothing is sampled and every scene is a
 /// render. `board-ports`, `board-battery`, `board-network`, `board-heat`: the busy board with that tile's popover open under it, a row
 /// under the pointer with its Quit. `board-ports-worst`: more ports than fit, a long name, a process nobody may quit and one with no
-/// reading. `board-battery-waiting`: a low battery, its health unread and the energy still being measured. `board-claude-wait`: Claude
+/// reading. `board-battery-awake`: four apps keep the Mac awake, over the energy list. `board-battery-waiting`: a low battery, its health
+/// unread and the energy still being measured. `board-claude-wait`: Claude
 /// Code's limits not said yet over its sessions, and Anthropic's answer offered.
 extension BoardFixture {
     /// A reading over `minutes`, from a shape between 0 and 1.
@@ -83,6 +84,19 @@ extension BoardFixture {
 
     static func batteryPopoverWaiting() -> BoardContent {
         monitorPopover(BoardMonitor.batteryID, .battery(batteryDetail(percent: 4, state: .low, minutes: 9, drain: 60, health: nil, waits: true)))
+    }
+
+    static func batteryPopoverAwake() -> BoardContent {
+        func row(_ id: String, _ path: String, _ reason: String?, _ held: String) -> KeptAwake.Row {
+            KeptAwake.Row(id: id, name: id, icon: .item(.app(bundlePath: path)), reason: reason, held: held, quits: true)
+        }
+        var detail = batteryDetail(percent: 41, state: .onBattery, minutes: 130, drain: 14, health: BatteryHealth(percent: 91, cycles: 412), waits: false)
+        detail.awake = KeptAwake(rows: [
+            row("Safari", "/Applications/Safari.app", "Video", "1h 12m"),
+            KeptAwake.Row(id: "tinysift", name: "tinysift", icon: .tool(.claudeCode), reason: "caffeinate", held: "24m", quits: false),
+            row("FaceTime", "/System/Applications/FaceTime.app", "Call", "8m"),
+        ], more: "Also Music")
+        return monitorPopover(BoardMonitor.batteryID, .battery(detail), pointed: "FaceTime")
     }
 
     static func networkPopover() -> BoardContent {

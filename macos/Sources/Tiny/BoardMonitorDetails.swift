@@ -306,10 +306,13 @@ struct BoardBatteryDetail: Equatable {
     /// The list's heading, and what its figures are a share of where it has some.
     let listTitle: String
     let unit: String?
+    /// Who keeps the Mac awake (D375); nil with nobody, and while the feature is off.
+    var awake: KeptAwake?
 
     /// `charge` is the app history's stretch since the Mac was unplugged (D372); without it the apps rank since the popover opened.
     init(_ availability: BatteryAvailability?, drain: Double?, line: LookLine, span: TimeInterval, health: BatteryHealth?, apps: BatteryApps,
-         charge: AppHistoryCharge? = nil, own: String = BoardPopoverRow.ownBundle) {
+         charge: AppHistoryCharge? = nil, awake: KeptAwake? = nil, own: String = BoardPopoverRow.ownBundle) {
+        self.awake = awake
         let reading = OverviewBattery(availability: availability, health: nil)
         figure = reading?.percent.map { "\($0)%" }
         low = reading?.isLow ?? false

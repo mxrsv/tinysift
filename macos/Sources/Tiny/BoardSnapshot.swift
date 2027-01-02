@@ -34,13 +34,14 @@ extension Main {
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
     private static let monitorPopoverScenes: Set<SnapshotScene> = [.boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting, .boardNetwork, .boardHeat,
-                                                                   .boardClaudeWait, .boardBatteryUnplugged]
+                                                                   .boardClaudeWait, .boardBatteryUnplugged, .boardBatteryAwake]
 
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
         case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
-             .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged: .monitor
+             .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged,
+             .boardBatteryAwake: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
         }
@@ -106,6 +107,7 @@ extension Main {
             case .boardPortsWorst: BoardFixture.portsPopoverWorst()
             case .boardBattery: BoardFixture.batteryPopover()
             case .boardBatteryWaiting: BoardFixture.batteryPopoverWaiting()
+            case .boardBatteryAwake: BoardFixture.batteryPopoverAwake()
             case .boardNetwork: BoardFixture.networkPopover()
             case .boardHeat: BoardFixture.heatPopover()
             case .boardClaudeWait: BoardFixture.claudeWaitPopover()

@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case spaceGoal = "TinyDevSpaceGoal"
     /// Which app was behind it, in CPU's, Memory's and Battery's popovers (`AppHistorySwitch`).
     case appHistory = "TinyDevAppHistory"
+    /// The apps that keep the Mac awake, in Battery's popover (`KeptAwakeSwitch`).
+    case keptAwake = "TinyDevKeptAwake"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .spaceGoal: "Space Goal in Search"
         case .appHistory: "Apps Behind the Charts"
+        case .keptAwake: "Apps Keeping the Mac Awake"
         }
     }
 }

@@ -73,6 +73,7 @@ extension Main {
         case boardWorst = "board-worst"
         case boardCPU = "board-cpu", boardMemory = "board-memory", boardMemoryWorst = "board-memory-worst"
         case boardCPUMoment = "board-cpu-moment", boardMemoryGrowth = "board-memory-growth", boardBatteryUnplugged = "board-battery-unplugged"
+        case boardBatteryAwake = "board-battery-awake"
         case boardDisk = "board-disk", boardDiskNever = "board-disk-never", boardDiskGroup = "board-disk-group",
              boardDiskFolder = "board-disk-folder", boardDiskNotMeasured = "board-disk-not-measured", boardDiskWorst = "board-disk-worst"
         case boardDiskSystem = "board-disk-system", boardDiskMeasuring = "board-disk-measuring", boardDiskFailed = "board-disk-failed"

@@ -323,6 +323,8 @@ SOURCES=(
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSetup.swift"
   "$ROOT/macos/Sources/Tiny/ClaudeLimitsSwitch.swift"
   "$ROOT/macos/Sources/Tiny/BatteryReading.swift"
+  "$ROOT/macos/Sources/Tiny/PowerHolds.swift"
+  "$ROOT/macos/Sources/Tiny/KeptAwake.swift"
   "$ROOT/macos/Sources/Tiny/ProcessEnergy.swift"
   "$ROOT/macos/Sources/Tiny/ProcessEnergyReader.swift"
   "$ROOT/macos/Sources/Tiny/BatteryPage.swift"
@@ -869,6 +871,7 @@ SOURCES=(
   "$ROOT/macos/Tests/TinyTests/LookRealDataTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LookInteractionTests.swift" \
   "$ROOT/macos/Tests/TinyTests/AppHistoryTests.swift" \
+  "$ROOT/macos/Tests/TinyTests/KeptAwakeTests.swift" \
   "$ROOT/macos/Tests/TinyTests/CulpritRecordTests.swift" \
   "$ROOT/macos/Tests/TinyTests/BoardDiskBarTests.swift" \
   "$ROOT/macos/Tests/TinyTests/LastScanLookTests.swift" \
