@@ -564,7 +564,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
-    /// A line over the strips: the picks left in Find space (D377).
+    /// What stands at the search field's end: the picks left in Find space (D377).
     var lead: AnyView? = nil
     /// What stands under the top bar in place of the strips: Settings (`MainWindowTab`). The strips stay, hidden and inert, so the board is
     /// where it was on the way back.
@@ -580,7 +580,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             VStack(spacing: 0) {
                 if field {
                     // Open, Search draws the field itself, here.
-                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch).opacity(search == nil ? 1 : 0)
+                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch, end: lead).opacity(search == nil ? 1 : 0)
                         .padding(.top, BoardLayout.Search.top)
                 }
                 // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
@@ -588,7 +588,6 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                 // The tiles start at one height on every tab, whatever it holds.
                 BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: BoardLayout.Tabs.sides, top: field ? BoardLayout.Search.gap : nil) { _, _ in
                     VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
-                        if let lead { lead }
                         strip(shows.strip)
                         if editor?.editing == true { tray(shows.strip) }
                     }

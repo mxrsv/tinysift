@@ -6,6 +6,8 @@ struct SearchBoardField: View {
     /// Search cannot open now: the board is being edited or a sheet covers it.
     let waits: Bool
     let open: () -> Void
+    /// Stands at the field's end in place of its keys: the picks left in Find space (D377). In the field it moves no tile.
+    var end: AnyView? = nil
     @State private var hovering = false
     @Environment(\.lookMaterial) private var material
 
@@ -16,18 +18,20 @@ struct SearchBoardField: View {
             SearchFieldPill {
                 Text(verbatim: Self.prompt).font(.scaled(.heading)).foregroundStyle(Theme.Look.ink3)
                 Spacer(minLength: 0)
-                SearchFieldKeys()
+                if end == nil { SearchFieldKeys() }
             }
             .overlay { if hovering, !waits { Capsule().fill(Theme.Look.hover(material)).allowsHitTesting(false) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.handPlain)
+        .accessibilityLabel("Search").accessibilityHint(Self.prompt)
         .lookCastShadow(radius: 13, y: 8)
+        // Over the button, not in it: it has buttons of its own.
+        .overlay(alignment: .trailing) { end.padding(.trailing, Theme.Space.s4) }
         .onHover { hovering = $0 }
         .opacity(waits ? SettingsStyle.switchDisabledOpacity : 1)
         .disabled(waits)
         .padding(.horizontal, BoardLayout.Search.margin)
-        .accessibilityLabel("Search").accessibilityHint(Self.prompt)
     }
 }
 

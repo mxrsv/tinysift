@@ -383,9 +383,16 @@ extension AppState {
         boardEmptyTrashTile()
     }
 
-    /// The sheet's Close. A result has been read, so it goes with the sheet; picks stay for the board's Continue.
+    /// What the search field's end says while the sheet is closed; nil with nothing picked, where there is nothing to go on with.
+    func findSpaceLine() -> FindSpaceSheet? {
+        guard let sheet = findSpaceSheet() else { return nil }
+        return sheet.content == .picking && sheet.pickedItems.isEmpty ? nil : sheet
+    }
+
+    /// The sheet's Close. A result has been read, so it goes with the sheet, and so does a goal with nothing picked; picks stay for the
+    /// board's Continue.
     func closeFindSpace() {
-        if !findSpace.isOpen { findSpace.putAway() }
+        if !findSpace.isOpen || findSpaceLine() == nil { findSpace.putAway() }
         boardSheet = nil
     }
 }

@@ -6,7 +6,7 @@ import SwiftUI
 // Public API
 //   BoardFindSpaceSheetView(...)   the bar, then what is safe to clean, then the person's own files
 //   BoardFindSpaceSheetHost        the sheet on the window's live state
-//   BoardFindSpaceContinue         the board's line while picks wait
+//   BoardFindSpaceContinue         the picks that wait, in the board's search field
 
 struct BoardFindSpaceSheetView: View {
     struct Actions {
@@ -248,9 +248,11 @@ struct BoardFindSpaceContinueHost: View {
     let state: AppState
 
     var body: some View {
-        if let sheet = state.findSpaceSheet() {
+        if let sheet = state.findSpaceLine() {
             let putAway = { state.findSpace.putAway() }
             BoardFindSpaceContinue(sheet: sheet, putAway: !state.findSpace.isFinding && !state.findSpace.isBusy ? putAway : nil) { state.continueFindSpace() }
+        } else {
+            SearchFieldKeys().allowsHitTesting(false)
         }
     }
 }
@@ -274,14 +276,11 @@ struct BoardFindSpaceContinue: View {
             .frame(width: BoardLayout.FindSpace.small.width, height: BoardLayout.FindSpace.small.height)
             Text(sheet.content == .picking ? "\(sheet.pickedText) of \(sheet.goalText)" : sheet.headline)
                 .font(.scaled(.label)).numerals().foregroundStyle(Theme.Look.Board.label).lineLimit(1)
-            Spacer(minLength: Theme.Space.s3)
             BoardActionButton(title: sheet.isDone ? "See Result" : "Continue") { resume() }
             if let putAway {
                 BoardSheetButton(symbol: "xmark", label: "Put away", action: putAway).help("Put away")
             }
         }
-        .padding(.horizontal, BoardLayout.sheetRowInset).padding(.vertical, BoardLayout.sheetCard)
-        .frame(maxWidth: BoardLayout.sheetWidth)
-        .boardRowFace()
+        .fixedSize()
     }
 }

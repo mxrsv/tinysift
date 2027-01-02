@@ -454,7 +454,7 @@ enum BoardLayout {
         static let card: CGFloat = 156
         static let picture = CGSize(width: 132, height: 72)
         static let icon: CGFloat = 48
-        static let small = CGSize(width: 160, height: 6)
+        static let small = CGSize(width: 96, height: 6)
         /// Cards of yours drawn before Show more.
         static let firstCards = 24
     }

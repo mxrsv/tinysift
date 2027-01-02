@@ -13,6 +13,7 @@ import TinyEngine
         try await aPathIsOfferedOnce()
         try await aSecondOpenKeepsTheLists()
         try await picksStayWhenTheSheetCloses()
+        try await nothingPickedLeavesNoLine()
         try await cancelMovesNothing()
         try await aRefusedPreviewAsksNothing()
         try await aClosedSheetAsksNothing()
@@ -28,8 +29,8 @@ import TinyEngine
         try await theRowsReadAsTheCards()
         try await stopHoldsWhileAFolderScanEnds()
         try await aRefusedFinderIsNamed()
-        print("PASS: 21 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
-              + "lists kept on a second open, picks kept on close, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
+        print("PASS: 22 find space checks (one search row behind its switch, the bar and its words, three tools' cards with no file ticked, a path once, "
+              + "lists kept on a second open, picks kept on close, no line with nothing picked, Cancel, a refused preview, a closed sheet, one confirmation and each tool's run, "
               + "other ticks left out, Stop, a Trash not emptied, a changed file, "
               + "a result after the sheet closed, a list of the Trash alone, a hidden tick, groups named with the box ticked, one figure for a group, Stop while a folder's scan ends, "
               + "Finder refused)")
@@ -134,6 +135,24 @@ import TinyEngine
         try check(rig.state.boardSheet == .findSpace && picked(rig) == ["App Caches", "film.mov"], "with the picks: \(picked(rig))")
         rig.state.findSpace.putAway()
         try check(!rig.state.findSpace.isOpen && rig.state.findSpace.picked.isEmpty && rig.state.findSpace.keptGoal == nil, "put away, nothing stays picked")
+    }
+
+    private static func nothingPickedLeavesNoLine() async throws {
+        let rig = await make(categories: [])
+        defer { rig.end() }
+        try await open(rig)
+        try check(!rig.state.findSpaceItems().isEmpty && picked(rig).isEmpty, "cards, and none picked")
+        rig.state.closeFindSpace()
+        try check(rig.state.findSpaceLine() == nil && !rig.state.findSpace.hasLine, "the board says nothing of it")
+        // Closed while it still looks: the line stands for the scan, and goes with it.
+        await rig.largeFiles.use([file(NSHomeDirectory() + "/Movies/film.mov", 30)])
+        rig.state.openFindSpace(50 * gb)
+        rig.state.scanForFindSpace(again: true)
+        try check(rig.state.findSpace.isFinding, "it looks")
+        rig.state.closeFindSpace()
+        try check(rig.state.findSpaceLine() != nil, "the line says so")
+        for _ in 0..<600 where rig.state.findSpace.isFinding { try await Task.sleep(for: .milliseconds(5)) }
+        try check(rig.state.findSpaceLine() == nil, "and is gone once there is nothing picked to go on with")
     }
 
     private static func aNewScanDropsAPickWhoseFileChanged() async throws {
