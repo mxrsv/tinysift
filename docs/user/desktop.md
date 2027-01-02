@@ -114,7 +114,8 @@ smaller window sizes.
   Clean, and an app that is not running or a setting is found by name. `simulator`, `xcode` and `derived data` find what Xcode leaves, in Smart Clean
   or Projects. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
-  or updates still opens its own review or question first.
+  or updates still opens its own review or question first. In development builds only, a size such as `40 GB` says
+  [what Smart Clean would take](../../macos/Sources/Tiny/SpaceGoal.swift) to have that much free and opens its sheet, where **Add** ticks the suggestion.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
   **Memory pressure critical**, **Mac is hot and slowing down**, **Agent limit runs out before reset** and **Scheduled scan found

@@ -12,7 +12,8 @@ extension Main {
     enum SnapshotScene: String, CaseIterable {
         // Search
         case searchPanel = "search-panel", searchPanelApp = "search-panel-app", searchPanelActions = "search-panel-actions",
-             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many"
+             searchPanelUninstall = "search-panel-uninstall", searchPanelNone = "search-panel-none", searchPanelMany = "search-panel-many",
+             searchPanelGoal = "search-panel-goal", searchPanelGoalShort = "search-panel-goal-short"
         // Permissions onboarding
         case permissionsFullDisk = "permissions-fda", permissionsFullDiskObserved = "permissions-fda-observed",
              permissionsFullDiskReopen = "permissions-fda-reopen", permissionsFinder = "permissions-finder",
@@ -87,7 +88,7 @@ extension Main {
              boardReviewAppCaches = "board-review-app-caches", boardReviewNoContainers = "board-review-no-containers",
              boardReviewOfflineApps = "board-review-offline-apps",
              boardReviewHeldQuitting = "board-review-held-quitting", boardReviewHeldOnly = "board-review-held-only",
-             boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
+             boardReviewGoal = "board-review-goal", boardReviewOpenApps = "board-review-open-apps", boardReviewOpenAppsAdded = "board-review-open-apps-added",
              boardReviewOpenAppsMany = "board-review-open-apps-many", boardReviewOpenAppsAll = "board-review-open-apps-all", boardReviewLocked = "board-review-locked",
              boardReviewFoundMore = "board-review-found-more", boardReviewFoundMoreOpen = "board-review-found-more-open",
              boardResultUnread = "board-result-unread",

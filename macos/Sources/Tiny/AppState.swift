@@ -216,6 +216,8 @@ final class AppState {
     }
     /// The Trash tile's reading, and an Empty Trash pressed on it.
     let trash: TrashTileState
+    /// What core said of the free space asked for in Search (D371).
+    let spaceGoal = SpaceGoalState()
     /// A clean's flight over the board while it plays, and the tiles that light up (`BoardFlight.swift`).
     var boardFlight: BoardFlight?
     var boardGlow: BoardGlow?
