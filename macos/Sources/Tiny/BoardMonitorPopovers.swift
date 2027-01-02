@@ -116,7 +116,7 @@ private struct MonitorButton: View {
 }
 
 /// A row's ground, its Quit under the pointer or with keyboard focus, and the same Quit for VoiceOver.
-private struct MonitorRow<Lead: View, Trail: View>: View {
+struct MonitorRow<Lead: View, Trail: View>: View {
     let spoken: String
     /// The Quit's own words, and what it does; nil for a row that offers none.
     let quit: (title: String, spoken: String, action: () -> Void)?
@@ -280,6 +280,7 @@ struct BoardBatteryPopoverView: View {
                     MonitorFact(name: "Cycles", value: detail.cycles)
                 }
             }
+            if let awake = detail.awake { BoardAwakeView(awake: awake, pointedRow: pointedRow, quit: quit) }
             MonitorAppList(title: detail.listTitle, unit: detail.unit, rows: detail.rows, waiting: detail.waiting, note: detail.note, tone: .battery,
                            bar: BoardLayout.Grain.energyBar, pointedRow: pointedRow, quit: quit)
             HStack(spacing: Theme.Space.s2) {
@@ -392,6 +393,8 @@ struct BoardMonitorDetailHost: View {
     let close: () -> Void
     /// This opening of Battery's popover: one closing late never stops the readings of the one opened after it.
     @State private var opening = UUID()
+    /// What Battery's popover lists as keeping the Mac awake (D375).
+    @State private var holds: [PowerHold] = []
 
     var body: some View {
         switch detail {
@@ -403,9 +406,12 @@ struct BoardMonitorDetailHost: View {
             let running = Set(state.groups.map(\.id))
             let percent: Int? = if case .reading(let reading)? = state.machine?.battery { reading.percent } else { nil }
             let charge = state.appHistory.flatMap { AppHistoryCharge($0.record, percent: percent, running: running, now: Date()) }
+            let awake = KeptAwakeSwitch.isOn ? KeptAwake(holds, groups: state.groups, sessions: state.readsAgents ? state.agentSessions : [], now: Date()) : nil
             let model = BoardBatteryDetail(state.machine?.battery, drain: state.machine.flatMap { OverviewBatteryDrain.percentPerHour($0.record) },
-                                           line: lane.line, span: lane.span, health: state.statsFacts.batteryHealth, apps: state.batteryWindowApps, charge: charge)
+                                           line: lane.line, span: lane.span, health: state.statsFacts.batteryHealth, apps: state.batteryWindowApps, charge: charge,
+                                           awake: awake)
             BoardBatteryPopoverView(detail: model, close: close, quit: quitApp, showAll: showAll) { open(BoardMonitor.batterySettings) }
+                .followsPowerHolds($holds, state: state)
                 // Energy is read only while someone looks at it (R9): `ProcessesView` follows `batteryWindowWanted`.
                 .onAppear {
                     // Ranked from this opening on, never the order of an earlier one.

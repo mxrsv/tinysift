@@ -34,13 +34,14 @@ extension Main {
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
     private static let monitorPopoverScenes: Set<SnapshotScene> = [.boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting, .boardNetwork, .boardHeat,
-                                                                   .boardClaudeWait, .boardBatteryUnplugged]
+                                                                   .boardClaudeWait, .boardBatteryUnplugged, .boardBatteryAwake]
 
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
         case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
-             .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged: .monitor
+             .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged,
+             .boardBatteryAwake: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
         }
@@ -106,6 +107,7 @@ extension Main {
             case .boardPortsWorst: BoardFixture.portsPopoverWorst()
             case .boardBattery: BoardFixture.batteryPopover()
             case .boardBatteryWaiting: BoardFixture.batteryPopoverWaiting()
+            case .boardBatteryAwake: BoardFixture.batteryPopoverAwake()
             case .boardNetwork: BoardFixture.networkPopover()
             case .boardHeat: BoardFixture.heatPopover()
             case .boardClaudeWait: BoardFixture.claudeWaitPopover()
@@ -114,7 +116,8 @@ extension Main {
             }
             let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
                 : NSSize(width: scene == .boardWhatsNew ? BoardLayout.whatsNewTitleRoom : BoardLayout.defaultWindow.width,
-                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0))
+                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0)
+                            + (scene == .boardBatteryAwake ? BoardFixture.awakeRoom : 0))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
             try await renderInTitledWindow(BoardView(content: content, openSearch: {}, shows: boardPage(scene))
@@ -214,6 +217,8 @@ extension BoardFixture {
     static let systemPopoverRoom: CGFloat = 300
     /// The same for the Monitor tiles' own: they hang from the lower rows, and Battery's is the tallest.
     static let monitorPopoverRoom: CGFloat = 480
+    /// What keeps the Mac awake over Battery's list: a heading, three rows and the rest's names.
+    static let awakeRoom: CGFloat = 160
 
     /// Battery and Heat, as the busy Mac has them (D312).
     static func monitorTiles(percent: Int = 78, state: BatteryPowerState = .onBattery, minutes: Int = 192, heat: ThermalLevel = .nominal) -> [BoardTileContent] {
