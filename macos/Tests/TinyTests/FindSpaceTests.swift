@@ -193,8 +193,10 @@ import TinyEngine
     private static func whatCountsAsDone() throws {
         var partly = item("group", 5, picked: true)
         partly.available = 20 * gb
+        partly.availableMark = .upTo
         let some = sheet([partly], goal: 15)
         try check(some.picked == 5 * gb && !some.isShort && some.headline.hasPrefix("Pick"), "a group partly ticked has more to give: \(some.headline)")
+        try check(sheet([partly], goal: 30).headline.contains("up to"), "and its mark is that of all it has: \(sheet([partly], goal: 30).headline)")
         let name = "tinysift-find-space-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         let state = FindSpaceState(defaults: defaults)

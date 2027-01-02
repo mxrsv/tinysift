@@ -42,6 +42,7 @@ struct FindSpaceItem: Equatable, Identifiable {
     var isPartly = false
     /// What a group partly ticked could give in all; nil where that is `bytes`.
     var available: UInt64?
+    var availableMark: CleanSizeMark?
     /// The file Quick Look opens; nil for a group.
     var path: String?
     /// A group's symbol.
@@ -294,7 +295,7 @@ struct FindSpaceSheet: Equatable {
         case .picking:
             if items.isEmpty { Self.nothingFound }
             else if isReached { "You reached \(goalText)" }
-            else if isShort { "\(CleanFigure.amount(found, mark: CleanSizeMark.combined(items.map(\.mark)))) to clean on your Mac" }
+            else if isShort { "\(CleanFigure.amount(found, mark: CleanSizeMark.combined(items.flatMap { [$0.mark, $0.availableMark ?? $0.mark] }))) to clean on your Mac" }
             else { "Pick \(CleanFigure.sizeText(goal - picked)) more" }
         }
     }

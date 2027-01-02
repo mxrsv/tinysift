@@ -73,7 +73,7 @@ struct BoardFindSpaceSheetView: View {
     private var cards: some View {
         BoardScroll(padding: BoardLayout.sheetInset) { _, _ in
             VStack(alignment: .leading, spacing: Theme.Space.s5) {
-                if !sheet.safe.isEmpty { section(FindSpaceSheet.safeTitle, FindSpaceSheet.safeLine, sheet.safe) }
+                if !sheet.safe.isEmpty { section(FindSpaceSheet.safeTitle, FindSpaceSheet.safeLine, sheet.safe, width: BoardLayout.FindSpace.lowCard) }
                 if !sheet.yours.isEmpty { section(FindSpaceSheet.yoursTitle, FindSpaceSheet.yoursLine, shownYours) }
                 if shownYours.count < sheet.yours.count {
                     BoardSheetButton(title: "Show \(ResourceFormat.count(sheet.yours.count - shownYours.count)) more") { showsAll = true }
@@ -92,13 +92,13 @@ struct BoardFindSpaceSheetView: View {
         showsAll ? sheet.yours : sheet.yours.enumerated().filter { $0.offset < BoardLayout.FindSpace.firstCards || $0.element.isPicked }.map(\.element)
     }
 
-    private func section(_ title: String, _ line: String, _ items: [FindSpaceItem]) -> some View {
+    private func section(_ title: String, _ line: String, _ items: [FindSpaceItem], width: CGFloat = BoardLayout.FindSpace.card) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s3) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s2) {
                 Text(title).font(.scaled(.lead, .title)).foregroundStyle(Theme.Look.Board.value).accessibilityAddTraits(.isHeader)
                 Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: BoardLayout.FindSpace.card), spacing: Theme.Space.s3)], spacing: Theme.Space.s3) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: Theme.Space.s3)], spacing: Theme.Space.s3) {
                 ForEach(items) { item in
                     FindSpaceCard(item: item, pick: { actions.pick(item) }, look: item.path.map { path in { actions.look(path) } })
                 }
@@ -144,6 +144,10 @@ private struct FindSpaceBar: View {
                         shape.strokeBorder(Theme.Look.Board.cleanable, lineWidth: BoardLayout.selectedRing)
                             .shadow(color: Theme.Look.Board.cleanable, radius: Theme.Space.s2)
                     }
+                }
+                // Over the bar, not in it: it is taller, and would move the bar.
+                .frame(width: box.size.width, height: box.size.height)
+                .overlay(alignment: .leading) {
                     if sheet.goalShare < 1 {
                         Capsule().fill(Theme.Look.Board.value).frame(width: Size.goalLine, height: box.size.height + 2 * Size.goalOut)
                             .offset(x: Size.barInset + sheet.goalShare * room - Size.goalLine / 2)

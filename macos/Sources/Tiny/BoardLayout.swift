@@ -459,6 +459,8 @@ enum BoardLayout {
         /// The goal's words end this far past its line, and never start over the picked size.
         static let goalWords: CGFloat = 20, goalWordsFrom: CGFloat = 200
         static let card: CGFloat = 156
+        /// What is safe stands three in a row: `up to 12.34 GB` fits beside the symbol and the tick.
+        static let lowCard: CGFloat = 220
         /// A card's picture fills it from edge to edge.
         static let picture: CGFloat = 96
         static let icon: CGFloat = 56

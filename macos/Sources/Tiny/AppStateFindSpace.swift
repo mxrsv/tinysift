@@ -98,7 +98,7 @@ extension AppState {
             let safe = takes.isSubset(of: ahead) && SmartCleanSelectedToClean.ticksRebuild(clean, among: takes)
             return FindSpaceItem(id: "card:\(card.id)", source: .group(card.id), name: card.name, caption: safe ? "" : entry.card.pill, bytes: bytes,
                                  mark: card.isSelected ? card.selected.mark : card.available.mark, isSafe: safe, isPicked: card.isSelected,
-                                 isPartly: card.mark == .mixed, available: max(bytes, card.foundBytes), symbol: SmartCleanGroupSymbol.of(card.id))
+                                 isPartly: card.mark == .mixed, available: max(bytes, card.foundBytes), availableMark: card.available.mark, symbol: SmartCleanGroupSymbol.of(card.id))
         }
         // A group with no card of its own can still hold a tick (a private-looking file ticked in Review, the rest of its group gone). Clean
         // takes it, so it is shown and counted.
