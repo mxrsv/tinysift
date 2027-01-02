@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::elevated_delete::{ElevatedDelete, ElevatedError};
@@ -28,12 +28,15 @@ use super::open_files::OpenFiles;
 use super::process::AppProbe;
 use super::protection::{Evaluation, Matcher, Relation, INTERNAL_ID_PREFIX};
 use super::protection_store::{StoreError, StoreLease};
+use super::providers::trash::added_at;
 use super::providers::{desktop_report_only, CleanProvider, DesktopTool};
+use super::put_back::{MovedPart, TrashedItem};
 use super::scan_context::ScanContext;
 use super::trash_plan::{
     can_hard_delete, can_skip_trash, inside_system, protected_reason, removal_for, DeleteMode,
     PlannedItem, Removal,
 };
+use super::undo::UndoItem;
 
 mod measure;
 mod report;
@@ -98,7 +101,15 @@ pub fn execute_checked(plan: &[PlannedItem], ctx: &ExecContext<'_>) -> CheckedEx
         left: 0,
         upper_bound: false,
     };
-    let mut done = vec![(ItemOutcome::NotAttempted, unchanged, None); plan.len()];
+    let mut done = vec![
+        Done {
+            outcome: ItemOutcome::NotAttempted,
+            settled: unchanged,
+            failure: None,
+            trashed: None,
+        };
+        plan.len()
+    ];
     let (as_admin, others): (Vec<usize>, Vec<usize>) = execution_order(plan)
         .into_iter()
         .partition(|&index| plan[index].removal == Removal::DeleteAsAdministrator);
@@ -117,7 +128,7 @@ pub fn execute_checked(plan: &[PlannedItem], ctx: &ExecContext<'_>) -> CheckedEx
             let reason = SkipReason::SafetyCheckFailed(
                 "the Trash was not emptied cleanly, so nothing is moved into it".into(),
             );
-            done[index].0 = ItemOutcome::Skipped(reason);
+            done[index].outcome = ItemOutcome::Skipped(reason);
             continue;
         }
         let acted = act_on(planned, ctx, &run, &mut stopped);
@@ -135,14 +146,17 @@ pub fn execute_checked(plan: &[PlannedItem], ctx: &ExecContext<'_>) -> CheckedEx
     let results: Vec<ItemResult> = plan
         .iter()
         .zip(done)
-        .map(|(planned, (outcome, settled, failure))| ItemResult {
+        .map(|(planned, done)| ItemResult {
             item: planned.item.clone(),
-            failure: failure.or_else(|| failure_of(&planned.item.path, &outcome)),
-            outcome,
-            extent: settled.extent,
-            bytes_freed: settled.freed,
-            bytes_left: settled.left,
-            freed_is_upper_bound: settled.upper_bound,
+            failure: done
+                .failure
+                .or_else(|| failure_of(&planned.item.path, &done.outcome)),
+            outcome: done.outcome,
+            extent: done.settled.extent,
+            bytes_freed: done.settled.freed,
+            bytes_left: done.settled.left,
+            freed_is_upper_bound: done.settled.upper_bound,
+            trashed: done.trashed,
         })
         .collect();
     let bytes_freed = results
@@ -172,8 +186,14 @@ fn failure_of(path: &Path, outcome: &ItemOutcome) -> Option<Failure> {
     }
 }
 
-/// One item's outcome, measurement and failure, as the run reports it.
-type Done = (ItemOutcome, Settled, Option<Failure>);
+/// One item's end, as the run reports it (`ItemResult`).
+#[derive(Clone)]
+struct Done {
+    outcome: ItemOutcome,
+    settled: Settled,
+    failure: Option<Failure>,
+    trashed: Option<TrashedItem>,
+}
 
 /// Plan indexes in run order: deletions as administrator, other deletions,
 /// prunes and requests, then emptying the Trash, then moves to the Trash,
@@ -213,7 +233,7 @@ fn delete_as_administrator(
         ctx.report_step(step, plan.len() as u64, &plan[index].item.path);
         match prepare(&plan[index], ctx, run) {
             Ok(before) => batch.push((index, before)),
-            Err(Halt::Skip(reason)) => done[index].0 = ItemOutcome::Skipped(reason),
+            Err(Halt::Skip(reason)) => done[index].outcome = ItemOutcome::Skipped(reason),
             Err(Halt::Stop(reason)) => {
                 *stopped = Some(reason);
                 return;
@@ -240,13 +260,13 @@ fn delete_as_administrator(
         Err(ElevatedError::Cancelled) => {
             *stopped = Some(StopReason::AuthenticationCancelled);
             for entry in done.iter_mut() {
-                entry.0 = ItemOutcome::NotAttempted;
+                entry.outcome = ItemOutcome::NotAttempted;
             }
             return;
         }
         Err(ElevatedError::Busy(app)) => {
             for &(index, _) in &batch {
-                done[index].0 = ItemOutcome::Skipped(SkipReason::AppRunning(app.clone()));
+                done[index].outcome = ItemOutcome::Skipped(SkipReason::AppRunning(app.clone()));
             }
             return;
         }
@@ -270,6 +290,7 @@ fn delete_as_administrator(
             removed_some: false,
             counted: None,
             failure,
+            trashed: None,
         };
         done[index] = acted.settle(|| measure(path, true));
     }
@@ -332,6 +353,8 @@ struct Acted {
     counted: Option<Measured>,
     /// What the route knows of its failure beyond the outcome.
     failure: Option<Failure>,
+    /// Where a move to the Trash left the item, when the route said.
+    trashed: Option<TrashedItem>,
 }
 
 impl Acted {
@@ -342,6 +365,7 @@ impl Acted {
             removed_some: false,
             counted: None,
             failure: None,
+            trashed: None,
         }
     }
 
@@ -360,7 +384,12 @@ impl Acted {
             },
             other => other,
         };
-        (outcome, settled, self.failure)
+        Done {
+            outcome,
+            settled,
+            failure: self.failure,
+            trashed: self.trashed,
+        }
     }
 }
 
@@ -370,6 +399,13 @@ fn act_on(
     run: &ScanContext<'_>,
     stopped: &mut Option<StopReason>,
 ) -> Acted {
+    // Asked while the item is still there, and before the last checks.
+    let (apps, parts) = match planned.removal {
+        Removal::MoveToTrash => gated_items(planned, ctx)
+            .map(|gated| (owning_apps(&gated), moved_parts(&gated)))
+            .unwrap_or_default(),
+        _ => Default::default(),
+    };
     let before = match prepare(planned, ctx, run) {
         Ok(before) => before,
         Err(Halt::Skip(reason)) => return Acted::untouched(ItemOutcome::Skipped(reason)),
@@ -385,13 +421,20 @@ fn act_on(
         removed_some: false,
         counted: None,
         failure: None,
+        trashed: None,
     };
     // One route per item: a failure is reported, never retried another way.
     let finder = match planned.removal {
-        Removal::MoveToTrash => ctx
-            .trash
-            .move_to_trash(path)
-            .map(|()| ItemOutcome::MovedToTrash),
+        Removal::MoveToTrash => match ctx.trash.move_to_trash_reporting(path) {
+            Ok(location) => {
+                return Acted {
+                    trashed: location
+                        .and_then(|trashed| trashed_item(planned, trashed, apps, parts)),
+                    ..acted(ItemOutcome::MovedToTrash)
+                }
+            }
+            Err(error) => Err(error),
+        },
         Removal::EmptyTrash => ctx.trash.empty_trash().map(|()| ItemOutcome::TrashEmptied),
         Removal::Delete | Removal::DeleteAsAsked | Removal::HardDelete => {
             // Pinned on the descriptor too: a root replaced after the last
@@ -415,6 +458,7 @@ fn act_on(
                     upper_bound: removal.freed_is_upper_bound,
                 }),
                 failure,
+                trashed: None,
             };
         }
         Removal::RunTool(_) => return acted(run_tool(planned, before.is_some(), ctx)),
@@ -434,6 +478,45 @@ fn act_on(
             source_present: fs::symlink_metadata(path).is_ok(),
         }
     }))
+}
+
+/// What putting a moved item back needs. The fingerprint is the one the last
+/// check before the move found at the path.
+fn trashed_item(
+    planned: &PlannedItem,
+    trashed: PathBuf,
+    apps: BTreeSet<String>,
+    parts: Vec<MovedPart>,
+) -> Option<TrashedItem> {
+    Some(TrashedItem {
+        added: added_at(&trashed),
+        moved: UndoItem {
+            original: planned.item.path.clone(),
+            trashed,
+            fingerprint: planned.fingerprint.clone()?,
+        },
+        apps: apps.into_iter().collect(),
+        parts,
+    })
+}
+
+/// `gated` as Put Back asks each category about it.
+fn moved_parts(gated: &[(&dyn CleanProvider, &Path)]) -> Vec<MovedPart> {
+    gated
+        .iter()
+        .map(|(provider, path)| MovedPart {
+            category_id: provider.id().into(),
+            path: path.to_path_buf(),
+        })
+        .collect()
+}
+
+/// The apps that must be closed before any of `gated` moves.
+fn owning_apps(gated: &[(&dyn CleanProvider, &Path)]) -> BTreeSet<String> {
+    gated
+        .iter()
+        .flat_map(|(provider, path)| provider.item_apps(path))
+        .collect()
 }
 
 /// `Deleted` when nothing failed, otherwise `DeleteFailed` naming the first
@@ -554,11 +637,7 @@ pub fn validate(
         return Err(SkipReason::Missing);
     }
     let gated = gated_items(planned, ctx)?;
-    let apps: BTreeSet<String> = gated
-        .iter()
-        .flat_map(|(provider, path)| provider.item_apps(path))
-        .collect();
-    for app in apps {
+    for app in owning_apps(&gated) {
         match ctx.probe.probe(&app) {
             Ok(false) => {}
             Ok(true) => return Err(SkipReason::AppRunning(app)),

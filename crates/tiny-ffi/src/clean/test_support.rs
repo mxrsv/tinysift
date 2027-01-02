@@ -165,7 +165,8 @@ impl ProgressListener for Progress {
 }
 
 /// Records moves, Empty Trash, deletions and batches deleted as
-/// administrator in memory. Moves and batches change nothing; with
+/// administrator in memory. Batches change nothing, nor do moves
+/// without `moves`; with
 /// `deletes` a deletion removes the test's own fixture, and Empty Trash
 /// empties `bin`, so the run measures real freed bytes. `deny` answers like a Finder Automation
 /// denial; `fail_on` fails one move, `fail_delete_on` one deletion,
@@ -184,6 +185,8 @@ pub(super) struct FakeTrash {
     pub(super) bin: Option<PathBuf>,
     /// A deletion removes the (test-owned) path.
     pub(super) deletes: bool,
+    /// A move really goes to `bin`, and the route says where.
+    pub(super) moves: bool,
 }
 
 impl FakeTrash {
@@ -215,6 +218,19 @@ impl Trash for FakeTrash {
         self.moved.lock().unwrap().push(path.to_path_buf());
         self.step("trash", Some(path));
         Ok(())
+    }
+
+    fn move_to_trash_reporting(
+        &self,
+        path: &Path,
+    ) -> std::result::Result<Option<PathBuf>, TrashError> {
+        self.move_to_trash(path)?;
+        let bin = self.bin.as_ref().filter(|_| self.moves);
+        Ok(bin.map(|bin| {
+            let target = bin.join(path.file_name().unwrap());
+            std::fs::rename(path, &target).unwrap();
+            target
+        }))
     }
 
     fn empty_trash(&self) -> std::result::Result<(), TrashError> {

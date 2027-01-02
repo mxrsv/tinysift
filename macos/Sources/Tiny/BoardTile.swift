@@ -33,16 +33,6 @@ extension EnvironmentValues {
     }
 }
 
-private struct BoardStripWidthKey: EnvironmentKey { static let defaultValue = BoardLayout.Search.width }
-
-extension EnvironmentValues {
-    /// How wide the shown tab's strip is drawn, which the search field and its results follow.
-    var boardStripWidth: CGFloat {
-        get { self[BoardStripWidthKey.self] }
-        set { self[BoardStripWidthKey.self] = newValue }
-    }
-}
-
 private struct BoardOpenTilesKey: EnvironmentKey { static let defaultValue: Set<String> = [] }
 
 extension EnvironmentValues {
@@ -89,22 +79,20 @@ struct BoardTile: View {
     private var ready: Bool { content.emphasis == .ready }
     /// The tile is blue, Smart Clean's whole one or a tool's share of it (D292): its caption, selected ring and focused rim turn white.
     private var tinted: Bool { ready || content.foundFill != nil }
-    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : content.captionDates ? Theme.Look.Board.label : quietInk }
-    /// The line under the value; brighter on a large tile, where it holds only what the value does not say (D311), but not under a figure two
-    /// rows high, which stands alone (D350).
-    private var quietInk: Color { size == .large && !(content.tall && content.figure != nil) ? Theme.Look.Board.label : Theme.Look.Board.caption }
+    private var captionInk: Color { tinted ? Theme.Look.Board.readyInk : size == .standard && content.captionDates ? Theme.Look.Board.label : quietInk }
+    /// The line under the value, quieter than it (D373); on the board, brighter on a tile two rows high with no figure, whose state it is.
+    private var quietInk: Color { size == .large && content.tall && content.figure == nil && !content.loads ? Theme.Look.Board.label : Theme.Look.Board.caption }
     private var scale: CGFloat { size.scale }
 
-    /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap and its largest step (D311).
+    /// A large tile's lead figure over a bar's lane fills the tile, so the line under it gives up its gap (D311).
     private var tight: Bool { size == .large && content.lead && lane }
     private var captionGap: CGFloat { tight ? 0 : size.captionGap }
     private var captionSteps: [TypeScale.Step] {
-        // A run's words change with every place or app, so they keep one size. With no figure over it a tall tile's state is what it says.
-        if content.tall {
-            if content.progress != nil { return [.micro] }
-            return content.figure == nil && !content.loads ? [.title, .subfigure, .body] : [.caption, .micro]
-        }
-        return tight ? Array(size.captionSteps.dropFirst()) : size.captionSteps
+        guard content.tall, content.progress == nil else { return [.micro] }
+        // With no figure over it a tall tile's state is what it says; a run's words change with every place or app, so they keep one size.
+        if content.figure == nil, !content.loads { return [.title, .subfigure, .body] }
+        // One size under every figure on the board (D373); the first-run card's picture keeps its own.
+        return size == .large ? [.micro] : [.caption, .micro]
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Look.Board.tileRadius * scale, style: .continuous) }
@@ -155,7 +143,7 @@ struct BoardTile: View {
             if content.grain != nil { GrainTileFace(content: content) } else if content.tall { tallReading } else if let bar = content.diskBar { diskReading(bar) } else { reading }
         }
         .padding([.vertical, .leading], BoardLayout.tileInset * scale)
-        .padding(.trailing, (content.grain != nil ? BoardLayout.tileInset : BoardLayout.trailingInset(content.width)) * scale)
+        .padding(.trailing, BoardLayout.trailingInset(content.width, unit: content.unit) * scale)
         .frame(width: content.points * scale, height: BoardGrid.height(tall: content.tall) * scale, alignment: .leading)
         .background(alignment: .bottom) { tallChart }
         .overlay(alignment: .bottomLeading) {
@@ -244,7 +232,7 @@ struct BoardTile: View {
             if content.figure != nil || content.loads { captionLine.padding(.top, BoardLayout.tallCaptionGap * scale) }
             Spacer(minLength: 0)
             // The Disk's coloured bar in place of its dots (D323).
-            if let bar = content.diskBar { BoardDiskBarView(bar: bar, ink: quietInk, paired: true) } else { tallFoot }
+            if let bar = content.diskBar { BoardDiskBarView(bar: bar, ink: quietInk, pairs: BoardLayout.valueRoom(content.width, unit: content.unit)) } else { tallFoot }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -402,7 +390,7 @@ struct BoardTile: View {
         }
     }
 
-    /// The caption, or the state's words, in Stitch's 10 px fine print (`micro`, D41), on a large tile at the largest step that fits (D311); `Scan failed` follows a small orange triangle
+    /// The caption, or the state's words, in Stitch's 10 px fine print (`micro`, D41, D373); `Scan failed` follows a small orange triangle
     /// (D38). One line, so every value sits on the strip's baseline; only a missing tool's words may take a second line, upward,
     /// in a tile with no value.
     private var captionLine: some View {
@@ -416,13 +404,13 @@ struct BoardTile: View {
                 // The whole caption when it fits the tile; else its short form (D47: a scan's age goes to the popover); else constrained to the tile's width so a long string never bleeds outside the tile.
                 ViewThatFits(in: .horizontal) {
                     ForEach(BoardCaptionTry.all([withChange(text), text, content.middleCaption, content.shortCaption], steps: captionSteps)) { captionRow($0.words, step: $0.step) }
-                    captionRow(content.shortCaption ?? text, step: content.state.wraps ? size.wrappedStep : .micro, naturalWidth: false)
+                    captionRow(content.shortCaption ?? text, step: .micro, naturalWidth: false)
                 }
             }
         }
     }
 
-    /// A large Disk's caption ends in the week's change (`of 494.4 GB · 18.6 GB used this week`), a step smaller where it is long; VoiceOver has words of its own.
+    /// A large Disk's caption ends in the week's change (`of 494.4 GB · 18.6 GB used this week`), left out where it does not fit; VoiceOver has words of its own.
     private func withChange(_ caption: String) -> String? {
         content.tall ? content.diskBar?.change.map { "\(caption) · \($0)" } : nil
     }
@@ -475,6 +463,8 @@ struct BoardTile: View {
             // A toned value keeps its words in the label's ink, so the tone marks the number (menu bar spec, round 3 fixes).
             func small(_ words: String) -> Text {
                 let text = Text(words).font(.scaled(step.unit, .value, by: scale))
+                // On the board every unit is as quiet as Monitor's (D373), but on blue, and beside a figure already gray.
+                if size == .large { return tinted || content.dimmed ? text : text.foregroundColor(Theme.Look.Board.caption) }
                 return content.severity == .normal && !content.lowFigure ? text : text.foregroundColor(Theme.Look.Board.label)
             }
             return small(split.lead) + Text(split.number).font(font).numerals() + small(split.unit)
@@ -846,12 +836,12 @@ private struct BoardDotGrid: View {
 private struct BoardDiskBarView: View {
     let bar: BoardDiskBar
     let ink: Color
-    /// The names stand two on a line, on the large tile (D350), which holds all four.
-    var paired = false
+    /// The names stand two on a line across this room, on the large tile (D350), which holds all four; nil writes them on one line.
+    var pairs: CGFloat?
     @Environment(\.boardTileSize) private var size
 
     var body: some View {
-        let scale = size.scale
+        let scale = size.scale, paired = pairs != nil
         VStack(alignment: .leading, spacing: BoardLayout.barGap * scale) {
             if paired, bar.measuring == nil, let age = bar.age { dated(age, scale: scale) }
             LookStackedBar(segments: bar.parts.map { part in
@@ -871,7 +861,7 @@ private struct BoardDiskBarView: View {
                 } else if paired, !bar.legend.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         ForEach(Array((0..<bar.legend.count).reversed()), id: \.self) { last in
-                            pairs(bar.legend.prefix(last + 1), scale: scale)
+                            columns(bar.legend.prefix(last + 1), scale: scale)
                         }
                     }
                     .opacity(bar.old ? Theme.Look.Board.dimmedFigure : 1)
@@ -914,7 +904,7 @@ private struct BoardDiskBarView: View {
             Image(systemName: "clock").font(.icon(.micro, by: scale))
             Text(words).font(.scaled(.micro, by: scale)).numerals().lineLimit(1).fixedSize()
         }
-        .foregroundStyle(Theme.Look.Board.label)
+        .foregroundStyle(ink)
     }
 
     private func names(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
@@ -932,8 +922,8 @@ private struct BoardDiskBarView: View {
     }
 
     /// Two columns, half the tile each; a long name (`Other Users & Shared`) moves the second one over, and no name is cut.
-    private func pairs(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
-        let half = (BoardLayout.valueRoom(.two) - BoardLayout.gap) / 2
+    private func columns(_ parts: ArraySlice<BoardDiskBar.Part>, scale: CGFloat) -> some View {
+        let half = ((pairs ?? 0) - BoardLayout.gap) / 2
         return Grid(alignment: .leading, horizontalSpacing: BoardLayout.gap * scale, verticalSpacing: BoardLayout.barGap * scale) {
             ForEach(Array(stride(from: 0, to: parts.count, by: 2)), id: \.self) { start in
                 GridRow {

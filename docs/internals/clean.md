@@ -445,7 +445,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for, or the cache of a uv that is not found), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `HardDelete` | never by the desktop: `sift clean`'s Hard delete, which the person confirmed for these paths; refused where only the Trash may take the item | `SafeDelete` |
 | `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
@@ -562,7 +562,7 @@ The scan's progress figure (`found_bytes`) counts only categories whose `desktop
 every category. Docker's figure is `docker system df`'s Reclaimable column, never Size.
 
 **Tool commands** need `tool_commands` in the options; without it every tool row stays
-`ReportOnly{NotPerPathTrash}` (`FfiDesktopAction::RemoveWithTool` with it, for `Remove` tools), so an app that does not know the option cannot preselect uv into a
+`ReportOnly{NotPerPathTrash}` (`FfiDesktopAction::RemoveWithTool` with it, for `Remove` tools), so an app that does not know the option cannot preselect a found uv into a
 whole-cache Trash move. The command runs through the bounded `CommandRunner::output`
 ([`tool_command.rs`](../../crates/tiny-core/src/clean/providers/tool_command.rs)): absolute path,
 stdin closed, no shell, never elevated, killed after ten minutes. The app's runner (`ToolRunner::new`)
@@ -571,7 +571,9 @@ real `pnpm-native` as a child that a plain kill would leave pruning; the CLI's r
 terminal's group so Ctrl-C reaches the tool. A prune is measured among the
 slow checks like every removal that frees space, and once more afterwards. A prune walks the
 cache twice. A tool that cannot be found keeps the row report only; the app never deletes a tool's store
-by hand. `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm, then
+by hand. uv is the exception: without it `desktop_trash_paths()` is true, with or without `tool_commands`, and its default cache goes as a folder no app
+claims, so no scan ticks it and it only goes to the Trash
+([traps](traps.md#deletion)). `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm, then
 `/opt/homebrew/bin` and `/usr/local/bin`, then per-user folders (uv in `~/.local/bin` and
 `~/.cargo/bin`; pnpm in `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.volta/bin`), because a
 Finder-launched app has a minimal `PATH`. `pip-cache` names its `pip3` by absolute path instead
@@ -590,7 +592,10 @@ one is not offered whole (`npm` offers its other children). A category that name
 (`puppeteer`, `playwright`, `cypress`, `huggingface`) is not a broad sweep and does not use the list. `user-caches` names the owner of a
 folder a known tool fills with downloads and builds only (`KNOWN_TOOLS` in
 [`user_caches.rs`](../../crates/tiny-core/src/clean/providers/user_caches.rs): Homebrew, Yarn, SwiftPM, pip, Deno, Electron, …)
-without asking Spotlight, and gates it on the tool's processes. Each `user-caches` item also carries `Evidence::Modified` with the newest
+without asking Spotlight, and gates it on the tool's processes. A folder that the `app-update.yml` of an installed app names
+(`updaterCacheDirName`, electron-updater's downloads) is that app's too (`updater_folder` in
+[`named.rs`](../../crates/tiny-core/src/uninstall/named.rs), read from the apps in `/Applications`, `~/Applications` and one folder below):
+the whole name must match, never a `-updater` ending, and every app that names the folder holds it while it runs. Each `user-caches` item also carries `Evidence::Modified` with the newest
 modification time of the files its size walk counted (`size_all_newest_checked`), for the Review row's age; those checks run after the list above and
 `TOOL_STATE`, so a tool folder holding state is still never offered.
 
@@ -958,6 +963,42 @@ rules lease, then the short uninstall-state lock, which is never held across a p
 or callback. Tests inject the inventory (`AppCatalog`), probe and Trash, so none reads
 `/Applications`, calls `defaults`/`mdls` or Finder.
 
+## Put Back
+
+Clean remembers what each run moved to the Trash and puts it back, one item or several
+([`put_back.rs`](../../crates/tiny-core/src/clean/put_back.rs), [`clean/put_back.rs`](../../crates/tiny-ffi/src/clean/put_back.rs),
+[spec](../specs/2026-12-25-smart-clean-put-back.md)). Swift names a run and its items by ID, never a path.
+
+| Call | Gate | What it does |
+| --- | --- | --- |
+| `clean_keep_put_back(on)` | none | Whether Smart Clean's own runs are also kept on disk. Off until the app asks, so a release with the switch off writes nothing. |
+| `clean_put_back_runs()` | none | Read-only. Smart Clean's runs of the last 30 days with something that may still be in the Trash, newest first: this session's and the kept ones. |
+| `clean_put_back_run(run_id)` | none | Read-only. The run's items, each looked for in the Trash again: `InTrash`, `PutBack`, `Gone`, `Replaced` (something else has its name, or a file changed there), or `Unreadable` when macOS refuses to say. `None` for a run neither this session nor the file knows. |
+| `clean_put_back(run_id, item_ids)` | takes it | Puts those items back. One outcome per item, and the run as it is after. |
+
+- `FfiRemovalReport.put_back_run` names the run; it is `None` when nothing moved with a known place in the Trash. What was deleted, pruned or
+  emptied is never in a run. The session holds its last 250 runs in memory, the past ones it
+  listed and a folder's and the Projects sheet's too; the last two are never listed as past cleans nor kept on disk.
+- The file ([`store.rs`](../../crates/tiny-core/src/clean/put_back/store.rs)) is `~/Library/Application Support/Tiny/put-back.json`, owner-only,
+  written once a run ends: paths, sizes, the volume's UUID, inode, kind, length, dates and app names, never contents. An item ends after 30
+  days, once it is back, once its Trash folder is there, on its own volume, without it, or once a later run has its place there; the file drops it at the next
+  launch, clean or Put Back. It holds 200 runs, 10,000 items (with what they carried) and 16 MiB at most: the oldest runs go first, and a
+  run too large on its own is not written. One whose volume or creation date is another one now, whose original is outside the home and
+  `/Library/Logs/DiagnosticReports`, or that is not right in one of the account's own Trash folders (the home's, a volume's, iCloud Drive's)
+  is not listed. A file moved to the Trash again by someone else (another date added) counts as
+  gone. A damaged file, or one of a newer version, shows no past runs and takes no writes; a run that could not be written (a full disk too)
+  goes back in its own session only, and nothing says so. `clean_keep_put_back(false)` empties the file: the app calls it when the
+  Develop menu turns the switch off, never at launch, since another TinySift may be keeping the file.
+- The restore is [`undo_moves`](../../crates/tiny-core/src/clean/undo.rs), shared with Large Files and Duplicates: the item must still be
+  the one that was moved (fingerprint), its folder must exist and not be a symlink, and `renamex_np(RENAME_EXCL)` replaces nothing. The apps
+  the provider names (`item_apps`) must be closed, and so must a program only the category knows how to look for
+  (`blocks_put_back`: Gradle, pnpm, headless Chrome, the app of a container or of an app data folder, a browser by its lock), asked for
+  the item and for all it carried; no answer keeps the item in the Trash. A category whose programs run or write inside the item itself
+  (toolchains, agent releases and transcripts, npx, build output in projects) asks nothing: such a program would have to make the folder again first, and Put Back
+  replaces nothing. A new category whose `check_item` looks for a program that keeps state beside the item implements it too.
+- A Trash or folder macOS refuses to read is `NoPermission`, never `NotInTrash` or `FolderMissing`.
+- The app shows it only with the `smartCleanPutBack` switch on ([`SmartCleanPutBack.swift`](../../macos/Sources/Tiny/SmartCleanPutBack.swift)).
+
 ## Large Files
 
 [`tiny-ffi/src/large_files.rs`](../../crates/tiny-ffi/src/large_files.rs) is the app's Large Files page,
@@ -998,7 +1039,7 @@ measured right before the move (`private_allocated_bytes`: blocks shared with an
 hard-linked inode counts only when all its links lie inside the measured path, otherwise 0), i.e. what emptying the Trash frees; `bytes_moved_is_upper_bound` is set when the volume could not vouch
 for every block. `frees_is_exact` on a record has the same meaning.
 
-**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/large_files/undo.rs)) uses the Trash location the move
+**Undo** ([`undo.rs`](../../crates/tiny-core/src/clean/undo.rs)) uses the Trash location the move
 reported (`Trash::move_to_trash_reporting`; `NativeTrash` returns Foundation's resulting URL) and the file's
 fingerprint from the move. Per item it refuses, and says why, when the location is not in a `.Trash`/`.Trashes`, the
 item is gone from the Trash, something else is there now, the original folder is gone, or the original path is taken.
@@ -1148,7 +1189,9 @@ not list stays where it was. Tarballs stay group 3 archives (listing them means 
 preview's `must_remain` is the largest unpacked file with its fingerprint, and `must_stay_unpacked` is the unpacked
 item, checked again with `extracted_beside` right before the move, so the move skips (`Changed`) once any listed file
 is gone or a different size, whichever route took it; `large_files_preview` refuses the archive together with any file
-inside its unpacked copy (`InvalidInput`).
+inside its unpacked copy (`InvalidInput`). Which rows belong to that copy is told by device and inode, in the scan and in
+the preview: the archive may spell a name in another letter case or Unicode form than the disk, or reach it through a link
+at any depth. The preview also refuses a document package that holds one of the unpacked files.
 
 **Scan, step 3: Remove these elsewhere**
 ([`elsewhere.rs`](../../crates/tiny-core/src/clean/large_files/elsewhere.rs)). `Group::Elsewhere` ("elsewhere") is

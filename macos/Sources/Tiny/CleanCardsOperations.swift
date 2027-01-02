@@ -238,6 +238,8 @@ struct CleanConfirmed {
             // Emptying the Trash takes the worktrees moved into it for good, so the dialog names them.
             Task {
                 let found = await worktrees()
+                // Said only when this preview does empty the Trash.
+                let offered = clean.previewEmptiesTrash ? await clean.putBackOffered?() ?? 0 : 0
                 // The control went meanwhile: the drop put the ticks back.
                 guard !ask.isDropped else { return }
                 ask.end()
@@ -248,7 +250,7 @@ struct CleanConfirmed {
                     return
                 }
                 let bytes = trash.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
-                showConfirmation(clean, CleanHistory.naming(found, in: named, trashBytes: bytes, now: Date()), previewId, decide)
+                showConfirmation(clean, CleanHistory.naming(found, in: BoardPutBack.naming(offered, in: named), trashBytes: bytes, now: Date()), previewId, decide)
             }
         }
         // No confirmation appeared (the preview failed, or something else holds the engine): nothing was staged for good.

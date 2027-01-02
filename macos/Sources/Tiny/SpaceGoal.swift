@@ -7,19 +7,11 @@ import TinyEngine
 // ticks nothing: the Smart Clean sheet's own Add does, when it is pressed.
 //
 // Public API
-//   SpaceGoalSwitch.isOn         on in development and canary builds only, until the maintainer turns it on for release
 //   SpaceGoal                    so much free in all, or so much more than now
 //   SpaceGoal.parse(_:)          the goals a query names, the meant one first; nil when it names none
 //   SpaceGoalReading             what the ticks free, what the suggestion adds, and whether that reaches the goal
 //   SpaceGoalState               core's last answers, kept while the scan they are from stands
 //   SpaceGoalStrip               the sheet's line for a goal: how far the ticks reach, and what Add would tick
-
-/// Off for release (`DevFlags`). Checks set `override`.
-enum SpaceGoalSwitch {
-    nonisolated(unsafe) static var override: Bool?
-
-    static var isOn: Bool { override ?? DevFlags.shared.isOn(.spaceGoal) }
-}
 
 enum SpaceGoal: Hashable, Sendable {
     /// This much free in all.
@@ -335,9 +327,9 @@ extension AppState {
         return (min(capacity.availableBytes, capacity.totalBytes), capacity.totalBytes)
     }
 
-    /// The sheet's line for the goal it was opened with; nil with the switch off, before a disk reading, and while there is no list to tick.
+    /// The sheet's line for the goal it was opened with; nil before a disk reading and while there is no list to tick.
     func spaceGoalStrip(target: UInt64, more: UInt64?) -> SpaceGoalStrip? {
-        guard SpaceGoalSwitch.isOn, smartCleanFolder == nil, clean.phase == .ready, clean.error?.needsRescan != true, let free = diskNow?.free else { return nil }
+        guard smartCleanFolder == nil, clean.phase == .ready, clean.error?.needsRescan != true, let free = diskNow?.free else { return nil }
         let picks = spaceGoal.picks(for: .free(target), in: clean)
         return SpaceGoalStrip.make(.make(clean: clean, target: target, free: free, picks: picks ?? []), answered: picks != nil, more: more)
     }
@@ -356,7 +348,7 @@ extension AppState {
 
     /// What Search says of goals: the disk, core's answers so far, and where else space is.
     func searchSpaceGoal(now: Date, goals: [SpaceGoal]) -> SearchCommandSources.Goal? {
-        guard SpaceGoalSwitch.isOn, let disk = diskNow else { return nil }
+        guard let disk = diskNow else { return nil }
         var held = SearchCommandSources.Goal(free: disk.free, total: disk.total)
         held.needsScan = clean.error?.needsRescan == true
         if clean.phase == .ready, !held.needsScan {

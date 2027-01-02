@@ -11,7 +11,14 @@ import TinyEngine
         try systemShowsAStateBeforeAReading()
         try aTileSaysWhatItShows()
         try aSheetRisesWithinTheMotionDistance()
-        print("PASS: 6 board checks (100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken, sheet motion)")
+        try aCoveredWindowsClockRests()
+        print("PASS: 7 board checks (100 pt tiles in four widths, hugging strips, SYSTEM's figures, states not zeros, spoken, sheet motion, a covered window's clock)")
+    }
+
+    /// A running clean redraws the board four times a second, but not in a window nobody can see.
+    private static func aCoveredWindowsClockRests() throws {
+        try check(WindowClock.step(0.25, visible: true) == 0.25, "on screen the clock keeps its pace")
+        try check(WindowClock.step(0.25, visible: false) == WindowClock.hidden && WindowClock.hidden >= 3_600, "covered, it all but stops")
     }
 
     /// D74: a sheet's card rises into place no further than DESIGN.md's largest translate, and not at all under reduced motion; a

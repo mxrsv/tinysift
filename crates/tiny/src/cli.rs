@@ -38,6 +38,17 @@ pub enum Commands {
 
     /// List everything that starts on its own: login items, launch agents and daemons (read-only)
     LoginItems(LoginItemsOpts),
+
+    /// Answer Claude Code, Codex and other MCP clients about this Mac (read-only)
+    #[command(
+        long_about = "Answer Claude Code, Codex and other MCP clients about this Mac.\n\n\
+        Runs on stdin and stdout for the client that started it and opens no network port. \
+        It only reads: no tool deletes, moves or quits anything. Folder and process names in \
+        an answer go to the AI provider the client uses.\n\n\
+        Claude Code: claude mcp add tinysift -- tinysift mcp\n\
+        Codex:       codex mcp add tinysift -- tinysift mcp"
+    )]
+    Mcp,
 }
 
 #[derive(Args, Debug)]

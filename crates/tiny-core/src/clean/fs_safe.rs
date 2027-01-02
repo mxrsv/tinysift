@@ -8,7 +8,9 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+use serde::{Deserialize, Serialize};
 
 use super::freed_size::FreedBytes;
 use super::large_files::discovery::is_dataless;
@@ -214,7 +216,8 @@ pub struct PathFingerprint {
     contents: Option<(u64, Option<SystemTime>)>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum FileKind {
     File,
     Dir,
@@ -243,7 +246,68 @@ impl PathFingerprint {
     }
 }
 
+/// A fingerprint without its device number, which a restart may change: what
+/// [`put_back`](super::put_back) keeps on disk beside the volume's UUID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredFingerprint {
+    inode: u64,
+    kind: FileKind,
+    contents: Option<(u64, Option<StoredTime>)>,
+}
+
+/// Whole seconds since 1970, rounded down, and the nanoseconds after them. serde's own
+/// `SystemTime` refuses a date before 1970, which old archives do hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredTime(i64, u32);
+
+impl StoredTime {
+    pub(crate) fn of(time: SystemTime) -> Self {
+        match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(after) => Self(after.as_secs() as i64, after.subsec_nanos()),
+            Err(error) => {
+                let before = error.duration();
+                match (-(before.as_secs() as i64), before.subsec_nanos()) {
+                    (seconds, 0) => Self(seconds, 0),
+                    (seconds, nanos) => Self(seconds - 1, 1_000_000_000 - nanos),
+                }
+            }
+        }
+    }
+
+    fn time(self) -> Option<SystemTime> {
+        let whole = Duration::from_secs(self.0.unsigned_abs());
+        let second = match self.0 < 0 {
+            true => SystemTime::UNIX_EPOCH.checked_sub(whole),
+            false => SystemTime::UNIX_EPOCH.checked_add(whole),
+        }?;
+        second.checked_add(Duration::from_nanos(self.1.into()))
+    }
+}
+
+impl StoredFingerprint {
+    pub(crate) fn on_device(&self, device: u64) -> PathFingerprint {
+        PathFingerprint {
+            device,
+            inode: self.inode,
+            kind: self.kind,
+            contents: self
+                .contents
+                .map(|(length, changed)| (length, changed.and_then(StoredTime::time))),
+        }
+    }
+}
+
 impl PathFingerprint {
+    pub(crate) fn stored(&self) -> StoredFingerprint {
+        StoredFingerprint {
+            inode: self.inode,
+            kind: self.kind,
+            contents: self
+                .contents
+                .map(|(length, changed)| (length, changed.map(StoredTime::of))),
+        }
+    }
+
     /// A regular file, whose length and mtime this fingerprint also holds.
     pub fn is_file(&self) -> bool {
         self.kind == FileKind::File

@@ -177,6 +177,7 @@ struct BoardWindow: View {
         case .cleanHistory: BoardCleanHistorySheetHost(state: state)
         case .interrupted: BoardInterruptedSheetHost(state: state)
         case .everything: BoardEverythingSheetHost(state: state)
+        case .putBack(let run): BoardPutBackSheetHost(state: state, run: run)
         }
     }
 
@@ -338,15 +339,15 @@ private struct BoardGridHost: View {
     let state: AppState
     let strip: BoardStripID
     let open: (BoardTarget) -> Void
+    @Environment(\.windowVisible) private var windowVisible
 
     var body: some View {
         if strip == .cleanPage {
             // A running Clean's level is paced by the clock (the meter's 1.2 s fill), so the grid reads it four times a second while it runs.
-            TimelineView(.periodic(from: .now, by: state.clean.phase == .executing ? 0.25 : 60)) { grid(now: $0.date) }
+            TimelineView(.periodic(from: .now, by: WindowClock.step(state.clean.phase == .executing ? 0.25 : 60, visible: windowVisible))) { grid(now: $0.date) }
         } else {
             grid(now: Date())
-                // The Updates tile's list, read once as the Apps tab comes up; Homebrew busy elsewhere leaves it for the next time.
-                .task { if strip == .appsPage, state.cask.outdated == .idle { state.cask.loadOutdated(quietBusy: true) } }
+                .task { if strip == .appsPage { state.readAppsTab() } }
         }
     }
 
@@ -581,7 +582,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
                 // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
                 // HIDDEN tray (D42, D52). The top bar stays.
                 // The tiles start at one height on every tab, whatever it holds.
-                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: wide ? BoardLayout.Grain.margin : nil, top: field ? BoardLayout.Search.gap : nil) { _, _ in
+                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: BoardLayout.Tabs.sides, top: field ? BoardLayout.Search.gap : nil) { _, _ in
                     VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
                         strip(shows.strip)
                         if editor?.editing == true { tray(shows.strip) }
@@ -621,11 +622,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             openSearch()
         })
         .environment(\.boardEditor, editor)
-        .environment(\.boardStripWidth, wide ? BoardLayout.Grain.strip : BoardLayout.Search.width)
     }
-
-    /// The Monitor tab in grains has wider tiles (D362), and the search field is as wide as they stand.
-    private var wide: Bool { shows == .monitor }
 }
 
 /// A vertical scroll with the scenes' popover layer (`BoardPopoverAnchor`): the board's strips, and the Agents sheet's limits and sessions.

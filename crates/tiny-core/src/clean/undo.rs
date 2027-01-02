@@ -1,5 +1,6 @@
-//! Undo for a Large Files move: puts just-trashed items back where they
-//! were. Nothing is overwritten and nothing is created: an item goes back
+//! Undo for a move to the Trash (Large Files, Duplicates and, through
+//! [`put_back`](super::put_back), Smart Clean): puts trashed items back
+//! where they were. Nothing is overwritten and nothing is created: an item goes back
 //! only when its original path is still free, its folder still exists and
 //! the item in the Trash is still the file that moved. Each item answers
 //! for itself.
@@ -32,6 +33,9 @@ pub enum UndoOutcome {
     Replaced,
     /// The Trash route did not say where the item went.
     UnknownLocation,
+    /// macOS refused to read the Trash or to write one of the two folders.
+    /// The item may still be in the Trash.
+    NoPermission(String),
     Failed(String),
 }
 
@@ -44,29 +48,49 @@ fn undo_one(item: &UndoItem) -> UndoOutcome {
     if item.trashed.as_os_str().is_empty() || !in_a_trash(&item.trashed) {
         return UndoOutcome::UnknownLocation;
     }
-    let Ok(trashed_meta) = fs::symlink_metadata(&item.trashed) else {
-        return UndoOutcome::NotInTrash;
-    };
-    if PathFingerprint::of(&trashed_meta) != item.fingerprint {
-        return UndoOutcome::Replaced;
+    match fs::symlink_metadata(&item.trashed) {
+        Ok(meta) if PathFingerprint::of(&meta) == item.fingerprint => {}
+        Ok(_) => return UndoOutcome::Replaced,
+        Err(error) if is_missing(&error) => return UndoOutcome::NotInTrash,
+        Err(error) => return refused(&error),
     }
     match item.original.parent().map(fs::symlink_metadata) {
         Some(Ok(parent)) if parent.is_dir() => {}
+        Some(Err(error)) if !is_missing(&error) => return refused(&error),
         _ => return UndoOutcome::FolderMissing,
     }
     // Also catches a symlink at the original path: it is something.
-    if fs::symlink_metadata(&item.original).is_ok() {
-        return UndoOutcome::OriginalExists;
+    match fs::symlink_metadata(&item.original) {
+        Ok(_) => return UndoOutcome::OriginalExists,
+        Err(error) if is_missing(&error) => {}
+        Err(error) => return refused(&error),
     }
     match rename_without_replacing(&item.trashed, &item.original) {
         Ok(()) => UndoOutcome::Restored,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => UndoOutcome::OriginalExists,
-        Err(error) => UndoOutcome::Failed(error.to_string()),
+        Err(error) => refused(&error),
+    }
+}
+
+/// Nothing is at the path. Any other error says nothing about it.
+pub(super) fn is_missing(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+/// `EACCES` and `EPERM` (what macOS answers for the Trash without Full Disk
+/// Access) apart from every other error.
+pub(super) fn refused(error: &io::Error) -> UndoOutcome {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied => UndoOutcome::NoPermission(error.to_string()),
+        _ => UndoOutcome::Failed(error.to_string()),
     }
 }
 
 /// Only paths macOS keeps in a Trash: `~/.Trash` or a volume's `.Trashes`.
-fn in_a_trash(path: &Path) -> bool {
+pub(super) fn in_a_trash(path: &Path) -> bool {
     path.is_absolute()
         && path
             .components()

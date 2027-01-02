@@ -127,8 +127,11 @@ extension AppState {
     /// What Smart Clean's tile says its last Clean did. An Empty Trash pressed on the Trash tile is a run of its own: what the Clean before
     /// it freed stays on the tile, and a Clean that only moved things to the Trash then says what emptying it freed.
     var boardFreed: BoardFreed? {
+        var own = BoardFreed.of(clean)
+        // `carried` was read with what went back already taken off.
+        if let left = smartCleanPutBack?.leftTheTrash, let moved = own?.moved { own?.moved = moved - min(left, moved) }
         let carried = trash.carried.flatMap { trash.press == .emptying || ($0.run != nil && $0.run == clean.reportRun) ? $0.freed : nil }
-        guard var freed = BoardFreed.of(clean) ?? carried else { return nil }
+        guard var freed = own ?? carried else { return nil }
         if trash.movedIsGone { freed.moved = 0 }
         return freed.bytes > 0 || freed.moved > 0 ? freed : nil
     }

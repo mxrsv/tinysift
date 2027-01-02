@@ -198,7 +198,8 @@ toast says why. A Trash found empty ends Empty Trash on Projects and Application
 **A run that emptied the Trash ends every Undo that puts back from it.** `CleanState.reportArrived` reaches
 [`AppState.trashEmptied(by:)`](../../macos/Sources/Tiny/AppState.swift) from the whole home's state and a folder's, with no view needed;
 Browsers, Large Files and Duplicates (home and folder) each drop Undo and Empty Trash there and keep the rest of their line. A page that
-adds an Undo from the Trash adds itself to that method.
+adds an Undo from the Trash adds itself to that method. Smart Clean's Put Back ([contract](clean.md#put-back)) needs no such call: it looks
+in the Trash each time its sheet opens or the app becomes active.
 
 **Run report** ([`CleanRunReport`](../../macos/Sources/Tiny/CleanRunReport.swift), RM4). `CleanState` begins one at execute with
 the preview's figures and a free-space reading, fills it from the report, reads free space again right after and once more after
@@ -249,8 +250,11 @@ Smart Clean lists the same build output for whoever never opens the page
   package list, which the person installs again (`CleanCopy.installedAgain`). Its orange line says how much of the Clean is hard to get
   back and in which projects, whatever line ticked it; a virtualenv with no package list is named itself, with the folder it is in
   (`SmartCleanBuildOutputCopy.hardToGetBackLine`).
-- Both screens list the same folders, so what one removes must leave the other: a Clean tells every other state
-  (`CleanState.removedElsewhere`), and a worktree move does through `AgentWorktreesState.movedPaths`.
+- Both screens list the same folders, so what one removes must leave the other: a Clean, a worktree move and a move of Large Files or
+  Duplicates all go through [`AppState.filesMoved`](../../macos/Sources/Tiny/FilesMoved.swift), which tells every other state
+  (`removedElsewhere`); the Undo of Large Files and Duplicates goes through `filesReturned`, which ticks nothing. A tool that gains a move or
+  an Undo calls them too, or its files stay in the other lists and in Scan Everything's total. Only the lists follow: core still checks each
+  file, and the copy that stays, right before it moves anything.
 
 Projects has two actions, and neither starts the other ([`ProjectsState`](../../macos/Sources/Tiny/ProjectsState.swift),
 [spec](../specs/2026-12-25-projects-worktree-safety.md)). `requestClean` takes the ticked build output through Clean's own preview and run;

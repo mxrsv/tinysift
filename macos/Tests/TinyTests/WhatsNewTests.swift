@@ -55,7 +55,7 @@ import TinyEngine
     }
 
     private static func theNotesAreShortAndOpenSomething() throws {
-        guard let latest = WhatsNewRelease.latest else { throw CheckFailure(message: "0.17.8 has something to show") }
+        guard let latest = WhatsNewRelease.latest else { throw CheckFailure(message: "the newest release has something to show") }
         try check((1...WhatsNewRelease.limit).contains(latest.items.count), "one to three rows: \(latest.items.count)")
         try check(Set(latest.items.map(\.id)).count == latest.items.count, "no title twice")
         let rows = SettingsSearch.entries(alerts: true)
@@ -92,5 +92,8 @@ import TinyEngine
         try check(state.settingsShowing && route.section == .clean && route.row == LowSpaceCopy.title, "Settings on the section and its row")
         state.openWhatsNew(.applications)
         try check(!state.settingsShowing && state.boardSheet?.kind == .applications, "the Applications sheet, on the board")
+        state.showSettings(.updates)
+        state.openWhatsNew(.search)
+        try check(state.searchFits && state.statsSearchOpen, "Search, with nothing over the board")
     }
 }

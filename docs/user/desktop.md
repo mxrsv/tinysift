@@ -114,7 +114,7 @@ smaller window sizes.
   Clean, and an app that is not running or a setting is found by name. `simulator`, `xcode` and `derived data` find what Xcode leaves, in Smart Clean
   or Projects. The [search field](../../macos/Sources/Tiny/SearchBoardField.swift) stands over the tiles, and Search
   also [acts](../../macos/Sources/Tiny/SearchCommands.swift): scan, empty the Trash, update, uninstall, quit and turn a setting. What deletes, quits
-  or updates still opens its own review or question first. In development builds only, a size such as `40 GB` says
+  or updates still opens its own review or question first. A size such as `40 GB` says
   [what Smart Clean would take](../../macos/Sources/Tiny/SpaceGoal.swift) to have that much free and opens its sheet, where **Add** ticks the suggestion.
 - [**Alerts**](../../macos/Sources/Tiny/AlertsSettingsView.swift) has one row per alert, each with a **Notify** switch and, where
   it has a number, **Alert at**: **Startup disk almost full**, **Agent limit running low**, **CPU maxed out for 5 minutes**,
@@ -252,8 +252,11 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
 
 - **Disk**, on Clean, and **CPU** and **Memory**, on Monitor, read live and never scan: **Disk** shows the GB free, with an orange triangle after its name once 85% of the disk is used (**Disk warning at**, where Settings has it), **CPU** the
   share in use and **Memory** the GB in use. CPU and Memory open a [popover](../../macos/Sources/Tiny/BoardPopover.swift) under their tile with the top five apps
-  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. CPU's also draws the whole Mac's last hour; Memory's also says macOS's memory
-  pressure and the swap in use. Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
+  and agents (an app has Quit on hover or keyboard focus, TinySift itself does not) and **Open in Activity Monitor**. CPU's and Memory's also draw the whole Mac over
+  **1h**, **24h** or **7d** and say [which app was behind it](../../macos/Sources/Tiny/AppHistoryDetail.swift): press a moment on CPU's chart, or **Show peak**, and the list
+  is that moment's until **Back to now**; Memory's lists the apps that grew the most. Memory's also says macOS's memory
+  pressure and the swap in use. The record, a day by the minute and a week by the quarter hour, holds the use of the whole Mac and its battery, and for the apps, background processes and agent sessions using the most their name, location or folder, process number for a session, and CPU, memory and energy use; it stays in a
+  [file on this Mac](../../macos/Sources/Tiny/AppHistoryKeeper.swift). Disk opens [its sheet](../../macos/Sources/Tiny/BoardDiskSheet.swift): what fills the disk by
   group, one level down into a group's ten largest items. Applications, Documents and Developer each lead to the tools
   that clean what they hold; macOS says there is nothing to clean. In Applications an app's row shows **Uninstall…** under the pointer or on keyboard focus,
   which opens that app's review; an app TinySift will not uninstall shows the reason instead. A folder there opens its own level in place, with Back (⌘[); the
@@ -329,7 +332,7 @@ Problem…** and **Quit TinySift**. It works while the window is closed.
   bar of what fills it, **Applications** the icons of the eight largest apps, **CPU** its last hour, and the first agent limit a second window.
   A medium tile shows [what its figure counts](../../macos/Sources/Tiny/BoardTileMarks.swift) as icons: the apps with an update on **Updates**, the browsers with something to clean, the kinds of your largest files.
 - **Apps** also has **Updates** and **Leftovers**, two doors to the Applications sheet. [**Monitor**](../../macos/Sources/Tiny/BoardMonitor.swift) also has **Battery**,
-  **Heat**, **Network** and **Ports**. Each tile opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in small grains, and the words a tile leaves out show under the pointer.
+  **Heat**, **Network** and **Ports**. Each tile opens [its own popover](../../macos/Sources/Tiny/BoardMonitorPopovers.swift), charts over time are drawn in small grains, Battery's lists what used the most since the charger was unplugged, and the words a tile leaves out show under the pointer.
 - **Scan Everything** is on Clean, and the disk's warning chip on the other tabs. An orange dot on another tab means something there runs low: the
   disk, the battery, the heat or an agent's limit.
 - What a [scan from before this launch](../../macos/Sources/Tiny/LastScanLook.swift) found is gray, with a clock and its age; the round button on
@@ -382,6 +385,12 @@ out, and it is never sent anywhere. **Reset all settings** deletes it.
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
+A file can be in more than one list. What Smart Clean, Projects, Large Files or Duplicates removes leaves the other lists, their sizes and
+the **Scan Everything** total at once, with no new scan; the **Undo** of Large Files or Duplicates brings it back there, not ticked, unless
+that list was scanned again in between. When the copy Duplicates was keeping is the one you moved, the copy TinySift suggested, or else the
+first one left, is kept instead and you tick the group again. Copies that share their space and folders that lost a file wait for the next
+scan, and a copy leaves Large Files with its original ([rule](../../macos/Sources/Tiny/FilesMoved.swift)).
+
 A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
 **Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
@@ -429,6 +438,12 @@ Opening System Settings or returning to TinySift never counts as granted, starts
 repeats a move. TinySift does not poll: it looks again when Settings or a guide opens, when
 you return to the app, and after a Finder denial. A development build and the released app
 are separate entries in System Settings.
+
+## While a scan or a clean runs
+
+Your Mac stays awake until it ends, also with TinySift's window closed: a scan you started, and every clean, move, Undo, uninstall or
+update ([rule](../../macos/Sources/Tiny/KeepAwake.swift)). The display still turns off, and closing the lid or choosing Sleep still puts
+the Mac to sleep. A scheduled scan, a low-space scan and the daily disk measurement keep nothing awake.
 
 ## If TinySift stops mid-action
 

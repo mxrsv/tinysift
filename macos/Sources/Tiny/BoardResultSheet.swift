@@ -14,6 +14,8 @@ struct BoardResultSheetView: View {
     struct Actions {
         var close: () -> Void = {}
         var emptyTrash: () -> Void = {}
+        /// Put Back…: the list of what the run moved, in this one's place.
+        var putBack: () -> Void = {}
         /// A Stayed row's action (`CleanFailureActionRunner`), Scan Again included.
         var perform: (CleanFailureGroup.Action) -> Void = { _ in }
         var scanAgain: () -> Void = {}
@@ -123,7 +125,7 @@ struct BoardResultSheetView: View {
             } else {
                 figures
             }
-            if showsFreeLine || !result.notes.isEmpty { facts }
+            if showsFreeLine || !result.notes.isEmpty || result.putBackLine != nil || (result.offersPutBack && result.trashStep == nil) { facts }
             if let step = result.trashStep { trashStep(step) }
             if !result.stayed.isEmpty { stayed }
             if let lowSpace {
@@ -175,6 +177,7 @@ struct BoardResultSheetView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: Theme.Space.s3)
+            if result.offersPutBack { putBackButton }
             if result.trashOlder == nil {
                 BoardActionButton(title: BoardResult.emptyTrash, action: actions.emptyTrash)
                     .disabled(blocked != nil).help(blocked ?? "Empty the Trash, after a confirmation")
@@ -190,6 +193,10 @@ struct BoardResultSheetView: View {
         .accessibilityElement(children: .contain)
     }
 
+    private var putBackButton: some View {
+        BoardSheetButton(title: BoardResult.putBack, action: actions.putBack).help("See what this clean moved, and put it back")
+    }
+
     private func stepWords(_ text: String) -> Text {
         guard let older = result.trashOlder else { return Text(text) }
         return Text("\(older.fromClean), \(Text(older.fromBefore).foregroundStyle(Theme.Look.Board.warning))")
@@ -203,6 +210,16 @@ struct BoardResultSheetView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
                     Text(free).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
                     BoardSheetButton(title: BoardResult.showDisk, action: actions.showDisk).help("Open the Disk sheet")
+                }
+            }
+            if let line = result.putBackLine {
+                Text(line).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            if result.offersPutBack, result.trashStep == nil {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s3) {
+                    Text(BoardResult.putBackHint).font(.scaled(.body)).foregroundStyle(Theme.Look.Board.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                    putBackButton
                 }
             }
             ForEach(result.notes, id: \.self) { note in
@@ -393,7 +410,10 @@ struct BoardResultSheetHost: View {
             // Back from System Settings, perhaps with notifications allowed.
             Task { await alerts?.refreshPermission() }
         }
-        .task(id: TrashReading(run: state.clean.reportRun, returns: returns)) { await state.readOlderTrash() }
+        .task(id: TrashReading(run: state.clean.reportRun, returns: returns)) {
+            await state.readPutBack()
+            await state.readOlderTrash()
+        }
         .task { await alerts?.refreshPermission() }
     }
 
@@ -409,6 +429,7 @@ struct BoardResultSheetHost: View {
         return BoardResultSheetView.Actions(
             close: close,
             emptyTrash: { state.boardEmptyTrash() },
+            putBack: { state.openPutBack() },
             perform: { action in
                 if action == .scanAgain { return scanAgain() }
                 CleanFailureActionRunner(permissions: state.permissions, scanAgain: scanAgain)(action)

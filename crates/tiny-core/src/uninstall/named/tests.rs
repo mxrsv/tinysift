@@ -517,6 +517,21 @@ fn an_electron_updaters_cache_is_found_by_the_name_its_file_gives() {
     }
 }
 
+#[test]
+fn an_electron_updaters_cache_may_lie_inside_its_makers_folder() {
+    let mac = Mac::new();
+    let app = mac.app("X", Some(ID), &[]);
+    mac.folder("Caches/Acme/fixture-updater");
+    resource(
+        &app,
+        "app-update.yml",
+        "updaterCacheDirName: Acme/fixture-updater\n",
+    );
+    assert_eq!(names(&mac.scan_with(&app, &[])), ["Acme/fixture-updater"]);
+    // A cleanup row is one folder of Caches, so a path names none.
+    assert_eq!(updater_folder(&app.path), None);
+}
+
 /// An app that keeps `Acme` and, below it, `Acme/Paint`: moving the first takes
 /// the second along, and whatever another app keeps there.
 #[test]

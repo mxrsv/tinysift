@@ -96,6 +96,23 @@ fn root_children_beyond_the_cap_are_summarized() {
 }
 
 #[test]
+fn every_entry_of_the_root_is_kept_when_asked() {
+    let dir = temp();
+    for index in 0..MAX_CHILDREN + 20 {
+        fs::write(dir.path().join(format!("f{index}")), vec![1; 8192]).unwrap();
+    }
+    fs::create_dir(dir.path().join("small")).unwrap();
+    fs::write(dir.path().join("small/f"), b"x").unwrap();
+    let capped = scan(dir.path(), None, None).unwrap();
+    let every = scan_every_entry(dir.path(), None).unwrap();
+    assert!(capped.root.children.iter().all(|node| node.name != "small"));
+    assert_eq!(every.root.children.len(), MAX_CHILDREN + 21);
+    assert_eq!(every.root.children.last().unwrap().name, "small");
+    assert_eq!(every.root.omitted_count, 0);
+    assert_eq!(every.root.bytes, capped.root.bytes);
+}
+
+#[test]
 fn depth_limited_folder_reports_what_it_hides() {
     let dir = temp();
     let deep = dir.path().join("a/b/c");

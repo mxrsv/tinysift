@@ -64,16 +64,6 @@ final class AppHistoryKeeper {
         ]
     }
 
-    /// The switch was turned off: what is recorded is written, and nothing listens any more.
-    func stop() {
-        saveNow()
-        for observer in observers {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            NotificationCenter.default.removeObserver(observer)
-        }
-        observers = []
-    }
-
     /// Told each process list as it comes back; returns the seconds since the one before, which its CPU figures cover.
     func listed() -> TimeInterval? {
         let at = now()
@@ -149,15 +139,8 @@ final class AppHistoryKeeper {
 }
 
 extension AppState {
-    /// On each reading of the background record: starts the history when its switch is on, and takes the minute's read while nothing is open.
+    /// On each reading of the background record: starts the history at the first, and takes the minute's read while nothing is open.
     func appHistoryTick() {
-        guard AppHistorySwitch.isOn else {
-            if let appHistory {
-                appHistory.stop()
-                self.appHistory = nil
-            }
-            return
-        }
         if appHistory == nil {
             let keeper = AppHistoryKeeper(store: appHistoryStore)
             keeper.followSleepAndQuit()
@@ -167,9 +150,9 @@ extension AppState {
         appHistory.tick { [weak self] in await self?.readAppsInBackground() }
     }
 
-    /// The range control of a popover; nil while the history is off, which leaves the popover as it is without one.
+    /// The range control of a popover; nil before the history starts, which leaves the popover as it is without one.
     func appHistoryRanges(_ picked: AppHistoryRange) -> AppHistoryRanges? {
-        guard AppHistorySwitch.isOn, let appHistory else { return nil }
+        guard let appHistory else { return nil }
         return AppHistoryRanges(picked, machine: machine?.lookHistory().covered ?? 0, week: appHistory.record.weekCovered)
     }
 
@@ -190,7 +173,7 @@ extension AppState {
 
     /// The open window's or popover's own process read joins the history.
     func keepInAppHistory(over: TimeInterval?) async {
-        guard AppHistorySwitch.isOn, let appHistory else { return }
+        guard let appHistory else { return }
         await appHistory.add(groups: groups, sessions: readsAgents ? agentSessions : [], cores: logicalCores, machine: machine, over: over)
     }
 }

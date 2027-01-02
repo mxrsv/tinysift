@@ -196,6 +196,7 @@ import TinyEngine
     /// CA2: the scheduled scan; it reads only and starts the same scan the user's own button starts.
     private var scheduledScan: ScheduledScan?
     private var lowSpace: LowSpaceWatch?
+    private var keepAwake: KeepAwake?
     /// The daily disk measurement (D314).
     private var diskMeasure: DiskMeasureSchedule?
 #endif
@@ -218,6 +219,8 @@ import TinyEngine
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
+        // The same for the file of past cleans: a scene's state must never prune the person's own.
+        Task { [putBack = state.putBack] in await putBack.followSwitch() }
         state.actions.keepReserve()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
         if let store = DiskGrowthStore.standard() { state.breakdown.keepHistory(in: store) }
@@ -381,6 +384,9 @@ import TinyEngine
         startGlobalShortcut()
         startScheduledScan()
         startLowSpaceWatch()
+        let awake = KeepAwake(isWanted: { [state] in state.holdsMacAwake })
+        awake.start()
+        keepAwake = awake
         let measure = DiskMeasureSchedule(state: state, power: SystemPowerSource())
         measure.start()
         diskMeasure = measure

@@ -4,8 +4,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tiny_core::clean::failure_cause::Failure;
-use tiny_core::clean::large_files::undo::UndoOutcome;
 use tiny_core::clean::large_files::LargeFile;
+use tiny_core::clean::undo::UndoOutcome;
 
 use crate::clean::{FfiFailureCause, FfiItemOutcome, FfiStopReason};
 
@@ -287,6 +287,10 @@ impl From<UndoOutcome> for FfiUndoOutcome {
             UndoOutcome::NotInTrash => Self::NotInTrash,
             UndoOutcome::Replaced => Self::Replaced,
             UndoOutcome::UnknownLocation => Self::UnknownLocation,
+            // The app prints the detail as it is.
+            UndoOutcome::NoPermission(_) => Self::Failed {
+                detail: "macOS didn’t allow it".into(),
+            },
             UndoOutcome::Failed(detail) => Self::Failed { detail },
         }
     }
