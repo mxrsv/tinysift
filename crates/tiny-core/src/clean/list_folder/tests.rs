@@ -98,7 +98,13 @@ mod bulk_read {
     use crate::clean::freed_size::sharing_of;
     use std::ffi::CString;
     use std::io::{Seek, SeekFrom, Write};
+    use std::os::macos::fs::MetadataExt as _;
     use std::os::unix::ffi::OsStrExt;
+
+    /// Whether macOS keeps the file compressed (`UF_COMPRESSED`).
+    fn is_compressed(path: &Path) -> bool {
+        fs::symlink_metadata(path).unwrap().st_flags() & 0x20 != 0
+    }
 
     fn clone_file(from: &Path, to: &Path) -> bool {
         let from = CString::new(from.as_os_str().as_bytes()).unwrap();
@@ -154,7 +160,25 @@ mod bulk_read {
         assert_eq!(without_sharing(&entries), one_by_one(dir.path(), &ctx));
         let size = |name: &str| fs::symlink_metadata(at(name)).unwrap().blocks() * 512;
         assert!(size("forked") >= 300_000, "the fork takes blocks");
-        assert!(size("packed") < size("text"), "the copy is compressed");
+        if is_compressed(&at("packed")) {
+            assert!(size("packed") < size("text"), "the copy is compressed");
+        } else {
+            eprintln!("skipped: ditto made no compressed file");
+        }
+    }
+
+    /// macOS keeps its own tools compressed, while `ditto` on 27.4 compresses nothing.
+    #[test]
+    fn a_listing_tells_what_lstat_tells_of_compressed_files() {
+        let dir = Path::new("/usr/bin");
+        let device = fs::symlink_metadata(dir).unwrap().dev();
+        let mut entries = bulk::list(dir, device, &mut Buffer::default()).unwrap();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let ctx = ScanContext::unchecked();
+        assert_eq!(without_sharing(&entries), one_by_one(dir, &ctx));
+        if !entries.iter().any(|(path, _)| is_compressed(path)) {
+            eprintln!("skipped: {} holds no compressed file", dir.display());
+        }
     }
 
     #[test]
