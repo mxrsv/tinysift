@@ -230,6 +230,7 @@ extension AppState {
             foundTotals[screen.rawValue] = nil
             foundForgotten[screen.rawValue] = keptScanDate(screen)
         }
+        foundTotals[Self.xcodeBuildKey] = nil
         SidebarFoundStore.save(foundTotals, to: defaults)
     }
 

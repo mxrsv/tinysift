@@ -23,6 +23,12 @@ import TinyEngine
             try check(titles.contains(wanted), "\(wanted) in \(titles)")
         }
         try check(find("disk").first { $0.title == MenuBarReading.freeDisk.title }?.section == .menuBar, "each opens its own section")
+        for (older, name) in [("ram", "Memory"), ("thermal", "Heat")] {
+            try check(find(older).contains { $0.title == name && $0.section == .menuBar }, "the older word \(older) still finds \(name)")
+        }
+        for (word, page) in [("ram", AppState.Screen.memory), ("sessions", .agents), ("thermal", .cpu), ("heat", .cpu)] {
+            try check(SearchWords.page(page)?.words.contains(word) == true, "⌘K finds \(page.title) by \(word)")
+        }
     }
 
     private static func wordsAndNoMatch() throws {

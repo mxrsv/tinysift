@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Agents sheet (track C item 4; D124 to D139, drawn as a sheet since the owner chose one on 2026-12-18): the tool sheets' header, then
-/// the limit windows and the sessions by repo. The AGENTS strip's Sessions tile, Search and the menu bar open it as a new
+/// the limit windows and the sessions by repo. The AGENTS strip's Agents tile, Search and the menu bar open it as a new
 /// trail; a session's landing opens its repo. A session line opens the session's popover under itself (D127, D133, item 5).
 struct AgentsSheetHost: View {
     let state: AppState
@@ -194,7 +194,7 @@ struct AgentsSheetView: View {
                 header
                 HStack(spacing: BoardLayout.gap) {
                     Text("REPO").frame(maxWidth: .infinity, alignment: .leading)
-                    AgentsColumns(status: "STATUS", cpu: "CPU · IDLE", memory: "RAM", heading: true)
+                    AgentsColumns(status: "STATUS", cpu: "CPU · IDLE", memory: "MEMORY", heading: true)
                     Color.clear.frame(width: AgentsColumns.controls, height: 1)
                 }
                 .font(.scaled(.micro, .value))

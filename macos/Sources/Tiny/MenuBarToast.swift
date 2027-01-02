@@ -71,7 +71,7 @@ enum MenuBarToastCopy {
                         " of \(LookOverviewModel.gigabytes(Double(total), digits: 0)) \(ResourceFormat.gb) used")
         case .hot:
             // T9: the app's own thermal severity, Serious orange and Critical red.
-            return make(.symbol("thermometer.medium"), max(ActiveWarnings.severity(of: readings.thermal), .warning), "Thermal state ",
+            return make(.symbol("thermometer.medium"), max(ActiveWarnings.severity(of: readings.thermal), .warning), "Heat ",
                         readings.thermal.word, "")
         case .limitLow:
             guard let limit else { return make(.symbol("gauge.with.dots.needle.0percent"), .warning, "", "", kind.title) }

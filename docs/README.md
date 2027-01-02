@@ -9,6 +9,7 @@
 - [Processes](user/processes.md) — inspection and process actions.
 - [Login items](user/login-items.md) — what starts on its own, read-only.
 - [Analyze](user/analyze.md) — what takes the space in a folder, read-only.
+- [AI clients](user/mcp.md) — `sift mcp`: what Claude Code or Codex can ask, and what reaches the AI provider.
 - [Scan](user/scan.md) — read-only filesystem inspection.
 - [Uninstall](user/uninstall.md) — removal plans and confirmations.
 

@@ -74,7 +74,7 @@ struct BoardCPUPopoverView: View {
                     .accessibilityLabel("Load average over 1, 5 and 15 minutes: \(load.dropFirst(5))")
             }
             if let heat = model.heat, model.moment == nil {
-                (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
+                (Text("Heat ").foregroundStyle(Theme.Look.Board.caption)
                     + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
                     .font(.scaled(.body))
             }

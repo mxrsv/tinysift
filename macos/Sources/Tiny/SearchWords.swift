@@ -51,7 +51,7 @@ enum SearchWords {
         case .loginItems:
             Page(line: "What starts on its own when you log in", words: ["startup items", "launch at login", "autostart", "background items", "launch agents"])
         case .cpu:
-            Page(line: "Which apps use the processor", words: ["processor", "slow mac", "cpu usage"])
+            Page(line: "Which apps use the processor", words: ["processor", "slow mac", "cpu usage", "heat", "thermal", "temperature"])
         case .memory:
             Page(line: "Which apps use memory", words: ["ram", "memory pressure", "swap"])
         case .agents:

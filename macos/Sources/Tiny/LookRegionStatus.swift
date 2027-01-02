@@ -21,11 +21,11 @@ enum LookRegionStatus {
         return .severity(reading.severity, reading.severity.word(for: .cpu))
     }
 
-    /// `Thermal state Serious` or `Critical` in its tone while the Mac is hot (menubar-toasts T11); nil while it is not.
+    /// `Heat Serious` or `Critical` in its tone while the Mac is hot (menubar-toasts T11); nil while it is not.
     static func heat(_ thermal: ThermalLevel) -> LookPageStatus? {
         let severity = ActiveWarnings.severity(of: thermal)
         guard severity != .normal else { return nil }
-        return .severity(severity, "Thermal state \(thermal.word)")
+        return .severity(severity, "Heat \(thermal.word)")
     }
 
     /// `Pressure normal`, `Pressure warning`, `Pressure critical`: macOS's pressure, as the title of the old card said it. nil while

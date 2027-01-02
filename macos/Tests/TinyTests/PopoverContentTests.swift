@@ -49,7 +49,7 @@ enum PopoverContentTests {
         try check(cpu.other.label == "Memory", "memory follows in one line")
         let ram = ProcessPopoverModel.make(chrome, lead: .memory, cpu: series([20, 96, 31]), memory: nil, totalMemory: 64 << 30,
                                            parent: "launchd (1)", ports: [])
-        try check(ram.unit == "GB" && ram.stats.map(\.label) == ["5 min", "Of RAM"], "on RAM, memory leads with its change and share")
+        try check(ram.unit == "GB" && ram.stats.map(\.label) == ["5 min", "Of total"], "on RAM, memory leads with its change and share")
         try check(ram.stats.first?.value == "—", "a change without five minutes of samples is not invented")
         try check(ram.other.label == "CPU" && ram.other.value.hasSuffix("peak 96% in 5 min"), "CPU follows in one line with its peak")
         try check(cpu.kind == "App · 5 processes" && cpu.facts.map(\.label) == ["Parent", "Path"], "an app's kind and facts")

@@ -1,4 +1,5 @@
 mod cli;
+mod mcp;
 mod render;
 mod tui;
 mod util;
@@ -26,5 +27,6 @@ fn main() -> Result<()> {
         Commands::Clean(opts) => render::clean::run(opts),
         Commands::Processes(opts) => render::processes::run(opts),
         Commands::LoginItems(opts) => render::login_items::run(opts),
+        Commands::Mcp => mcp::run(),
     }
 }

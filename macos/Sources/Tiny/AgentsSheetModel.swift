@@ -166,10 +166,10 @@ extension AgentsMemory {
 }
 
 extension AgentsSheetModel {
-    /// A repo row as VoiceOver says it: `tinysift, 1 above one core, 1 working, 1 idle, CPU 1,1 cores, RAM 1,1 GB`.
+    /// A repo row as VoiceOver says it: `tinysift, 1 above one core, 1 working, 1 idle, CPU 1,1 cores, Memory 1,1 GB`.
     static func spoken(_ row: AgentsSessionRow) -> String {
         let cpu = row.dimmed ? row.cpuIdleText : "CPU \(cores(row.workingSessions))"
-        return [row.name, row.pillText, row.sheetWords, cpu, "RAM \(row.memory.sheetText)"]
+        return [row.name, row.pillText, row.sheetWords, cpu, "Memory \(row.memory.sheetText)"]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

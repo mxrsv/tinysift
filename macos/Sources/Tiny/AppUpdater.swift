@@ -207,6 +207,7 @@ import TinyEngine
         let fresh = GuidedClean.isFreshInstall(storedKeys: Set(domain.keys))
         let engine = Engine()
         let settings = AppSettings(automaticLook: .automatic(systemHasGlass: LookMaterial.systemHasGlass))
+        settings.startupDiskBytes = CleanDiskReading.startupVolume().map { UInt64(clamping: $0.capacity) }
 #if TINY_LOGIC_CHECKS
         state = AppState(engine: engine, claudeServer: .live, settings: settings)
 #else

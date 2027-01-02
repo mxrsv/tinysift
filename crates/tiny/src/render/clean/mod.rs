@@ -133,7 +133,7 @@ pub(crate) struct Routes {
 }
 
 impl Routes {
-    fn of(opts: &CleanOpts) -> Self {
+    pub(crate) fn of(opts: &CleanOpts) -> Self {
         let mut routes = Self::default();
         for provider in providers::all_providers(&opts.into()) {
             if providers::removed_for_good(provider.as_ref()) {
@@ -145,8 +145,12 @@ impl Routes {
         routes
     }
 
-    fn for_good(&self, group: &CategoryGroup) -> bool {
+    pub(crate) fn for_good(&self, group: &CategoryGroup) -> bool {
         self.for_good.contains(group.id.as_str())
+    }
+
+    pub(crate) fn to_trash(&self, group: &CategoryGroup) -> bool {
+        self.trash.contains(group.id.as_str())
     }
 }
 
@@ -172,7 +176,7 @@ impl Destination {
                 .filter(|group| routes.for_good(group))
                 .map(|group| group.label.clone())
                 .collect(),
-            offers_trash: left.iter().any(|g| routes.trash.contains(g.id.as_str()))
+            offers_trash: left.iter().any(|g| routes.to_trash(g))
                 && !selected.iter().any(|group| group.id == TRASH_ID),
         }
     }

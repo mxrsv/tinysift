@@ -26,7 +26,7 @@ enum SettingsSearch {
         if let release = WhatsNewRelease.latest {
             rows.append(Setting(title: release.title, section: .updates, words: ["what's new", "changelog", "release notes"]))
         }
-        rows += MenuBarReading.allCases.map { Setting(title: $0.title, section: .menuBar, words: ["reading", "numbers"]) }
+        rows += MenuBarReading.allCases.map { Setting(title: $0.title, section: .menuBar, words: ["reading", "numbers"] + $0.searchWords) }
         rows += AgentTool.allCases.map { Setting(title: $0.displayName, section: .agents, words: ["agent", "tool"]) }
         if alerts {
             rows += [Setting(title: AlertsCopy.toastsTitle, section: .alerts, words: ["toast", "popover"])]

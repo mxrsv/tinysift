@@ -387,13 +387,16 @@ never makes another screen's results stale.
   model (groups, categories, items) the per-screen Clean screens' Review sheet used; the screens are deleted (2026-12-05). It starts from the own-clean items ticked; its Clean takes the ticked items of the chosen category through
   `ConfirmDialog`.
 
-### CPU and RAM screens
+### CPU and Memory screens
 
+- **Memory**, **Heat**, **Agents** — The one name each reading has wherever the app writes it: tiles, sheets, Settings, the menu bar,
+  toasts and VoiceOver (owner, 2027-01-02). Not in the app's copy: RAM, Thermal, or Sessions as a name; a session is only what the
+  Agents tile and sheet count (`5 sessions`). Search still finds them by the older words, and code names and stored keys keep them.
 - **Memory** — A process's physical footprint, as macOS reports it through `proc_pid_rusage`:
   its dirty private memory plus its compressed and swapped pages at full size, without clean
   file-backed or shared library pages. An app's figure is the sum over its processes.
   Not: resident memory (what the CLI's memory column still reports), used memory.
-- **Share of RAM** — An app's memory divided by total RAM. Shares are not normalised and can
+- **Share of memory** (`Of total` in a card) — An app's memory divided by total memory. Shares are not normalised and can
   sum past 100%, because compressed and swapped pages count at full size. Not: percentage of
   used memory.
 - **Memory pressure** (`MemoryPressure`) — macOS's own Normal, Warning or Critical level,
@@ -440,8 +443,8 @@ never makes another screen's results stale.
   ([rules](../../macos/Sources/Tiny/AlertEpisodes.swift)). Not: a warning on screen.
 - **Warning** — An active condition the app shows: a pill, an attention line, a rail or sidebar mark. Not: a Settings rule (an
   alert).
-- **Menu bar reading** (`MenuBarReading`) — One of seven values the menu bar item can draw: CPU, RAM, Network, Free disk, Agent
-  limit, Battery (only on a Mac that has one) and Thermal. At most two are on, and they draw only while the style (`MenuBarStyle`)
+- **Menu bar reading** (`MenuBarReading`) — One of seven values the menu bar item can draw: CPU, Memory, Network, Free disk, Agent
+  limit, Battery (only on a Mac that has one) and Heat. At most two are on, and they draw only while the style (`MenuBarStyle`)
   is `Numbers`
   ([model](../../macos/Sources/Tiny/MenuBarReadingsModel.swift)). Not: a popover tile, which opens a window page.
 - **Popover** (`MenuBarBoardFrame`, `MenuBarBoard`) — The menu bar item's one page, a small board: search, one strip of tiles

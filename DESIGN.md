@@ -271,8 +271,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   and word (`ReportOutcome.fill`). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
-  The Clean screens are one exception: their data takes a tone per screen, not Blue
-  ([Clean screens](#clean-screens)). The stats pages are the other: since
+  The board is one exception: its data follows the board's [colour roles](#colour-roles). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
   colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
   and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
@@ -343,11 +342,11 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   `Logo` is the style. In the item (owner, 2026-12-15, spec [menubar-board](docs/specs/2026-12-14-menubar-board.md) M11 to M27;
   it replaced a small label over each value, a divider and a warning triangle, then a ring of each figure's share) a reading is one
   line: its own 14 pt icon, then its value at the `label` step (12.6 pt) with tabular figures, regular weight. The icon is the one
-  its page wears in the sidebar and in Settings (CPU `cpu`, RAM `memorychip`, Free disk `internaldrive`, Battery a battery filled to
-  its charge in quarters, Thermal a thermometer), Agent limit's is its tool's logo, and Network keeps its two stacked rates with
+  its page wears in the sidebar and in Settings (CPU `cpu`, Memory `memorychip`, Free disk `internaldrive`, Battery a battery filled to
+  its charge in quarters, Heat a thermometer), Agent limit's is its tool's logo, and Network keeps its two stacked rates with
   no icon (`MenuBarItemImage.symbolName`). Everything is the menu bar's ink, so the image is a
   template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
-  memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
+  memory pressure, disk, the popover's limit rule, Heat) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
   top-right corner. The startup disk almost full puts the orange dot on the logo's corner; in `Numbers` it adds
   nothing, because the item shows only the readings the person chose (owner, 2026-12-16, M28): the disk's alert toast says it, and the
@@ -540,8 +539,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
   - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
-    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
-    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones came from the
+    old sidebar's band and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
     on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
     System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
     `#5B63D3`, the disk `#59708F`. **Superseded 2026-12-08:** every tone in this bullet now comes from card rule 5's twelve
@@ -585,10 +584,6 @@ keeps its own blue.
 
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
-- A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
-  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
-  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample
@@ -750,7 +745,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
   figure of a row being measured is a mini spinner. A state that will not change by itself (`Unavailable`, a Claude Code limit before its next reply) and a scan that says how far
   it is keep their words.
 - A tool's tile with no figure is a door, not a reading (spec D251): it keeps every tile's places, its name at the top and, on the caption's line, where it
-  stands (`Not scanned yet`, `Scanned 9 days ago` for a scan kept past 7 days, `Scan stopped`, or `Needs access` for Browsers, D332; Leftovers' `of removed apps` goes on from its name), with the room between them
+  stands (`Not scanned yet`, `Scanned 9 days ago` for a scan kept past 7 days, `Scan stopped`, or `Needs access` for Browsers, D332, and Leftovers), with the room between them
   empty (spec D366, in place of a large centred glyph). It has no `Scan` pill and no value; its click opens the tool's sheet, which holds Scan (D94). A scan, a
   failure and a figure keep the reading above. VoiceOver says the label and the words (`Large Files, Not scanned yet`).
 - The strips scroll vertically only when the window is shorter than them; the top bar stays (owner 2026-12-14, D52). The scroll fades in
@@ -968,6 +963,10 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
+  Xcode's build files, which Projects cleans, are one line under **Xcode & Simulators** in the second section, or last there when that group is ready to clean: a `folder`, the name, a caption
+  (`Cleaned in Projects · not in the total`, or with no size `· not scanned yet`, or the first part
+  alone when the last scan is over 7 days old or skipped them for a running Xcode), `Show`, which opens Projects, and the size in caption gray;
+  no tick, and never in a total (scene `board-review-found-more`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
   time, the chevron turned down: 28 pt items right under the group's line, with no rule between them, whose tick sits
   under the group's symbol and whose size ends where the group's figure does; the name in body white (gray when unticked), then one
@@ -1067,7 +1066,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Edit Board** edits in place from the "…" menu, the rows staying where they stand (spec D262): the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. An AGENTS limit tile and the
-  Sessions tile are editable (D122, D261); the tile that says no agent runs hides and comes back with Sessions. Smart Clean has no
+  Agents tile are editable (D122, D261); the tile that says no agent runs hides and comes back with it. Smart Clean has no
   "−", so Clean always keeps a way to scan (D58). A tile drags anywhere in its tab. Reset Board acts at once with no confirmation and turns into Undo Reset in
   the same place until Done (D57, D121). Tiles keep full opacity while editing; the approved render "Sift — Edit Board"
   dims them, and the spec wins (D120). The "−", "+" and arrow
@@ -1090,7 +1089,7 @@ which hold here in the released app.
   at the same height.
 - **Tiles.** The board's tiles and figures from the same derivations. Smart Clean has no bar (M17); it
   opens Review in the window, so before a scan it reads `No cleanup scan yet`. Disk is 2x with a
-  10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: two limits, or one and the Sessions tile.
+  10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: two limits, or one and the Agents tile.
 - **Refresh (owner, 2026-12-29, M32 to M35).** Smart Clean takes the board's blue while its
   scan has something ticked, and the board's gray Scan Again over a scan from before this launch. The AGENTS row shows two limits; a tool's sessions are a dot and two words at the end of its label's row (green
   with `N working`, an empty ring with `N idle`), and the reset is an arrow and a time at the end of the caption's line. A Top apps row
@@ -1175,7 +1174,9 @@ A user should never have to watch an animation to understand what happened.
   (a scan completes, items go to the Trash). Nothing moves only to decorate.
 - **One moving focus at a time.** At most one Lottie animation is on screen, and a Lottie never
   plays on the same element as an SF Symbol effect.
-- **Loops only while work is running.** A loop stops the moment the work it represents ends.
+- **Loops only while work is running.** A loop stops the moment the work it represents ends, and while its window is covered,
+  minimized or closed ([`windowVisible`](macos/Sources/Tiny/Theme.swift)). The loading shapes' breath may run on there: it ends by itself
+  within half a minute.
 - **No bounce, overshoot, rotation or particles.** The one exception is a clean's flight, below. The Storage ring's bounce and the scan
   rings that turned went with their pages; the board says a scan runs with a moving figure or a system spinner.
 - **A clean's flight (board).** The one use of particles, and the one motion past the 0.8 s limit: when a clean ends in front of the

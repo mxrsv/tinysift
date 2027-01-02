@@ -83,6 +83,8 @@ extension Main {
         // Agents reads Claude Code's setup from a state: both tools on, and Claude Code ready for its limits to be turned on.
         let agents = AppState(cleanDefaults: defaults, limitReader: { AgentLimitReads(claudeSetup: .available(statusLine: true), tools: $0) })
         await agents.refreshLimits()
+        // A 494 GB disk, as the board's scenes have: the two disk notices say their levels in its free space.
+        agents.settings.startupDiskBytes = 494_384_795_648
         let alerts = try await alertMonitor(for: scene, settings: agents.settings)
         let live = menuBarLive(for: scene, settings: agents.settings)
         let shortcut = shortcutController(for: scene, settings: agents.settings)

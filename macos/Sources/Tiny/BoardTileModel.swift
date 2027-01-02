@@ -266,11 +266,13 @@ enum BoardFigure {
     static let units = ["KB", "MB", "GB", "TB", "KiB", "MiB", "GiB", "TiB"]
     /// A speed's, in bits.
     private static let rates = ["bps", "Kbps", "Mbps", "Gbps"]
-    /// What a count counts, beside its number (D311): `60 apps`, `10 ready`, `55 on`, `6 open`.
+    /// What a count counts, beside its number (D311): `60 apps`, `10 ready`, `55 on`, `6 open`, `5 sessions`.
     static let ready = "ready"
     static let on = "on"
     static let open = "open"
-    private static let counted: Set<String> = ["app", "apps", ready, on, open]
+    static let session = "session"
+    static let sessions = "sessions"
+    private static let counted: Set<String> = ["app", "apps", ready, on, open, session, sessions]
     /// The steps a value tries, largest first, until one fits its tile: the board's figure (D41), then two smaller text steps.
     static let steps: [TypeScale.Step] = [.figure, .title, .subfigure]
     /// The lead tile's first try (D258), above `steps`.

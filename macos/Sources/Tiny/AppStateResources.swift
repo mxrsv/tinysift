@@ -20,9 +20,9 @@ extension AppState {
     var overviewSampleContext: String? {
         guard !snapshotIsCurrent else { return nil }
         guard let sampledAt else {
-            return listError == nil ? nil : "CPU, RAM and app readings are unavailable."
+            return listError == nil ? nil : "CPU, memory and app readings are unavailable."
         }
-        return "Last-known CPU, RAM and app readings from \(sampledAt.formatted(date: .abbreviated, time: .standard))."
+        return "Last-known CPU, memory and app readings from \(sampledAt.formatted(date: .abbreviated, time: .standard))."
     }
 
     var overviewSampleCaption: String? {

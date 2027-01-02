@@ -134,14 +134,43 @@ struct FoundMoreSections: Equatable {
         var figure: String { CleanCopy.bytes(bytes) }
     }
 
+    /// Xcode's DerivedData, which Projects cleans: a way there, with no box and in no total.
+    struct XcodeBuild: Equatable {
+        static let categoryID = "xcode-derived"
+        static let groupID = "xc"
+        static let title = "Xcode build files"
+        static let symbol = "folder"
+        private static let cleanedIn = "Cleaned in Projects"
+
+        /// What Projects' last scan found, for 7 days; nil when it is older, or that scan did not read them.
+        let bytes: UInt64?
+        /// Projects has scanned this Mac, however long ago.
+        let scanned: Bool
+
+        /// Nil when Projects' last scan found none.
+        init?(bytes: UInt64?, scanned: Bool) {
+            guard bytes != 0 else { return nil }
+            self.bytes = bytes
+            self.scanned = scanned
+        }
+
+        var about: String {
+            guard bytes == nil else { return "\(Self.cleanedIn) · not in the total" }
+            return scanned ? Self.cleanedIn : "\(Self.cleanedIn) · not scanned yet"
+        }
+        var figure: String? { bytes.map(CleanCopy.bytes) }
+    }
+
     enum Line: Equatable, Identifiable {
         case group(String)
         case openApps
+        case xcodeBuild
 
         var id: String {
             switch self {
             case .group(let id): id
             case .openApps: "open-apps"
+            case .xcodeBuild: "xcode-build"
             }
         }
     }
@@ -155,14 +184,17 @@ struct FoundMoreSections: Equatable {
     let ready: Section?
     let rest: Section?
     let openApps: OpenApps?
+    let xcodeBuild: XcodeBuild?
 
     /// `cards`: the groups with a figure, in the list's order; `rows`: every group listed, those with nothing but locked caches last.
-    /// Nil when nothing but what a scan ticks was found: one list needs no heading.
-    init?(cards: [SmartCleanCard], rows: [String], ready: Set<String>, openApps: OpenApps?) {
+    /// Nil when nothing but what a scan ticks was found: one list needs no heading. Xcode's build files alone are a second list only with a
+    /// size, since nothing else says they were found.
+    init?(cards: [SmartCleanCard], rows: [String], ready: Set<String>, openApps: OpenApps?, xcodeBuild: XcodeBuild? = nil) {
         let byID = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let first = rows.filter { ready.contains($0) && byID[$0] != nil }, others = rows.filter { !first.contains($0) }
-        guard !others.isEmpty || openApps != nil else { return nil }
+        guard !others.isEmpty || openApps != nil || xcodeBuild?.bytes != nil else { return nil }
         self.openApps = openApps
+        self.xcodeBuild = xcodeBuild
         let readyCards = first.compactMap { byID[$0] }, restCards = others.compactMap { byID[$0] }
         self.ready = first.isEmpty ? nil : Section(title: Self.readyTitle, total: Self.readyTotal(readyCards), lines: first.map(Line.group))
         var lines = others.map(Line.group)
@@ -170,6 +202,10 @@ struct FoundMoreSections: Equatable {
             // Largest first, as the groups; before a group whose size is no part of the total.
             let at = others.firstIndex { id in byID[id].map { $0.countsOnlyTicks || $0.availableBytes < openApps.bytes } ?? true }
             lines.insert(.openApps, at: at ?? lines.count)
+        }
+        if xcodeBuild != nil {
+            // Under Xcode's own group, or last when that one is ready to clean or has nothing.
+            lines.insert(.xcodeBuild, at: lines.firstIndex(of: .group(XcodeBuild.groupID)).map { $0 + 1 } ?? lines.count)
         }
         let bytes = restCards.reduce(openApps?.bytes ?? 0) { $0.saturatingAdd($1.foundBytes) }
         rest = Section(title: restCards.contains(where: \.isSelected) ? Self.restTickedTitle : Self.restTitle,

@@ -34,7 +34,7 @@ import TinyEngine
 
     private static func theFigureSaysWhatItCounts() throws {
         for (figure, number, unit) in [("60 apps", "60", " apps"), ("1 app", "1", " app"), ("10 ready", "10", " ready"), ("55 on", "55", " on"),
-                                       ("6 open", "6", " open"), ("2.4 MB/s down", "2.4", " MB/s down"), ("19.2 Mbps down", "19.2", " Mbps down")] {
+                                       ("6 open", "6", " open"), ("1 session", "1", " session"), ("12 sessions", "12", " sessions"), ("2.4 MB/s down", "2.4", " MB/s down"), ("19.2 Mbps down", "19.2", " Mbps down")] {
             let split = BoardFigure.split(figure)
             try check(split?.number == number && split?.unit == unit, "\(figure): \(String(describing: split))")
         }
@@ -72,11 +72,11 @@ import TinyEngine
         try check(BoardMonitor.network(nil, unit: .bytes, line: .empty, sampling: false).state == .unavailable, "and a missing one is said")
         try check(BoardMonitor.ports(.empty(caveat: "")).figure == "0 open" && BoardMonitor.ports(.failed("x")).state == .unavailable, "ports")
         let idle = BoardMonitor.sessions([BoardAgents.Session(id: "a", tool: .codex, label: "a", cpu: nil)])
-        try check(idle.figure == "1 open" && idle.caption != nil && BoardMonitor.sessions([]).caption == nil, "sessions: \(idle)")
+        try check(idle.label == "Agents" && idle.figure == "1 session" && idle.caption != nil && BoardMonitor.sessions([]).caption == nil, "sessions: \(idle)")
         let unread = BoardMonitor.sessions(nil, sampling: true)
         try check(unread.state == .warming && unread.caption == nil && BoardMonitor.sessions(nil).state == .unavailable,
                   "a list that is not read yet is never `0 open`: \(unread)")
-        try check(BoardMonitor.sessions([]).figure == "0 open", "a read list with no session says so")
+        try check(BoardMonitor.sessions([]).figure == "0 sessions", "a read list with no session says so")
         try check(BoardAgents(limits: []).tiles.isEmpty, "AGENTS goes with no limit")
     }
 

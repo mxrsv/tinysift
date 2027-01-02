@@ -105,7 +105,7 @@ final class AppState {
             case .overview: "Your apps, and the work behind them."
             case .agents: ""
             case .cpu: "Whole-machine usage and the apps using your CPU."
-            case .memory: "System memory and the apps using your RAM."
+            case .memory: "System memory and the apps using it."
             case .network: "Download and upload across this Mac’s ports."
             case .battery: ""
             case .clean: "Caches, build output and leftovers you can clean."
@@ -429,6 +429,8 @@ final class AppState {
     /// Each Clean page's last found total, kept across launches for 7 days (`SidebarFoundStore`, spec 2026-12-08-sidebar-figures); the
     /// sidebar reads it for a page not scanned this session.
     var foundTotals: [String: CleanLastScan] = [:]
+    /// What this launch's last Leftovers scan said beside its total, which `foundTotals` keeps; nil before one.
+    var leftoversListed: BoardApps.Leftovers.Listed?
     /// Full Disk Access is on: a scan reads what macOS would otherwise ask the person about, with no question.
     var readsEverything: Bool { UnreadAccess(permissions.observation(.fullDiskAccess)) == .observed }
     /// Pages whose results `recordFound` saw, and pages whose scan it saw start since their total was kept.
@@ -729,6 +731,8 @@ final class AppState {
         leftovers.writeElsewhere = { [weak self] in self?.runningWrite(besides: .leftovers) }
         leftovers.scanElsewhere = { [weak self] in self?.runningScan(besides: .leftovers)?.holdsUp }
         leftovers.readsContainers = { [weak self] in self?.readsEverything == true }
+        leftovers.onListed = { [weak self] found, containers, at in self?.recordLeftovers(found, containers: containers, at: at) }
+        leftovers.onMoved = { [weak self] report in self?.leftoversMoved(report) }
         uninstall.scanElsewhere = { [weak self] in self?.runningScan(besides: .appList)?.holdsUp }
         cask.scanElsewhere = { [weak self] in self?.scanHoldingHomebrew?.holdsUp }
         uninstall.otherOperation = { [weak self] in self?.runningWrite(besides: .appList) }
@@ -822,6 +826,13 @@ final class AppState {
                 || uninstall.isOpen
         }
         return appUpdates.start(tick: tick)
+    }
+
+    /// The Apps tab came up: what its tiles show is read now, not when the launch check starts (15 s in). The app list joins a read under
+    /// way and is read once; Homebrew busy elsewhere leaves the updates for the next time the tab comes up.
+    func readAppsTab() {
+        _ = uninstall.loadAutomatically()
+        if cask.outdated == .idle { cask.loadOutdated(quietBusy: true) }
     }
 
     /// Applications is on screen in a visible window: what its row says now counts as seen.
@@ -1011,7 +1022,7 @@ final class AppState {
         let resources: [String]
         if screen == .memory {
             let share = memoryShare(of: group).map { "\(group.memoryIsPartial ? "at least " : "")\(ResourceFormat.share($0))" } ?? "Unavailable"
-            resources = ["Share of RAM \(share)", memory]
+            resources = ["Share of memory \(share)", memory]
         } else if screen == .cpu {
             if let series = cpuSeries(of: group), let peak = series.peak, let average = series.average, let window = windowText(of: series) {
                 resources = [cpu, "CPU trend: peak \(ResourceFormat.percent(peak)), average \(ResourceFormat.percent(average)), \(window)"]

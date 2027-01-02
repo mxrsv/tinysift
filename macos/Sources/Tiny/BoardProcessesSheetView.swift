@@ -169,7 +169,7 @@ private struct BoardProcessesLaneView: View {
                             .truncationMode(.tail)
                     }
                     if let heat = lane.heat {
-                        (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
+                        (Text("Heat ").foregroundStyle(Theme.Look.Board.caption)
                             + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
                             .font(.scaled(.label)).lineLimit(1)
                     }
@@ -466,6 +466,7 @@ struct BoardProcessesSheetHost: View {
     @State private var opens: String?
     @State private var openGroups: Set<ProcessKindGroup.Key>
     @FocusState private var focus: String?
+    @Environment(\.windowVisible) private var windowVisible
 
     init(state: AppState, measure: BoardPopoverKind, initial: BoardProcessesInitial = BoardProcessesInitial()) {
         self.state = state
@@ -478,7 +479,7 @@ struct BoardProcessesSheetHost: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { context in
+        TimelineView(.periodic(from: .now, by: WindowClock.step(5, visible: windowVisible))) { context in
             BoardSheetFrame(close: close) { content(now: context.date) }
         }
         .onDisappear { selection.close(in: state) }

@@ -9,6 +9,7 @@ import TinyEngine
     private static let mb: UInt64 = 1_000_000
 
     static func run() async throws {
+        try await xcodesBuildFilesKeepTheirOwnSize()
         try await everyToolsListComesBackAfterARelaunch()
         try await theKeptRowsStandWhileAScanRunsAndAfterItStopsOrFails()
         try await aStoppedFirstScanOfTheOtherToolsKeepsTheirLists()
@@ -22,7 +23,7 @@ import TinyEngine
         try onlyAPathThatIsGoneIsLeftOut()
         try await aFigureWithNoListIsForgottenByAFailedScan()
         try await aLargeFilesRowNamesTheDayItsFileChanged()
-        print("PASS: 13 kept list checks (a project's row counts its worktrees that are not locked, a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
+        print("PASS: 14 kept list checks (Xcode's part of the Projects figure, a project's row counts its worktrees that are not locked, a stopped rescan gives an old list no new date, every tool's rows, order and figure after a relaunch with no engine called, the rows stand during a "
               + "scan and after a stop or a failure, a new scan replaces them and an empty one drops them, a stale, damaged or foreign file is "
               + "deleted, Reset deletes all and a later tick writes none back, the file's fields and its owner-only mode, the 500 largest in order, only a gone path is left out, "
               + "a figure with no list is forgotten by a failed scan, a Large Files row names the day its file changed)")
@@ -324,6 +325,45 @@ import TinyEngine
         try check(rows.map(\.name) == ["both", "plain", "trees"] && rows.map(\.bytes) == [900, 500, 100] && rows.map(\.id) == [0, 1, 2],
                   "what each could take, largest first: \(rows)")
         try check(rows.map(\.reason) == ["~/c/both · 2 worktrees", "~/c/plain", "~/c/trees · 1 worktree"], "and how many are in it: \(rows.map(\.reason))")
+    }
+
+    private static func xcodesBuildFilesKeepTheirOwnSize() async throws {
+        let rig = Rig()
+        defer { rig.end() }
+        let first = rig.launch()
+        try check(first.xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: false) && first.xcodeBuildLine(xcode: .absent) == nil,
+                  "a line before any scan, none without Xcode")
+        let node = T.category("node-modules", risk: .review,
+                              candidates: [T.candidate("n", risk: .review, size: 900, path: "/Users/alice/Code/shop/node_modules")])
+        let derived = T.category("xcode-derived",
+                                 candidates: [T.candidate("d", size: 3_400, path: "/Users/alice/Library/Developer/Xcode/DerivedData/Shop-a")])
+        await rig.clean.useCategories([node, derived])
+        let outputs = [("n", UInt64(900)), ("d", 3_400)].map {
+            FfiProjectOutput(candidateId: $0.0, path: "/Users/alice/\($0.0)", kind: $0.0, sizeBytes: $0.1, keptReason: nil, inUseBy: nil)
+        }
+        await rig.clean.useProjects([FfiProject(root: "/Users/alice/Code/shop", name: "shop", gitRoot: nil, outputs: outputs, totalBytes: 4_300,
+                                                lastActivityAt: nil, activitySource: .commit, sleeping: true, activityProven: true, linkedWorktree: false)])
+        await first.projects.scan()?.value
+        first.recordFound()
+        try check(first.foundTotals[Screen.projects.rawValue]?.bytes == 4_300 && first.xcodeBuildLine(xcode: .installed) == .init(bytes: 3_400, scanned: true),
+                  "its part of what Projects found: \(String(describing: first.xcodeBuildLine(xcode: .installed)))")
+        rig.clock.date += 86_400
+        try check(rig.launch().xcodeBuildLine(xcode: .installed)?.bytes == 3_400, "a relaunch keeps it")
+        rig.clock.date += 7 * 86_400
+        try check(rig.launch().xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: true), "past 7 days it has no size")
+        for status in [FfiCategoryStatus.appRunning(app: "Xcode"), .unavailable(reason: "pgrep"), .failed(detail: "boom")] {
+            let busy = rig.launch()
+            await rig.clean.useCategories([node, derived])
+            await busy.projects.scan()?.value
+            busy.recordFound()
+            try check(busy.xcodeBuildLine(xcode: .installed)?.bytes == 3_400, "scanned again, it has one")
+            await rig.clean.useCategories([node, T.category("xcode-derived", status: status)])
+            await busy.projects.scan()?.value
+            busy.recordFound()
+            try check(busy.xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: true), "a scan that read none: no size, still a line (\(status))")
+        }
+        first.forgetKeptLists()
+        try check(first.xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: false) && rig.launch().foundTotals.isEmpty, "Reset forgets it")
     }
 
     private static func theLargest500RowsStayInTheirOrder() throws {

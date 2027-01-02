@@ -20,15 +20,33 @@ struct LowSpaceSettings: View {
                 .settingsFoundMark(LowSpaceCopy.title)
             if settings.lowSpaceAction != .off {
                 SettingsRow(icon: .symbol("gauge.with.dots.needle.33percent"), title: LowSpaceCopy.level,
-                            note: free().map { LowSpaceCopy.freeNow(ResourceFormat.diskSize($0)) }) {
-                    SettingsLevelStepper(title: LowSpaceCopy.level, spec: AppSettings.lowSpaceLevel, value: settings.lowSpaceLevelGB) {
+                            note: LowSpaceCopy.levelNote(free: free().map { ResourceFormat.diskSize($0) }, levelGB: settings.lowSpaceLevelGB,
+                                                         spec: settings.lowSpaceLevel)) {
+                    SettingsLevelStepper(title: LowSpaceCopy.level, spec: settings.lowSpaceLevel, value: settings.lowSpaceLevelGB) {
                         settings.lowSpaceLevelGB = $0
                     }
                 }
-                if let alerts { SettingsNotificationsRow(alerts: alerts) }
+                if let alerts {
+                    diskAlert(alerts)
+                    SettingsNotificationsRow(alerts: alerts)
+                }
             }
         }
     }
+
+    /// The other notice about a full disk, which has its own level: said here so neither comes as a surprise.
+    @ViewBuilder private func diskAlert(_ alerts: AlertMonitor) -> some View {
+        if let spec = alerts.levelSpec(.diskFull), let level = alerts.level(.diskFull) {
+            let free = DiskAlertCopy.freeBytes(atPercentUsed: level, diskBytes: settings.startupDiskBytes).map { ResourceFormat.diskSize($0) }
+            SettingsRow(icon: .symbol("bell"), title: AlertKind.diskFull.title,
+                        note: LowSpaceCopy.diskAlert(tells: alerts.notifies(.diskFull) || alerts.toasts, mute: settings.alertMute,
+                                                     level: spec.text(level), free: free)) {
+                SettingsSectionButton(title: Self.setInAlerts, section: .alerts, row: AlertKind.diskFull.title)
+            }
+        }
+    }
+
+    static let setInAlerts = "Set in Alerts"
 
     private func pick(_ action: LowSpaceAction) {
         guard action != settings.lowSpaceAction else { return }
@@ -45,6 +63,21 @@ struct LowSpaceSettings: View {
         } else {
             settings.lowSpaceAction = action
         }
+    }
+}
+
+/// A row whose setting is on another page of Settings: the button that goes there and marks it.
+struct SettingsSectionButton: View {
+    let title: String
+    let section: SettingsSection
+    var row: String?
+
+    var body: some View {
+        LookButton(title: title, height: Theme.LookSize.smallControl) {
+            SettingsRoute.shared.row = row
+            SettingsRoute.shared.section = section
+        }
+        .fixedSize()
     }
 }
 

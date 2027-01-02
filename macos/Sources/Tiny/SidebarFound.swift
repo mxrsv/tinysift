@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import TinyEngine
 
 /// What a Clean page's last finished scan found, in bytes and with its bound.
 struct FoundTotal: Equatable {
@@ -16,7 +17,8 @@ enum PageFound: Equatable {
 }
 
 /// Each page's last found total, kept across launches for `CleanLastScan.freshFor` (spec 2026-12-08-sidebar-figures, S2 and the owner's
-/// answer to open question 1). One `CleanLastScan` per page, keyed by the screen's name: never a path, category or item.
+/// answer to open question 1). One `CleanLastScan` per page, keyed by the screen's name, and one for Xcode's part of Projects
+/// (`AppState.xcodeBuildKey`): never a path or item.
 enum SidebarFoundStore {
     static let defaultsKey = "sidebarFoundTotals"
 
@@ -168,9 +170,28 @@ extension AppState {
             }
             if next[key] == nil, keptLists[key] != nil { dropKeptList(screen) }
         }
+        // Xcode's part follows the Projects total it belongs to: same scan, same date, gone with it.
+        if let projectsTotal = next[Screen.projects.rawValue] {
+            if case .found = pageFound(.projects) {
+                next[Self.xcodeBuildKey] = projects.xcodeBuildBytes.map {
+                    CleanLastScan(bytes: $0, isLowerBound: false, finishedAt: projectsTotal.finishedAt)
+                }
+            }
+        } else {
+            next[Self.xcodeBuildKey] = nil
+        }
         guard next != foundTotals else { return }
         foundTotals = next
         SidebarFoundStore.save(next, to: defaults)
+    }
+
+    static let xcodeBuildKey = "projects.xcode"
+
+    /// Smart Clean's line for Xcode's DerivedData, from Projects' last scan; nil with no Xcode on this Mac or when that scan found none.
+    func xcodeBuildLine(xcode: XcodePresence = .system) -> FoundMoreSections.XcodeBuild? {
+        guard ProjectsPageSwitch.ownedIDs.contains(FoundMoreSections.XcodeBuild.categoryID), xcode.isInstalled() else { return nil }
+        let kept = foundTotals[Self.xcodeBuildKey].flatMap { $0.standing(at: folderClock()) == .stale ? nil : $0 }
+        return .init(bytes: kept?.bytes, scanned: foundTotals[Screen.projects.rawValue] != nil)
     }
 
     /// Re-runs `recordFound` whenever a page's state changes, so the kept totals follow scans even while the sidebar is hidden.
@@ -183,6 +204,45 @@ extension AppState {
                 self?.trackFound()
             }
         }
+    }
+
+    /// A finished Leftovers scan: its tile keeps the size of what the list holds for a tick, also when something the sheet names keeps
+    /// every tick off. Places left unread make it a floor; an installed app core could not identify may own some of it, so a ceiling. A scan
+    /// that read no containers and found nothing keeps no zero, since most of what apps leave is in them.
+    func recordLeftovers(_ found: FfiGoneApps, containers: Bool, at date: Date) {
+        let bytes = found.apps.filter { $0.heldBy == nil }.reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+        if bytes == 0, !containers {
+            leftoversListed = .needsAccess
+            keepLeftovers(nil)
+            return
+        }
+        leftoversListed = found.apps.isEmpty && found.unsure.isEmpty ? .nothing : .apps
+        keepLeftovers(CleanLastScan(bytes: bytes, isLowerBound: !containers || !found.unreadPlaces.isEmpty, finishedAt: date,
+                                    isUpperBound: bytes > 0 && !found.unidentifiedApps.isEmpty ? true : nil))
+    }
+
+    /// A move took its bytes off the total, whose scan keeps its date. An item core skipped belongs to an app that is back or was used, so
+    /// the rest is a ceiling; with an unknown result the total is no longer true.
+    func leftoversMoved(_ report: FfiUninstallReport?) {
+        guard let kept = foundTotals[BoardApps.leftoversID] else { return }
+        guard let report else {
+            forgetLeftovers()
+            return
+        }
+        let moved = report.bytesMovedToTrash, left = kept.bytes > moved ? kept.bytes - moved : 0
+        keepLeftovers(CleanLastScan(bytes: left, isLowerBound: kept.isLowerBound, finishedAt: kept.finishedAt,
+                                    isUpperBound: left > 0 && report.skippedCount > 0 ? true : kept.isUpperBound))
+    }
+
+    /// `Reset all settings`, and a move whose result is unknown.
+    func forgetLeftovers() {
+        leftoversListed = nil
+        keepLeftovers(nil)
+    }
+
+    private func keepLeftovers(_ total: CleanLastScan?) {
+        foundTotals[BoardApps.leftoversID] = total
+        SidebarFoundStore.save(foundTotals, to: defaults)
     }
 
     /// Storage's free space with the word `free`: always known once the disk is read, so the row never goes blank.

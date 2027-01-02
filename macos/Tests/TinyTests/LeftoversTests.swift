@@ -22,7 +22,9 @@ import TinyEngine
         try await aSheetThatGoesDuringAMoveLosesNothing()
         try await aHeldAnswerSaysWhy()
         try theWordsOfAMove()
-        print("PASS: 16 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the segments and their counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words)")
+        try await theTileKeepsTheLastTotal()
+        try theTileSaysWhereTheListStands()
+        print("PASS: 18 leftovers checks (containers only with Full Disk Access and again once it comes, held by a write, Stop with no new scan, a failure kept until a press, a closed sheet forgetting its list, the segments and their counts, a running scan named to other writes, a row's words, nothing ticked at the start and no tick on a held app, one move per confirmed list, a refusal that says why, an expired list read again, an unknown result, a sheet gone during a move, a held answer that says why, a move's words, the last total kept for the tile and gone after a reset, the tile's words)")
     }
 
     private static let app = FfiGoneApp(appId: "g1-0", bundleId: "com.acme.Paint", name: nil, paths: ["/Users/a/Library/Containers/com.acme.Paint"], sizeBytes: 2_000_000,
@@ -177,6 +179,94 @@ import TinyEngine
                   "Full Disk Access went off under the question: nothing moves, and it says why")
         let moves = await engine.moves
         try check(moves.isEmpty, "and core was not asked")
+    }
+
+    private static func require<T>(_ value: T?, _ message: String) throws -> T {
+        guard let value else { throw CheckFailure(message: message) }
+        return value
+    }
+
+    private static func theTileKeepsTheLastTotal() async throws {
+        let suite = "tinysift-leftovers-\(UUID().uuidString)", defaults = try require(UserDefaults(suiteName: suite), "defaults of its own")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        func launch(_ engine: FakeLeftoversEngine = FakeLeftoversEngine(.success([]))) -> AppState {
+            AppState(leftoversEngine: engine, markerDirectory: directory, cleanDefaults: defaults)
+        }
+        let state = launch(), id = BoardApps.leftoversID, now = Date()
+        func list(_ apps: [FfiGoneApp], unread: [String] = [], unidentified: [String] = []) -> FfiGoneApps {
+            FfiGoneApps(listingId: "g1", apps: apps, unsure: [], unreadPlaces: unread, unidentifiedApps: unidentified,
+                        movable: unread.isEmpty && unidentified.isEmpty, expiresInSeconds: 600)
+        }
+        func report(moved: UInt64, skipped: UInt64 = 0) -> FfiUninstallReport {
+            FfiUninstallReport(results: [], bytesSelected: moved, bytesMovedToTrash: moved, movedCount: 1, failedCount: 0,
+                               skippedCount: skipped, notAttemptedCount: 0, stopped: nil)
+        }
+        for (move, left) in [(Result<Void, any Error>.success(()), app.sizeBytes - 1), (.failure(CheckFailure(message: "bridge")), nil)] {
+            let real = launch(FakeLeftoversEngine(.success([app, kept]), move: move))
+            real.leftovers.readsContainers = { true }
+            await real.leftovers.scan()?.value
+            try check(real.foundTotals[id]?.bytes == app.sizeBytes, "a scan leaves its total on the tile")
+            real.leftovers.toggle(app)
+            _ = real.leftovers.requestMove()
+            await real.leftovers.finishConfirmation(true, listingId: "g1")?.value
+            try check(real.foundTotals[id]?.bytes == left, "a move changes it: \(String(describing: real.foundTotals[id]))")
+        }
+        state.recordLeftovers(list([app, kept]), containers: true, at: now)
+        try check(state.foundTotals[id]?.bytes == app.sizeBytes && state.foundTotals[id]?.mark == .exact && state.leftoversListed == .apps,
+                  "the total is what a tick can take, without a kept app's")
+        try check(launch().foundTotals[id] == state.foundTotals[id] && launch().leftoversListed == nil, "a relaunch keeps it, as an earlier scan's")
+        state.leftovers.onMoved(report(moved: app.sizeBytes - 1))
+        try check(state.foundTotals[id]?.bytes == 1 && state.foundTotals[id]?.finishedAt == now, "a move takes its bytes off and keeps the scan's date")
+        state.leftoversMoved(report(moved: 0, skipped: 1))
+        try check(state.foundTotals[id]?.mark == .upTo, "an item skipped since its app is back makes the rest a ceiling")
+        state.leftovers.onMoved(nil)
+        try check(state.foundTotals[id] == nil, "an unknown result leaves no total")
+        state.recordLeftovers(list([app], unread: ["/Users/a/Library/Caches"]), containers: true, at: now)
+        try check(state.foundTotals[id]?.mark == .atLeast, "a folder nobody read makes it a floor")
+        state.recordLeftovers(list([app], unidentified: ["Odd"]), containers: true, at: now)
+        try check(state.foundTotals[id]?.mark == .upTo, "an app nobody identified may own some of it")
+        state.recordLeftovers(list([]), containers: false, at: now)
+        try check(state.foundTotals[id] == nil && state.leftoversListed == .needsAccess, "nothing without Full Disk Access is no zero")
+        state.recordLeftovers(list([]), containers: true, at: now)
+        try check(state.foundTotals[id]?.bytes == 0 && state.leftoversListed == .nothing, "nothing in a whole scan is")
+        state.keepLists(in: KeptListStore(directory: directory.appendingPathComponent("lists")))
+        state.forgetKeptLists()
+        try check(state.foundTotals[id] != nil, "left-out folders changed, which this list does not read")
+        state.forgetLeftovers()
+        try check(state.foundTotals[id] == nil && state.leftoversListed == nil && launch().foundTotals[id] == nil, "Reset all settings forgets it")
+    }
+
+    private static func theTileSaysWhereTheListStands() throws {
+        let now = Date(timeIntervalSince1970: 1_797_000_000), day: TimeInterval = 86_400
+        func tile(_ bytes: UInt64?, age: TimeInterval = 0, listed: BoardApps.Leftovers.Listed? = nil,
+                  floor: Bool = false) throws -> BoardTileContent {
+            let kept = bytes.map { CleanLastScan(bytes: $0, isLowerBound: floor, finishedAt: now.addingTimeInterval(-age)) }
+            let apps = BoardApps(installed: .reading, updates: nil, loginItemsOn: .reading, leftovers: .init(kept: kept, listed: listed, now: now))
+            return try require(apps.manage.first, "the Leftovers tile")
+        }
+        let never = try tile(nil), locked = try tile(nil, listed: .needsAccess)
+        try check(never.state == .neverScanned && never.caption == "Not scanned yet" && locked.caption == "Needs access", "a door says where it stands")
+        let fresh = try tile(1_200_000_000, listed: .apps)
+        try check(fresh.figure != nil && !fresh.dimmed && fresh.caption == BoardApps.ofRemovedApps, "this launch's figure: \(fresh)")
+        for old in [try tile(1_200_000_000, age: 2 * day), try tile(1_200_000_000, age: 2 * day, listed: .apps)] {
+            try check(old.figure == fresh.figure && old.dimmed && old.captionDates && old.caption == "2 days ago", "an older one is gray and dated: \(old)")
+        }
+        let stale = try tile(5, age: 8 * day), none = try tile(0, listed: .nothing)
+        let onlyShown = try tile(0, listed: .apps), earlier = try tile(0, age: day)
+        try check(stale.caption == "Scanned 8 days ago" && stale.figure == nil, "past 7 days it is a door")
+        try check(none.state == .nothing && none.captionText == BoardApps.noLeftovers, "nothing was left")
+        let partly = try tile(0, listed: .nothing, floor: true)
+        try check(partly.figure?.hasSuffix(CleanSizeMark.trailMark) == true, "a folder nobody read is not nothing")
+        try check(onlyShown.captionText == BoardClean.nothing, "what is only shown is not called nothing")
+        let open = try tile(0, age: 5 * day, listed: .nothing)
+        try check(open.caption == "Scanned 5 days ago", "nor an old one while the app stays open")
+        try check(earlier.caption == "Scanned 1 day ago", "an earlier launch's zero may no longer be true (D353)")
+        try check(LeftoversCopy.caption(empty: false).hasSuffix("Nothing is selected for you.") && !LeftoversCopy.caption(empty: true).contains("selected"),
+                  "an empty list has nothing to select")
     }
 
     private static func theWordsOfAMove() throws {
