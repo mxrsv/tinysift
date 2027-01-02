@@ -14,9 +14,9 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 [![Latest CLI release](https://img.shields.io/github/v/release/mxrsv/tinysift?label=cli&filter=cli-v*)](https://github.com/mxrsv/tinysift/releases?q=cli-v)
 [![CI](https://img.shields.io/github/actions/workflow/status/mxrsv/tinysift/ci.yml?branch=main&label=CI)](https://github.com/mxrsv/tinysift/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
-[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app)
+[![macOS 14+ on Apple silicon and Intel](https://img.shields.io/badge/macOS_14+-Apple_silicon_%7C_Intel-black?logo=apple)](https://tinysift.app/?ref=github)
 
-[Website](https://tinysift.app) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Roadmap](#roadmap) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy)
+[Website](https://tinysift.app/?ref=github) · [Download](https://github.com/mxrsv/tinysift/releases/latest) · [Roadmap](#roadmap) · [Desktop guide](docs/user/desktop.md) · [Discussions](https://github.com/mxrsv/tinysift/discussions) · [Privacy](https://tinysift.app/privacy?ref=github)
 
 <a href="https://macbase.app/apps/tinysift?ref=badge"><picture><source media="(prefers-color-scheme: dark)" srcset="https://macbase.app/badge/featured-on-macbase-dark.svg"><img src="https://macbase.app/badge/featured-on-macbase.svg" height="54" alt="TinySift is featured on MacBase"></picture></a>
 <a href="https://www.trymacapps.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png"><img src="https://www.trymacapps.com/badge.png" width="180" alt="Featured on TryMacApps"></picture></a>
@@ -35,7 +35,7 @@ This repository is the complete open-source TinySift Mac app, Rust engine, and `
 
 Both need macOS 14 or later. The app runs on Apple silicon and Intel Macs, the command line on
 Apple silicon only. Every download is Developer ID signed and notarized by Apple ([release guide](docs/operations/release.md)). You can also download the app
-DMG from [tinysift.app](https://tinysift.app) or the
+DMG from [tinysift.app](https://tinysift.app/?ref=github) or the
 [Releases page](https://github.com/mxrsv/tinysift/releases).
 
 > **Status:** early 0.x, built by one maintainer, with new versions most weeks. Watch this
@@ -145,9 +145,9 @@ list opens from CPU or Memory.
 
 ## Roadmap
 
-<a href="https://tinysift.app/roadmap"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, Low space scan, and Xcode in Search. You are here, 0.17.9. Next and later are listed below."></a>
+<a href="https://tinysift.app/roadmap?ref=github"><img src=".github/readme/roadmap.webp" width="100%" alt="The TinySift roadmap drawn as a road. Shipped: Search that does it, Clean, Apps and Monitor tabs, What Changed, More behind each Monitor tile, Low space scan, and Xcode in Search. You are here, 0.17.9. Next and later are listed below."></a>
 
-No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap), or suggest
+No dates: things ship when they work, and the order can change. See the [full roadmap](https://tinysift.app/roadmap?ref=github), or suggest
 something in [Discussions](https://github.com/mxrsv/tinysift/discussions).
 
 <details>
@@ -184,7 +184,7 @@ and `crates/tiny-ffi`), directly under the SwiftUI app (`macos/`), so you can re
   device info) to `tinysift.app`. You can turn it off in **Settings → General → Add to the total cleaned
   on tinysift.app**. **Share anonymous usage**, off until you turn it on in the onboarding or in **Settings → General**, sends ten named
   signals, such as a first scan or a first Clean, with no ID ([`UsageSharing.swift`](macos/Sources/Tiny/UsageSharing.swift)).
-  Development builds never send either ([privacy](https://tinysift.app/privacy)). Opening **Applications**, or **Check for Updates** there,
+  Development builds never send either ([privacy](https://tinysift.app/privacy?ref=github)). Opening **Applications**, or **Check for Updates** there,
   looks for newer versions of your apps ([`AppReleases.swift`](macos/Sources/Tiny/AppReleases.swift)): it reads each app's own update feed
   from its developer or its public GitHub releases (**Update** downloads the new version from there), asks Apple about your App Store apps by bundle identifier and your Mac's region, and downloads Homebrew's public list
   from `formulae.brew.sh`. No cookies and no system profile go with these. **Star**, in
