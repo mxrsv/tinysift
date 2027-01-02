@@ -936,11 +936,12 @@ struct BoardScheduleButton: View {
 struct BoardActionButton: View {
     let title: String
     var height = BoardLayout.sheetButton
+    var width: CGFloat?
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) { BoardActionFace(title: title, hovering: hovering, height: height) }
+        Button(action: action) { BoardActionFace(title: title, hovering: hovering, height: height, width: width) }
             .buttonStyle(BoardButtonStyle(dims: false))
             .onHover { hovering = $0 }
     }

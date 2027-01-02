@@ -106,7 +106,7 @@ extension AppState {
     /// Nothing covers or edits the board, wherever the person is.
     private var boardUncovered: Bool { boardSheet == nil && onlyASheetCovers }
 
-    private var onlyASheetCovers: Bool { screen == .overview && guidedCard == nil && !statsSearchOpen && !boardEditor.editing }
+    private var onlyASheetCovers: Bool { screen == .overview && !guidedCovers && !statsSearchOpen && !boardEditor.editing }
 
     /// The open sheet can step aside for a flight (D360): it alone covers the board, and nothing under way in it needs it in view.
     private var sheetMayStepAside: Bool {
@@ -131,6 +131,8 @@ extension AppState {
                 || $0.from == BoardApps.applicationsID
         }
         guard !flight.streams.isEmpty else { return }
+        // The welcome's card says what was freed: the tiles light up as it closes.
+        if firstCleanStage != nil { return boardGlowWaits.formUnion(flight.reaches) }
         guard boardUncovered else {
             guard boardSheet != nil else { return }
             guard !removal.wentWrong, boardShowsClean, sheetMayStepAside else {

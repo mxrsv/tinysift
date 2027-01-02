@@ -15,3 +15,4 @@ ConfirmDialogCard.swift board-projects-move 12  # the worktrees one move asks ab
 BoardToolSheet.swift board-clean-history 12  # Clean History keeps the last 20 runs, so 60 cannot happen
 SearchPanelView.swift search-panel-many 12  # Search lists four results a group and its groups are few, so 60 cannot happen
 BoardMonitorPopovers.swift board-ports-worst  # the Ports popover lists every open port, 62 here, taller than its eight rows
+FirstCleanView.swift first-clean-found-many 10  # the groups a first scan ticks, one open; Smart Clean has under 30 groups, so 60 cannot happen

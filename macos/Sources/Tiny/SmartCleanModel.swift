@@ -50,7 +50,7 @@ struct SmartCleanStatus: Equatable {
     var cleanHeldBy: String?
 
     @MainActor static func of(_ clean: CleanState) -> SmartCleanStatus {
-        let wanted = clean.smartScanSet
+        let wanted = clean.smartWantedSet
         let ledger = clean.scopeLedger
         // A scan on one card screen covers part of it only: Smart Clean keeps showing what it showed, and a press waits.
         let scanning = clean.phase == .scanning && wanted.isSubset(of: ledger.scanning)

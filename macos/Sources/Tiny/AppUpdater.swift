@@ -213,7 +213,7 @@ import TinyEngine
         state = AppState(engine: engine, releaseServices: .live, claudeServer: .live, settings: settings)
 #endif
         ConfirmDialog.settings = state.settings
-        if fresh { state.guided.go(to: .welcome) }
+        if fresh { state.startWelcome() }
         windowAppearance = WindowAppearance()
         // RM4: the app's own runs write their report; checks and scenes build their own states and write none.
         state.clean.runRecorder.store = CleanRunReportStore.standard()
@@ -282,12 +282,10 @@ import TinyEngine
         }
         // The scan `Allow Full Disk Access` asked for, when macOS quit and reopened TinySift with access granted (R7, FX4); never behind a
         // login launch that keeps the window hidden (GN1). Taken either way, so it runs at most once.
-        let resumed = !hidesMainWindowAtLaunch ? state.guided.takeResume() : nil
-        if let scan = state.permissions.takePendingScan(), !hidesMainWindowAtLaunch {
-            state.resumeScan(scan)
-        } else if resumed == .access, !state.guidedHasAccess {
-            // Still without access: its card again. With it, the board.
-            state.guided.go(to: .access)
+        let pending = state.permissions.takePendingScan()
+        if !hidesMainWindowAtLaunch {
+            state.resumeWelcome(yielding: pending != nil)
+            if let pending { state.resumeScan(pending) }
         }
         // The window starts as on screen, so its first showing is not a change `AppState.visible` tells.
         if state.visible { state.usageOpened() }

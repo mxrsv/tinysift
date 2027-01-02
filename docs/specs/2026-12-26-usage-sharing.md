@@ -33,6 +33,8 @@ What it cannot tell: who downloads and never opens, who does not share, and whet
 
 ## Status
 
+- With the welcome's first clean on ([onboarding](2026-12-24-onboarding-and-tour.md), C6), off in a release today, no card asks: the switch in
+  Settings is then the only way in. Where to ask later is open.
 - On for release since 2026-12-27, on the owner's yes that day, with the onboarding cards: [`UsageSharing.swift`](../../macos/Sources/Tiny/UsageSharing.swift),
   the card in [`GuidedCleanView.swift`](../../macos/Sources/Tiny/GuidedCleanView.swift), [`SharingSettings.swift`](../../macos/Sources/Tiny/SharingSettings.swift).
 - The website's route, its tables and the privacy page went live on 2026-12-27.

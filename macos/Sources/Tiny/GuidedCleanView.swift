@@ -14,20 +14,26 @@ struct GuidedCleanHost: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let card = state.guidedCard
+        let card = state.guidedCard, stage = state.firstCleanStage
         ZStack {
             if let card {
                 GuidedCardView(card: card, cards: state.guidedCards, relaunches: relaunches, note: card == .access ? note : nil,
                                skip: { state.guidedEnd() }, next: { state.guidedNext() }, share: { state.guidedShare() }, openSettings: { state.guidedOpenSettings() },
                                reopen: reopen)
                     .transition(.opacity)
+            } else if stage != nil {
+                FirstCleanHost(state: state, relaunches: relaunches, note: stage == .access ? note : nil, reopen: reopen)
+                    .transition(.opacity)
             }
         }
         .animation(reduceMotion ? Theme.Motion.quick : Theme.Motion.base, value: card)
+        .animation(reduceMotion ? Theme.Motion.quick : Theme.Motion.base, value: stage == nil)
         .environment(\.colorScheme, .dark)
         // Also on a window opened again: access may have come while it was closed.
         .onChange(of: state.guidedHasAccess, initial: true) { state.guidedAccessChanged() }
+        .onChange(of: state.firstCleanOwesScan, initial: true) { state.firstCleanAccessChanged() }
         .onChange(of: card) { relaunchOutcome = nil }
+        .onChange(of: stage) { relaunchOutcome = nil }
     }
 
     private var activity: AppRelaunch.Activity {
@@ -322,7 +328,7 @@ private struct GuidedChoiceDemo: View {
 }
 
 /// The app's own three steps to Full Disk Access (`PermissionCopy.fullDiskSteps`), read by VoiceOver as in its guide.
-private struct GuidedAccessSteps: View {
+struct GuidedAccessSteps: View {
     private static let width: CGFloat = 468
 
     var body: some View {

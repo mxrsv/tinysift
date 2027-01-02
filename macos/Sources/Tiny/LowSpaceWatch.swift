@@ -102,7 +102,7 @@ struct LowSpaceStore {
         let gap = lastLowCheck.map { now().timeIntervalSince($0) } ?? 0
         if lowSince == nil || gap < 0 || gap > LowSpaceRule.holds { lowSince = now() }
         lastLowCheck = now()
-        guard running == nil, verdict() == .start, let scan = state.startScheduledCleanScan() else { return nil }
+        guard running == nil, verdict() == .start, let scan = state.startLowSpaceScan() else { return nil }
         let started = now(), before = state.clean.lastScan?.finishedAt
         store.memory.triedAt = started
         changedSinceStart = false
@@ -122,13 +122,14 @@ struct LowSpaceStore {
         state.showDeferredStartIfOpen()
         if let found = state.clean.lastScan, found.finishedAt >= started { store.scanned(at: found.finishedAt, before: before) }
         guard !changedSinceStart else { return }
-        guard let found = state.clean.lastScan, found.finishedAt >= started else {
+        guard let found = [state.clean.lastScan, state.clean.firstLookRecord].compactMap({ $0 }).first(where: { $0.finishedAt >= started }) else {
             if state.clean.scanCancelled { store.memory.handledAt = now() }
             return
         }
         store.memory.handledAt = now()
         let needsALook = (found.cards ?? []).contains { $0.found > 0 }
-        let isPartial = found.isLowerBound || state.clean.protection.status != .available
+        // A first look skipped places on purpose, so its "nothing" is not the whole Mac's.
+        let isPartial = found.isLowerBound || state.clean.protection.status != .available || found == state.clean.firstLookRecord
         let answered = await onFinished(LowSpaceFound(bytes: found.bytes, isLowerBound: found.isLowerBound, isUpperBound: found.isUpperBound == true,
                                                       found: found.found, needsALook: needsALook, isPartial: isPartial,
                                                       asksOnly: levelMovedSinceStart || settings.lowSpaceLevelGB != startLevelGB))
@@ -191,13 +192,20 @@ struct LowSpaceStore {
 }
 
 extension AppState {
-    /// The first scan still asks about Full Disk Access: it stays the person's, as for the schedule.
-    var lowSpaceWaitsForFirstScan: Bool {
+    /// The first scan still asks about Full Disk Access: it stays the person's, as for the schedule. After a clean in the welcome `Ask me`
+    /// does not wait: it looks where that first look did (`startLowSpaceScan`).
+    var lowSpaceWaitsForFirstScan: Bool { wholeScanWaits && !(firstClean.hasCleaned && settings.lowSpaceAction == .ask) }
+
+    /// Reads only what macOS asks nothing about while the whole scan is still the person's to start.
+    func startLowSpaceScan() -> Task<Void, Never>? { wholeScanWaits ? clean.firstLookScan(selecting: false) : startScheduledCleanScan() }
+
+    private var wholeScanWaits: Bool {
         ScheduledScanRule.waitsForFirstScan(asksAccess: permissions.asksBeforeScan, lastFinished: clean.lastScan?.finishedAt)
     }
 
-    /// Quiet as for the schedule, and nobody is in the app: this scan can start at any minute, and `Clean for me` deletes after it.
-    var isQuietForLowSpace: Bool { isQuietForScheduledScan && !personIsHere }
+    /// Quiet as for the schedule, and nobody is in the app: this scan can start at any minute, and `Clean for me` deletes after it. Nor does
+    /// it take the result from under the welcome's card.
+    var isQuietForLowSpace: Bool { isQuietForScheduledScan && !personIsHere && firstCleanStage == nil }
 
     /// The startup disk's free space from the app's own record, taken about once a minute; nil before the first reading or when it is odd.
     var freeSpaceLastRead: UInt64? {

@@ -45,6 +45,7 @@ struct TinyNativeApp: App {
         SettingsView(permissions: delegate.state.permissions, clean: delegate.state.clean, updater: delegate.updater,
                      initialSection: SettingsRoute.shared.last, launchAtLogin: delegate.launchAtLogin,
                      freeSpace: { [state = delegate.state] in state.freeSpaceLastRead },
+                     lowSpaceWaits: { [state = delegate.state] in state.lowSpaceWaitsForFirstScan },
                      whatsNew: delegate.state.whatsNew.release, whatsNewActions: delegate.state.whatsNewActions)
             .environment(\.appSettings, delegate.state.settings)
             .environment(\.agentLimitsControl, delegate.state)
