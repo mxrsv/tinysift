@@ -534,7 +534,7 @@ prepare_on_mac() {{ until [ -s "$RELEASE_FIXTURE/child" ]; do {sleep} 0.02; done
         result = run('exit 0')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.writes(), [pending, success])
-        self.assertEqual((self.dir / 'work/checks/check.log').read_text(), 'checks --quick\n')
+        self.assertEqual((self.dir / 'work/checks/check.log').read_text(), 'checks --quick --dev-app\n')
         result = run('exit 1')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.writes(), [pending, failure])
