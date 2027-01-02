@@ -145,8 +145,8 @@ along. Those overlapping selections are retained and explained in the final repo
   folder per command you ran, and leaves out a folder that a running process uses or that changed in the last day. `npx` downloads a
   package again the next time you ask for it, but not what a tool saved in its folder, so these go to the Trash with `--hard` too.
 - `npm` and `uv` also list the cache a tool left at its default place when `sift` does not find the tool: `~/.npm/_cacache`
-  and `~/.cache/uv`. Without uv nothing can prune its cache, so the whole folder goes, to the Trash or for good as you choose. It
-  stays when it changed in the last day, when it holds an environment uv made for a script or a project, and when
+  and `~/.cache/uv`. Without uv nothing can prune its cache, so the whole folder goes, only ever to the Trash, and `sift` refuses `--hard` for it: a virtualenv
+  installed with `link-mode = "symlink"` links into it. It stays when it changed in the last day, when it holds an environment uv made for a script or a project, and when
   uv's own tag file is not in it ([`dev_caches.rs`](../../crates/tiny-core/src/clean/providers/dev_caches.rs)).
 - `electron-app-caches` offers only Chromium's cache folders directly inside an app's
   `~/Library/Application Support/<App>/` (`Code Cache`, `GPUCache`, the Dawn and shader caches, `Crashpad/completed`,

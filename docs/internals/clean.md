@@ -445,7 +445,7 @@ widens: a cache folder that holds a path which only goes to the Trash goes to th
 
 | `Removal` | Chosen when | Sink |
 | --- | --- | --- |
-| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
+| `MoveToTrash` | Trash mode; Your files always, unless the person asked (`DeleteAsAsked`); `huggingface`, `lmstudio-models`, `macos-installers` and `npx-packages` always (`trash_in_every_mode`: an imported model does not download again, an installer takes hours to, a package may keep its own data beside its code); an agent release backup always (`item_trash_only`); an item no app claims (`Evidence::OwningAppUnknown`, a `user-caches` folder that neither Spotlight nor `KNOWN_TOOLS` names an owner for, or the cache of a uv that is not found), or one carrying it, always: the denylist cannot know every app that keeps data there; a uv, pnpm, Bun or pip cache in Trash mode | [`NativeTrash`](../../crates/tiny-core/src/clean/native_trash.rs): `NSFileManager trashItemAtURL`, no Finder, no Put Back |
 | `Delete` | Permanent mode and the item and all it covers are Rebuilt or Project build output, none of them a folder no app claims | `SafeDelete` ([`fs_safe.rs`](../../crates/tiny-core/src/clean/fs_safe.rs)): no symlinks, no other volume |
 | `HardDelete` | never by the desktop: `sift clean`'s Hard delete, which the person confirmed for these paths; refused where only the Trash may take the item | `SafeDelete` |
 | `DeleteAsAsked` | never by `removal_for`: only `clean_remove_for_good`, for a regular file of `may_skip_trash`'s categories with a size and a name that does not look private | `SafeDelete` |
@@ -562,7 +562,7 @@ The scan's progress figure (`found_bytes`) counts only categories whose `desktop
 every category. Docker's figure is `docker system df`'s Reclaimable column, never Size.
 
 **Tool commands** need `tool_commands` in the options; without it every tool row stays
-`ReportOnly{NotPerPathTrash}` (`FfiDesktopAction::RemoveWithTool` with it, for `Remove` tools), so an app that does not know the option cannot preselect uv into a
+`ReportOnly{NotPerPathTrash}` (`FfiDesktopAction::RemoveWithTool` with it, for `Remove` tools), so an app that does not know the option cannot preselect a found uv into a
 whole-cache Trash move. The command runs through the bounded `CommandRunner::output`
 ([`tool_command.rs`](../../crates/tiny-core/src/clean/providers/tool_command.rs)): absolute path,
 stdin closed, no shell, never elevated, killed after ten minutes. The app's runner (`ToolRunner::new`)
@@ -571,7 +571,8 @@ real `pnpm-native` as a child that a plain kill would leave pruning; the CLI's r
 terminal's group so Ctrl-C reaches the tool. A prune is measured among the
 slow checks like every removal that frees space, and once more afterwards. A prune walks the
 cache twice. A tool that cannot be found keeps the row report only; the app never deletes a tool's store
-by hand. uv is the exception: without it `desktop_trash_paths()` is true and its default cache goes as a folder
+by hand. uv is the exception: without it `desktop_trash_paths()` is true, with or without `tool_commands`, and its default cache goes as a folder no app
+claims, so no scan ticks it and it only goes to the Trash
 ([traps](traps.md#deletion)). `ToolLookup::app()` searches `PATH`, then the nvm `bin` folder for pnpm, then
 `/opt/homebrew/bin` and `/usr/local/bin`, then per-user folders (uv in `~/.local/bin` and
 `~/.cargo/bin`; pnpm in `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.volta/bin`), because a

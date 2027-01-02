@@ -485,6 +485,9 @@ const UV_ENVIRONMENTS: &str = "environments-v";
 /// What makes a folder a Python environment.
 const PYTHON_ENVIRONMENT: &str = "pyvenv.cfg";
 const DAY: i64 = 24 * 60 * 60;
+const UV_TRASH_ONLY: &str =
+    "uv was not found, and a virtualenv may link into its cache, so it only \
+                             goes to the Trash";
 
 pub struct UvCache {
     runner: Arc<dyn CommandRunner>,
@@ -558,6 +561,12 @@ impl CleanProvider for UvCache {
     fn execute(&self, items: &[CleanItem], action: ExecAction) -> Result<ExecReport> {
         execute_tool_command(self.runner.as_ref(), items, action, UV_ID, "uv", UV_PRUNE)
     }
+    /// Asked again at the run: a uv that went away since the scan would turn
+    /// its prune into a deletion of the whole folder.
+    fn hard_delete_refusal(&self, item: &CleanItem) -> Option<&'static str> {
+        (item.evidence.contains(&Evidence::OwningAppUnknown) || !self.runner.which("uv"))
+            .then_some(UV_TRASH_ONLY)
+    }
     /// None without uv: its default cache is a folder like any other then
     /// (`desktop_trash_paths`).
     fn desktop_tool(&self) -> Option<DesktopTool> {
@@ -604,9 +613,19 @@ fn default_uv_cache(home: &Path) -> Option<PathBuf> {
 
 /// The whole cache a missing uv left, or why it stays. "Not found" is no proof
 /// that uv is gone (mise, conda and an app may keep one this cannot see), so a
-/// cache in use within the last day stays.
+/// cache that changed within the last day stays. One that is only read does not
+/// change, and a virtualenv installed with `link-mode = "symlink"` links into
+/// it, which nothing in it shows. So it is offered as what no app claims: never
+/// ticked ahead, and only to the Trash.
 fn left_behind_uv_cache(ctx: &ScanContext<'_>, cache: &Path) -> Vec<CleanItem> {
-    let (size, newest) = dir_size_newest_checked(cache, ctx);
+    let local = ScanContext::worker(ctx.cancel_flag());
+    let (size, newest) = dir_size_newest_checked(cache, &local);
+    let findings = local.take_findings();
+    if let Some(unread) = findings.unreadable.values().next() {
+        let why = format!("it could not be read ({})", unread.first_error);
+        ctx.note_refused(cache, why);
+        return Vec::new();
+    }
     if size == 0 {
         return Vec::new();
     }
@@ -614,6 +633,7 @@ fn left_behind_uv_cache(ctx: &ScanContext<'_>, cache: &Path) -> Vec<CleanItem> {
         ctx.note_locked(cache, reason, size);
         return Vec::new();
     }
+    ctx.absorb(findings);
     ctx.add_root(cache);
     vec![CleanItem {
         category_id: UV_ID.to_string(),
@@ -621,7 +641,7 @@ fn left_behind_uv_cache(ctx: &ScanContext<'_>, cache: &Path) -> Vec<CleanItem> {
         path: cache.to_path_buf(),
         size,
         risk: RiskLevel::Review,
-        evidence: Vec::new(),
+        evidence: vec![Evidence::OwningAppUnknown],
     }]
 }
 
@@ -874,7 +894,7 @@ mod tests {
 
     #[test]
     fn without_uv_its_default_cache_goes_as_a_folder() {
-        use crate::clean::trash_plan::{removal_for, DeleteMode, Removal};
+        use crate::clean::trash_plan::{can_hard_delete, removal_for, DeleteMode, Removal};
         let dir = tempfile::tempdir().unwrap();
         let cache = left_by_uv(dir.path());
         let uv = without_uv(dir.path());
@@ -885,10 +905,12 @@ mod tests {
         assert_eq!(paths(&items), vec![cache.clone()]);
         assert_eq!(uv.check_item(&cache), Ok(()));
         assert!(uv.check_item(&dir.path().join("elsewhere")).is_err());
-        assert_eq!(
-            removal_for(&items[0], &[], DeleteMode::Trash, None),
-            Removal::MoveToTrash
-        );
+        // A virtualenv may link into it: the Trash in every mode.
+        for mode in [DeleteMode::Trash, DeleteMode::Permanent] {
+            let removal = removal_for(&items[0], &[], mode, None);
+            assert_eq!(removal, Removal::MoveToTrash);
+        }
+        assert!(!can_hard_delete(&uv, &items[0]));
         // uv's own command never runs, and nothing stands in for it.
         let report = uv.execute(&items, ExecAction::HardDelete).unwrap();
         assert!(report.removed_paths.is_empty());
@@ -905,6 +927,18 @@ mod tests {
         };
         assert!(!uv.desktop_trash_paths());
         assert!(uv.check_item(&cache).is_err(), "uv names no cache");
+        // Listed while uv was found, then run once it is gone.
+        let pruned = CleanItem {
+            category_id: UV_ID.to_string(),
+            category_label: UV_LABEL.to_string(),
+            path: cache,
+            size: 1,
+            risk: RiskLevel::Review,
+            evidence: Vec::new(),
+        };
+        assert_eq!(uv.hard_delete_refusal(&pruned), None);
+        let gone = without_uv(dir.path());
+        assert_eq!(gone.hard_delete_refusal(&pruned), Some(UV_TRASH_ONLY));
     }
 
     #[test]
@@ -938,6 +972,24 @@ mod tests {
         assert!(items.is_empty());
         assert!(matches!(&reasons[..], [LockReason::Unknown { .. }]));
         assert!(without_uv(dir.path()).check_item(&cache).is_err());
+    }
+
+    #[test]
+    fn a_cache_that_cannot_be_read_whole_stays_without_uv() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cache = left_by_uv(dir.path());
+        let closed = cache.join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        let mode = std::fs::Permissions::from_mode;
+        std::fs::set_permissions(&closed, mode(0o000)).unwrap();
+        let ctx = ScanContext::unchecked();
+        let items = without_uv(dir.path()).discover(&ctx).unwrap();
+        let checked = without_uv(dir.path()).check_item(&cache);
+        std::fs::set_permissions(&closed, mode(0o700)).unwrap();
+        assert!(items.is_empty());
+        assert_eq!(ctx.take_findings().refused.len(), 1, "said, not silent");
+        assert!(checked.is_err());
     }
 
     #[test]
