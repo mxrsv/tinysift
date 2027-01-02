@@ -860,7 +860,7 @@ private struct BoardChipView: View {
         .statsActivatable(cornerRadius: LookToolbarLayout.control / 2, focusTint: .clear, focusShown: { focusShown = $0 }) { open() }
         .overlay { if focusShown { Capsule().strokeBorder(Theme.Look.Board.focusRim, lineWidth: 1).allowsHitTesting(false) } }
         .handCursor()
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress(open)
         .accessibilityLabel(words)
         .accessibilityAddTraits(.isButton)
     }

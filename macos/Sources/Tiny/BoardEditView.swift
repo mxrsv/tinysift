@@ -184,7 +184,7 @@ private struct BoardEditBadge: View {
             .overlay { Circle().strokeBorder(Theme.Look.Board.tileRimHover, lineWidth: 1) }
             .statsActivatable(cornerRadius: BoardLayout.Edit.hit / 2, focusShown: { editor.keyboardFocus(label, $0) }) { act() }
             .onDisappear { editor.keyboardFocus(label, false) }
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress(act)
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .help(label)
@@ -289,7 +289,7 @@ struct BoardEditTopBar: View {
         if let off {
             face.foregroundStyle(Theme.Look.Board.caption).opacity(Theme.Look.Board.dimmed)
                 .help(off)
-                .accessibilityElement(children: .ignore)
+                .accessibilityElement(children: .ignore) // no press: held, its hint says why
                 .accessibilityLabel(title)
                 .accessibilityHint(off)
                 .accessibilityAddTraits(.isButton)

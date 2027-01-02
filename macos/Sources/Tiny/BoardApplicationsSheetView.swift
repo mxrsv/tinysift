@@ -295,7 +295,7 @@ private struct BoardApplicationsColumnTitles: View {
             .font(.scaled(.caption, .value))
             .statsActivatable(cornerRadius: Theme.Radius.small) { if !sheet.sizing { sheet.sort = sheet.sort.picking(column) } }
             .help(sheet.sizing ? "Sorting waits until every size is in" : "Sort by \(text)")
-            .accessibilityElement(children: .ignore)
+            .accessibilityPress { if !sheet.sizing { sheet.sort = sheet.sort.picking(column) } }
             .accessibilityLabel("Sort by \(text)")
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -523,7 +523,7 @@ struct BoardApplicationsRowAction: View {
         .statsActivatable(cornerRadius: BoardLayout.rowButton / 2, focus: focus, id: id, action: action)
         .onHover { hovering = $0 }
         .help(help ?? label)
-        .accessibilityElement(children: .ignore)
+        .accessibilityPress(action)
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(enabled ? "" : help ?? "")
