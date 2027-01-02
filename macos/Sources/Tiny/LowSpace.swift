@@ -144,9 +144,11 @@ enum LowSpaceCopy {
         action == .off ? action.title : "\(action.title) below \(LowSpaceRule.widest.text(levelGB))"
     }
 
-    /// The disk alert as Settings › Clean tells it, beside this group. `free` is its level in free space; nil while the disk's size is unknown.
-    static func diskAlert(notifies: Bool, level: String, free: String?) -> String {
-        guard notifies else { return LowSpaceAction.off.title }
+    /// The disk alert as Settings › Clean tells it, beside this group. `tells`: it notifies or shows under the menu bar item. `free` is its
+    /// level in free space; nil while the disk's size is unknown.
+    static func diskAlert(tells: Bool, paused: Bool, level: String, free: String?) -> String {
+        guard tells else { return LowSpaceAction.off.title }
+        if paused, let held = AlertTuningCopy.held(AlertMute(paused: true)) { return held }
         return "Also tells you at " + [level, free.map(DiskAlertCopy.under)].compactMap { $0 }.joined(separator: ", ")
     }
 

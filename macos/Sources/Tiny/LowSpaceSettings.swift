@@ -39,7 +39,8 @@ struct LowSpaceSettings: View {
         if let spec = alerts.levelSpec(.diskFull), let level = alerts.level(.diskFull) {
             let free = DiskAlertCopy.freeBytes(atPercentUsed: level, diskBytes: settings.startupDiskBytes).map { ResourceFormat.diskSize($0) }
             SettingsRow(icon: .symbol("bell"), title: AlertKind.diskFull.title,
-                        note: LowSpaceCopy.diskAlert(notifies: alerts.notifies(.diskFull), level: spec.text(level), free: free)) {
+                        note: LowSpaceCopy.diskAlert(tells: alerts.notifies(.diskFull) || alerts.toasts, paused: settings.alertMute.paused,
+                                                     level: spec.text(level), free: free)) {
                 SettingsSectionButton(title: Self.setInAlerts, section: .alerts, row: AlertKind.diskFull.title)
             }
         }
