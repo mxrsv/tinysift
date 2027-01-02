@@ -139,7 +139,8 @@ extension Main {
             let isTool = held.process == "sccache"
             return SmartCleanHeldCaches.Line(held: held, action: isTool ? (heldQuitting ? .stop : .inUse) : .quit,
                                              working: heldQuitting && held.process == "Google Chrome" ? .quitting : nil)
-        }, adding: heldQuitting ? "Adding Browser Caches" : nil)
+        }, adding: heldQuitting ? "Adding Browser Caches" : nil,
+                              xcodeBuild: BoardFixture.foundMoreScenes.contains(scene) ? .init(bytes: 3_400_000_000, scanned: true) : nil)
         if scene == .boardReviewScanning {
             // An offscreen render cannot hold core's scan open: the sheet's model as `make` builds it 21 places into a first scan.
             review = BoardReview(body: .scanning, subtitle: BoardTileContent.scanning, rows: [])
@@ -279,6 +280,9 @@ extension BoardFixture {
         return read.map { FfiScanPlace(category: $0.0, foundBytes: $0.1, more: ["electron-app-caches", "ollama-models"].contains($0.0), upperBound: false) }
             + waiting.map { FfiScanPlace(category: $0, foundBytes: nil, more: false, upperBound: false) }
     }()
+
+    /// The scenes of the approved picture's Mac, whose Projects found Xcode's build files.
+    static let foundMoreScenes: Set<Main.SnapshotScene> = [.boardReviewFoundMore, .boardReviewFoundMoreOpen, .boardReviewGoal]
 
     static func line(of places: [FfiScanPlace]) -> SmartCleanScanLine {
         SmartCleanScanLine(screen: nil, place: "node_modules", completed: places.filter { $0.foundBytes != nil }.count, total: places.count)

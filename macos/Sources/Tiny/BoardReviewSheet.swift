@@ -27,6 +27,8 @@ struct BoardReviewSheetView: View {
         var manual: (SmartCleanManualLine) -> Void = { _ in }
         /// Opens the Result sheet of Smart Clean's last run again (D84).
         var showResult: () -> Void = {}
+        /// The Projects sheet over this one, which waits behind it for Back.
+        var showProjects: () -> Void = {}
         /// Put Back…: the list of what past cleans left in the Trash.
         var pastPutBack: () -> Void = {}
         /// Back to the sheet `steps` back in the trail (D154).
@@ -450,6 +452,8 @@ struct BoardReviewSheetView: View {
                 if let row = review.rows.first(where: { $0.id == id }) { groupRow(row) }
             case .openApps:
                 if let openApps { openAppsRow(openApps) }
+            case .xcodeBuild:
+                if let build = review.sections?.xcodeBuild { xcodeBuildRow(build) }
             }
         }
     }
@@ -485,6 +489,29 @@ struct BoardReviewSheetView: View {
                 }
             }
         }
+        .boardRowFace()
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Xcode's build files, in one quiet line with no box; its Show opens Projects, which cleans them.
+    private func xcodeBuildRow(_ build: FoundMoreSections.XcodeBuild) -> some View {
+        HStack(spacing: BoardLayout.sheetRowSpace) {
+            Color.clear.frame(width: BoardLayout.sheetTick, height: 1).accessibilityHidden(true)
+            Image(systemName: FoundMoreSections.XcodeBuild.symbol).font(.icon(.small, .value)).foregroundStyle(Theme.Look.Board.value)
+                .frame(width: BoardLayout.glyph, height: BoardLayout.glyph).accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: BoardLayout.sheetRowSpace) {
+                Text(FoundMoreSections.XcodeBuild.title).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.value).lineLimit(1)
+                    .frame(width: BoardReviewColumns.name(ticks: true), alignment: .leading)
+                Text(build.about).font(.scaled(.caption)).foregroundStyle(Theme.Look.Board.caption).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            BoardRowButton(title: "Show") { actions.showProjects() }.accessibilityLabel("Show Xcode build files in Projects")
+            if let figure = build.figure {
+                Text(figure).font(.scaled(.body, .value)).foregroundStyle(Theme.Look.Board.caption).numerals().lineLimit(1).fixedSize()
+            }
+            Color.clear.frame(width: BoardLayout.rowButton, height: 1).accessibilityHidden(true)
+        }
+        .padding(.horizontal, BoardLayout.sheetRowInset).frame(minHeight: BoardLayout.sheetRow)
         .boardRowFace()
         .accessibilityElement(children: .contain)
     }
@@ -889,7 +916,8 @@ struct BoardReviewSheetHost: View {
                                           folder: folder?.display,
                                           heldLine: state.heldLines(), adding: folder == nil ? heldFlow.adding : nil,
                                           containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed,
-                                          queues: folder == nil && state.scanJob(for: .clean) != nil)
+                                          queues: folder == nil && state.scanJob(for: .clean) != nil,
+                                          xcodeBuild: state.xcodeBuildLine())
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),
@@ -991,6 +1019,7 @@ struct BoardReviewSheetHost: View {
             },
             // The run's Result sheet in this one's place, which waits behind it for Back (D154).
             showResult: { state.boardFollow(.result) },
+            showProjects: { state.boardFollow(.projects) },
             pastPutBack: { state.openPastPutBack() },
             trailBack: { state.boardBack(steps: $0) },
             leaveFolder: { state.leaveSmartCleanFolder() },

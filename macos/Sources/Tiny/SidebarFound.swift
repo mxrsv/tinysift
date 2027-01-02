@@ -17,7 +17,8 @@ enum PageFound: Equatable {
 }
 
 /// Each page's last found total, kept across launches for `CleanLastScan.freshFor` (spec 2026-12-08-sidebar-figures, S2 and the owner's
-/// answer to open question 1). One `CleanLastScan` per page, keyed by the screen's name: never a path, category or item.
+/// answer to open question 1). One `CleanLastScan` per page, keyed by the screen's name, and one for Xcode's part of Projects
+/// (`AppState.xcodeBuildKey`): never a path or item.
 enum SidebarFoundStore {
     static let defaultsKey = "sidebarFoundTotals"
 
@@ -169,9 +170,28 @@ extension AppState {
             }
             if next[key] == nil, keptLists[key] != nil { dropKeptList(screen) }
         }
+        // Xcode's part follows the Projects total it belongs to: same scan, same date, gone with it.
+        if let projectsTotal = next[Screen.projects.rawValue] {
+            if case .found = pageFound(.projects) {
+                next[Self.xcodeBuildKey] = projects.xcodeBuildBytes.map {
+                    CleanLastScan(bytes: $0, isLowerBound: false, finishedAt: projectsTotal.finishedAt)
+                }
+            }
+        } else {
+            next[Self.xcodeBuildKey] = nil
+        }
         guard next != foundTotals else { return }
         foundTotals = next
         SidebarFoundStore.save(next, to: defaults)
+    }
+
+    static let xcodeBuildKey = "projects.xcode"
+
+    /// Smart Clean's line for Xcode's DerivedData, from Projects' last scan; nil with no Xcode on this Mac or when that scan found none.
+    func xcodeBuildLine(xcode: XcodePresence = .system) -> FoundMoreSections.XcodeBuild? {
+        guard ProjectsPageSwitch.ownedIDs.contains(FoundMoreSections.XcodeBuild.categoryID), xcode.isInstalled() else { return nil }
+        let kept = foundTotals[Self.xcodeBuildKey].flatMap { $0.standing(at: folderClock()) == .stale ? nil : $0 }
+        return .init(bytes: kept?.bytes, scanned: foundTotals[Screen.projects.rawValue] != nil)
     }
 
     /// Re-runs `recordFound` whenever a page's state changes, so the kept totals follow scans even while the sidebar is hidden.

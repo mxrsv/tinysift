@@ -153,6 +153,15 @@ final class ProjectsState {
     var totals: ProjectsModel.Totals {
         ProjectsModel.totals(shownProjects, ticked: ticked, worktrees: attached, tickedWorktrees: tickedWorktrees)
     }
+    /// Xcode's part of what the totals count: its DerivedData folders a tick can take. Nil when the scan did not read them: core
+    /// skips them while Xcode or a build runs, and when it cannot tell whether one does.
+    var xcodeBuildBytes: UInt64? {
+        let categories = clean.categories.filter { $0.id == FoundMoreSections.XcodeBuild.categoryID }
+        guard categories.allSatisfy({ $0.status == .found }) else { return nil }
+        let ids = Set(categories.flatMap(\.candidates).map(\.id))
+        return shownProjects.flatMap(ProjectsModel.cleanable).filter { $0.candidateId.map(ids.contains) ?? false }
+            .reduce(UInt64(0)) { $0.saturatingAdd($1.sizeBytes) }
+    }
     var hiddenPicks: Int {
         ProjectsModel.hiddenPicks(shownProjects, ticked: ticked, filter: filter, worktrees: attached, tickedWorktrees: tickedWorktrees)
     }

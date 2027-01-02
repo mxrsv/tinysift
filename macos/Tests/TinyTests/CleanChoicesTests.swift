@@ -82,6 +82,13 @@ import TinyEngine
         let review = BoardReview.make(clean: app.clean, busy: false, now: Date(), xcode: .absent)
         try check(!review.rows.contains { $0.id == "logs" } && review.groupsOff == 1 && review.places == app.clean.smartScanIDs.count,
                   "the sheet lists the rest and says one is off: \(review.groupsOff)")
+        func xcodeLine() -> FoundMoreSections.XcodeBuild? {
+            BoardReview.make(clean: app.clean, busy: false, now: Date(), xcode: .absent, xcodeBuild: .init(bytes: 1, scanned: true)).sections?.xcodeBuild
+        }
+        try check(xcodeLine() != nil, "Xcode's build files have their line")
+        settings.smartCleanGroupsOff = ["logs", "xc"]
+        app.applyCleanChoices()
+        try check(xcodeLine() == nil, "until Xcode's group is off")
         try check(review.canLeaveOut.contains("user-caches") && !review.canLeaveOut.contains("logs"), "a listed group's menu can turn it off")
     }
 
