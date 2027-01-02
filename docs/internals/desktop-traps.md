@@ -62,6 +62,10 @@ Rust deletion, protection and platform traps live in the [core guide](traps.md).
   CPU and Memory draw their lanes with moves to a new line with the shared base transition, leaving time to rest before the next
   [resource sample](../../macos/Sources/Tiny/ResourceHistory.swift). Matching those durations
   keeps the renderer working continuously, even when the user is not interacting.
+- **`.accessibilityElement(children: .ignore)` after a control's click drops its VoiceOver press.** The new element has the label and no
+  action, so VO+Space and Voice Control do nothing. Write `.accessibilityPress { ... }`
+  ([`StatsControls.swift`](../../macos/Sources/Tiny/StatsControls.swift)), which makes the element and gives it the press;
+  [`check-voiceover-press.py`](../../scripts/check-voiceover-press.py) fails the other spelling in `test-native.sh --quick`.
 - **A new `ScrollView`, a `scrolls: false` or a table with no scene fails [`check-scroll-views.py`](../../scripts/check-scroll-views.py)**
   unless [`scroll-view-sites.txt`](../../scripts/scroll-view-sites.txt) lists the file (with a reason, for `no-scroll`) and
   [`table-scenes.txt`](../../scripts/table-scenes.txt) names the table's scene: a list of rows uses LookTable's shared scroll
