@@ -219,6 +219,7 @@ import TinyEngine
             try LookRealDataTests.run()
             try await LookInteractionTests.run()
             try await CulpritRecordTests.run()
+            try await AppHistoryTests.run()
             try DiskRecordTests.run()
             try BoardDiskBarTests.run()
             try LastScanLookTests.run()
