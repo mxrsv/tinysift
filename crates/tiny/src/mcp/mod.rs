@@ -67,9 +67,11 @@ const QUIET_TOOLS: &[(&str, &str)] = &[
 /// the settings of the folder they run in, and a repository's own can name a
 /// script to run (`yarn-path`) or a version to download.
 fn leave_the_project() -> Result<()> {
-    let home = account_home().context("could not find your home folder")?;
-    std::env::set_current_dir(&home)
-        .with_context(|| format!("could not open {}", home.display()))?;
+    let at_home = account_home().is_some_and(|home| std::env::set_current_dir(home).is_ok());
+    if !at_home {
+        // Every tool but the cleanup scan still works from here.
+        std::env::set_current_dir("/").context("could not leave the current folder")?;
+    }
     for (key, value) in [APP_TOOL_ENV, PNPM_IN_HOME_ENV, QUIET_TOOLS].concat() {
         std::env::set_var(key, value);
     }

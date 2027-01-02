@@ -160,7 +160,7 @@ fn cleanable_space_totals_what_sift_removes_and_names_no_path() {
             ("docker".into(), "scan failed: login token=hunter2".into()),
         ],
     };
-    let answer = clean_answer(&found, &destination_tests::routes());
+    let answer = clean_answer(&found, &destination_tests::routes(), &[]);
     assert_eq!(answer["total_bytes"], 40);
     assert_eq!(answer["incomplete"], true);
     let of = |index: usize| {
@@ -186,6 +186,22 @@ fn cleanable_space_totals_what_sift_removes_and_names_no_path() {
     );
     let text = answer.to_string();
     assert!(!text.contains("hunter2") && !text.contains("/x/"), "{text}");
+}
+
+#[test]
+fn an_installed_tool_with_no_answer_is_not_passed_off_as_no_cache() {
+    let found = CliDiscovery {
+        report: DiscoveryReport {
+            groups: vec![destination_tests::group("npm")],
+            skipped_running: Vec::new(),
+        },
+        diagnostics: vec!["yarn: 1 paths refused by safety checks".into()],
+        failed: false,
+        failed_categories: Vec::new(),
+    };
+    let notes = clean_notes(&found, &["npm", "yarn", "bun-cache"]);
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].starts_with("bun-cache: nothing found"));
 }
 
 fn process(pid: u32, name: &str, exe: Option<&str>, cpu: f32, memory: Option<u64>) -> ProcessInfo {

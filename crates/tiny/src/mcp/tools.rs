@@ -14,11 +14,12 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tiny_core::clean::discover::{discover_for_cli_with, CliDiscovery};
+use tiny_core::clean::providers::all_providers;
 use tiny_core::clean::trash_plan::account_home;
 use tiny_core::processes::{
     self, Listeners, PidSampler, ProcessInfo, ProcessSnapshot, Refusal, Sampler,
 };
-use tiny_core::runner::RealRunner;
+use tiny_core::runner::{CommandRunner, RealRunner};
 use tiny_core::space_lens::{self, SpaceNode, SpaceReport};
 use tiny_core::sys::{startup_capacity_live, DiskCapacity};
 
@@ -37,6 +38,11 @@ const DEFAULT_LIMIT: usize = 10;
 /// `discover_for_cli`'s text for a category read in part: a count and fixed
 /// words. Its other failures quote the tool or path that failed.
 const READ_IN_PART: &str = "paths could not be fully read";
+
+/// Categories whose cache folder the tool itself is asked for. Outside a
+/// project it can fail (Bun before 1.4.5, a pnpm or yarn Corepack keeps per
+/// project), which discovery reads as no cache at all.
+const ASKED_TOOLS: [&str; 4] = ["npm", "pnpm", "yarn", "bun-cache"];
 
 type Answer = Result<Value, String>;
 
@@ -309,10 +315,22 @@ fn cleanable_space(arguments: CleanArguments, cancel: &AtomicBool) -> Answer {
         discover_for_cli_with(&(&opts).into(), None, Some(cancel))
             .map_err(|_| "The cleanup scan could not start.".into())
     })?;
-    Ok(clean_answer(&found, &Routes::of(&opts)))
+    let asked: Vec<&str> = all_providers(&(&opts).into())
+        .iter()
+        .filter(|provider| {
+            arguments.include_review
+                && ASKED_TOOLS.contains(&provider.id())
+                && provider
+                    .required_tool()
+                    .is_some_and(|tool| RealRunner.which(tool))
+        })
+        .map(|provider| provider.id())
+        .collect();
+    Ok(clean_answer(&found, &Routes::of(&opts), &asked))
 }
 
-fn clean_answer(found: &CliDiscovery, routes: &Routes) -> Value {
+/// `asked` are the `ASKED_TOOLS` this scan read whose tool is on this Mac.
+fn clean_answer(found: &CliDiscovery, routes: &Routes, asked: &[&str]) -> Value {
     let partial: HashSet<&str> = found
         .failed_categories
         .iter()
@@ -358,13 +376,13 @@ fn clean_answer(found: &CliDiscovery, routes: &Routes) -> Value {
         "incomplete": found.failed,
         "categories": categories,
         "skipped_while_app_runs": skipped,
-        "notes": clean_notes(found),
+        "notes": clean_notes(found, asked),
     })
 }
 
 /// What the scan left out. A failure's own text can quote a tool's output,
 /// so only the category is named.
-fn clean_notes(found: &CliDiscovery) -> Vec<String> {
+fn clean_notes(found: &CliDiscovery, asked: &[&str]) -> Vec<String> {
     let failed: HashSet<String> = found
         .failed_categories
         .iter()
@@ -389,6 +407,19 @@ fn clean_notes(found: &CliDiscovery) -> Vec<String> {
                 )
             }),
     );
+    for id in asked {
+        let listed = found.report.groups.iter().any(|group| group.id == *id);
+        if !listed
+            && !notes
+                .iter()
+                .any(|note| note.starts_with(&format!("{id}: ")))
+        {
+            notes.push(format!(
+                "{id}: nothing found, but the tool is installed and may name its cache only \
+                 inside a project; `sift clean --dry-run --include-review` run there may list it"
+            ));
+        }
+    }
     notes
 }
 
