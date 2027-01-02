@@ -111,7 +111,7 @@ impl CleanProvider for AppOfflineData {
         self.check_in(&home, path)
     }
     fn blocks_put_back(&self, path: &Path) -> Running {
-        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path, |_| true)
+        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path)
     }
 }
 

@@ -290,13 +290,12 @@ pub(super) fn check_app_folder(
 }
 
 /// Whether the app whose data folder `path` goes back to runs, by its lock and
-/// by what the process list says of that folder. With `must_know` an unread
-/// list is no "nobody" (see `known_not_running`).
+/// by what the process list says of that folder. An unread list is no "nobody":
+/// the item waits in the Trash.
 pub(super) fn app_blocks_put_back(
     open_files: &dyn OpenFiles,
     home: Option<&Path>,
     path: &Path,
-    must_know: impl Fn(&Path) -> bool,
 ) -> Running {
     let Some(app) = home.and_then(|home| app_of(home, path)) else {
         return Running::CannotTell("not an app cache folder".into());
@@ -310,7 +309,6 @@ pub(super) fn app_blocks_put_back(
         return Running::By(without_helper(&process).into());
     }
     match open_files.started_from(&app) {
-        Running::CannotTell(_) if !must_know(&app) => Running::Nobody,
         Running::By(process) => Running::By(without_helper(&process).into()),
         answer => answer,
     }
@@ -360,9 +358,7 @@ impl CleanProvider for ElectronAppCaches {
         self.check_in(&home, path)
     }
     fn blocks_put_back(&self, path: &Path) -> Running {
-        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path, |app| {
-            is_nested(app, path)
-        })
+        app_blocks_put_back(self.open_files.as_ref(), home().as_deref(), path)
     }
 }
 
@@ -852,36 +848,31 @@ mod tests {
             notion.join("GPUCache"),
             notion.join("Partitions/main/Cache"),
         );
-        let asked = |held: HeldPaths, path: &Path, must_know: bool| {
-            app_blocks_put_back(&held, Some(h), path, |app| {
-                must_know || is_nested(app, path)
-            })
-        };
+        let asked = |held: HeldPaths, path: &Path| app_blocks_put_back(&held, Some(h), path);
         let idle = HeldPaths::default;
-        assert_eq!(asked(idle(), &own, true), Running::Nobody);
+        assert_eq!(asked(idle(), &own), Running::Nobody);
         let helper = (
             notion.join("Cookies"),
             "Notion Helper (Renderer)".to_string(),
         );
         assert_eq!(
-            asked(HeldPaths::new([helper]), &own, false),
+            asked(HeldPaths::new([helper]), &own),
             Running::By("Notion".into())
         );
         let unread = || HeldPaths::default().with_executables_unread("no process list");
-        assert_eq!(asked(unread(), &own, false), Running::Nobody);
-        for (path, must_know) in [(&nested, false), (&own, true)] {
-            let answer = asked(unread(), path, must_know);
+        for path in [&nested, &own] {
+            let answer = asked(unread(), path);
             assert_eq!(answer, Running::CannotTell("no process list".into()));
         }
         let lock = notion.join(SINGLETON_LOCK);
         let me = format!("{}-{}", this_host().unwrap(), std::process::id());
         symlink(me, &lock).unwrap();
-        assert_eq!(asked(idle(), &own, false), Running::By("Notion".into()));
+        assert_eq!(asked(idle(), &own), Running::By("Notion".into()));
         fs::remove_file(&lock).unwrap();
         symlink("Other-Mac.local-12", &lock).unwrap();
-        assert!(matches!(asked(idle(), &own, false), Running::CannotTell(_)));
+        assert!(matches!(asked(idle(), &own), Running::CannotTell(_)));
         assert!(matches!(
-            asked(idle(), &h.join("elsewhere"), false),
+            asked(idle(), &h.join("elsewhere")),
             Running::CannotTell(_)
         ));
     }

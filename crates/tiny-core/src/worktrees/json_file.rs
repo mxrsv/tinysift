@@ -80,7 +80,21 @@ impl JsonFile {
         Ok(file)
     }
 
+    /// Whether `read` would take the document back.
+    pub(crate) fn fits<T: Serialize>(document: &T) -> io::Result<bool> {
+        Ok(Self::bytes(document)?.len() as u64 <= MAX_BYTES)
+    }
+
+    fn bytes<T: Serialize>(document: &T) -> io::Result<Vec<u8>> {
+        serde_json::to_vec_pretty(document).map_err(io::Error::other)
+    }
+
+    /// Refuses a document `read` would not take back; the file stays as it was.
     pub(crate) fn write<T: Serialize>(&self, document: &T) -> io::Result<()> {
+        let bytes = Self::bytes(document)?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(io::Error::other("the list is too large to keep"));
+        }
         self.dir()?;
         // A temporary file of this write's own: a writer that does not hold
         // the lock can only lose its own change, never tear the file.
@@ -90,7 +104,6 @@ impl JsonFile {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
-        let bytes = serde_json::to_vec_pretty(document).map_err(io::Error::other)?;
         let written = OpenOptions::new()
             .write(true)
             .create_new(true)

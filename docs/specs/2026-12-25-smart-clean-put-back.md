@@ -76,7 +76,7 @@ Read in source on 2026-12-25.
 | P1 | A button per item and **Put All Back**, no ticks. | Ticks live only on the Review sheet (widget-board D71), and every item is visible before it moves. |
 | P2 | No confirmation. | Nothing is replaced or deleted, and the item can be cleaned again. |
 | P3 | The words are Put Back, not Undo. | It works per item and days later; Undo in Large Files means the last move. |
-| P4 | Runs are remembered for 30 days or until the Trash is emptied, across launches. | A missing file is often noticed days later. 30 days is also Finder's own limit when it empties automatically. |
+| P4 | Runs are remembered for 30 days or until the Trash is emptied, across launches; the oldest go sooner past 200 runs, 10,000 items or 16 MiB. | A missing file is often noticed days later. 30 days is also Finder's own limit when it empties automatically. |
 | P5 | Empty Trash stays the blue button; Put Back is gray. | Freeing the space is what the person came for. |
 
 ## Behavior

@@ -41,6 +41,10 @@ final class PutBackState {
     @ObservationIgnored private let actions: ActionState
     /// Counts the presses: a list read before one ended is older than what it returned.
     @ObservationIgnored private var presses = 0
+    /// Counts the reads as they start: an older one that ends last never replaces what a newer one found.
+    @ObservationIgnored private var reads = 0
+    @ObservationIgnored private var newest: [String: Int] = [:]
+    @ObservationIgnored private var newestPast = 0
     /// What core was last told about keeping runs on disk.
     @ObservationIgnored private var keeps = false
     @ObservationIgnored private var isTelling = false
@@ -54,8 +58,11 @@ final class PutBackState {
     @discardableResult
     func read(_ runID: String) async -> Bool {
         let before = presses
+        reads += 1
+        let turn = reads
         let run = await engine.cleanPutBackRun(runID)
-        guard presses == before, !isWorking else { return runs[runID] != nil }
+        guard presses == before, !isWorking, turn > newest[runID, default: 0] else { return runs[runID] != nil }
+        newest[runID] = turn
         runs[runID] = run
         // The person may be back from Full Disk Access: a refusal by macOS is tried again, not repeated.
         kept[runID] = kept[runID]?.filter { if case .noPermission = $0.value { false } else { true } }
@@ -81,9 +88,15 @@ final class PutBackState {
     /// Looks for every past clean's items in the Trash again.
     func readPast() async {
         let before = presses
+        reads += 1
+        let turn = reads
         let read = await engine.cleanPutBackRuns()
-        guard presses == before, !isWorking else { return }
-        for run in read { runs[run.runId] = run }
+        guard presses == before, !isWorking, turn > newestPast else { return }
+        newestPast = turn
+        for run in read where turn > newest[run.runId, default: 0] {
+            newest[run.runId] = turn
+            runs[run.runId] = run
+        }
         past = read.map(\.runId)
     }
 

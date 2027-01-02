@@ -218,6 +218,8 @@ import TinyEngine
         state.clean.runRecorder.store = CleanRunReportStore.standard()
         for page in state.pageCleanStates { page.runRecorder.store = state.clean.runRecorder.store }
         state.largeFiles.runRecorder.store = CleanRunReportStore.standard()
+        // The same for the file of past cleans: a scene's state must never prune the person's own.
+        Task { [putBack = state.putBack] in await putBack.followSwitch() }
         state.actions.keepReserve()
         if let store = DiskBreakdownStore.standard() { state.breakdown.keep(in: store) }
         if let store = DiskGrowthStore.standard() { state.breakdown.keepHistory(in: store) }

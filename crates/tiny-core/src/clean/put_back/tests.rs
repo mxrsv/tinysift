@@ -206,6 +206,15 @@ fn a_trash_that_cannot_be_read_is_not_an_emptied_one() {
         one(&item),
         PutBackOutcome::Moved(UndoOutcome::Failed(_))
     ));
+    // Quitting an app would not let TinySift look.
+    let mut item = item;
+    item.apps = vec!["Safari".into()];
+    let probe = MockChecker::with_running(["Safari"]);
+    let said = put_back(std::slice::from_ref(&item), &[], &probe).remove(0);
+    assert!(matches!(
+        said,
+        PutBackOutcome::Moved(UndoOutcome::Failed(_))
+    ));
     assert!(!item.moved.original.exists());
 }
 

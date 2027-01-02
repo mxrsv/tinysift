@@ -976,8 +976,9 @@ Clean remembers what each run moved to the Trash and puts it back, one item or s
   listed and a folder's and the Projects sheet's too; the last two are never listed as past cleans nor kept on disk.
 - The file ([`store.rs`](../../crates/tiny-core/src/clean/put_back/store.rs)) is `~/Library/Application Support/Tiny/put-back.json`, owner-only,
   written once a run ends: paths, sizes, the volume's UUID, inode, kind, length, dates and app names, never contents. An item ends after 30
-  days, once it is back, once its Trash folder is there without it, or once a later run has its place there; the file drops it at the next
-  launch, clean or Put Back. One whose volume or creation date is another one now, whose original is outside the home and
+  days, once it is back, once its Trash folder is there, on its own volume, without it, or once a later run has its place there; the file drops it at the next
+  launch, clean or Put Back. It holds 200 runs, 10,000 items (with what they carried) and 16 MiB at most: the oldest runs go first, and a
+  run too large on its own is not written. One whose volume or creation date is another one now, whose original is outside the home and
   `/Library/Logs/DiagnosticReports`, or that is not right in one of the account's own Trash folders (the home's, a volume's, iCloud Drive's)
   is not listed. A file moved to the Trash again by someone else (another date added) counts as
   gone. A damaged file, or one of a newer version, shows no past runs and takes no writes; a run that could not be written (a full disk too)

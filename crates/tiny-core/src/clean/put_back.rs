@@ -19,7 +19,7 @@ use super::open_files::Running;
 use super::process::AppProbe;
 use super::providers::trash::added_at;
 use super::providers::CleanProvider;
-use super::undo::{in_a_trash, is_missing, undo_moves, UndoItem, UndoOutcome};
+use super::undo::{in_a_trash, is_missing, refused, undo_moves, UndoItem, UndoOutcome};
 
 /// One item in the Trash, as the run that moved it recorded it.
 #[derive(Debug, Clone)]
@@ -150,8 +150,10 @@ fn cannot_go_back(item: &TrashedItem) -> Option<UndoOutcome> {
         InTrash::Yes => {}
         InTrash::No => return Some(UndoOutcome::NotInTrash),
         InTrash::Replaced => return Some(UndoOutcome::Replaced),
-        // `undo_moves` says why it could not look.
-        InTrash::Unreadable => return None,
+        InTrash::Unreadable => {
+            let error = fs::symlink_metadata(&item.moved.trashed).err();
+            return error.as_ref().map(refused);
+        }
     }
     if original.parent().is_some_and(missing) || symlinked_folder(item) {
         return Some(UndoOutcome::FolderMissing);

@@ -194,7 +194,7 @@ impl TinySession {
         let unknown = |detail: &str| FfiError::InvalidInput {
             detail: detail.into(),
         };
-        let run = self
+        let mut run = self
             .stored_run(run_id)
             .ok_or_else(|| unknown("no such cleanup to put back from"))?;
         let mut asked: BTreeSet<&str> = item_ids.iter().map(String::as_str).collect();
@@ -208,7 +208,7 @@ impl TinySession {
         if !asked.is_empty() {
             return Err(unknown("an item is not one this cleanup moved"));
         }
-        self.adopt(run);
+        self.adopt(run.clone());
         let mut results = Vec::with_capacity(items.len());
         let mut back = Vec::new();
         for item in items {
@@ -234,10 +234,15 @@ impl TinySession {
             // from the Trash.
             let _ = store.forget(run_id, &back, SystemTime::now());
         }
-        let run = self
-            .clean_put_back_run(run_id.into())
-            .ok_or_else(|| unknown("no such cleanup to put back from"))?;
-        Ok(FfiPutBackReport { results, run })
+        // From this call's own copy: a list read meanwhile may have pushed the
+        // run out of the session, and what moved is always reported.
+        for item in &mut run.kept.items {
+            item.put_back |= back.contains(&item.id);
+        }
+        Ok(FfiPutBackReport {
+            results,
+            run: run_now(run.kept),
+        })
     }
 
     /// Keeps what a run left in the Trash. Returns the run's ID, or `None`

@@ -36,8 +36,8 @@ const VERSION: u32 = 1;
 pub const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// Far more than a month of daily cleans; the oldest go first.
 const MAX_RUNS: usize = 200;
-/// Items and what they carried; keeps the file well under what `JsonFile`
-/// reads back.
+/// Items and what they carried. Long paths can still pass what `JsonFile`
+/// reads back, so the size in bytes is checked too.
 const MAX_ITEMS: usize = 10_000;
 
 /// One item a run moved to the Trash.
@@ -247,10 +247,16 @@ impl PutBackStore {
         while runs.len() > 1 && runs.iter().map(size).sum::<usize>() > MAX_ITEMS {
             runs.remove(0);
         }
-        self.file.write(&Document {
+        let mut document = Document {
             version: VERSION,
             runs,
-        })
+        };
+        // A single run past the limit is refused by the write, which leaves
+        // the file as it was.
+        while document.runs.len() > 1 && !JsonFile::fits(&document)? {
+            document.runs.remove(0);
+        }
+        self.file.write(&document)
     }
 }
 
@@ -260,10 +266,15 @@ fn is_recent(run: &Run, now: SystemTime) -> bool {
         .map_or(true, |age| age <= KEPT_FOR)
 }
 
-/// The Trash folder is there and the item is not.
+/// The Trash folder is there, on the item's own volume, and the item is not.
 fn is_gone(item: &Item) -> bool {
     let missing = |path: &Path| fs::symlink_metadata(path).is_err_and(|error| is_missing(&error));
-    missing(&item.trashed) && item.trashed.parent().is_some_and(|trash| !missing(trash))
+    let Some(trash) = item.trashed.parent() else {
+        return false;
+    };
+    missing(&item.trashed)
+        && !missing(trash)
+        && volume_uuid(trash).is_some_and(|volume| volume == item.volume)
 }
 
 fn stored(item: &KeptItem) -> Option<Item> {

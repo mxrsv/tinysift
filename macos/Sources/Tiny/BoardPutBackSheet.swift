@@ -173,6 +173,8 @@ struct BoardPutBackSheetHost: View {
     let run: String?
     /// Another app was in front, Finder with its Trash window perhaps: the items are looked for again.
     @State private var returns = 0
+    /// It was in front while a press ran, whose reads are dropped: looked for once the press ends.
+    @State private var returnedMidPress = false
 
     private struct Reading: Equatable {
         let run: String?
@@ -191,7 +193,14 @@ struct BoardPutBackSheetHost: View {
                                           trailBack: { state.boardBack(steps: $0) }))
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in returns += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if state.putBack.isWorking { returnedMidPress = true } else { returns += 1 }
+        }
+        .onChange(of: state.putBack.isWorking) { _, working in
+            guard !working, returnedMidPress else { return }
+            returnedMidPress = false
+            returns += 1
+        }
         .task(id: Reading(run: run, returns: returns)) {
             guard let run else {
                 for run in state.putBack.shown { await state.putBack.read(run) }

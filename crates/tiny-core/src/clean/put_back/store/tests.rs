@@ -270,3 +270,35 @@ fn pruning_and_clearing_leave_no_name_behind() {
     assert!(!fs::read_to_string(home.file()).unwrap().contains(".Trash"));
     assert!(home.listed().is_empty());
 }
+
+/// Another disk at the same place has a Trash of its own, which says nothing
+/// about this item.
+#[test]
+fn another_volume_at_its_place_does_not_end_an_item() {
+    let home = Home::new();
+    home.store
+        .add(&home.run("one", 0, &["a"]), home.now)
+        .unwrap();
+    home.rewrite(|d| d["runs"][0]["items"][0]["volume"] = "another".into());
+    fs::remove_file(home.root.join(".Trash/a")).unwrap();
+    home.store.prune(home.now).unwrap();
+    let text = fs::read_to_string(home.file()).unwrap();
+    assert!(text.contains("another"), "kept for its own disk: {text}");
+}
+
+/// What is written can always be read back: the oldest runs go first, and a
+/// run too large on its own leaves the file as it was.
+#[test]
+fn a_list_too_large_to_read_back_is_never_written() {
+    let home = Home::new();
+    let heavy = |id: &str, file: &str, megabytes: usize| {
+        let mut run = home.run(id, 0, &[file]);
+        run.items[0].trashed.apps = vec!["x".repeat(megabytes << 20)];
+        run
+    };
+    home.store.add(&heavy("one", "a", 9), home.now).unwrap();
+    home.store.add(&heavy("two", "b", 9), home.now).unwrap();
+    assert_eq!(names(&home.listed()), ["two"]);
+    assert!(home.store.add(&heavy("three", "c", 17), home.now).is_err());
+    assert_eq!(names(&home.listed()), ["two"]);
+}

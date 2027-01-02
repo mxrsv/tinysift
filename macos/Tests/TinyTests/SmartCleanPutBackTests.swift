@@ -273,5 +273,11 @@ import TinyEngine
         try check(!off.offersPutBack && off.putBackLine == nil && off.trashStep == BoardResult.stepText(CleanCopy.bytes(2 * gb)), "as before: \(off)")
         state.openPutBack()
         try check(state.boardSheet == .result, "and no way in")
+        SmartCleanPutBackSwitch.override = true
+        state.openPutBack()
+        try check(state.boardSheet == .putBack(run: "b1"), "open while it is on")
+        SmartCleanPutBackSwitch.override = false
+        state.devFlagsChanged()
+        try check(state.boardSheet?.kind != .putBack, "switched off, its sheet goes too")
     }
 }
