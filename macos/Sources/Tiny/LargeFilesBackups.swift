@@ -115,9 +115,10 @@ enum LargeFilesBackupCopy {
         guard others.isEmpty else {
             let lead = backups.count == 1 ? "One of them is \(article(first)) backup. " : "\(backups.count) of them are device backups. "
             let only = others.filter { $0.groupKind == .onlyCopy }.count
-            let also = only == 0 ? "" : "\n\n\(LargeFilesCopy.files(only)) may be your only copy too."
+            let also = [LargeFilesCopy.hiddenPicks(items, hidden: hidden).trimmingCharacters(in: .whitespaces),
+                        only == 0 ? "" : "\(LargeFilesCopy.files(only)) may be your only copy too."].filter { !$0.isEmpty }.joined(separator: " ")
             return ConfirmationCopy(title: "Move \(count(items.count, of: items)) to the Trash?",
-                                    message: lead + warning + "\n\n" + LargeFilesCopy.named(others, hidden: hidden) + also,
+                                    message: lead + warning + "\n\n" + LargeFilesCopy.named(others, hidden: hidden) + (also.isEmpty ? "" : "\n\n" + also),
                                     confirmLabel: "Move to Trash", isDestructive: false, note: spaceNote, rows: rows)
         }
         let what = backups.count == 1 ? "this \(device(first)) backup" : "\(backups.count) iPhone and iPad backups"

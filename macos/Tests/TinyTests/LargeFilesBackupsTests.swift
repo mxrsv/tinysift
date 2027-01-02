@@ -109,6 +109,8 @@ import TinyEngine
         try check(copy.title == "Move 2 items to the Trash?" && copy.rows.map(\.id) == ["b2"], "\(copy.title) \(copy.rows)")
         try check(copy.message.hasPrefix("One of them is an iPad backup. It may be the only copy of this iPad’s") && copy.message.contains("trip · "), copy.message)
         try check(!copy.message.contains("frees") && copy.message.hasSuffix("1 file may be your only copy too."), "no figure for the files alone: \(copy.message)")
+        let hidden = LargeFilesCopy.confirmation([video, pad], hidden: ["o1"])
+        try check(hidden.message.contains("1 of these is hidden by the current filter."), "hidden picks are counted over the whole move: \(hidden.message)")
         try check(LargeFilesCopy.confirmation([video]).rows.isEmpty, "files alone keep their dialog")
     }
 
