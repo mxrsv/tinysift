@@ -266,16 +266,21 @@ struct BoardFindSpaceContinue: View {
 
     var body: some View {
         HStack(spacing: Theme.Space.s3) {
-            GeometryReader { box in
-                ZStack(alignment: .leading) {
-                    Theme.Look.Board.tileTrack
-                    Theme.Look.Board.action.frame(width: min(1, Double(sheet.picked) / Double(max(sheet.goal, 1))) * box.size.width)
+            if !sheet.isDone {
+                GeometryReader { box in
+                    ZStack(alignment: .leading) {
+                        Theme.Look.Board.tileTrack
+                        Theme.Look.Board.action.frame(width: min(1, Double(sheet.picked) / Double(max(sheet.goal, 1))) * box.size.width)
+                    }
+                    .clipShape(Capsule())
                 }
-                .clipShape(Capsule())
+                .frame(width: BoardLayout.FindSpace.small.width, height: BoardLayout.FindSpace.small.height)
+                // A press on the bar or the words is the field's: it opens Search.
+                .allowsHitTesting(false)
             }
-            .frame(width: BoardLayout.FindSpace.small.width, height: BoardLayout.FindSpace.small.height)
             Text(sheet.content == .picking ? "\(sheet.pickedText) of \(sheet.goalText)" : sheet.headline)
                 .font(.scaled(.label)).numerals().foregroundStyle(Theme.Look.Board.label).lineLimit(1)
+                .allowsHitTesting(false)
             BoardActionButton(title: sheet.isDone ? "See Result" : "Continue") { resume() }
             if let putAway {
                 BoardSheetButton(symbol: "xmark", label: "Put away", action: putAway).help("Put away")

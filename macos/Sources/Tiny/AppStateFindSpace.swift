@@ -390,9 +390,10 @@ extension AppState {
     }
 
     /// The sheet's Close. A result has been read, so it goes with the sheet, and so does a goal with nothing picked; picks stay for the
-    /// board's Continue.
+    /// board's Continue, those without a card until the next scan too, and a goal whose scan waits for Full Disk Access stays for it.
     func closeFindSpace() {
-        if !findSpace.isOpen || findSpaceLine() == nil { findSpace.putAway() }
+        let isIdle = findSpaceLine() == nil && findSpace.picked.isEmpty && permissions.pendingScan != .findSpace
+        if !findSpace.isOpen || isIdle { findSpace.putAway() }
         boardSheet = nil
     }
 }

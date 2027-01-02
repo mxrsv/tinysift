@@ -144,6 +144,12 @@ import TinyEngine
         try check(!rig.state.findSpaceItems().isEmpty && picked(rig).isEmpty, "cards, and none picked")
         rig.state.closeFindSpace()
         try check(rig.state.findSpaceLine() == nil && !rig.state.findSpace.hasLine, "the board says nothing of it")
+        // Its first scan waits for Full Disk Access: the goal stays for it, with no line.
+        rig.state.openFindSpace(50 * gb)
+        rig.state.permissions.allowAccess(thenScan: .findSpace)
+        rig.state.closeFindSpace()
+        try check(rig.state.findSpace.isOpen && rig.state.findSpaceLine() == nil, "the scan keeps its goal")
+        rig.state.permissions.scanWithoutAccess()
         // Closed while it still looks: the line stands for the scan, and goes with it.
         await rig.largeFiles.use([file(NSHomeDirectory() + "/Movies/film.mov", 30)])
         rig.state.openFindSpace(50 * gb)

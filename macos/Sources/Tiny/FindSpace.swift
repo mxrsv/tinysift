@@ -146,7 +146,7 @@ final class FindSpaceState {
     var keptGoal: UInt64? { (defaults.object(forKey: Self.goalKey) as? Int).flatMap { $0 > 0 ? UInt64($0) : nil } }
     var isFinding: Bool { scan.phase == .running }
     var isBusy: Bool { phase == .asking || phase == .cleaning }
-    /// The board says so while the sheet is closed: picks to go on with, a run, or a result nobody has read.
+    /// The board may have something to say of it while the sheet is closed; `AppState.findSpaceLine` says what, nothing with no pick.
     var hasLine: Bool { goal != nil }
     /// A goal to go on with.
     var isOpen: Bool {
