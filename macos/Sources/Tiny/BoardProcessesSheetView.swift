@@ -169,7 +169,7 @@ private struct BoardProcessesLaneView: View {
                             .truncationMode(.tail)
                     }
                     if let heat = lane.heat {
-                        (Text("Thermal state ").foregroundStyle(Theme.Look.Board.caption)
+                        (Text("Heat ").foregroundStyle(Theme.Look.Board.caption)
                             + Text(heat.word).fontWeight(.semibold).foregroundStyle(heat.severity.lookInk))
                             .font(.scaled(.label)).lineLimit(1)
                     }

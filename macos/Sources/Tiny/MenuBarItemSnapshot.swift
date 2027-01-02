@@ -19,8 +19,8 @@ private struct MenuBarItemSheet: View {
 
     static let zoom: CGFloat = 2
     private static let pairs: [(title: String, readings: [MenuBarReading])] = [
-        ("CPU + RAM", [.cpu, .ram]), ("Network + Free disk", [.network, .freeDisk]),
-        ("Agent limit + Battery", [.agentLimit, .battery]), ("CPU + Thermal", [.cpu, .thermal])
+        ("CPU + Memory", [.cpu, .ram]), ("Network + Free disk", [.network, .freeDisk]),
+        ("Agent limit + Battery", [.agentLimit, .battery]), ("CPU + Heat", [.cpu, .thermal])
     ]
     private static let columns = ["Normal", "Warning", "Unmeasured", "Widest"]
 
@@ -89,7 +89,7 @@ enum MenuBarReadingFixture {
             return MenuBarReadingValue(reading: .cpu, label: "CPU", value: none ? nil : pick("23%", "97%", "100%"),
                                        severity: pick(.normal, .critical, .critical))
         case .ram:
-            return MenuBarReadingValue(reading: .ram, label: "RAM", value: none ? nil : pick("13.1 GB", "15.6 GB", widestMemory),
+            return MenuBarReadingValue(reading: .ram, label: "MEMORY", value: none ? nil : pick("13.1 GB", "15.6 GB", widestMemory),
                                        severity: pick(.normal, .warning, .warning))
         case .network:
             return MenuBarReadingValue(reading: .network, label: nil, value: none ? nil : pick("2.4 MB/s", "18.7 MB/s", "812.4 MB/s"),
@@ -104,7 +104,7 @@ enum MenuBarReadingFixture {
             return MenuBarReadingValue(reading: .battery, label: "BAT", value: none ? nil : pick("86%", "8%", "100%"),
                                        charging: data != 1)
         case .thermal:
-            return MenuBarReadingValue(reading: .thermal, label: "THERMAL", value: pick("Normal", "Serious", "Critical"),
+            return MenuBarReadingValue(reading: .thermal, label: "HEAT", value: pick("Normal", "Serious", "Critical"),
                                        severity: pick(.normal, .warning, .critical))
         }
     }

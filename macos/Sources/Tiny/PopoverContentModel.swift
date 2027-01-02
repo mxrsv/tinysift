@@ -116,7 +116,7 @@ struct ProcessPopoverModel: Equatable, Sendable {
         case .memory:
             let share: Double? = if let memoryNow, let totalMemory, totalMemory > 0 { Double(memoryNow) / Double(totalMemory) } else { nil }
             stats = [PopoverStat(label: "5 min", value: change ?? "—"),
-                     PopoverStat(label: "Of RAM", value: share.map { ResourceFormat.share($0) } ?? "—")]
+                     PopoverStat(label: "Of total", value: share.map { ResourceFormat.share($0) } ?? "—")]
             other = PopoverStat(label: "CPU", value: [cpuNow.map { "\(cpuFigure($0))%" }, cpu?.peak.map { "peak \(cpuFigure($0))% in 5 min" }]
                 .compactMap { $0 }.joined(separator: " · "))
         }

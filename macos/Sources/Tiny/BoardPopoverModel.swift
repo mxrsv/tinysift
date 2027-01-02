@@ -74,7 +74,7 @@ struct BoardCPUPopover: Equatable {
     let rows: [BoardPopoverRow]
     /// Before the first process sample, what the rows' place says instead (`AppState.unsampledWords`).
     let waiting: String?
-    /// `Thermal state Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
+    /// `Heat Serious` while the Mac is hot, so a hot Mac's toast opens where its state shows (menubar-toasts T11); nil while
     /// it is not.
     let heat: Heat?
     /// The range control under the chart; nil while the app history is off (D372).

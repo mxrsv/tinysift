@@ -108,7 +108,7 @@ struct MenuBarBoard: Equatable {
     }
 
     /// The AGENTS row within four units, with both limits (M32): two limits fill it, each naming its own tool's sessions beside its label; one limit leaves
-    /// its second half to the board's Sessions tile, and with no limit that tile stands alone. With two limits, a third tool's sessions
+    /// its second half to the board's Agents tile, and with no limit that tile stands alone. With two limits, a third tool's sessions
     /// are on the Agents sheet only, which either tile opens.
     static func limitsRow(limits: [BoardAgents.Limit], sessions: [BoardAgents.Session], warnings: ActiveWarnings) -> [BoardTileContent] {
         var tiles = limitTiles(limits, slots: rowUnits / 2, warnings: warnings)

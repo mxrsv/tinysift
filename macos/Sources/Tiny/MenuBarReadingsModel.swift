@@ -28,12 +28,21 @@ enum MenuBarReading: String, CaseIterable, Sendable {
     var title: String {
         switch self {
         case .cpu: "CPU"
-        case .ram: "RAM"
+        case .ram: "Memory"
         case .network: "Network"
         case .freeDisk: "Free disk"
         case .agentLimit: "Agent limit"
         case .battery: "Battery"
-        case .thermal: "Thermal"
+        case .thermal: "Heat"
+        }
+    }
+
+    /// Other words people type for it in search.
+    var searchWords: [String] {
+        switch self {
+        case .ram: ["ram"]
+        case .thermal: ["thermal", "temperature"]
+        case .cpu, .network, .freeDisk, .agentLimit, .battery: []
         }
     }
 
@@ -42,10 +51,10 @@ enum MenuBarReading: String, CaseIterable, Sendable {
     var label: String? {
         switch self {
         case .cpu: "CPU"
-        case .ram: "RAM"
+        case .ram: "MEMORY"
         case .freeDisk: "FREE"
         case .battery: "BAT"
-        case .thermal: "THERMAL"
+        case .thermal: "HEAT"
         case .network, .agentLimit: nil
         }
     }

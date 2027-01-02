@@ -127,7 +127,7 @@ import TinyEngine
         let cpu = try value(.cpu)
         try check(cpu.label == "CPU" && cpu.value == "34%", "CPU: label and the whole Mac's percent")
         let ram = try value(.ram)
-        try check(ram.label == "RAM" && ram.value == "\(LookOverviewModel.gigabytes(Double(6 * gibibyte))) GB" && ram.value?.hasSuffix(" GB") == true, "RAM: the RAM page's figure")
+        try check(ram.label == "MEMORY" && ram.value == "\(LookOverviewModel.gigabytes(Double(6 * gibibyte))) GB" && ram.value?.hasSuffix(" GB") == true, "RAM: the RAM page's figure")
         let network = try value(.network)
         try check(network.label == nil && network.value == ResourceFormat.rate(1_200_000, unit: .bytes) && network.secondary == ResourceFormat.rate(100_000, unit: .bytes), "Network: download over upload in MO2's unit, no label")
         var bits = all
@@ -141,7 +141,7 @@ import TinyEngine
         let bat = try value(.battery)
         try check(bat.label == "BAT" && bat.value == "80%" && bat.charging, "BAT: percent, bolt while charging")
         let thermal = try value(.thermal)
-        try check(thermal.label == "THERMAL" && thermal.value == "Fair", "THERMAL: macOS's state")
+        try check(thermal.label == "HEAT" && thermal.value == "Fair", "HEAT: macOS's state")
         for (level, word) in [(ThermalLevel.nominal, "Normal"), (.fair, "Fair"), (.serious, "Serious"), (.critical, "Critical")] {
             var heat = all
             heat.thermal = level

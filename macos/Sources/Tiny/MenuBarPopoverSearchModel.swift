@@ -136,7 +136,7 @@ struct PopoverSearchCard: Equatable, Sendable {
         return PopoverSearchMeasure(figure: app.cpuFigure(cores: cores), share: min(1, max(0, ofMac / 100)), line: line)
     }
 
-    /// `3.8 GB`, `15.8% of 24 GB`: the share as the window's `Of RAM` prints it. Memory too small for its decimal reads `<0.1%`.
+    /// `3.8 GB`, `15.8% of 24 GB`: the share as the window's `Of total` prints it. Memory too small for its decimal reads `<0.1%`.
     private static func memory(_ app: PopoverSearchApp, total: UInt64?) -> PopoverSearchMeasure {
         guard let total else { return PopoverSearchMeasure(figure: app.memoryFigure, share: nil, line: nil, hasBar: false) }
         guard let bytes = app.memoryBytes else { return PopoverSearchMeasure(figure: nil, share: nil, line: nil) }

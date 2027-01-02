@@ -342,11 +342,11 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   `Logo` is the style. In the item (owner, 2026-12-15, spec [menubar-board](docs/specs/2026-12-14-menubar-board.md) M11 to M27;
   it replaced a small label over each value, a divider and a warning triangle, then a ring of each figure's share) a reading is one
   line: its own 14 pt icon, then its value at the `label` step (12.6 pt) with tabular figures, regular weight. The icon is the one
-  its page wears in the sidebar and in Settings (CPU `cpu`, RAM `memorychip`, Free disk `internaldrive`, Battery a battery filled to
-  its charge in quarters, Thermal a thermometer), Agent limit's is its tool's logo, and Network keeps its two stacked rates with
+  its page wears in the sidebar and in Settings (CPU `cpu`, Memory `memorychip`, Free disk `internaldrive`, Battery a battery filled to
+  its charge in quarters, Heat a thermometer), Agent limit's is its tool's logo, and Network keeps its two stacked rates with
   no icon (`MenuBarItemImage.symbolName`). Everything is the menu bar's ink, so the image is a
   template while nothing warns; the state colour appears only for a warning or critical, taken from the app's own severity (CPU,
-  memory pressure, disk, the popover's limit rule, Thermal) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
+  memory pressure, disk, the popover's limit rule, Heat) and never a new cut-off, in `Theme.MenuBarItem`'s tones (darker on a
   light bar). A reading in warning colours its icon and value and puts a 5 pt dot, cut out of the bar by 1 pt, on its icon's
   top-right corner. The startup disk almost full puts the orange dot on the logo's corner; in `Numbers` it adds
   nothing, because the item shows only the readings the person chose (owner, 2026-12-16, M28): the disk's alert toast says it, and the
@@ -1057,7 +1057,7 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
 - **Edit Board** edits in place from the "…" menu, the rows staying where they stand (spec D262): the top bar shows Edit Board, Reset Board and Done; a tile gets "−"
   and drags within its own strip; rows reorder with their label's arrows; hidden tiles wait in a HIDDEN tray with "+";
   a right click offers Move Left, Move Right and Hide. An AGENTS limit tile and the
-  Sessions tile are editable (D122, D261); the tile that says no agent runs hides and comes back with Sessions. Smart Clean has no
+  Agents tile are editable (D122, D261); the tile that says no agent runs hides and comes back with it. Smart Clean has no
   "−", so Clean always keeps a way to scan (D58). A tile drags anywhere in its tab. Reset Board acts at once with no confirmation and turns into Undo Reset in
   the same place until Done (D57, D121). Tiles keep full opacity while editing; the approved render "Sift — Edit Board"
   dims them, and the spec wins (D120). The "−", "+" and arrow
@@ -1080,7 +1080,7 @@ which hold here in the released app.
   at the same height.
 - **Tiles.** The board's tiles and figures from the same derivations. Smart Clean has no bar (M17); it
   opens Review in the window, so before a scan it reads `No cleanup scan yet`. Disk is 2x with a
-  10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: two limits, or one and the Sessions tile.
+  10 × 5 grid of 4 pt dots, one per 2% used (inferred). The AGENTS row fits four units: two limits, or one and the Agents tile.
 - **Refresh (owner, 2026-12-29, M32 to M35).** Smart Clean takes the board's blue while its
   scan has something ticked, and the board's gray Scan Again over a scan from before this launch. The AGENTS row shows two limits; a tool's sessions are a dot and two words at the end of its label's row (green
   with `N working`, an empty ring with `N idle`), and the reset is an arrow and a time at the end of the caption's line. A Top apps row
