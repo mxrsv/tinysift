@@ -197,6 +197,7 @@ struct BoardTile: View {
                         HStack(spacing: BoardLayout.gap * scale) {
                             valueSlot.layoutPriority(1)
                             BoardTileMarksView(marks: marks).frame(maxWidth: .infinity, alignment: .trailing)
+                                .opacity(content.figureWaits ? Theme.Look.Board.dimmedFigure : 1)
                         }
                     } else {
                         valueSlot

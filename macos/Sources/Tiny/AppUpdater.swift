@@ -227,6 +227,11 @@ import TinyEngine
 #if !TINY_LOGIC_CHECKS
         // Never from the checks' binary: it would read and write the person's own lists.
         if let store = KeptListStore.standard() { state.keepLists(in: store) }
+        state.keepMemory()
+#if TINY_SNAPSHOTS
+        // `launch-tiles.log` times one tab a launch: this opens on the tab it times.
+        if let page = ProcessInfo.processInfo.environment["TINY_BOARD_PAGE"].flatMap(BoardPage.init(rawValue:)) { state.boardPage = page }
+#endif
 #endif
         // The total cleaned on tinysift.app: release builds only, while the Clean setting is on.
         let cleanedTotal = CleanStatsReporter(isOn: { [settings = state.settings] in settings.addsToCleanedTotal })

@@ -548,6 +548,11 @@ struct BoardApps: Equatable {
     static let updating = "Updating…"
     static let installing = "Installing…"
 
+    init(tiles: [BoardTileContent], manage: [BoardTileContent]) {
+        self.tiles = tiles
+        self.manage = manage
+    }
+
     /// A list read on its own: not read yet, failed, or its count.
     enum Count: Equatable {
         case reading, failed, count(Int)
@@ -605,7 +610,7 @@ struct BoardApps: Equatable {
             if run.count == nil, applications.figure == nil { applications.state = .value(run.short) }
         }
         let login = AppState.Screen.loginItems
-        var items = BoardTileContent(id: "login-items", label: login.title, glyph: .symbol(login.icon), width: .one, state: .warming,
+        var items = BoardTileContent(id: Self.loginItemsID, label: login.title, glyph: .symbol(login.icon), width: .one, state: .warming,
                                      target: .screen(.loginItems))
         switch loginItemsOn {
         case .reading: break
@@ -642,6 +647,7 @@ struct BoardApps: Equatable {
     }
 
     static let updatesID = "updates"
+    static let loginItemsID = "login-items"
     static let upToDate = "Up to date"
     static let notCheckedYet = "Not checked yet"
 

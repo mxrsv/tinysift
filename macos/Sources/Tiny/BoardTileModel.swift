@@ -202,6 +202,9 @@ struct BoardTileContent: Equatable, Identifiable {
         }
     }
 
+    /// The figure stands in for one still being read.
+    var figureWaits: Bool { if case .rescanning = state { true } else { false } }
+
     /// The line under the value slot: the caption, or the state's words where the state has them.
     var captionText: String? {
         switch state {

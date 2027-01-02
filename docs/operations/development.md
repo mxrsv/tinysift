@@ -144,7 +144,7 @@ ditto "macos/.build/TinySift Canary.app" "/Applications/TinySift Canary.app"
   logo. The Claude limits tap's folder (`~/Library/Application Support/TinySift`) is shared with every build.
 - It compiles `TINY_UNRELEASED`, which turns on the switches of features not yet on for release (the Docker sheet,
   agent worktrees on the Projects sheet, the scheduled Clean, `Clean for me` when space runs low, folders found by name in the uninstall review,
-  Put Back after a Smart Clean;
+  Put Back after a Smart Clean, the board's last readings at launch and a scan as a sheet opens;
   the Develop menu turns them off), and leaves out the snapshot scenes, fixtures and smoke hooks.
 - It has no update feed, so the released app never replaces it: rebuild it to move it forward. Its version is the last
   `app-v*` tag and its build number the commit count; set `TINY_VERSION` or `TINY_BUILD_NUMBER` to override them.

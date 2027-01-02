@@ -382,6 +382,8 @@ final class AppState {
     @ObservationIgnored private(set) var sessionsVersion = 0
     /// True once the sessions were read a first time. The process list arrives before their folders, so an empty list says nothing until then.
     private(set) var sessionsRead = false
+    /// The sessions a launch's first list holds, until they are read: how many, never which of them work.
+    private(set) var openingSessions: [AgentSession]?
     /// The sessions of the tools that are on (AT1): the one list every screen, the popover and the alerts read, so a tool switched
     /// off leaves them at once, before the next sample.
     var agentSessions: [AgentSession] {
@@ -438,6 +440,10 @@ final class AppState {
     /// When the list was scanned that `Reset all settings` deleted while its page still shows it: that scan is never stored again.
     @ObservationIgnored var foundForgotten: [String: Date] = [:]
     @ObservationIgnored var keptListExpiry: Task<Void, Never>?
+    /// What the board's other tiles said last, kept across launches beside the lists (`LaunchMemory.swift`).
+    var launchMemory: LaunchMemory?
+    /// The tools whose sheet already scanned again by itself in this launch.
+    @ObservationIgnored var rescannedOnOpen: Set<RunningScan> = []
     private static let claudeOfferKey = "claudeLimitsOfferCollapsed"
     /// Where the Agents screen should open when something outside it sends the user there; the screen consumes and clears it.
     var agentsOpening: AgentsOpening?
@@ -1110,6 +1116,8 @@ final class AppState {
         if windowChanged || next.any != previous.any {
             visibleInterval += 1
             popoverFresh = false
+            // A launch hidden between its sample and its sessions' folders would show this count again, hours old.
+            openingSessions = nil
         }
         if windowChanged {
             snapshotIsCurrent = false
@@ -1376,6 +1384,8 @@ final class AppState {
         // A read that follows the last one by less than a totals tick measures CPU over that sliver (an action, a selection, a queued
         // refresh); so does one after a pause or a warm-up. Such a list is shown, but the next tick reads again instead of waiting 25 s.
         var listed = false, listedOver: TimeInterval?
+        // A launch looks at the ports beside its first lists: a slow look must not hold them back.
+        var openingPorts: Task<Void, Never>?
         var shortWindow = resumed || lastListStart.map { started - $0 < Double(settings.refreshInterval) } ?? false
         do {
             // A discarded sample restarts the CPU deltas; the engine spaces the next one.
@@ -1390,8 +1400,17 @@ final class AppState {
             var (result, over) = try await listForHistory()
             // A list that has not measured CPU yet (a fresh session) reads again 0.25 s later, twice at most, rather than showing no CPU
             // until the third 25 s read.
+            // A launch's first figures do not wait for it, and leave with a launch that ends before its sample.
+            let opening = sampledAt == nil && ReadyAtLaunchSwitch.isOn
+            defer { if opening, sampledAt == nil { (systemUsage, openingSessions) = (nil, nil) } }
             for _ in 0..<Self.warmUpReads where !result.cpuMeasured {
                 shortWindow = true
+                if opening {
+                    try Task.checkCancellation()
+                    guard interval == visibleInterval else { return }
+                    showOpening(result)
+                    if openingPorts == nil { openingPorts = Task { await probePorts(interval: interval) } }
+                }
                 try await Task.sleep(for: .milliseconds(250))
                 guard interval == visibleInterval else { return }
                 (result, over) = try await listForHistory()
@@ -1415,6 +1434,18 @@ final class AppState {
         else { detailLoading = false }
         guard interval == visibleInterval else { return }
         observeStatsFacts()
+        if let openingPorts { await withTaskCancellationHandler { await openingPorts.value } onCancel: { openingPorts.cancel() } }
+        await probePorts(interval: interval)
+    }
+
+    /// What a launch's list already tells while CPU per process is still being measured: memory from the first, the machine's CPU and
+    /// network from the second, and how many sessions are open. The list itself, and who works, wait for `apply`.
+    private func showOpening(_ snapshot: FfiProcessSnapshot) {
+        systemUsage = snapshot.systemUsage
+        if readsAgents { openingSessions = AgentSessions.make(snapshot.processes, workingDirectories: [:], tools: settings.agentToolsOn) }
+    }
+
+    private func probePorts(interval: Int) async {
         let now = ProcessInfo.processInfo.systemUptime
         // Only the screens that show ports, and search, read them; the first tick back on one probes at once.
         guard screen.showsPorts || searchIsShowing else { portsDue = true; return }
@@ -1538,7 +1569,7 @@ final class AppState {
         sampledSessions = AgentSessions.make(rows, workingDirectories: folders, tools: tools)
         agentGeneration = sample
         // This runs after a failed list too, over the rows of the last good one: with none yet, nothing was read.
-        if !sessionsRead, sampledAt != nil { sessionsRead = true }
+        if !sessionsRead, sampledAt != nil { (sessionsRead, openingSessions) = (true, nil) }
         // Core remembers the repos these sessions work in, only when the set of sessions changes and without running git (FU39).
         if projectsReadWorktrees { worktrees.remember(sampledSessions) }
         // `apply` read the panel's members before these sessions replaced the last ones: a session's panel reads this list's processes.

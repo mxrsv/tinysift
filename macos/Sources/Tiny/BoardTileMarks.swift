@@ -64,7 +64,12 @@ struct BoardTileMarks: Equatable {
 extension BoardTileContent {
     /// What the tile draws of its marks: only beside a figure that stands alone on its line, on a tile wide enough for both.
     var shownMarks: BoardTileMarks? {
-        guard !tall, width != .one, graphic == nil, progress == nil, case .value = state else { return nil }
-        return marks
+        guard !tall, width != .one, graphic == nil, progress == nil else { return nil }
+        switch state {
+        case .value: return marks
+        // The last launch's figure keeps its icons until the new one is in.
+        case .rescanning where fromLastScan: return marks
+        default: return nil
+        }
     }
 }

@@ -490,6 +490,7 @@ struct BoardLargeFilesSheetHost: View {
             }
         }
         .scanEndsTrashFreed(state, scanning: files.isScanning)
+        .rescansOnOpen(.largeFiles, state)
         // R9: the Finder probe runs when a move's line appears, so a switched-off Finder shows before Empty Trash is pressed.
         .task(id: files.lastMove?.moved) { if files.lastMove != nil { _ = permissions?.refresh([.finderAutomation]) } }
     }

@@ -55,7 +55,10 @@ import CoreServices
             "windowsAt3s=\(NSApp.windows.count)[\(NSApp.windows.map { "visible=\($0.isVisible)" }.joined(separator: ","))]",
         ]).joined(separator: " ") + "\n"
         fields = []
-        let url = Self.url
+        Self.append(line, to: Self.url)
+    }
+
+    private static func append(_ line: String, to url: URL) {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: url.path) { try Data().write(to: url) }
@@ -66,6 +69,37 @@ import CoreServices
         } catch {
             NSLog("TinySift: launch log not written: %@", error.localizedDescription)
         }
+    }
+
+    // MARK: How soon the tiles have content
+
+    /// What a tile shows: `waiting` for its first reading, `last` from before this launch, or `now`.
+    static func standings(_ tiles: [BoardTileContent]) -> [String: String] {
+        Dictionary(tiles.map { tile in
+            let waits = tile.loads || tile.awaitsDetail && tile.detail == nil
+            return (tile.id, waits ? "waiting" : tile.fromLastScan || tile.state == .scanning || tile.dimmed ? "last" : "now")
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var standing: [String: String] = [:]
+
+    /// One line in `launch-tiles.log` each time a tile's standing changes, with the milliseconds since the process started.
+    func tiles(_ strip: String, _ now: [String: String]) {
+        let changed = now.filter { standing["\(strip).\($0.key)"] != $0.value }.sorted { $0.key < $1.key }
+        guard !changed.isEmpty else { return }
+        for (id, value) in changed { standing["\(strip).\(id)"] = value }
+        let line = "pid=\(getpid()) ms=\(Self.sinceStart()) remembers=\(ReadyAtLaunchSwitch.isOn) \(strip): "
+            + changed.map { "\($0.key)=\($0.value)" }.joined(separator: " ") + "\n"
+        Self.append(line, to: Self.url.deletingLastPathComponent().appending(path: "launch-tiles.log"))
+    }
+
+    private static func sinceStart() -> Int {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return -1 }
+        let start = info.kp_proc.p_starttime
+        return Int((Date().timeIntervalSince1970 - Double(start.tv_sec) - Double(start.tv_usec) / 1_000_000) * 1_000)
     }
 
     /// A four-character code as the four letters it spells.
@@ -91,5 +125,7 @@ import CoreServices
                windows: [NSWindow], registered: @escaping () -> String) {}
     func note(_ hook: String, _ window: NSWindow?) {}
     func mainWindowAppeared() {}
+    static func standings(_ tiles: [BoardTileContent]) -> Int { 0 }
+    func tiles(_ strip: String, _ now: Int) {}
 }
 #endif

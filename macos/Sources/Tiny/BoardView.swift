@@ -351,7 +351,8 @@ private struct BoardGridHost: View {
     }
 
     private func grid(now: Date) -> some View {
-        BoardGridStrip(strip: strip, tiles: state.boardTiles(strip, now: now), open: open, asked: Bindable(state).boardPopoverAsked) { tile, close in
+        let tiles = state.boardTiles(strip, now: now)
+        return BoardGridStrip(strip: strip, tiles: tiles, open: open, asked: Bindable(state).boardPopoverAsked) { tile, close in
             if case .popover(let kind)? = tile.target {
                 BoardReadingPopover(state: state, kind: kind, close: close)
             } else if case .detail(let detail)? = tile.target {
@@ -366,6 +367,7 @@ private struct BoardGridHost: View {
                 BoardReasonHost(state: state, tile: tile, close: close)
             }
         }
+        .onChange(of: LaunchLog.standings(tiles), initial: true) { _, now in LaunchLog.shared.tiles(strip.rawValue, now) }
     }
 }
 
@@ -416,7 +418,7 @@ extension AppState {
     fileprivate var boardSystem: BoardSystem {
         let capacity = storage.diskCapacity ?? machine?.disk
         return BoardSystem(usage: systemUsage, capacity: capacity, sampling: sampledAt == nil && listError == nil,
-                    awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press),
+                    awaitsDisk: awaitsDiskReading, trash: BoardTrash.tile(trash.phase, press: trash.press, last: boardMemory?.trash?.value),
                     extras: [BoardMonitor.battery(machine?.battery), BoardMonitor.heat(statsFacts.thermal.level)].compactMap { $0 },
                     measuring: boardMeasuring, diskBar: boardDiskBar(capacity))
     }
@@ -432,16 +434,10 @@ extension AppState {
     private var boardStorage: [BoardTileContent] {
         let capacity = storage.diskCapacity ?? machine?.disk
         var tiles = BoardSystem(usage: nil, capacity: capacity, sampling: false, awaitsDisk: awaitsDiskReading,
-                                trash: BoardTrash.tile(trash.phase, press: trash.press), measuring: boardMeasuring, diskBar: boardDiskBar(capacity)).storage
+                                trash: BoardTrash.tile(trash.phase, press: trash.press, last: boardMemory?.trash?.value), measuring: boardMeasuring, diskBar: boardDiskBar(capacity)).storage
         // As beside SYSTEM's extras: no value moves when a measurement's bar comes.
         for index in tiles.indices where tiles[index].id == "disk" { tiles[index].barLane = true }
         return tiles
-    }
-
-    /// The largest installed apps' bundles, once their sizes are read.
-    private var boardAppIcons: [String] {
-        guard case .loaded(let apps) = uninstall.listing else { return [] }
-        return apps.sorted { ($1.sizeBytes, $0.path) < ($0.sizeBytes, $1.path) }.prefix(BoardGrid.detailApps).map(\.path)
     }
 
     /// Every window of each tool's limits, as the Agents sheet lists them.
@@ -475,7 +471,7 @@ extension AppState {
     fileprivate var boardActivityTiles: [BoardTileContent] {
         let network = BoardMonitor.network(systemUsage, unit: settings.networkUnit, line: machine?.networkLane() ?? .empty,
                                            sampling: sampledAt == nil && listError == nil)
-        let sessions = BoardMonitor.sessions(sessionsRead ? boardSessions : nil, sampling: listError == nil)
+        let sessions = BoardMonitor.sessions(sessionsRead ? boardSessions : nil, opening: openingSessions?.map(\.tool), sampling: listError == nil)
         return (readsAgents ? [sessions] : []) + [network, BoardMonitor.ports(ports)]
     }
 
@@ -499,39 +495,9 @@ extension AppState {
     }
 
     fileprivate var boardApps: BoardApps {
-        let installed: BoardApps.Count = switch uninstall.listing {
-        case .loaded(let apps): .count(apps.count)
-        case .failed: .failed
-        case .idle, .loading, .waiting: LoadingShapes.counted(uninstall.sizing?.count)
-        }
-        // Newer versions from anywhere but Homebrew count once the Applications sheet has looked for them (D322).
-        let others = releases?.found(in: uninstall.sizing ?? uninstall.apps, besides: cask.updates)
-        // None found is only good news once the sources were asked and answered; one dead feed alone does not count (`incomplete`).
-        let none: BoardApps.Updates = others == nil ? .unchecked : releases?.incomplete == true ? .failed : .count(0)
-        func found(_ count: Int) -> BoardApps.Updates { count > 0 ? .count(count) : none }
-        let listed: Int? = if case .loaded(let items) = cask.outdated { items.count } else { nil }
-        let updates = listed.map { $0 + (others ?? 0) } ?? others
-        let outdated: BoardApps.Updates = switch cask.outdated {
-        case .loaded(let items): found(items.count + (others ?? 0))
-        case .failed: others.map { $0 > 0 ? .count($0) : .failed } ?? .failed
-        case .idle, .loading: cask.homebrew == .missing ? found(others ?? 0) : .reading
-        }
-        let on: BoardApps.Count = switch loginItems.phase {
-        case .loaded: .count(loginItems.rows.filter(\.on).count)
-        case .reading: loginItems.readAt == nil ? .reading : .count(loginItems.rows.filter(\.on).count)
-        case .idle: .reading
-        case .failed: .failed
-        }
-        return BoardApps(installed: installed, updates: updates, loginItemsOn: on, run: boardAppsRun, outdated: outdated, partly: updatesPartly,
-                         updateMarks: boardUpdateMarks(updates ?? 0))
-    }
-
-    /// The apps with an update, as the Updates tile's icons (D366).
-    private func boardUpdateMarks(_ count: Int) -> BoardTileMarks? {
-        guard count > 0 else { return nil }
-        let apps = uninstall.sizing ?? uninstall.apps
-        let paths = cask.updates.compactMap(\.appPath) + (releases?.offered(in: apps, besides: cask.updates).map(\.path) ?? [])
-        return BoardTileMarks.updates(paths: paths, apps: apps, count: count)
+        let now = boardAppsReading
+        return BoardApps(installed: now.installed, updates: now.updates, loginItemsOn: now.loginItemsOn, run: boardAppsRun, outdated: now.outdated,
+                         partly: now.partly, updateMarks: now.marks).remembering(boardMemory)
     }
 
     fileprivate var boardAgentTiles: [BoardTileContent] {

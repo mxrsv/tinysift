@@ -121,7 +121,8 @@ struct KeptList: Codable, Equatable, Sendable {
     }
 }
 
-/// `~/Library/Application Support/<bundle id>/last-lists/`, one file per page. Only the four files it names are ever read or removed.
+/// `~/Library/Application Support/<bundle id>/last-lists/`, one file per page and one for the board
+/// (`LaunchMemory`). Only the files it names are ever read or removed.
 struct KeptListStore: Equatable {
     static let folderName = "last-lists"
 
@@ -149,7 +150,9 @@ struct KeptListStore: Equatable {
     }
 
     /// The folder is made for the person alone before anything is written into it, so the file is never readable by another account.
-    func save(_ list: KeptList, for screen: AppState.Screen) throws {
+    func save(_ list: KeptList, for screen: AppState.Screen) throws { try write(JSONEncoder().encode(list), to: file(screen)) }
+
+    func write(_ data: Data, to target: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
@@ -157,8 +160,7 @@ struct KeptListStore: Equatable {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
-        let target = file(screen)
-        try JSONEncoder().encode(list).write(to: target, options: .atomic)
+        try data.write(to: target, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
     }
 

@@ -983,6 +983,11 @@ extension View {
     /// A list from the last scan while the next one runs: dimmed as a kept figure is, still to scroll and open.
     func boardKept(_ kept: Bool) -> some View { opacity(kept ? Theme.Look.Board.dimmedFigure : 1) }
 
+    /// A sheet whose tool was scanned in an earlier launch scans again as it opens (`AppState.rescanOnOpen`), or once Full Disk Access is seen.
+    func rescansOnOpen(_ own: RunningScan, _ state: AppState) -> some View {
+        onChange(of: state.readsEverything, initial: true) { _, _ in state.rescanOnOpen(own) }
+    }
+
     /// On a tool sheet's host, which stays while its faces change: a scan started there ends the freed line, as it ends the tool's own.
     func scanEndsTrashFreed(_ state: AppState, scanning: Bool) -> some View {
         onChange(of: scanning) { _, now in if now { state.emptiedTrash = nil } }

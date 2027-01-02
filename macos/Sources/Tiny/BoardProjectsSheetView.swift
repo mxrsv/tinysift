@@ -444,6 +444,7 @@ struct BoardProjectsSheetHost: View {
             }
         }
         .scanEndsTrashFreed(state, scanning: state.projects.isScanning)
+        .rescansOnOpen(.projects, state)
         .onAppear { _ = state.projects.openSheet() }
         // Behind another sheet or gone: a pressed Move opens no dialog there.
         .onChange(of: state.boardSheet?.kind) { _, kind in if kind != .projects { state.projects.sheetClosed() } }
