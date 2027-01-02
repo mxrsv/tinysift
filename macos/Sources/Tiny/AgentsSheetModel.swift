@@ -51,6 +51,8 @@ struct AgentsSheetModel {
     let off: Bool
     /// The header's caption under `Agents`: `8 sessions · 0 working · 8 idle`, the Sessions tile's words; empty while there is nothing to count.
     let caption: String
+    /// What ended sessions left running, first on the sheet; nil when nothing was.
+    let left: LeftBehindModel?
 
     /// What the sheet's LIMITS strip draws: the limit windows, not the Sessions tile, whose count the header already says.
     var limitTiles: [BoardTileContent] { tiles.filter { $0.id != Self.totalID } }
@@ -64,11 +66,14 @@ struct AgentsSheetModel {
             tiles = []
             empty = off ? LookAgentsStatus.off : LookAgentsStatus.waiting
             caption = ""
+            left = nil
             return
         }
         let counts = AgentsSheetCounts(board)
         empty = board.waiting ? LookAgentsStatus.waiting : counts.live == 0 ? AgentsPresentation.noSessions(on: inputs.tools) : nil
-        caption = board.waiting ? "" : "\(counts.live) \(counts.live == 1 ? "session" : "sessions") · \(counts.working) working · \(counts.idle) idle"
+        left = board.waiting || inputs.left.rows.isEmpty ? nil : inputs.left
+        caption = board.waiting ? "" : ["\(counts.live) \(counts.live == 1 ? "session" : "sessions") · \(counts.working) working · \(counts.idle) idle", left?.caption]
+            .compactMap { $0 }.joined(separator: " · ")
         var total = BoardTileContent(id: Self.totalID, label: "Sessions", glyph: .symbol("terminal"), width: .two,
                                      state: board.waiting ? .warming : .value(String(counts.live)))
         total.caption = "\(counts.working) working · \(counts.idle) idle"

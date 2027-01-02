@@ -18,6 +18,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case spaceGoal = "TinyDevSpaceGoal"
     /// Which app was behind it, in CPU's, Memory's and Battery's popovers (`AppHistorySwitch`).
     case appHistory = "TinyDevAppHistory"
+    /// What agent sessions left running, on the Agents sheet (`LeftBehindSwitch`).
+    case leftBehind = "TinyDevLeftBehind"
 
     var id: String { rawValue }
 
@@ -30,6 +32,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .namedLeftovers: "Leftovers by Name"
         case .spaceGoal: "Space Goal in Search"
         case .appHistory: "Apps Behind the Charts"
+        case .leftBehind: "Processes Agents Left Running"
         }
     }
 }

@@ -154,6 +154,13 @@ public actor Engine {
         }
     }
 
+    /// What each of the given processes runs, in the words a person typed (`next dev` for a `node`). Read-only and ungated; one command line
+    /// read per PID, so ask for each process once.
+    public nonisolated func tasks(_ pids: [UInt32]) async -> [FfiProcessTask] {
+        let session = self.session
+        return await Self.onQueue(Self.telemetryQueue) { session.processTasks(pids: pids) }
+    }
+
     /// Signals one confirmed process. Runs off both the main actor and this actor:
     /// the up to two-second settle must not stall sampling. Core takes no session
     /// gate for a signal, so a running scan never refuses it.

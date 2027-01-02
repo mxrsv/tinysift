@@ -58,6 +58,7 @@ extension Main {
         case agentsSheetLimit = "agents-sheet-limit"
         case agentsSheetUnavailable = "agents-sheet-unavailable"
         case agentsSheetWorst = "agents-sheet-worst"
+        case agentsSheetLeftBehind = "agents-sheet-left-behind"
         // An agent session's popover
         case agentsSheetSessionPopover = "agents-sheet-session-popover"
         case boardSessionPopoverWorst = "board-session-popover-worst"

@@ -9,6 +9,8 @@ protocol ProcessEngine: Sendable {
     func listeners() async throws -> FfiListeners
     /// The folders agent sessions run from, for naming them; a PID that cannot be read has no entry.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String]
+    /// What these processes run (`next dev` for a `node`), for naming what an agent session left; one that is gone has no entry.
+    func tasks(_ pids: [UInt32]) async -> [FfiProcessTask]
     /// The machine's totals without walking processes, read between process reads (SP96); `nil` when the engine has none.
     func totals() async -> FfiSystemUsage?
     /// Only these processes, read for the open detail panel at the totals' pace (DA-core3, SP96); a PID not yet measured says so
@@ -19,6 +21,8 @@ protocol ProcessEngine: Sendable {
 extension ProcessEngine {
     /// An engine that cannot read folders leaves every session's folder unknown.
     func workingDirectories(_ pids: [UInt32]) async -> [UInt32: String] { [:] }
+    /// An engine that cannot read command lines names nothing.
+    func tasks(_ pids: [UInt32]) async -> [FfiProcessTask] { [] }
     /// An engine without a totals read leaves the totals at the last process read's.
     func totals() async -> FfiSystemUsage? { nil }
     /// An engine without a PID read leaves the open panel on the last list read's figures.
@@ -530,7 +534,7 @@ final class AppState {
     let permissions: PermissionsState
     /// The settings store (SW2): one instance, made by the app delegate and shared with every scene.
     let settings: AppSettings
-    @ObservationIgnored private let processEngine: any ProcessEngine
+    @ObservationIgnored let processEngine: any ProcessEngine
     @ObservationIgnored private let limitReader: @Sendable (Set<AgentTool>) -> AgentLimitReads
     /// Asks Anthropic's server for Claude Code's limits; only the app passes one, so no check ever goes online.
     @ObservationIgnored private let claudeServer: ClaudeUsageClient?
@@ -1402,6 +1406,11 @@ final class AppState {
         else { detailLoading = false }
         guard interval == visibleInterval else { return }
         observeStatsFacts()
+        if readsAgents, agentGeneration == listGeneration, let sampledAt {
+            observeLeftBehind(agentSessions, rows: processes, at: sampledAt)
+            await readLeftBehindTasks()
+            guard interval == visibleInterval else { return }
+        }
         let now = ProcessInfo.processInfo.systemUptime
         // Only the screens that show ports, and search, read them; the first tick back on one probes at once.
         guard screen.showsPorts || searchIsShowing else { portsDue = true; return }
@@ -1420,7 +1429,8 @@ final class AppState {
         }
     }
 
-    /// The app history's read while nothing is open (D372). It changes nothing the window shows; a window opened meanwhile reads for itself.
+    /// The app history's read while nothing is open (D372), and what agent sessions run (`leftBehindTick`). It changes nothing the window
+    /// shows; a window opened meanwhile reads for itself.
     func readAppsInBackground() async {
         guard let (result, over) = try? await listForHistory(), !asleep else { return }
         await keepInAppHistory(result, over: over)
@@ -1441,8 +1451,10 @@ final class AppState {
         let roots = readsAgents ? AgentSessions.roots(in: rows, tools: tools).map(\.row.pid) : []
         let folders = roots.isEmpty ? [:] : await processEngine.workingDirectories(roots)
         let sessions = readsAgents ? AgentSessions.make(rows, workingDirectories: folders, tools: tools) : []
-        await appHistory?.add(groups: AppGroups.make(rows, catalog: catalog.descriptors(for: rows)), sessions: sessions,
-                              cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine, over: over)
+        observeLeftBehind(sessions, rows: rows, at: Date(timeIntervalSince1970: TimeInterval(result.sampledAt)))
+        guard let appHistory else { return }
+        await appHistory.add(groups: AppGroups.make(rows, catalog: catalog.descriptors(for: rows)), sessions: sessions,
+                             cores: result.systemUsage.logicalCores.map(Int.init) ?? logicalCores, machine: machine, over: over)
     }
 
     func applyListeners(_ result: FfiListeners) {

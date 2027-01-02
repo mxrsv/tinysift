@@ -634,6 +634,13 @@ actor ScriptedProcessEngine: ProcessEngine {
         folderCalls.append(pids)
         return folders.filter { pids.contains($0.key) }
     }
+    private(set) var taskCalls: [[UInt32]] = []
+    private var tasks: [FfiProcessTask] = []
+    func setTasks(_ tasks: [FfiProcessTask]) { self.tasks = tasks }
+    func tasks(_ pids: [UInt32]) async -> [FfiProcessTask] {
+        taskCalls.append(pids)
+        return tasks.filter { pids.contains($0.pid) }
+    }
     func delayProbe(detail: Bool, fails: Bool, process: FfiProcessInfo) {
         probe = (detail, fails, process)
     }

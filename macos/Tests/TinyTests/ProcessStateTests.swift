@@ -109,6 +109,7 @@ import TinyEngine
             try MonitorGrainsTests.run()
             try LoadingShapesTests.run()
             try await AgentsSheetTests.run()
+            try await LeftBehindTests.run()
             try BoardEditTests.run()
             try await BoardKeysTests.run()
             try await BoardPopoverTests.run()

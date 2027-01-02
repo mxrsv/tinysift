@@ -10,6 +10,7 @@ pub mod pressure;
 mod responsible;
 pub mod role;
 pub mod snapshot;
+pub mod task;
 pub mod terminate;
 pub mod working_dir;
 
@@ -31,6 +32,7 @@ pub use snapshot::{
     runs_from, LoadAverage, PidSampler, ProcessInfo, ProcessKey, ProcessSnapshot, Sampler,
     SystemUsage,
 };
+pub use task::ProcessTask;
 pub use terminate::{
     identity_alive, refusal, refusal_with_context, terminate, Refusal, TerminateKind,
     TerminateOutcome, TerminateTarget,
