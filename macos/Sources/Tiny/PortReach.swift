@@ -55,15 +55,21 @@ struct PortReach: Equatable {
     static func page(_ row: PortRow, in rows: [PortRow]) -> URL? {
         guard row.blockedReason == nil, let process = row.process, !notPages.contains(row.port), !servers.contains(process.name),
               !["/System/", "/usr/libexec/", "/usr/sbin/"].contains(where: { process.executablePath?.hasPrefix($0) ?? false }) else { return nil }
-        let local = row.addresses.contains { ["*", "::", "0.0.0.0", "127.0.0.1", "::1", "localhost"].contains(bare($0)) }
-        // Workers of one server share its address, so they open the same page.
-        if local, rows.contains(where: { $0.port == row.port && $0.pid != row.pid && Set($0.addresses) != Set(row.addresses) }) {
+        let local = answersLocalhost(row)
+        // Workers of one server share its name and address, so they open the same page. The address alone does not say so: `lsof` writes
+        // `*` for every IPv4 address and for every IPv6 one.
+        if local, rows.contains(where: { $0.port == row.port && $0.pid != row.pid && answersLocalhost($0)
+                && ($0.ownerName != row.ownerName || Set($0.addresses) != Set(row.addresses)) }) {
             guard row.addresses.allSatisfy(isLoopback), let own = row.addresses.first else { return nil }
             return URL(string: "http://\(own):\(row.port)")
         }
         // One bound to a single address answers there only. A link-local one names its interface, which a URL cannot.
         guard let host = local ? "localhost" : row.addresses.first(where: { !$0.contains("%") }) else { return nil }
         return URL(string: "http://\(host):\(row.port)")
+    }
+
+    private static func answersLocalhost(_ row: PortRow) -> Bool {
+        row.addresses.contains { ["*", "::", "0.0.0.0", "127.0.0.1", "::1", "localhost"].contains(bare($0)) }
     }
 
     private static func bare(_ address: String) -> String { address.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
