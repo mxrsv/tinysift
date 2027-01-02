@@ -49,6 +49,8 @@ final class PutBackState {
     @ObservationIgnored private var newestPast = 0
     /// TinySift is the app in front.
     @ObservationIgnored var isFront: @MainActor () -> Bool = { true }
+    /// Told the paths a press put back, so every tool's list shows them again. Set by `AppState`.
+    @ObservationIgnored var returnedPaths: ([String]) -> Void = { _ in }
     /// The next look comes right after a press: what macOS refused in it stays said.
     @ObservationIgnored private var keepsRefusals = false
     /// The last press ended behind another app, so the person has not seen its answer.
@@ -184,6 +186,8 @@ final class PutBackState {
             do {
                 let report = try await engine.cleanPutBack(runID, items: itemIDs)
                 runs[runID] = report.run
+                let back = Set(report.results.filter { $0.outcome == .putBack }.map(\.itemId))
+                returnedPaths(report.run.items.filter { back.contains($0.itemId) }.map(\.path))
                 for result in report.results { kept[runID, default: [:]][result.itemId] = result.outcome == .putBack ? nil : result.outcome }
             } catch {
                 actions.post(ActionNotice(tone: .warning, text: Self.refusal(error)))

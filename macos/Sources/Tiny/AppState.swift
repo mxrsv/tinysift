@@ -684,6 +684,7 @@ final class AppState {
             self?.breakdown.showsDisk = false
             self?.storageFolderAsked()
         }
+        putBack.returnedPaths = { [weak self] in self?.filesReturned($0, by: nil) }
         putBack.isFront = { [weak self] in self?.isFront() ?? true }
         breakdown.accessObserved = { [weak self] in
             if case .observed = self?.permissions.observation(.fullDiskAccess) { return true }

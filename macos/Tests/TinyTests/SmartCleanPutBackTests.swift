@@ -20,11 +20,12 @@ import TinyEngine
         try await aPressDuringALookLooksAgain()
         try await aPressEndsALookAtPastCleans()
         try await aListOpenedDuringAPressLooksOnceItEnds()
+        try await whatGoesBackIsListedAgain()
         try await aRefusedPressMovesNothingAndSaysSo()
         try await aListReadBeforeAPressIsNotKept()
         try await anOlderReadNeverWins()
         try await withTheSwitchOffNothingIsOffered()
-        print("PASS: 18 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS and when it goes, a look a press dropped, a refused "
+        print("PASS: 19 Put Back checks (the list, every refusal, the Result sheet's button and figures, items of no size, the Trash tile, one item and all of them, past cleans run by run, a refusal by macOS and when it goes, a look a press dropped, every list shows what is back, a refused "
               + "press, a late reading, two readings out of order, and the switch off)")
     }
 
@@ -324,6 +325,22 @@ import TinyEngine
         await state.putBack.followSwitch()
         let stopped = await engine.keepsPutBack
         try check(keeps && !stopped && state.pastCleans == nil && off == 0, "and nothing with the switch off, on disk either")
+    }
+
+    /// Smart Clean had dropped an item another tool took: refused, it stays out; back in its place, it is listed again.
+    private static func whatGoesBackIsListedAgain() async throws {
+        let (state, engine, cleanup) = await EmptyTrashStepTests.make()
+        defer { cleanup() }
+        guard let listed = state.clean.categories.flatMap(\.candidates).first else { throw CheckFailure(message: "an item to drop") }
+        let run = list([FfiPutBackItem(itemId: "a", categoryId: "x", path: listed.path, sizeBytes: gb, state: .inTrash)])
+        state.clean.removedElsewhere(paths: [listed.path])
+        let gone = state.clean.removedElsewhereIDs
+        await engine.leaveInTrash(run, outcomes: ["a": .noPermission(detail: "x")])
+        await state.putBack.putBack(["a"], of: "b1")?.value
+        try check(gone.contains(listed.id) && state.clean.removedElsewhereIDs == gone, "still in the Trash: \(gone)")
+        await engine.leaveInTrash(run)
+        await state.putBack.putBack(["a"], of: "b1")?.value
+        try check(state.clean.removedElsewhereIDs.isEmpty, "it is back: \(state.clean.removedElsewhereIDs)")
     }
 
     private static func aRefusedPressMovesNothingAndSaysSo() async throws {
