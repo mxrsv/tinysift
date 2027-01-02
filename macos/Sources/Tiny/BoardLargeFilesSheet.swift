@@ -47,7 +47,12 @@ import TinyEngine
         let whole = summary.total.bytes
         let share = whole == 0 ? 0 : min(Double(LargeFilesFigure(files: pickedCounted).bytes) / Double(whole), 1)
         let parts = summary.total.parts
-        let legend = picked.isEmpty ? Self.nothingSelected : "\(LargeFilesFigure(files: picked).text) selected"
+        // A backup's size is not in the card's figure, so beside it a picked backup is a count, never more GB than the whole.
+        let pickedBackups = picked.filter(\.isDeviceBackup), pickedFiles = picked.filter { !$0.isDeviceBackup }
+        let backupCount = pickedBackups.isEmpty ? nil : LargeFilesBackupCopy.count(pickedBackups.count, of: pickedBackups)
+        let legend = picked.isEmpty ? Self.nothingSelected
+            : pickedFiles.isEmpty ? "\(backupCount ?? "") selected"
+            : ["\(LargeFilesFigure(files: pickedFiles).text) selected", backupCount].compactMap { $0 }.joined(separator: " · ")
         let scope = folder ?? LookLargeFilesHubModel.homeScope
         // Move waits for another feature's scan (`moveBlockedReason`), or, with the list whole, for a write elsewhere or a running action
         // (`writeBlocked`), which the Scan button names the same way (`writeHeldReason`).
