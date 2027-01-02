@@ -271,8 +271,7 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   and word (`ReportOutcome.fill`). Blue never carries
   severity; outside data it appears only in info banners and notices (`Theme.info`), the chosen sidebar row, the Clean intro
   card's wash and the canvas's faint corner glow ([`Backdrop`](macos/Sources/Tiny/Theme.swift)).
-  The Clean screens are one exception: their data takes a tone per screen, not Blue
-  ([Clean screens](#clean-screens)). The stats pages are the other: since
+  The board is one exception: its data follows the board's [colour roles](#colour-roles). The stats pages are the other: since
   2026-11-11 every reading's data there is one softer blue `#479CF1` that turns orange or red with a state (Reading
   colours and label chips, below). System Blue for data holds for the screens outside the stats pages: Clean's report
   and Uninstall. The menu bar popover follows the board's colour roles ([Menu bar popover](#menu-bar-popover)).
@@ -540,8 +539,8 @@ brand colour, the light step 300 forward button of 2026-10-15 and the custom sta
   logo), and state icons (their colour, no tile). Why: the owner wants TinySift's macOS categories to read like the system's
   own, and the tile is one of the permanent boxes the rulebook's "icons stand alone" allows here. Doc only: nothing checks it.
   - **Each category tile has its own tone (owner, 2026-12-05).** A category keeps one fixed tone on every page it appears on,
-    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones come from the
-    sidebar's band (rule below) and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
+    with the sidebar tile's light top-to-bottom shade, and no two categories in one list share a tone. Tones came from the
+    old sidebar's band and may repeat a page's tone; they stay clear of the state colours. Storage's set, as approved
     on the mock: Documents `#3F6FE0`, Downloads `#2A9DB3`, Pictures `#C25C8E`, Movies `#7B61D9`, Developer `#1F8F7A`,
     System Data `#6E7687`, Trash `#8A7F6B`; the tile behind a real icon that cannot be read takes iCloud Drive `#4C93E6`, Mail
     `#5B63D3`, the disk `#59708F`. **Superseded 2026-12-08:** every tone in this bullet now comes from card rule 5's twelve
@@ -585,10 +584,6 @@ keeps its own blue.
 
 - Colour appears in a few meaningful moments per surface: data in system Blue and a reading that
   is not fine in orange or red. Everything else is neutral.
-- A CLEAN page has one identity tone (`Theme.Look.navSmartClean`, `navLargeFiles`, `navBrowsers`, `navApplications`,
-  `navStorage`): one lightness and chroma, clear of the data ramps, the state colours and the action blue. It fills the page's
-  sidebar tile (a white `.fill` glyph on the tone, since 2026-12-03) and sits, before and during a scan, on its hub's hero
-  (Clean screens), and adds no hue of its own. It says which page this is, never a state: a finished state's ring and mark take the neutral and state colours alone.
 - The landing hero (dark since 2026-10-19) leads with Monitor and Clean since
   2026-11-08: a two-line headline, a one-line lede and Download, then the app's window drawn in code
   as glass over a blurred glow of the page's tones. The window plays five jobs on sample
