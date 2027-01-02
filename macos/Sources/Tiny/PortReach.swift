@@ -56,10 +56,8 @@ struct PortReach: Equatable {
         guard row.blockedReason == nil, let process = row.process, !notPages.contains(row.port), !servers.contains(process.name),
               !["/System/", "/usr/libexec/", "/usr/sbin/"].contains(where: { process.executablePath?.hasPrefix($0) ?? false }) else { return nil }
         let local = answersLocalhost(row)
-        // Workers of one server share its name and address, so they open the same page. The address alone does not say so: `lsof` writes
-        // `*` for every IPv4 address and for every IPv6 one.
-        if local, rows.contains(where: { $0.port == row.port && $0.pid != row.pid && answersLocalhost($0)
-                && ($0.ownerName != row.ownerName || Set($0.addresses) != Set(row.addresses)) }) {
+        // Two holders of `*` may be one server's workers, or two servers on IPv4 and IPv6: `lsof` writes both alike.
+        if local, rows.contains(where: { $0.port == row.port && $0.pid != row.pid && answersLocalhost($0) }) {
             guard row.addresses.allSatisfy(isLoopback), let own = row.addresses.first else { return nil }
             return URL(string: "http://\(own):\(row.port)")
         }
@@ -69,7 +67,7 @@ struct PortReach: Equatable {
     }
 
     private static func answersLocalhost(_ row: PortRow) -> Bool {
-        row.addresses.contains { ["*", "::", "0.0.0.0", "127.0.0.1", "::1", "localhost"].contains(bare($0)) }
+        row.addresses.contains { ["*", "::", "0.0.0.0"].contains(bare($0)) || (isLoopback($0) && !$0.contains("%")) }
     }
 
     private static func bare(_ address: String) -> String { address.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }

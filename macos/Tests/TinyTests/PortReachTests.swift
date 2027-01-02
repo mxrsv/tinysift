@@ -50,15 +50,15 @@ import TinyEngine
     }
 
     private static func aSharedPortOpensItsOwnHolder() throws {
-        func pages(_ one: [String], _ two: [String], second: String = "python") -> [String?] {
-            let rows = [row(3000, process(1, "node"), one), row(3000, process(2, second), two)]
+        func pages(_ one: [String], _ two: [String]) -> [String?] {
+            let rows = [row(3000, process(1, "node"), one), row(3000, process(2, "node"), two)]
             return rows.map { PortReach.page($0, in: rows)?.absoluteString }
         }
         try check(pages(["127.0.0.1"], ["[::1]"]) == ["http://127.0.0.1:3000", "http://[::1]:3000"], "\(pages(["127.0.0.1"], ["[::1]"]))")
         try check(pages(["127.0.0.1"], ["*"]) == ["http://127.0.0.1:3000", nil], "the one on every address has no address of its own")
-        try check(pages(["*"], ["*"], second: "node") == ["http://localhost:3000", "http://localhost:3000"], "workers of one server open one page")
         try check(pages(["*"], ["*"]) == [nil, nil], "two servers may each hold every address, one of IPv4 and one of IPv6")
         try check(pages(["*"], ["192.168.1.5"]) == ["http://localhost:3000", "http://192.168.1.5:3000"], "one that localhost never reaches is no doubt")
+        try check(pages(["*"], ["[::ffff:127.0.0.1]"])[0] == nil, "an IPv4 loopback written as IPv6 answers localhost too")
     }
 
     private static func whatServesNoPageHasNoGlobe() throws {
