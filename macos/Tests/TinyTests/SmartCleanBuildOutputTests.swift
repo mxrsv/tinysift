@@ -324,6 +324,12 @@ import TinyEngine
         let (clean, engine, cleanup) = await scanned()
         defer { cleanup() }
         let scans = await engine.requestedOptions.count
+        func kept() -> UInt64 { (clean.lastScan?.cards ?? []).reduce(0) { $0 + $1.found } }
+        let before = kept()
+        clean.removedElsewhere(paths: ["/u/w/loose/node_modules"])
+        try check(kept() < before, "the saved scan follows: \(kept()) of \(before)")
+        clean.returnedElsewhere(paths: ["/u/w/loose/node_modules"])
+        try check(kept() == before, "and counts it again after an Undo: \(kept()) of \(before)")
         clean.removedElsewhere(paths: ["/u/w/loose/node_modules"])
         try check(tileBytes(clean) == 5_540 * mb, "the folder is out of the figure: \(tileBytes(clean) ?? 0)")
         clean.removedElsewhere(paths: ["/u/w/idle", "/u/w/busy"])

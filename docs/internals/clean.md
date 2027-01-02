@@ -1148,7 +1148,9 @@ not list stays where it was. Tarballs stay group 3 archives (listing them means 
 preview's `must_remain` is the largest unpacked file with its fingerprint, and `must_stay_unpacked` is the unpacked
 item, checked again with `extracted_beside` right before the move, so the move skips (`Changed`) once any listed file
 is gone or a different size, whichever route took it; `large_files_preview` refuses the archive together with any file
-inside its unpacked copy (`InvalidInput`).
+inside its unpacked copy (`InvalidInput`). Which rows belong to that copy is told by device and inode, in the scan and in
+the preview: the archive may spell a name in another letter case or Unicode form than the disk, or reach it through a link
+at any depth. The preview also refuses a document package that holds one of the unpacked files.
 
 **Scan, step 3: Remove these elsewhere**
 ([`elsewhere.rs`](../../crates/tiny-core/src/clean/large_files/elsewhere.rs)). `Group::Elsewhere` ("elsewhere") is
