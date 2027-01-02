@@ -966,8 +966,9 @@ board looks like the Stitch renders to the eye, in the app's own fonts and steps
   An open app is no warning: the list does not mention it, and Clean's confirmation has one line in `label` gray,
   `6 open apps skipped · 1.3 GB`, whose Show lists each app with its groups, size and `Quit…`; a scan that ticked nothing has that
   line under the list ([spec](docs/specs/2026-12-25-held-app-caches.md); scenes `board-review-open-apps*`, `board-review-held-only`).
-  Xcode's build files, which Projects cleans, are one line under **Xcode & Simulators** in the second section: a `folder`, the name, a caption
-  (`Cleaned in Projects · not in the total`, or `· not scanned yet` with no size), `Show`, which opens Projects, and the size in caption gray;
+  Xcode's build files, which Projects cleans, are one line under **Xcode & Simulators** in the second section, or last there when that group is ready to clean: a `folder`, the name, a caption
+  (`Cleaned in Projects · not in the total`, or with no size `· not scanned yet`, or the first part
+  alone when the last scan is over 7 days old or skipped them for a running Xcode), `Show`, which opens Projects, and the size in caption gray;
   no tick, and never in a total (scene `board-review-found-more`).
   A group's items open inside its row (track A, D79 to D81, D85; render "TinySift — Review Sheet — App Caches"), one group at a
   time, the chevron turned down: 28 pt items right under the group's line, with no rule between them, whose tick sits

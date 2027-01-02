@@ -169,6 +169,7 @@ import TinyEngine
         defer { done() }
         let only = sheet(size, of: ready)
         try check(only.sections?.rest?.lines == [.xcodeBuild] && only.sections?.rest?.total == "", "with all else ready, it is alone: \(String(describing: only.sections))")
+        try check(sheet(never, of: ready).sections == nil, "and with no size it makes no second list")
     }
 
     private static func noRowMovesUnderATick() async throws {

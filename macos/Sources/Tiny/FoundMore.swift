@@ -142,7 +142,7 @@ struct FoundMoreSections: Equatable {
         static let symbol = "folder"
         private static let cleanedIn = "Cleaned in Projects"
 
-        /// What Projects' last scan found, for 7 days; nil when it is older or was never read.
+        /// What Projects' last scan found, for 7 days; nil when it is older, or that scan did not read them.
         let bytes: UInt64?
         /// Projects has scanned this Mac, however long ago.
         let scanned: Bool
@@ -187,11 +187,12 @@ struct FoundMoreSections: Equatable {
     let xcodeBuild: XcodeBuild?
 
     /// `cards`: the groups with a figure, in the list's order; `rows`: every group listed, those with nothing but locked caches last.
-    /// Nil when nothing but what a scan ticks was found: one list needs no heading.
+    /// Nil when nothing but what a scan ticks was found: one list needs no heading. Xcode's build files alone are a second list only with a
+    /// size, since nothing else says they were found.
     init?(cards: [SmartCleanCard], rows: [String], ready: Set<String>, openApps: OpenApps?, xcodeBuild: XcodeBuild? = nil) {
         let byID = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let first = rows.filter { ready.contains($0) && byID[$0] != nil }, others = rows.filter { !first.contains($0) }
-        guard !others.isEmpty || openApps != nil || xcodeBuild != nil else { return nil }
+        guard !others.isEmpty || openApps != nil || xcodeBuild?.bytes != nil else { return nil }
         self.openApps = openApps
         self.xcodeBuild = xcodeBuild
         let readyCards = first.compactMap { byID[$0] }, restCards = others.compactMap { byID[$0] }

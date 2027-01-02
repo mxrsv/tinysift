@@ -333,8 +333,10 @@ import TinyEngine
         let first = rig.launch()
         try check(first.xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: false) && first.xcodeBuildLine(xcode: .absent) == nil,
                   "a line before any scan, none without Xcode")
+        let node = T.category("node-modules", risk: .review,
+                              candidates: [T.candidate("n", risk: .review, size: 900, path: "/Users/alice/Code/shop/node_modules")])
         await rig.clean.useCategories([
-            T.category("node-modules", risk: .review, candidates: [T.candidate("n", risk: .review, size: 900, path: "/Users/alice/Code/shop/node_modules")]),
+            node,
             T.category("xcode-derived", candidates: [T.candidate("d", size: 3_400, path: "/Users/alice/Library/Developer/Xcode/DerivedData/Shop-a")]),
         ])
         let outputs = [("n", UInt64(900)), ("d", 3_400)].map {
@@ -348,6 +350,11 @@ import TinyEngine
                   "its part of what Projects found: \(String(describing: first.xcodeBuildLine(xcode: .installed)))")
         rig.clock.date += 86_400
         try check(rig.launch().xcodeBuildLine(xcode: .installed)?.bytes == 3_400, "a relaunch keeps it")
+        let busy = rig.launch()
+        await rig.clean.useCategories([node, T.category("xcode-derived", status: .appRunning(app: "Xcode"))])
+        await busy.projects.scan()?.value
+        busy.recordFound()
+        try check(busy.xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: true), "a scan with Xcode open read none: no size, still a line")
         rig.clock.date += 7 * 86_400
         try check(rig.launch().xcodeBuildLine(xcode: .installed) == .init(bytes: nil, scanned: true), "past 7 days it has no size")
         first.forgetKeptLists()

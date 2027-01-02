@@ -890,7 +890,7 @@ struct BoardReviewSheetHost: View {
                                           heldLine: state.heldLines(), adding: folder == nil ? heldFlow.adding : nil,
                                           containersReadable: UnreadAccess(state.permissions.observation(.fullDiskAccess)) == .observed,
                                           queues: folder == nil && state.scanJob(for: .clean) != nil,
-                                          xcodeBuild: folder == nil ? state.xcodeBuildLine() : nil)
+                                          xcodeBuild: state.xcodeBuildLine())
             let heldTools = review.openApps.map(\.line).filter { $0.action != .quit }.map(\.id)
             BoardSheetFrame(close: close) {
                 BoardReviewSheetView(review: review, focus: folder == nil ? focus : .top, trail: state.boardCrumb(now: context.date),

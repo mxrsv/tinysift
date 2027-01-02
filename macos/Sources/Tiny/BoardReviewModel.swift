@@ -308,7 +308,7 @@ struct BoardReview: Equatable {
                                 xcode: XcodePresence = .system, folder: String? = nil,
                                 heldLine: (SmartCleanHeldCaches.Held) -> SmartCleanHeldCaches.Line = { .init(held: $0, action: .none) },
                                 adding: String? = nil, containersReadable: Bool = false, queues: Bool = false,
-                                xcodeBuild: FoundMoreSections.XcodeBuild? = nil) -> BoardReview {
+                                xcodeBuild: @autoclosure () -> FoundMoreSections.XcodeBuild? = nil) -> BoardReview {
         let locked = SmartCleanLockedCaches.byCard(categories: clean.heldCategories, entries: clean.smartCards)
         var review = sheet(clean: clean, busy: busy, now: now, appName: appName, xcode: xcode, folder: folder, locked: locked,
                            sandboxed: SandboxedAppsLine.of(leftOut: clean.containersLeftOut, readable: containersReadable))
@@ -324,7 +324,7 @@ struct BoardReview: Equatable {
         if review.body == .groups {
             // A folder's Smart Clean takes DerivedData itself, and a person who left Xcode's group out is told of none of it.
             let showsBuild = folder == nil && clean.smartCards.contains { $0.card.id == FoundMoreSections.XcodeBuild.groupID }
-            review.divide(clean: clean, xcodeBuild: showsBuild ? xcodeBuild : nil)
+            review.divide(clean: clean, xcodeBuild: showsBuild ? xcodeBuild() : nil)
             review.route(clean: clean)
         }
         if let adding, review.body == .groups || review.body == .nothing {
