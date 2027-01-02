@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
 
-use super::archive_beside::{extracted_beside, parse_directory, EntryKind};
+use super::archive_beside::{extracted_beside, parse_directory, EntryKind, UnpackedCopies};
 use super::last_used::{LastUsed, NoLastUsed};
 use super::owned::{owner_of_folder, scan_known_locations, OwnedItem};
 use super::where_from::{binary_plist_strings, web_host};
@@ -463,6 +463,120 @@ fn an_archive_of_several_items_unpacks_into_a_folder_named_after_it() {
     home.write("Documents/Bundle/b.txt", b"b", 5);
     let extracted = extracted_beside(&archive).unwrap();
     assert_eq!(extracted.beside, home.root.join("Documents/Bundle"));
+}
+
+/// A zip may spell a name in another letter case or Unicode form than the
+/// disk; the volume opens the file under both (not on a case-sensitive one,
+/// where the archive is then no copy).
+#[test]
+fn an_archives_unpacked_files_leave_the_list_however_it_spells_them() {
+    for (in_zip, on_disk) in [
+        ("Caf\u{e9}", "Cafe\u{301}"),
+        ("Cafe\u{301}", "Caf\u{e9}"),
+        ("Set", "SET"),
+    ] {
+        let home = Home::new();
+        let talk = bytes(2, 7);
+        let unpacked = home.write(&format!("Documents/{on_disk}/{on_disk}.mp4"), &talk, 5);
+        let archive = home.write(
+            "Documents/Backup.zip",
+            &zip(&[
+                (&format!("{in_zip}/"), Vec::new()),
+                (&format!("{in_zip}/{in_zip}.mp4"), talk.clone()),
+            ]),
+            5,
+        );
+        let folded = home.root.join("Documents").join(in_zip).exists();
+        let scan = home.scan();
+        let group = row(&scan, &archive).unwrap().group;
+        if folded {
+            assert_eq!(group, Group::Copies, "{on_disk:?}");
+            assert!(row(&scan, &unpacked).is_none(), "{on_disk:?} is a copy");
+        } else {
+            assert_eq!(group, Group::OnlyCopy, "{on_disk:?}");
+        }
+    }
+}
+
+#[test]
+fn an_archives_unpacked_files_leave_the_list_behind_a_linked_folder() {
+    let home = Home::new();
+    let talk = bytes(2, 7);
+    let unpacked = home.write("Documents/Real/talk.mp4", &talk, 5);
+    std::os::unix::fs::symlink(
+        home.root.join("Documents/Real"),
+        home.root.join("Documents/Set"),
+    )
+    .unwrap();
+    let archive = home.write(
+        "Documents/Set.zip",
+        &zip(&[("Set/talk.mp4", talk.clone())]),
+        5,
+    );
+    let scan = home.scan();
+    assert_eq!(row(&scan, &archive).unwrap().group, Group::Copies);
+    assert!(row(&scan, &unpacked).is_none(), "the archive holds a copy");
+}
+
+/// Links inside the unpacked folder lead into a package and to a folder of
+/// films, which both hold more than the archive.
+#[test]
+fn what_a_link_in_the_unpacked_folder_leads_to_belongs_to_the_copy() {
+    let home = Home::new();
+    let take = bytes(2, 3);
+    home.write("Music/Song.logicx/Audio/take.wav", &take, 5);
+    let film = home.write("Movies/Media/film.mp4", &take, 5);
+    let unlisted = home.file("Movies/Media/other.mp4", 2, 5);
+    let outside = home.file("Movies/outside.mp4", 2, 5);
+    fs::create_dir_all(home.root.join("Documents/Set")).unwrap();
+    for (link, target) in [
+        ("Audio", "Music/Song.logicx/Audio"),
+        ("Media", "Movies/Media"),
+    ] {
+        let link = home.root.join("Documents/Set").join(link);
+        std::os::unix::fs::symlink(home.root.join(target), link).unwrap();
+    }
+    let archive = home.write(
+        "Documents/Set.zip",
+        &zip(&[
+            ("Set/Audio/take.wav", take.clone()),
+            ("Set/Media/film.mp4", take.clone()),
+        ]),
+        5,
+    );
+    let extracted = extracted_beside(&archive).unwrap();
+    let mut copies = UnpackedCopies::default();
+    let touched = |copies: &UnpackedCopies, path: &Path| {
+        let meta = fs::symlink_metadata(path).unwrap();
+        copies.touch(path, PathFingerprint::of(&meta).identity())
+    };
+    assert!(!touched(&copies, &film), "no archive is picked");
+    copies.add(&extracted);
+    assert!(touched(&copies, &home.root.join("Music/Song.logicx")));
+    assert!(touched(&copies, &film));
+    assert!(touched(&copies, &unlisted));
+    assert!(!touched(&copies, &outside));
+    assert!(!touched(&copies, &archive));
+}
+
+/// A zip of one file unpacks to that file, and its neighbours are free.
+#[test]
+fn a_single_unpacked_file_does_not_claim_its_neighbours() {
+    let home = Home::new();
+    let take = bytes(2, 3);
+    let unpacked = home.write("Documents/take.wav", &take, 5);
+    let neighbour = home.file("Documents/other.wav", 2, 5);
+    let archive = home.write("Documents/take.zip", &zip(&[("take.wav", take.clone())]), 5);
+    let extracted = extracted_beside(&archive).unwrap();
+    let mut copies = UnpackedCopies::default();
+    copies.add(&extracted);
+    let touched = |path: &Path| {
+        let meta = fs::symlink_metadata(path).unwrap();
+        copies.touch(path, PathFingerprint::of(&meta).identity())
+    };
+    assert!(touched(&unpacked));
+    assert!(!touched(&neighbour));
+    assert!(!touched(&archive));
 }
 
 #[test]

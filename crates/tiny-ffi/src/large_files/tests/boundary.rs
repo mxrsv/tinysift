@@ -283,6 +283,83 @@ fn unpacked_zip(world: &World, relative: &str, entries: &[(&str, Vec<u8>)]) -> P
     archive
 }
 
+/// Scans, then checks that `archive` and `inside`, a file in its unpacked
+/// copy the archive does not list, are refused together in either order and
+/// that the archive alone still moves.
+fn refuses_the_pair(world: &World, archive: &Path, inside: &Path) {
+    let scan = scan(world);
+    let row = by_path(&scan, archive).unwrap();
+    let inside = by_path(&scan, inside).unwrap();
+    assert_eq!(row.group, "copies");
+    for ids in [
+        [row.id.clone(), inside.id.clone()],
+        [inside.id.clone(), row.id.clone()],
+    ] {
+        let refused = world.session.preview_large_files(&ids);
+        assert!(
+            matches!(refused, Err(FfiError::InvalidInput { .. })),
+            "{}: {refused:?}",
+            inside.path
+        );
+    }
+    let preview = world
+        .session
+        .preview_large_files(std::slice::from_ref(&row.id))
+        .unwrap();
+    let report = world.run(&preview.preview_id, &world.trash()).unwrap();
+    assert_eq!(report.moved_count, 1, "{:?}", report.results[0].outcome);
+}
+
+#[test]
+fn an_archive_and_its_copy_spelled_another_way_never_move_together() {
+    for (in_zip, on_disk) in [("Caf\u{e9}", "Cafe\u{301}"), ("Set", "SET")] {
+        let world = World::new();
+        // Written first, so the disk keeps this spelling of the folder.
+        let inside = format!("Documents/{on_disk}/old.bin");
+        let inside = file(&world, &inside, &big(6), 200);
+        if !world.home.join("Documents").join(in_zip).exists() {
+            continue; // A case-sensitive volume: two folders, no pair.
+        }
+        let entries = [
+            (&*format!("{in_zip}/"), Vec::new()),
+            (&*format!("{in_zip}/movie.bin"), big(7)),
+        ];
+        let archive = unpacked_zip(&world, "Documents/Backup.zip", &entries);
+        refuses_the_pair(&world, &archive, &inside);
+    }
+}
+
+#[test]
+fn an_archive_and_its_copy_behind_a_linked_folder_never_move_together() {
+    let world = World::new();
+    let inside = file(&world, "Documents/Real/old.bin", &big(6), 200);
+    let documents = world.home.join("Documents");
+    std::os::unix::fs::symlink(documents.join("Real"), documents.join("Set")).unwrap();
+    let entries = [("Set/movie.bin", big(7))];
+    let archive = unpacked_zip(&world, "Documents/Backup.zip", &entries);
+    refuses_the_pair(&world, &archive, &inside);
+}
+
+#[test]
+fn a_folder_replaced_after_the_scan_still_never_moves_with_its_archive() {
+    let world = World::new();
+    let archive = unpacked_archive(&world, "Documents/Set.zip");
+    let inside = file(&world, "Documents/Set/old.bin", &big(6), 200);
+    let scan = scan(&world);
+    let folder = world.home.join("Documents/Set");
+    let before = world.home.join("Documents/before");
+    fs::rename(&folder, &before).unwrap();
+    fs::create_dir(&folder).unwrap();
+    for name in ["movie.bin", "notes.txt", "old.bin"] {
+        fs::rename(before.join(name), folder.join(name)).unwrap();
+    }
+    let ids = [archive, inside].map(|path| by_path(&scan, &path).unwrap().id.clone());
+    assert!(matches!(
+        world.session.preview_large_files(&ids),
+        Err(FfiError::InvalidInput { .. })
+    ));
+}
+
 #[test]
 fn an_archive_moves_only_while_every_unpacked_file_is_still_there() {
     let entries = |_: ()| {

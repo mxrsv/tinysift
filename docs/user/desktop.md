@@ -383,6 +383,12 @@ out, and it is never sent anywhere. **Reset all settings** deletes it.
 **Scan Again** in Large Files replaces the list only when the scan finishes. Stop it, or let it fail, and the earlier list comes back with
 its ticks and the last move's **Undo** ([rule](../../macos/Sources/Tiny/LargeFilesState.swift)).
 
+A file can be in more than one list. What Smart Clean, Projects, Large Files or Duplicates removes leaves the other lists, their sizes and
+the **Scan Everything** total at once, with no new scan; the **Undo** of Large Files or Duplicates brings it back there, not ticked, unless
+that list was scanned again in between. When the copy Duplicates was keeping is the one you moved, the copy TinySift suggested, or else the
+first one left, is kept instead and you tick the group again. Copies that share their space and folders that lost a file wait for the next
+scan, and a copy leaves Large Files with its original ([rule](../../macos/Sources/Tiny/FilesMoved.swift)).
+
 A tool at work says so on its tile: **Cleaning · 3 of 12** or **Moving 2 of 3** over a bar, and
 **Measuring** with the count on Disk. **Scan Again** in Large Files, Duplicates, Projects, Browsers and Docker, and **Measure Again** in
 Startup disk, keep the last list on the sheet, dimmed and to look at only, until the new scan finishes. If Docker
@@ -430,6 +436,12 @@ Opening System Settings or returning to TinySift never counts as granted, starts
 repeats a move. TinySift does not poll: it looks again when Settings or a guide opens, when
 you return to the app, and after a Finder denial. A development build and the released app
 are separate entries in System Settings.
+
+## While a scan or a clean runs
+
+Your Mac stays awake until it ends, also with TinySift's window closed: a scan you started, and every clean, move, Undo, uninstall or
+update ([rule](../../macos/Sources/Tiny/KeepAwake.swift)). The display still turns off, and closing the lid or choosing Sleep still puts
+the Mac to sleep. A scheduled scan, a low-space scan and the daily disk measurement keep nothing awake.
 
 ## If TinySift stops mid-action
 
