@@ -15,6 +15,8 @@ extension AppState {
     var holdsMacAwake: Bool {
         // Scan Everything takes over a scan it finds running, and that press is the person's.
         if actions.isRunning || everything.phase == .running { return true }
+        // Projects reads git once its folders are found, which holds no scan slot and can take as long; a scan pressed while another runs waits for it.
+        if projects.isScanning || clean.phase == .scanning && !clean.queuedScanIDs.isEmpty { return true }
         return runningScans.contains { scan in
             switch scan {
             case .appList, .caskList: false

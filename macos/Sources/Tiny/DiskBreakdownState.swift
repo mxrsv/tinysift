@@ -49,7 +49,7 @@ final class DiskBreakdownState {
     private(set) var history = DiskGrowthHistory()
     @ObservationIgnored private var historyStore: DiskGrowthStore?
     @ObservationIgnored private var startedAt = Date.distantPast
-    @ObservationIgnored private(set) var asked = true
+    private(set) var asked = true
     /// Something else holds Storage's scan slot or core's gate (a folder scan, a write elsewhere): measuring waits. Set by `AppState`.
     @ObservationIgnored var heldBy: () -> String? = { nil }
 

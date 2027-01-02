@@ -7,8 +7,9 @@ import TinyEngine
         try await aScanThePersonStartedHoldsTheMacAwake()
         try await aScheduledScanDoesNot()
         try await onlyAnAskedMeasurementDoes()
+        try await aProjectsScanHoldsItWhileItReadsGit()
         try await everyChangeToTheMacDoes()
-        print("PASS: 4 keep-awake checks (a scan by hand until it ends, never a scheduled one, a measurement asked for, every tracked change)")
+        print("PASS: 5 keep-awake checks (a scan by hand until it ends, a scheduled one only with a press waiting behind it, a measurement asked for, Projects to its last step, every tracked change)")
     }
 
     private final class Held: NSObject {}
@@ -84,8 +85,12 @@ import TinyEngine
         try await waitFor("the scheduled scan to start") { rig.state.clean.phase == .scanning }
         try await settle()
         try check(rig.begun == 0 && !rig.state.clean.scanIsAsked, "a scan nobody asked for lets the Mac sleep")
+        try check(rig.state.clean.scan(categoryIDs: [SmartCleanPlaces.scanIDs[0]]) == nil, "a press meanwhile waits behind it")
+        try await waitFor("the waiting press to hold the Mac awake") { rig.held == 1 }
+        rig.state.clean.cancel()
         await rig.clean.releaseDiscovery()
         await scan?.value
+        try await waitFor("Stop to let it go") { rig.held == 0 }
         await rig.clean.holdDiscovery()
         let byHand = rig.state.clean.scan()
         try await waitFor("a scan by hand after it to hold the Mac") { rig.held == 1 }
@@ -108,6 +113,19 @@ import TinyEngine
             await measurement?.value
             try await waitFor("the measurement to let go") { rig.held == 0 }
         }
+    }
+
+    private static func aProjectsScanHoldsItWhileItReadsGit() async throws {
+        let rig = Rig()
+        defer { rig.cleanup() }
+        await rig.clean.holdProjects(true)
+        let scan = rig.state.projects.scan()
+        try await waitFor("the scan to group its folders") { await rig.clean.callLog.contains("projects") }
+        try await settle()
+        try check(rig.state.runningScans.isEmpty && rig.state.projects.isScanning && rig.held == 1, "its last step still holds the Mac awake")
+        rig.state.projects.cancel()
+        await scan?.value
+        try await waitFor("its end to let go") { rig.held == 0 }
     }
 
     /// Every clean, move, Undo, uninstall and update takes the shared guard, so the guard is what holds the Mac.

@@ -432,7 +432,7 @@ are separate entries in System Settings.
 
 Your Mac stays awake until it ends, also with TinySift's window closed: a scan you started, and every clean, move, Undo, uninstall or
 update ([rule](../../macos/Sources/Tiny/KeepAwake.swift)). The display still turns off, and closing the lid or choosing Sleep still puts
-the Mac to sleep. A scan TinySift starts by itself keeps nothing awake.
+the Mac to sleep. A scheduled scan, a low-space scan and the daily disk measurement keep nothing awake.
 
 ## If TinySift stops mid-action
 
