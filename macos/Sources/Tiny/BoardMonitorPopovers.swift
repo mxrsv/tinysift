@@ -133,7 +133,8 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
         let lit = hovering || pointed
         HStack(spacing: Theme.Space.s2) {
             lead()
-            Spacer(minLength: Theme.Space.s2)
+            // With two buttons on the row, the name gets every point it can.
+            Spacer(minLength: browse == nil ? Theme.Space.s2 : 0)
             HStack(spacing: 0) {
                 if quit != nil || browse != nil { controls }
                 HStack(spacing: Theme.Space.s2) { trail() }
@@ -154,7 +155,7 @@ private struct MonitorRow<Lead: View, Trail: View>: View {
 
     private var controls: some View {
         let shown = hovering || pointed || quitFocused || browseFocused
-        return HStack(spacing: Theme.Space.s2) {
+        return HStack(spacing: Theme.Space.s1) {
             if let browse { globe(browse) }
             if let quit {
                 Text(quit.title).font(.scaled(.caption, .value)).foregroundStyle(Theme.Look.Board.value)
@@ -285,12 +286,13 @@ struct BoardPortsPopoverView: View {
             // A process's and a folder's names are not the app's to choose (`CutText.swift`).
             (Text(row.name).foregroundColor(Theme.Look.Board.value) + Text(row.folder.map { " \($0)" } ?? "").foregroundColor(Theme.Look.Board.caption))
                 .font(.scaled(.label)).lineLimit(1).mayCutOff()
+                .help(row.folder.map { "\(row.name) \($0)" } ?? row.name)
         } trail: {
             if let locked = row.locked { Image(systemName: "lock").font(.icon(.micro)).help(locked) }
-            // The groups leave the bar out: the globe and the Quit take its room.
+            // The groups leave the bar out, and the column that lines the bars up: the globe and the Quit take their room.
             if detail.sections.isEmpty, let share = row.share { GrainBar(share: share, tone: .memory).frame(width: BoardLayout.Grain.rowBar) }
             Text(row.memory).font(.scaled(.label)).numerals().foregroundStyle(Theme.Look.Board.value).lineLimit(1).fixedSize()
-                .frame(minWidth: BoardLayout.Loading.tallCaption, alignment: .trailing)
+                .frame(minWidth: detail.sections.isEmpty ? BoardLayout.Loading.tallCaption : nil, alignment: .trailing)
         }
     }
 }
