@@ -16,6 +16,8 @@ enum DevFlag: String, CaseIterable, Identifiable {
     case namedLeftovers = "TinyDevNamedLeftovers"
     /// Smart Clean puts back what it moved to the Trash (`SmartCleanPutBackSwitch`).
     case smartCleanPutBack = "TinyDevSmartCleanPutBack"
+    /// The board's tiles grow with the window, which first opens larger (`BoardGrowthSwitch`).
+    case boardGrowth = "TinyDevBoardGrowth"
 
     var id: String { rawValue }
 
@@ -27,6 +29,7 @@ enum DevFlag: String, CaseIterable, Identifiable {
         case .lowSpaceClean: "Clean for Me When Space Runs Low"
         case .namedLeftovers: "Leftovers by Name"
         case .smartCleanPutBack: "Smart Clean Put Back"
+        case .boardGrowth: "Tiles Grow with the Window"
         }
     }
 }

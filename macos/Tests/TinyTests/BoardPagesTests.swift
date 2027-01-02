@@ -7,12 +7,13 @@ import TinyEngine
     static func run() throws {
         try theBarHasATabForEachPage()
         try theWindowIsOneSize()
+        try theTilesGrowWithTheWindow()
         try theFigureSaysWhatItCounts()
         try theAppsTabHasItsTiles()
         try theMonitorTilesSayTheirReadings()
         try theTabsSwitchPages()
         try everyCaptionTryHasItsOwnID()
-        print("PASS: 7 board tab checks (a tab for each page, one window size, a unit beside its number, the Apps and Monitor tiles, a press on a tab, a caption's tries told apart)")
+        print("PASS: 8 board tab checks (a tab for each page, one window size, tiles that grow with the window, a unit beside its number, the Apps and Monitor tiles, a press on a tab, a caption's tries told apart)")
     }
 
     private static func theBarHasATabForEachPage() throws {
@@ -22,6 +23,8 @@ import TinyEngine
     }
 
     private static func theWindowIsOneSize() throws {
+        BoardGrowthSwitch.override = false
+        defer { BoardGrowthSwitch.override = nil }
         let window = BoardLayout.defaultWindow
         try check(window == CGSize(width: BoardLayout.Tabs.width, height: BoardLayout.Tabs.height), "the tabs' window")
         try check(window.width == BoardLayout.sheetWidth + 2 * BoardLayout.sheetInset, "a sheet keeps its whole width: \(window.width)")
@@ -30,6 +33,39 @@ import TinyEngine
         try check(resized.midX == 600 && resized.maxY == 900 && resized.size == window, "a kept window keeps its middle and its top: \(resized)")
         let corner = BoardLayout.Tabs.frame(from: CGRect(x: 1300, y: -300, width: 1000, height: 500), in: screen)
         try check(screen.contains(corner), "and stays whole on its screen: \(corner)")
+    }
+
+    /// The tiles fill the room with no scroll, and never pass it (D378).
+    private static func theTilesGrowWithTheWindow() throws {
+        func room(_ width: CGFloat, _ height: CGFloat) -> CGSize { CGSize(width: width, height: height - BoardLayout.topBar) }
+        let least = BoardLayout.defaultWindow
+        try check(BoardGrowth.size(in: room(least.width, least.height)) == .large && BoardGrowth.strip(.large) == BoardLayout.Tabs.strip, "the least window keeps today's tiles")
+        try check(BoardGrowth.size(in: room(least.width, 1400)) == .large, "a taller one is no wider")
+        let low = BoardGrowth.size(in: room(1400, 600))
+        try check(low.scale == BoardTileSize.large.scale && low.cell > BoardTileSize.large.cell, "a low window scrolls and its tiles only widen: \(low)")
+        let opening = BoardGrowth.size(in: room(BoardGrowth.opening.width, BoardGrowth.opening.height))
+        try check(opening.growth > 1.19 && opening.growth < 1.22, "a fifth larger as the window first opens: \(opening.growth)")
+        try check(BoardGrowth.size(in: room(5000, 5000)).growth <= BoardGrowth.most + 0.001, "a wall of a screen stops at the most")
+        for width in stride(from: CGFloat(800), through: 2600, by: 37) {
+            for height in stride(from: CGFloat(600), through: 1500, by: 41) {
+                let area = room(width, height), size = BoardGrowth.size(in: area), strip = BoardGrowth.strip(size)
+                try check(strip <= area.width - 2 * BoardLayout.Tabs.sides + 0.01, "the strip fits \(width) by \(height): \(strip)")
+                try check(strip <= BoardLayout.Tabs.strip * size.growth * BoardGrowth.widest + 0.01 * BoardLayout.Tabs.strip * BoardGrowth.widest,
+                          "and keeps its proportions: \(strip) at \(size.growth)")
+                let grid = (BoardGrid.frame(.init(column: 0, row: BoardGrid.rows - 1, width: 1, height: 1), unit: size.cell).maxY + 2 * BoardLayout.stripPadding) * size.scale
+                let used = BoardLayout.Search.top + (BoardLayout.Search.height + BoardLayout.Search.gap) * size.growth + grid + BoardLayout.Tabs.margin
+                try check(size.growth == 1 || used <= area.height + 0.01, "four rows with no scroll in \(width) by \(height): \(used)")
+                let results = BoardLayout.Search.results(in: area, over: size)
+                try check(results.width == min(strip, area.width - 2 * BoardLayout.Search.margin) && results.height >= 0, "Search opens as wide as its field")
+            }
+        }
+        BoardGrowthSwitch.override = true
+        defer { BoardGrowthSwitch.override = nil }
+        let fresh = BoardLayout.Tabs.frame(from: CGRect(x: 276, y: 32, width: 960, height: 880), in: CGRect(x: 0, y: 0, width: 1512, height: 944))
+        try check(fresh == CGRect(x: 276, y: 32, width: 960, height: 880), "a new window keeps the opening size: \(fresh)")
+        let screen = CGRect(x: 0, y: 60, width: 1280, height: 715)
+        let small = BoardLayout.Tabs.frame(from: CGRect(x: 160, y: 0, width: 960, height: 880), in: screen)
+        try check(screen.contains(small) && small.width == 960 && small.height == 715, "cut to a small screen: \(small)")
     }
 
     private static func theFigureSaysWhatItCounts() throws {

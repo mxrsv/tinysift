@@ -644,8 +644,12 @@ they become app-wide at cut-over is an open question in the spec.
   tab leads with is large: Smart Clean and the Disk, Applications, CPU and the first limit. The size belongs to the feature, never to its number. A large
   tile shows more of its subject, never a small tile scaled up. It reads in clear groups: its name, the figure's row (Smart Clean's round button at its
   end), one quiet caption, space, then its block along the foot.
-- A tile keeps its proportions and is drawn a quarter larger on the board, text and marks included (`BoardTileSize`): never stretch a tile to fill a window. A
+- A tile keeps its proportions and is drawn a quarter larger on the board, text and marks included (`BoardTileSize`): never stretch one side of a tile to fill a window. A
   figure carries its unit or what it counts beside the number (`60 apps`), and the line under it only adds to it, or is absent.
+- The tiles grow with the window (owner, 2027-01-02, spec D378; [`BoardGrowth`](macos/Sources/Tiny/BoardGrowth.swift), off in a release until the owner turns it
+  on; scenes `board-large`, `board-monitor-large`): tiles, text, marks and the search field by one factor, from the least window's size up to 1.6 times it, so
+  the four rows fill the window with no scroll. In a window wider than that a tile may widen by a fifth, no more. The top bar, the sheets, the popovers and
+  Settings keep their size.
 - One scale on every tab (owner, 2027-01-01, spec D373): cells are 139.5 pt wide (`BoardLayout.Tabs.unit`), so the strip and the search field are as wide as a
   sheet and a change of tab moves no edge. Only the number is bright: its unit and the one line under it are gray, that line at `micro`, never larger because it
   has room. Blue tiles keep white words, and a large tile with no figure says its state in larger, brighter ones.
@@ -850,7 +854,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile radius 12, strip and sheet radius 22, row radius 10 (spec D264) | `Board.tileRadius`, `Board.stripRadius`, `Board.rowRadius`; 22 = 12 + the strip's 10 padding (Visual axes rule 7) | Owner, 2026-12-24; built |
 | Strip padding and tile gap 10, unit 5 | `BoardLayout.stripPadding`, `gap`, `Width.points`; a board geometry exception to Visual axes rule 3: the approved tile widths (210 = 2 × 100 + 10 on a strip, 289 = 2 × 139.5 + 10 on a tab) depend on it | Inferred; built |
 | Top bar 52 | `BoardLayout.topBar` | Inferred; built |
-| Window size | One size on every tab (`BoardLayout.Tabs`): a sheet's 760 pt and its inset on both sides, by the grid's four rows, the search field and the same clear room above and below; computed by `BoardLayout.defaultWindow`, the width also the least one | Owner, D49; D310 |
+| Window size | One size on every tab (`BoardLayout.Tabs`): a sheet's 760 pt and its inset on both sides, by the grid's four rows, the search field and the same clear room above and below; computed by `BoardLayout.defaultWindow`, the width also the least one. With D378 on, a window with no kept size first opens at 960 by 880, cut to a smaller screen | Owner, D49; D310; D378 |
 | A size's unit | `12.1 GB`: the number at `figure`, the unit at the figure's unit step (`caption`), so a 1x tile holds it; the words around a size (`up to`, `found`, `max`, `~`) take the unit's step too | Agent, step 2; words owner, D250 |
 | A value too wide for its tile | Steps down to `title`, then `subfigure` (`987.6 GB` in a 1x tile), never past the tile's inset and never cut; every size the app writes fits a 1x tile at `subfigure` (`BoardStripsTests`) | Agent, 2026-12-14 |
 | Tile inside (no Stitch value) | One inset of 10 pt (12.5 as drawn on the board) on every side (`tileInset`, spec D366), a 1x tile's words ending 6 pt from its trailing edge (`wordsInset`) off the tabs, whose cells are wider (D373); the context row's glyph box 14 pt; then one value and one caption line (`micro`), so `4.3 of 12 cores` fits a 1x tile; only a missing tool's words (`Docker isn’t on this Mac`) take a second line, in a tile with no value | Agent, step 1 |
@@ -859,7 +863,7 @@ The [Contrast](#app-colour-since-2026-10-20) rule holds on the board (measured o
 | Tile caption (fine print) 10, label 11, caption 12, row title 13 | Read as drawn sizes: 10 → `micro` (tile caption; drawn at the 10 pt floor), `caption` (10.8), `body` (11.7), `label` (12.6) | Owner, D41 |
 | Ring value 20, tile value 28 | `title` (19.8), `figure` (25.2); the Disk's `hero` (37.8), where it fits, but `figure` over its coloured bar (D323) | Owner, D41, D258 |
 | Strip label 11, tracked 0.04 em, upper case | `caption` | Owner, D41 |
-| Low window | A tile never shrinks and the grid never reflows: it scrolls when the window is shorter than it | Owner, D52 |
+| Low window | A tile is never smaller than in the least window and the grid never reflows: it scrolls when the window is shorter than it | Owner, D52 |
 
 The board names a `TypeScale` step for every text; it adds no font size. The owner chose option A on 2026-12-13: the
 board looks like the Stitch renders to the eye, in the app's own fonts and steps.

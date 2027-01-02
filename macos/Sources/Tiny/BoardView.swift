@@ -572,44 +572,48 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
             } else {
                 topBar()
             }
-            VStack(spacing: 0) {
-                if field {
-                    // Open, Search draws the field itself, here.
-                    SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch).opacity(search == nil ? 1 : 0)
-                        .padding(.top, BoardLayout.Search.top)
-                }
-                // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
-                // HIDDEN tray (D42, D52). The top bar stays.
-                // The tiles start at one height on every tab, whatever it holds.
-                BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: BoardLayout.Tabs.sides, top: field ? BoardLayout.Search.gap : nil) { _, _ in
-                    VStack(spacing: BoardLayout.stripGap * BoardLayout.boardTileSize.scale) {
-                        strip(shows.strip)
-                        if editor?.editing == true { tray(shows.strip) }
+            GeometryReader { area in
+                let size = BoardGrowthSwitch.isOn ? BoardGrowth.size(in: area.size) : BoardLayout.boardTileSize
+                VStack(spacing: 0) {
+                    if field {
+                        // Open, Search draws the field itself, here.
+                        SearchBoardField(waits: !searchable || editor?.editing == true, open: openSearch).opacity(search == nil ? 1 : 0)
+                            .environment(\.boardTileSize, size)
+                            .padding(.top, BoardLayout.Search.top)
                     }
-                    .frame(maxWidth: .infinity)
-                    .environment(\.boardTileSize, BoardLayout.boardTileSize)
-                    .id(shows)
-                    // Outside the id: a new tab's tiles must not take the focus as a board that opens does.
-                    .boardArrowKeys(takesBack: true, page: shows)
-                }
-                // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
-                // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
-                .mask {
-                    VStack(spacing: 0) {
-                        // A mask reads only alpha: the window's own token, from none of it to all of it.
-                        LinearGradient(colors: [Theme.Look.Board.window.opacity(0), Theme.Look.Board.window], startPoint: .top, endPoint: .bottom)
-                            .frame(height: BoardLayout.stripGap)
-                        Rectangle()
+                    // The strips scroll only when the window is shorter than them: a row too wide for the window wraps, and Edit Board adds the
+                    // HIDDEN tray (D42, D52). The top bar stays.
+                    // The tiles start at one height on every tab, whatever it holds.
+                    BoardScroll(inlinePopover: inlinePopover, padding: BoardLayout.Tabs.margin, sides: BoardLayout.Tabs.sides, top: field ? BoardLayout.Search.gap * size.growth : nil) { _, _ in
+                        VStack(spacing: BoardLayout.stripGap * size.scale) {
+                            strip(shows.strip)
+                            if editor?.editing == true { tray(shows.strip) }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .environment(\.boardTileSize, size)
+                        .id(shows)
+                        // Outside the id: a new tab's tiles must not take the focus as a board that opens does.
+                        .boardArrowKeys(takesBack: true, page: shows)
+                    }
+                    // The scroll's edge cut the top strip's shadow into a hard line under the top bar. Its top padding fades in instead, so the
+                    // shadow, and a strip scrolled under the bar, soften there; the strips' labels start below the fade.
+                    .mask {
+                        VStack(spacing: 0) {
+                            // A mask reads only alpha: the window's own token, from none of it to all of it.
+                            LinearGradient(colors: [Theme.Look.Board.window.opacity(0), Theme.Look.Board.window], startPoint: .top, endPoint: .bottom)
+                                .frame(height: BoardLayout.stripGap)
+                            Rectangle()
+                        }
                     }
                 }
+                .opacity(page == nil ? 1 : 0)
+                .allowsHitTesting(page == nil)
+                .disabled(page != nil || search != nil)
+                // The board is in sight beside the results: the wheel must not slide it under them.
+                .scrollDisabled(search != nil)
+                .accessibilityHidden(page != nil || search != nil)
+                .overlay { if let page { page } else if let search { search.environment(\.boardTileSize, size) } }
             }
-            .opacity(page == nil ? 1 : 0)
-            .allowsHitTesting(page == nil)
-            .disabled(page != nil || search != nil)
-            // The board is in sight beside the results: the wheel must not slide it under them.
-            .scrollDisabled(search != nil)
-            .accessibilityHidden(page != nil || search != nil)
-            .overlay { if let page { page } else if let search { search } }
         }
         .background { Color.clear.lookSurface(.board(.window), in: Rectangle()).ignoresSafeArea() }
         // A clean's dots fly over the strips, from tile to tile (D277).

@@ -14,11 +14,13 @@ struct SearchGroupHeader: View {
 /// A key written as a small cap: `↵`, `⌘`, `K`.
 struct SearchKeyCap: View {
     let key: String
+    /// How much larger it is drawn on the board's own field in a larger window.
+    var growth: CGFloat = 1
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row)
-        Text(verbatim: key).font(.scaled(.caption)).foregroundStyle(Theme.textSecondary)
-            .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.row * growth)
+        Text(verbatim: key).font(.scaled(.caption, by: growth)).foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 5 * growth).frame(minWidth: 20 * growth, minHeight: 20 * growth)
             .background(Theme.Soft.quiet, in: shape).overlay(shape.strokeBorder(Theme.Hairline.border))
             .accessibilityHidden(true)
     }

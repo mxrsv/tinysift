@@ -29,7 +29,7 @@ extension Main {
     static let boardScenes: Set<SnapshotScene> = Set<SnapshotScene>([.board, .boardFirstScan, .boardScanning, .boardCleaning, .boardLastScan, .boardRunning, .boardReady, .boardFreed, .boardTrashEmpty, .boardTrashAccess,
                                                   .boardFlight, .boardWorst, .boardTiles, .boardCPU, .boardMemory, .boardCPUMoment, .boardMemoryGrowth,
                                                   .boardMemoryWorst, .boardScanFailed, .boardReasonWorst, .boardEdit, .boardEditReset,
-                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardWhatsNew, .boardWhatsNewPanel])
+                                                  .boardApps, .boardAppsWorst, .boardMonitor, .boardMonitorWorst, .boardLarge, .boardMonitorLarge, .boardWhatsNew, .boardWhatsNewPanel])
     .union(monitorPopoverScenes)
 
     /// A Monitor tile's own popover (`BoardMonitorSnapshot.swift`).
@@ -39,7 +39,7 @@ extension Main {
     /// The tab a scene's state is on.
     private static func boardPage(_ scene: SnapshotScene) -> BoardPage {
         switch scene {
-        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
+        case .boardCPU, .boardMemory, .boardMemoryWorst, .boardMonitor, .boardMonitorWorst, .boardMonitorLarge, .boardPorts, .boardPortsWorst, .boardBattery, .boardBatteryWaiting,
              .boardNetwork, .boardHeat, .boardClaudeWait, .boardCPUMoment, .boardMemoryGrowth, .boardBatteryUnplugged: .monitor
         case .boardApps, .boardAppsWorst, .boardReasonWorst, .boardEditReset: .apps
         default: .clean
@@ -112,9 +112,15 @@ extension Main {
             case .boardWhatsNew: BoardFixture.updated()
             default: BoardFixture.busy()
             }
-            let size = worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
+            // The tiles grown with the window (D378): as it first opens, and as wide as a screen.
+            let grown: NSSize? = switch scene {
+            case .boardLarge: NSSize(width: BoardGrowth.opening.width, height: BoardGrowth.opening.height)
+            case .boardMonitorLarge: NSSize(width: 1512, height: 944)
+            default: nil
+            }
+            let size = grown ?? (worst ? NSSize(width: WindowLayout.minimumWidth, height: BoardLayout.Tabs.height)
                 : NSSize(width: scene == .boardWhatsNew ? BoardLayout.whatsNewTitleRoom : BoardLayout.defaultWindow.width,
-                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0))
+                         height: BoardLayout.defaultWindow.height + (systemPopover ? BoardFixture.systemPopoverRoom : monitorPopoverScenes.contains(scene) ? BoardFixture.monitorPopoverRoom : 0)))
             let flight = scene == .boardFlight
                 ? BoardFlight.make(BoardRemoval(tile: BoardClean.smartCleanID, freed: 13_700_000_000, moved: 2_300_000_000), at: BoardFixture.now) : nil
             try await renderInTitledWindow(BoardView(content: content, openSearch: {}, shows: boardPage(scene))

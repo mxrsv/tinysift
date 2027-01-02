@@ -281,14 +281,20 @@ import TinyEngine
     }
 
     private static func popoversStayInTheWindow() throws {
-        let scale = BoardTileSize.large.scale
+        for size in [BoardTileSize.large, BoardGrowth.size(in: CGSize(width: 960, height: 828)), BoardGrowth.size(in: CGSize(width: 1512, height: 892))] {
+            try popoversStay(in: size)
+        }
+    }
+
+    private static func popoversStay(in size: BoardTileSize) throws {
+        let scale = size.scale
         for width in 1...2 {
             for column in 0...(BoardGrid.columns - width) {
-                let frame = BoardGrid.frame(BoardGrid.Cell(column: column, row: 0, width: width, height: 1), unit: BoardLayout.Tabs.unit)
-                let anchor = BoardGrid.popoverAnchor(frame, scale: scale)
+                let frame = BoardGrid.frame(BoardGrid.Cell(column: column, row: 0, width: width, height: 1), unit: size.cell)
+                let anchor = BoardGrid.popoverAnchor(frame, scale: scale, strip: BoardGrowth.strip(size))
                 let middle = BoardLayout.Tabs.sides + (BoardLayout.stripPadding + frame.minX) * scale + anchor.midX
                 let half = BoardLayout.Popover.width / 2 + BoardLayout.Popover.shadow
-                let window = BoardLayout.Tabs.strip + 2 * BoardLayout.Tabs.sides
+                let window = BoardGrowth.strip(size) + 2 * BoardLayout.Tabs.sides
                 try check(middle - half >= -0.01 && middle + half <= window + 0.01, "column \(column), \(width) wide: \(middle)")
                 try check(anchor.width > 2 * BoardLayout.Popover.arrow * 0.9 && anchor.minX >= 0 && anchor.maxX <= frame.width * scale + 0.01 && anchor.height == frame.height * scale,
                           "the anchor is a part of its tile: \(anchor)")

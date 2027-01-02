@@ -29,6 +29,7 @@ The tool sheets reuse parts of the old page views and their states (`LargeFilesS
 
 The board is three pages ([`BoardPage`](../../macos/Sources/Tiny/BoardPages.swift), `AppState.boardPage`) in one window size, `BoardLayout.Tabs`
 ([`BoardLayout`](../../macos/Sources/Tiny/BoardLayout.swift)); `WindowLayout` ([`Theme.swift`](../../macos/Sources/Tiny/Theme.swift)) holds the minimum width.
+Behind `boardGrowth`, [`BoardGrowth`](../../macos/Sources/Tiny/BoardGrowth.swift) sizes the tiles by the window and the window first opens larger.
 Each page is one strip whose tiles [`BoardGrid`](../../macos/Sources/Tiny/BoardGrid.swift) sizes and places, in the order `BoardArrangement` saves. The portrait size policy ([`WindowPolicy`](../../macos/Sources/Tiny/WindowPolicy.swift),
 [`MainWindowSizing`](../../macos/Sources/Tiny/MainWindowSizing.swift)) stays off in every build (`WindowPolicySwitch`).
 
