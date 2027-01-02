@@ -623,7 +623,9 @@ fn left_behind_uv_cache(ctx: &ScanContext<'_>, cache: &Path) -> Vec<CleanItem> {
     let findings = local.take_findings();
     if let Some(unread) = findings.unreadable.values().next() {
         let why = format!("it could not be read ({})", unread.first_error);
-        ctx.note_refused(cache, why);
+        // `sift` prints what was refused; the app lists what is locked.
+        ctx.note_refused(cache, why.clone());
+        ctx.note_locked(cache, LockReason::Unknown { detail: why }, size);
         return Vec::new();
     }
     if size == 0 {
@@ -988,7 +990,8 @@ mod tests {
         let checked = without_uv(dir.path()).check_item(&cache);
         std::fs::set_permissions(&closed, mode(0o700)).unwrap();
         assert!(items.is_empty());
-        assert_eq!(ctx.take_findings().refused.len(), 1, "said, not silent");
+        let findings = ctx.take_findings();
+        assert_eq!((findings.refused.len(), findings.locked.len()), (1, 1));
         assert!(checked.is_err());
     }
 
