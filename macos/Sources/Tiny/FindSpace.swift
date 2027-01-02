@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TinyEngine
 
-// Find space (widget-board D374): a size typed in Search, and one sheet that gathers what could go from Smart Clean, Large Files and Duplicates
+// Find space (widget-board D377): a size typed in Search, and one sheet that gathers what could go from Smart Clean, Large Files and Duplicates
 // until it adds up. Logic only: `AppStateFindSpace` ties it to the tools, `BoardFindSpaceSheetView` draws it. What apps make again keeps
 // Smart Clean's own ticks; a person's file is never ticked ahead, and every removal is the tool's own preview, confirmation and run.
 //

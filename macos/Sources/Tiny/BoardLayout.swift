@@ -445,7 +445,7 @@ enum BoardLayout {
     static let sheetPicture: CGFloat = 18
     /// The picture of a file (D333): wide enough to know a photo or a video by, inside the 32 pt row.
     static let sheetFilePicture = CGSize(width: 30, height: 22)
-    /// Find space (D374): the bar that fills to the goal, a card and its picture, and the small bar on the board's Continue.
+    /// Find space (D377): the bar that fills to the goal, a card and its picture, and the small bar on the board's Continue.
     enum FindSpace {
         static let bar: CGFloat = 40
         /// A narrower part of the bar shows no symbol.

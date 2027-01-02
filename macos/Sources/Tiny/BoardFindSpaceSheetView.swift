@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Find space on the board (spec 2026-12-13-widget-board, D374): cards to pick from and a bar that fills to the goal. `FindSpaceSheet` says every
+// Find space on the board (spec 2026-12-13-widget-board, D377): cards to pick from and a bar that fills to the goal. `FindSpaceSheet` says every
 // word.
 //
 // Public API

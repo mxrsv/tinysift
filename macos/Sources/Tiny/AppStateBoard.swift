@@ -117,7 +117,7 @@ enum BoardSheet: Equatable, Sendable {
 
     /// `Scan Everything`: the tools' scans in turn, then their one total (D285 to D288).
     case everything
-    /// `Find 50 GB`, typed in Search: cards from three tools and a bar that fills to the goal (D374).
+    /// `Find 50 GB`, typed in Search: cards from three tools and a bar that fills to the goal (D377).
     case findSpace
     /// Moved to the Trash: what one Smart Clean run (`FfiRemovalReport.putBackRun`) left there, opened from its result; nil is every past
     /// clean's, opened from the Review sheet.

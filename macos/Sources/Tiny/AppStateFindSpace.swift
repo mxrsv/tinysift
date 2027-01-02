@@ -1,7 +1,7 @@
 import Foundation
 import TinyEngine
 
-// Find space on the window's live state (widget-board D374): which tools scan, the cards they fill, and the one confirmed run that goes through
+// Find space on the window's live state (widget-board D377): which tools scan, the cards they fill, and the one confirmed run that goes through
 // each tool's own preview and move. Nothing here deletes or moves by itself.
 
 extension AppState {

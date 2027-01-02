@@ -12,7 +12,7 @@ extension Main {
     ]
 
     @MainActor static func renderSearchPanel(_ scene: SnapshotScene, to url: URL) async throws {
-        // The size scenes show what the release shows; one shows Find space (D374), not on for release.
+        // The size scenes show what the release shows; one shows Find space (D377), not on for release.
         FindSpaceSwitch.override = scene == .searchPanelFind
         defer { FindSpaceSwitch.override = nil }
         let window = BoardLayout.defaultWindow

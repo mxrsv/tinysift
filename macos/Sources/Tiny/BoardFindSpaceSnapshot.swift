@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// Find space (spec 2026-12-13-widget-board, D374) on invented files: nothing is scanned and no file is read. Each is a render, not the running
+/// Find space (spec 2026-12-13-widget-board, D377) on invented files: nothing is scanned and no file is read. Each is a render, not the running
 /// app. `board-find-space`: Smart Clean's ticks fill the bar part of the way. `-finding`: the scan. `-reached`: picks past the goal, whose line
 /// stands inside the bar. `-short`: everything found stays under the goal, at the window's minimum width. `-done`: what was freed and what waits in
 /// the Trash. `-continue`: the board after the sheet was closed.

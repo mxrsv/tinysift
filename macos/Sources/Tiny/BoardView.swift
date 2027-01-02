@@ -564,7 +564,7 @@ struct BoardView<TopBar: View, Strip: View, Tray: View>: View {
     /// A scene's open popover, drawn over the strips under the tile it hangs from (`BoardPopoverAnchor`); nil in the window, where macOS
     /// draws the popover in its own window.
     var inlinePopover: AnyView? = nil
-    /// A line over the strips: the picks left in Find space (D374).
+    /// A line over the strips: the picks left in Find space (D377).
     var lead: AnyView? = nil
     /// What stands under the top bar in place of the strips: Settings (`MainWindowTab`). The strips stay, hidden and inert, so the board is
     /// where it was on the way back.
