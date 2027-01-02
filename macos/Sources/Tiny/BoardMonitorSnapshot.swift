@@ -68,16 +68,16 @@ extension BoardFixture {
 
     /// A session's server and an app's reachable from the network, and four more on this Mac only.
     static func portsPopoverReach() -> BoardContent {
-        func process(_ pid: UInt32, _ name: String, parent: UInt32 = 1, megabytes: UInt64 = 1) -> FfiProcessInfo {
+        func process(_ pid: UInt32, _ name: String, parent: UInt32 = 1, megabytes: UInt64 = 1, path: String? = nil) -> FfiProcessInfo {
             FfiProcessInfo(pid: pid, name: name, user: "me", isCurrentUser: true, parentPid: parent, startTime: UInt64(pid), cpuPercent: 1, cpuMeasured: true,
-                           memoryBytes: megabytes << 20, executablePath: nil, cpuTimeNs: nil, responsiblePid: nil, responsibleStartTime: nil, role: nil, refusal: nil)
+                           memoryBytes: megabytes << 20, executablePath: path, cpuTimeNs: nil, responsiblePid: nil, responsibleStartTime: nil, role: nil, refusal: nil)
         }
         func row(_ port: UInt16, _ process: FfiProcessInfo, _ address: String = "127.0.0.1") -> PortRow {
             PortRow(port: port, pid: process.pid, addresses: [address], process: process, blockedReason: nil)
         }
         let claude = process(97_001, "claude"), codex = process(97_002, "codex")
         let landing = process(97_003, "node", parent: claude.pid, megabytes: 412), winch = process(97_004, "node", parent: codex.pid, megabytes: 236)
-        let editor = process(97_005, "Code Helper (Plugin)", megabytes: 188), site = process(97_006, "node", megabytes: 142)
+        let editor = process(97_005, "Code Helper (Plugin)", megabytes: 188, path: "/Applications/Visual Studio Code.app/Contents/Code Helper"), site = process(97_006, "node", megabytes: 142)
         let rows = [row(3000, landing, "*"), row(4321, site), row(5173, winch), row(5432, process(97_007, "postgres", megabytes: 96)),
                     row(6379, process(97_008, "redis-server", megabytes: 14)), row(8081, editor, "*")]
         let sessions = AgentSessions.make([claude, codex, landing, winch], workingDirectories: [claude.pid: "/Users/me/dev/landing", codex.pid: "/Users/me/dev/winch"])

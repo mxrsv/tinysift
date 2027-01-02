@@ -264,12 +264,14 @@ struct BoardPortsDetail: Equatable {
                 let app = row.process.flatMap { process in groups.first { $0.bundlePath != nil && $0.members.contains { $0.identity == process.identity } } }
                 let icon: StatsRowIcon = if let session { .tool(session.tool) } else if let path = app?.bundlePath { .item(.app(bundlePath: path)) }
                     else { .item(.symbol(row.blockedReason == nil ? "terminal" : "gearshape")) }
-                let named = reach != nil && session == nil ? app?.name : nil
+                // A server started in a terminal belongs to the terminal's group and keeps its own name.
+                let holds = app?.bundlePath.flatMap { path in row.process.map { PortReach.isOwn($0, of: path) } } ?? false
+                let named = reach != nil && session == nil && holds ? app?.name : nil
                 let project = reach?.project(of: row).map { ($0 as NSString).lastPathComponent }
                 return Row(id: row.id, port: "\(row.port)", name: named ?? row.ownerName, folder: session?.label ?? project, icon: icon,
                            memory: memory.map { ResourceFormat.bytes(Double($0)) } ?? BoardPopoverRow.unread,
                            share: memory.flatMap { most > 0 ? Double($0) / Double(most) : nil }, locked: row.blockedReason,
-                           process: named == nil ? nil : row.ownerName, page: reach == nil ? nil : PortReach.page(row))
+                           process: named == nil ? nil : row.ownerName, page: reach == nil ? nil : PortReach.page(row, in: open))
             }
             if reach != nil {
                 let reachable = Set(open.filter(PortReach.isOpen).map(\.id))

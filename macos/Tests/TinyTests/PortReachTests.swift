@@ -7,13 +7,15 @@ import TinyEngine
     static func run() throws {
         try onlyLoopbackStaysOnThisMac()
         try aPageOpensWhereItAnswers()
+        try aSharedPortOpensItsOwnHolder()
         try whatServesNoPageHasNoGlobe()
         try aFolderIsAProjectOnlyWhereProjectsLive()
         try thePopoverGroupsByReach()
+        try aTerminalsServerKeepsItsName()
         try aSessionsNameComesFirst()
         try theQuitNamesTheProcessAndItsFolder()
         try withoutTheSwitchTheListIsAsBefore()
-        print("PASS: 8 port reach checks (loopback, pages, no pages, projects, groups, a session's name, the Quit's words, off)")
+        print("PASS: 10 port reach checks (loopback, pages, a shared port, no pages, projects, groups, a terminal's server, a session's name, the Quit's words, off)")
     }
 
     private static let home = "/Users/me"
@@ -40,18 +42,28 @@ import TinyEngine
     }
 
     private static func aPageOpensWhereItAnswers() throws {
-        func page(_ addresses: [String]) -> String? { PortReach.page(row(3000, process(1, "node"), addresses))?.absoluteString }
+        func page(_ addresses: [String]) -> String? { PortReach.page(row(3000, process(1, "node"), addresses), in: [])?.absoluteString }
         for local in [["*"], ["127.0.0.1"], ["[::1]"], ["192.168.1.5", "*"]] { try check(page(local) == "http://localhost:3000", "\(local): \(page(local) ?? "none")") }
         try check(page(["192.168.1.5"]) == "http://192.168.1.5:3000", "bound to one address it answers only there")
         try check(page(["[fd00::1]"]) == "http://[fd00::1]:3000", page(["[fd00::1]"]) ?? "none")
         try check(page(["[fe80::1%en0]"]) == nil, "a URL cannot name an interface")
     }
 
+    private static func aSharedPortOpensItsOwnHolder() throws {
+        func pages(_ one: [String], _ two: [String]) -> [String?] {
+            let rows = [row(3000, process(1, "node"), one), row(3000, process(2, "python"), two)]
+            return rows.map { PortReach.page($0, in: rows)?.absoluteString }
+        }
+        try check(pages(["127.0.0.1"], ["[::1]"]) == ["http://127.0.0.1:3000", "http://[::1]:3000"], "\(pages(["127.0.0.1"], ["[::1]"]))")
+        try check(pages(["127.0.0.1"], ["*"]) == ["http://127.0.0.1:3000", nil], "the one on every address has no address of its own")
+        try check(pages(["*"], ["*"]) == ["http://localhost:3000", "http://localhost:3000"], "workers of one server open one page")
+    }
+
     private static func whatServesNoPageHasNoGlobe() throws {
-        try check(PortReach.page(row(5433, process(1, "postgres"))) == nil && PortReach.page(row(5432, process(1, "com.docker.backend"))) == nil, "databases, by name and by port")
-        try check(PortReach.page(row(5000, process(1, "ControlCenter", path: "/System/Library/CoreServices/ControlCenter.app/x"))) == nil, "macOS's own")
-        try check(PortReach.page(row(8000, process(1, "node"), blocked: "no")) == nil && PortReach.page(row(8000, nil)) == nil, "nor an owner TinySift may not act on")
-        try check(PortReach.page(row(8000, process(1, "php", path: "/usr/bin/php"))) != nil, "a server run with a system tool has one")
+        try check(PortReach.page(row(5433, process(1, "postgres")), in: []) == nil && PortReach.page(row(5432, process(1, "com.docker.backend")), in: []) == nil, "databases, by name and by port")
+        try check(PortReach.page(row(5000, process(1, "ControlCenter", path: "/System/Library/CoreServices/ControlCenter.app/x")), in: []) == nil, "macOS's own")
+        try check(PortReach.page(row(8000, process(1, "node"), blocked: "no"), in: []) == nil && PortReach.page(row(8000, nil), in: []) == nil, "nor an owner TinySift may not act on")
+        try check(PortReach.page(row(8000, process(1, "php", path: "/usr/bin/php")), in: []) != nil, "a server run with a system tool has one")
     }
 
     private static func aFolderIsAProjectOnlyWhereProjectsLive() throws {
@@ -64,7 +76,7 @@ import TinyEngine
         }
     }
 
-    private static let code = process(11, "Code Helper (Plugin)")
+    private static let code = process(11, "Code Helper (Plugin)", path: "/Applications/Code.app/Contents/Helper")
     private static let site = process(12, "node")
     private static let list = PortsDisplay.rows([row(3000, site, ["*"]), row(3000, process(13, "node"), ["127.0.0.1"]), row(4321, site, ["127.0.0.1"]), row(8081, code)], caveat: "c")
     private static let editor = AppGroup(id: "code", name: "VS Code", bundlePath: "/Applications/Code.app", members: [code])
@@ -81,6 +93,14 @@ import TinyEngine
         let local = PortsDisplay.rows([row(4321, site, ["127.0.0.1"])], caveat: "c")
         let one = BoardPortsDetail(local, groups: [], sessions: [], reach: reach)
         try check(one.caption == "Only this Mac can reach it" && one.sections.map(\.title) == ["This Mac only"], "an empty group is not drawn")
+    }
+
+    private static func aTerminalsServerKeepsItsName() throws {
+        let server = process(30, "node", path: "/opt/homebrew/bin/node")
+        let terminal = AppGroup(id: "t", name: "Terminal", bundlePath: "/System/Applications/Utilities/Terminal.app", members: [server])
+        let shown = BoardPortsDetail(.rows([row(3000, server)], caveat: "c"), groups: [terminal], sessions: [], reach: reach).rows[0]
+        try check(shown.name == "node" && shown.quitLabel == "Quit node on port 3000", "\(shown)")
+        try check(!PortReach.isOwn(process(1, "x", path: "/Applications/Code.app.old/x"), of: "/Applications/Code.app"), "a name that only starts the same")
     }
 
     private static func aSessionsNameComesFirst() throws {

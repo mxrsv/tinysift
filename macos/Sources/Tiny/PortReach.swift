@@ -47,11 +47,20 @@ struct PortReach: Equatable {
         return bare == "::1" || bare == "localhost" || bare.hasSuffix("%lo0") || (mapped.hasPrefix("127.") && !mapped.contains(":"))
     }
 
-    /// The port's page; nil where what answers is not one: a database, macOS's own services, an owner TinySift may not act on.
-    static func page(_ row: PortRow) -> URL? {
+    /// The process is the app's own program or a helper inside its bundle, not a server someone started in its terminal.
+    static func isOwn(_ process: FfiProcessInfo, of bundlePath: String) -> Bool { process.executablePath?.hasPrefix(bundlePath + "/") ?? false }
+
+    /// The port's page; nil where what answers is not one: a database, macOS's own services, an owner TinySift may not act on. `rows` is
+    /// the whole list: two servers may hold one port on different addresses, and `localhost` could then reach either.
+    static func page(_ row: PortRow, in rows: [PortRow]) -> URL? {
         guard row.blockedReason == nil, let process = row.process, !notPages.contains(row.port), !servers.contains(process.name),
               !["/System/", "/usr/libexec/", "/usr/sbin/"].contains(where: { process.executablePath?.hasPrefix($0) ?? false }) else { return nil }
         let local = row.addresses.contains { ["*", "::", "0.0.0.0", "127.0.0.1", "::1", "localhost"].contains(bare($0)) }
+        // Workers of one server share its address, so they open the same page.
+        if local, rows.contains(where: { $0.port == row.port && $0.pid != row.pid && Set($0.addresses) != Set(row.addresses) }) {
+            guard row.addresses.allSatisfy(isLoopback), let own = row.addresses.first else { return nil }
+            return URL(string: "http://\(own):\(row.port)")
+        }
         // One bound to a single address answers there only. A link-local one names its interface, which a URL cannot.
         guard let host = local ? "localhost" : row.addresses.first(where: { !$0.contains("%") }) else { return nil }
         return URL(string: "http://\(host):\(row.port)")
