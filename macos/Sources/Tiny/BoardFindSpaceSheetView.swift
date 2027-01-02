@@ -41,7 +41,7 @@ struct BoardFindSpaceSheetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BoardToolHeader(title: ask == nil ? sheet.headline : FindSpaceSheet.title, caption: "", scanning: works && !stopping && ask == nil,
+            BoardToolHeader(title: ask == nil && !sheet.isDone ? sheet.headline : FindSpaceSheet.title, caption: "", scanning: works && !stopping && ask == nil,
                             offersScan: ask == nil && picking && !asking, scanAgain: actions.scanAgain, stop: actions.stop, close: actions.close) { EmptyView() }
             if let ask {
                 BoardSheetCentred {

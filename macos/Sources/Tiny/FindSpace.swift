@@ -270,7 +270,7 @@ struct FindSpaceSheet: Equatable {
 
     static let title = "Find space"
     static let nothingDeleted = "Nothing is deleted"
-    static let tapHint = "Tap what you don’t need. The bar fills up."
+    static let pickHint = "Click what you don’t need. The bar fills up."
     static let safeTitle = "Safe to clean"
     static let safeLine = "Your Mac makes these again"
     static let yoursTitle = "You decide"
@@ -309,7 +309,7 @@ struct FindSpaceSheet: Equatable {
             if items.isEmpty { Self.nothingDeleted }
             else if isReached { "Look it over, then clean." }
             else if isShort { "\(CleanFigure.sizeText(goal - found)) short of \(goalText). This is everything TinySift found." }
-            else { Self.tapHint }
+            else { Self.pickHint }
         }
     }
 

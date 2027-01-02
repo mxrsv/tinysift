@@ -163,7 +163,9 @@ struct ItemIcon: View {
                 .frame(width: rowMark ? art : nil, height: rowMark ? art : nil)
         case .thumbnail:
             if let image, !preview {
+                // Flush, the icon that stands in is as large as the icon of a file with no picture, not as the box.
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+                    .frame(maxHeight: flush ? BoardLayout.FindSpace.icon : nil)
             } else if let image, whole {
                 let edge = RoundedRectangle(cornerRadius: Theme.Radius.swatch, style: .continuous)
                 Image(nsImage: image).resizable().interpolation(.high).scaledToFit()

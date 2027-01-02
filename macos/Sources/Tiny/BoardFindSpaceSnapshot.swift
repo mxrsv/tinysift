@@ -28,7 +28,8 @@ extension Main {
             .overlay {
                 if !waits { BoardSheetFrame(close: {}) { BoardFindSpaceSheetView(sheet: sheet) } }
             }
-        try await renderInTitledWindow(shown.ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark), size: size, to: url)
+        try await renderInTitledWindow(shown.ignoresSafeArea(.container, edges: .top).environment(\.colorScheme, .dark), size: size, to: url,
+                                       pageScrolls: content == .picking && !waits)
         print("Rendered \(scene.rawValue) on fixed figures to \(url.path)")
     }
 
